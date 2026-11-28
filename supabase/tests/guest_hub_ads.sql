@@ -8,7 +8,7 @@
 --       opted out, with the team, the window closed;
 --   H — the unanswered transfer: hub_handoffs_unanswered_claim after N minutes with no staff reply — once, an alert
 --       (handoff_unanswered), the recipients (hub_escalation, else hub_summary); a staff reply closes the alert; switch off →
---       nothing; the recipients' scope and the alerts' kind.
+--       no email and no recipient, the dashboard alert still (28 Nov 2026); the recipients' scope and the alerts' kind.
 -- ONE transaction, ROLLED BACK at the end. CI: .github/workflows/server-checks.yml (local database).
 begin;
 set constraints all immediate;
@@ -149,14 +149,23 @@ select pg_temp._check('F11 staff cannot read the follow-ups', not has_table_priv
 
 -- ══ H — the unanswered transfer ══
 select pg_temp._conv('h1', '+15551000301', 'human');
+-- 28 Nov 2026 (migration 20261128100000): the switch off → no email item and no recipient, but the dashboard alert is
+-- opened and the hand-off consumed (never emailed when the switch is turned on later)
+insert into _ids values ('hx', gen_random_uuid());
+insert into public.hub_handoffs (id, conversation_id, unit_id, branch_slug, reason, status, is_test, created_at)
+values (pg_temp._id('hx'), pg_temp._id('h1'), pg_temp._id('unit'), 'airport-road', 'no_source', 'alerted', false, now() - interval '20 minutes');
+select pg_temp._service();
+select pg_temp._save('h_off', public.hub_handoffs_unanswered_claim());
+select pg_temp._root();
+select pg_temp._check('H1 the switch off → no email item, no recipient, email_on false',
+  jsonb_array_length(pg_temp._j('h_off') -> 'items') = 0 and pg_temp._j('h_off') -> 'recipients' = '[]'::jsonb and (pg_temp._j('h_off') ->> 'email_on') = 'false', pg_temp._j('h_off')::text);
+select pg_temp._check('H1 … the dashboard alert is still opened, the hand-off consumed',
+  (select unanswered_at is not null from public.hub_handoffs where id = pg_temp._id('hx'))
+  and (select count(*) = 1 from public.hub_alerts where kind = 'handoff_unanswered' and acknowledged_at is null and payload ->> 'item' = pg_temp._id('hx')::text and payload ->> 'email' = 'switch_off'));
 insert into _ids values ('ho', gen_random_uuid()), ('ho2', gen_random_uuid());
 insert into public.hub_handoffs (id, conversation_id, unit_id, branch_slug, reason, status, is_test, created_at)
 values (pg_temp._id('ho'), pg_temp._id('h1'), pg_temp._id('unit'), 'airport-road', 'package_order', 'alerted', false, now() - interval '20 minutes'),
        (pg_temp._id('ho2'), pg_temp._id('h1'), pg_temp._id('unit'), 'airport-road', 'no_source', 'alerted', false, now() - interval '5 minutes');
-select pg_temp._service();
-select pg_temp._save('h_off', public.hub_handoffs_unanswered_claim());
-select pg_temp._root();
-select pg_temp._check('H1 the switch off → nothing', jsonb_array_length(pg_temp._j('h_off') -> 'items') = 0 and (select unanswered_at is null from public.hub_handoffs where id = pg_temp._id('ho')));
 update public.settings set value = 'true'::jsonb where key = 'hub_handoff_email';
 select pg_temp._service();
 select pg_temp._save('h_on', public.hub_handoffs_unanswered_claim());

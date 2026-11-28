@@ -30,6 +30,7 @@ import content from '../booking-request/content.generated.json' with { type: 'js
 import { interactivePayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { pageToken as metaPageToken, sendHub as metaSend, typing as metaTyping } from '../_shared/hub/meta.ts';
 import { hubApiCreditMail, hubBudgetMail, hubComplaintMail, hubHandoffMail, hubFlaggedMail, hubModelErrorMail, hubSpikeMail, hubVoiceCapMail, longDate, partnerNotification, type PartnerMail } from '../booking-request/email.ts';
+import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
@@ -276,7 +277,13 @@ async function unanswered(): Promise<void> {
     console.error('hub-agent: unanswered transfers claim failed', String(e).slice(0, 80));
     return;
   }
+  // Ahmed, 28 Nov 2026: while «تنبيه التحويل بلا رد» is off no conversation-alert email goes anywhere (the claim still
+  // opens the dashboard alert); the switch is read again here, right before each send
   for (const x of (r?.items ?? []) as Json[]) {
+    if (!emailAllowed(await convAlertEmailsOn(url(), serviceKey()), r)) {
+      console.log('hub-agent: unanswered transfer email', 'suppressed (switch off)');
+      continue;
+    }
     const ok = await mail(r.recipients ?? [], hubHandoffMail(content, {
       conversation_id: String(x.conversation_id), short: String(x.short ?? ''), branch: x.branch ?? null, unit_kind: String(x.unit_kind ?? ''),
       unit_name: String(x.unit_name ?? ''), topic: x.topic ?? null, reason: x.reason ?? null, waiting_min: Number(x.waiting_min ?? 0), minutes: Number(x.minutes ?? 15),
@@ -537,7 +544,9 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   }
   if (outcome.complaint && claim.turn.mode !== 'test' && !claim.conversation.is_test) {
     const c = await rpc<Json>('hub_complaint_claim', { p_conversation: claim.conversation.id }).catch(() => null);
-    if (c?.ok) await mail(c.recipients ?? [], hubComplaintMail(content, { conversation_id: c.id, short: c.short, unit_name: c.unit_name }));
+    // Ahmed, 28 Nov 2026: the complaint email only while «تنبيه التحويل بلا رد» is on (the dashboard alert stays either way)
+    if (c?.ok && emailAllowed(await convAlertEmailsOn(url(), serviceKey()), c)) await mail(c.recipients ?? [], hubComplaintMail(content, { conversation_id: c.id, short: c.short, unit_name: c.unit_name }));
+    else if (c?.ok || c?.reason === 'switch_off') console.log('hub-agent: complaint email', 'suppressed (switch off)');
   }
   await alerts();
   console.log('hub-agent: turn', claim.turn.mode, claim.turn.kind, outcome.finish.status, `sent=${sent}`, `models=${outcome.finish.models.length}`);

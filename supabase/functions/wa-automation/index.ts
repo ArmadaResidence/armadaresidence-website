@@ -56,6 +56,7 @@ import content from '../booking-request/content.generated.json' with { type: 'js
 import { waErrorCode } from '../booking-request/whatsapp.ts';
 import { buttonsPayload, sendSession, textPayload } from '../booking-request/whatsapp-send.ts';
 import { hubDataDeleteMail, hubExpiryMail, hubQualityMail, hubWaitingMail } from '../booking-request/email.ts';
+import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { allowedOrigins, ALLOWED_HEADERS } from '../_shared/cors.ts';
 import {
   EVENT_ECHO, EVENT_INBOUND, EVENT_QUALITY, EVENT_STATUS, HUB_EVENTS, MEDIA_MAX_BYTES, cancelQuestion, describe, e164, mediaExt, parseEcho, parseInbound, parseQuality,
@@ -669,22 +670,29 @@ async function sendAdminMail(to: string[], mail: { subject: string; html: string
   }
 }
 
-/** «محادثة بانتظار الرد» (H3, copy.md §7): one email per conversation per waiting period, to the branch's reception */
-async function escalate(): Promise<{ sent: number; failed: number }> {
-  const r = await rpc<{ id: string; short: string; unit_name: string; state: string; waiting_min: number; recipients: string[] }[]>('hub_escalations_claim', {});
+/** «محادثة بانتظار الرد» (H3, copy.md §7): one email per conversation per waiting period, to the branch's reception —
+ *  only while the switch «تنبيه التحويل بلا رد» is on, read right before each send (Ahmed, 28 Nov 2026: while it is off no
+ *  conversation-alert email goes to any mailbox; the claim still consumes the waiting period, so nothing queued is sent later) */
+async function escalate(): Promise<{ sent: number; failed: number; suppressed: number }> {
+  const r = await rpc<{ id: string; short: string; unit_name: string; state: string; waiting_min: number; recipients: string[]; email_on?: boolean }[]>('hub_escalations_claim', {});
   if (!r.ok) {
     console.error('wa-automation: escalations claim failed', r.status, r.message.slice(0, 120));
-    return { sent: 0, failed: 0 };
+    return { sent: 0, failed: 0, suppressed: 0 };
   }
   let sent = 0;
   let failed = 0;
+  let suppressed = 0;
   for (const e of r.data ?? []) {
+    if (!emailAllowed(await convAlertEmailsOn(url(), serviceKey()), e)) {
+      suppressed++;
+      continue;
+    }
     const mail = hubWaitingMail(content, { conversation_id: e.id, short: e.short, unit_name: e.unit_name, state: e.state, waiting_min: e.waiting_min });
     if (await sendAdminMail(e.recipients ?? [], mail)) sent++;
     else failed++;
   }
-  if (sent || failed) console.log('wa-automation: hub escalations', `sent=${sent}`, `failed=${failed}`);
-  return { sent, failed };
+  if (sent || failed || suppressed) console.log('wa-automation: hub escalations', `sent=${sent}`, `failed=${failed}`, `suppressed=${suppressed}`);
+  return { sent, failed, suppressed };
 }
 
 /** «تنبيهات مركز الضيوف» (H4, copy.md §7 row 5): cards and offers ending soon — ONE email to the active admins, only with a list */

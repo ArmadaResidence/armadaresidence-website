@@ -5,6 +5,9 @@
 -- ONE transaction, ROLLED BACK at the end. Fictional ids only.
 begin;
 set constraints all immediate;
+-- 28 Nov 2026 (migration 20261128100000): the conversation-alert emails need «تنبيه التحويل بلا رد» on — switched on
+-- inside this rolled-back transaction only (guest_hub_alert_switch.sql proves the off state)
+update public.settings set value = 'true'::jsonb where key = 'hub_handoff_email';
 
 create temp table _r (n serial primary key, test text, ok boolean, detail text);
 create temp table _ids (k text primary key, id uuid);

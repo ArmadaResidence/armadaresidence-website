@@ -13,6 +13,9 @@
 -- ONE transaction, ROLLED BACK at the end. Runs in CI on a local Supabase database (.github/workflows/server-checks.yml).
 begin;
 set constraints all immediate;
+-- 28 Nov 2026 (migration 20261128100000): the conversation-alert emails need «تنبيه التحويل بلا رد» on — switched on
+-- inside this rolled-back transaction only (guest_hub_alert_switch.sql proves the off state)
+update public.settings set value = 'true'::jsonb where key = 'hub_handoff_email';
 
 alter table public.staff disable trigger staff_last_admin;
 update public.staff set active = false where user_id in (select id from auth.users where email like '%@qa.invalid');

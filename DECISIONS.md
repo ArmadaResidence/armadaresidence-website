@@ -4898,3 +4898,37 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   submit blocked with focus on the first empty age, the server's 422 inline, complete ages → instant; AR + EN × 1440 + 375);
   `booking-whatsapp-check` chooses the child's age before its submit; SQL `supabase/tests/children-ages.sql`
   (server-checks); offline `admin/tests/children-ages-check.mjs` (inside `admin-audit-check`).
+
+## 2026-11-28 — Guest Hub: one switch for every conversation-alert email (Ahmed, 28 Nov 2026)
+
+- **The bug.** Ahmed switched «تنبيه التحويل بلا رد» (`public.settings → hub_handoff_email`, global — no per-branch, per-unit
+  or per-user value exists) OFF on 28 Nov 2026 08:34 UTC; the branch reception mailboxes kept receiving «محادثة بانتظار الرد —
+  … — AR-HUB-…» (e.g. AR-HUB-2464AADE, Airport Road, 20:28 Riyadh, waiting 31 minutes, «مع الفريق»). The switch gated only the
+  27 Nov unanswered-transfer email (`public.hub_handoffs_unanswered_claim`). Two other conversation-alert emails never read
+  it: the H3 waiting email (`public.hub_escalations_claim` → wa-automation `hubWaitingMail`, every 2 minutes through pg_cron
+  `hub-inbox` → `hub_inbox_tick`, at `hub_escalate_min` = 30 minutes, to the branch's `branch` recipients — central without
+  one; the social team on «السوشيال»; the admins for a test account) and the H5 complaint email (`public.hub_complaint_claim`
+  → hub-agent `hubComplaintMail`, same recipients). From the switch-off to the fix: 22 waiting emails (Airport Road 9, Shafa
+  Road 13), 0 complaint emails. The deployed functions matched the repository.
+- **The decision.** While the switch is OFF, NO conversation-alert email of any type goes to ANY mailbox — the branch
+  mailboxes, info@, the social team, the admins of a test account. This overrides the 27 Nov 2026 escalation decision. ON:
+  the info@ escalation follows 27 Nov 2026 (15 minutes with no written team reply; the `hub_escalation` recipients, else
+  `hub_summary` = info@ only; plus the dashboard alert) — production already matched (no `hub_escalation` row; `hub_summary`
+  = info@); the waiting and complaint emails keep their earlier rules. The dashboard's alerts work in both states.
+- **A conversation-alert email** = an email to staff about one conversation, tagged AR-HUB-{conversation id}:
+  `hub_waiting`, `hub_complaint`, `hub_handoff_unanswered`. Not gated (system alerts and reports, AR-HUB-{date}): the daily
+  report, «رد خاطئ أُرسل لضيف», the spike, budget, Claude credit, voice cap, model error, number quality, expiry and data
+  deletion emails. The WhatsApp staff alerts (`hub_staff_alert`) are not emails and are unchanged.
+- **Built.** Migration `20261128100000_guest_hub_alert_switch`: `internal.hub_conv_alert_email_on()`; the three claims read it
+  — off, the item is consumed (`escalated_at`, `unanswered_at`, the complaint alert) and no recipient is handed out, so nothing
+  queued is emailed when the switch is turned on later; the unanswered transfer now opens its dashboard alert while off too
+  (it was skipped); every answer carries `email_on`. The functions (`_shared/hub/conv-alerts.ts`) read the switch from
+  `public.settings` right before each send, fail closed, and send only when the claim's `email_on` is true too — so neither an
+  older database function nor a failed read can leak. The switch's description in «إعدادات المساعد» says it governs every
+  conversation-alert email.
+- **Checks.** Fast `scripts/hub-alert-switch-check.mjs` (FAST_CHECKS: the gate, a simulated sweep — OFF, not one mailbox even
+  from a claim that hands out recipients; ON, the info@ escalation fires —, the wiring); SQL
+  `supabase/tests/guest_hub_alert_switch.sql` (server-checks: OFF → no item and no mailbox in any of the three claims, the
+  dashboard alerts kept, nothing emailed after switching on; ON → the info@ escalation at 15 minutes to info@ only, the
+  hub_escalation recipient in its place, the waiting and complaint emails). The older SQL tests that expect those emails
+  switch it on inside their rolled-back transaction. The production switch was never changed by the session.
