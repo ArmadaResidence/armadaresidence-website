@@ -4921,6 +4921,8 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   `hub_waiting`, `hub_complaint`, `hub_handoff_unanswered`. Not gated (system alerts and reports, AR-HUB-{date}): the daily
   report, «رد خاطئ أُرسل لضيف», the spike, budget, Claude credit, voice cap, model error, number quality, expiry and data
   deletion emails. The WhatsApp staff alerts (`hub_staff_alert`) are not emails and are unchanged.
+  **Confirmed by Ahmed (28 Nov 2026):** the morning report and every system alert — «رد خاطئ أُرسل لضيف» included — stay
+  outside the switch; no code change.
 - **Built.** Migration `20261128100000_guest_hub_alert_switch`: `internal.hub_conv_alert_email_on()`; the three claims read it
   — off, the item is consumed (`escalated_at`, `unanswered_at`, the complaint alert) and no recipient is handed out, so nothing
   queued is emailed when the switch is turned on later; the unanswered transfer now opens its dashboard alert while off too
