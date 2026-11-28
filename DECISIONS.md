@@ -4908,8 +4908,10 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   it: the H3 waiting email (`public.hub_escalations_claim` → wa-automation `hubWaitingMail`, every 2 minutes through pg_cron
   `hub-inbox` → `hub_inbox_tick`, at `hub_escalate_min` = 30 minutes, to the branch's `branch` recipients — central without
   one; the social team on «السوشيال»; the admins for a test account) and the H5 complaint email (`public.hub_complaint_claim`
-  → hub-agent `hubComplaintMail`, same recipients). From the switch-off to the fix: 22 waiting emails (Airport Road 9, Shafa
-  Road 13), 0 complaint emails. The deployed functions matched the repository.
+  → hub-agent `hubComplaintMail`, same recipients). From the switch-off to the fix: 26 waiting emails by the function logs
+  (08:38–17:44 UTC; the last before the release at 17:50), 0 complaint emails, 0 unanswered-transfer emails. The deployed
+  database functions matched the repository. Released 28 Nov 2026: wa-automation v39 → v40, hub-agent v52 → v53
+  (`docs/guest-hub/releases.jsonl`), then the migration (dry run listed only it).
 - **The decision.** While the switch is OFF, NO conversation-alert email of any type goes to ANY mailbox — the branch
   mailboxes, info@, the social team, the admins of a test account. This overrides the 27 Nov 2026 escalation decision. ON:
   the info@ escalation follows 27 Nov 2026 (15 minutes with no written team reply; the `hub_escalation` recipients, else
