@@ -4936,3 +4936,28 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   dashboard alerts kept, nothing emailed after switching on; ON → the info@ escalation at 15 minutes to info@ only, the
   hub_escalation recipient in its place, the waiting and complaint emails). The older SQL tests that expect those emails
   switch it on inside their rolled-back transaction. The production switch was never changed by the session.
+
+## 2026-11-29 — Guest Hub S3c re-check: the 26 Nov approvals still hold; the full «السوشيال» lab on the current engine (Ahmed's brief, 29 Nov 2026)
+
+- Ahmed re-sent the S3c approvals of 26 Nov 2026 (the icon, the privacy section and its three preconditions, the 11 social
+  lines). All were already built and live (DECISIONS.md 2026-11-26 «Guest Hub S3c»); nothing new was built. Re-checked on
+  production, read only:
+  - **Icon:** recorded as approved and outside the brand guide on purpose (26 Nov entry).
+  - **Privacy section:** live on /policies/ and /en/policies/ (the build of commit a78e20d); «تاريخ آخر تحديث: 27 نوفمبر 2026» /
+    "Last updated 27 November 2026" — the later date is the 27 Nov change to the same section (the ad referral and the
+    automated-assistant sentence).
+  - **(a) Retention:** pg_cron `hub-retention` (02:37 UTC) and `hub-comments-retention` (03:23 UTC) run daily and succeeded on
+    27, 28 and 29 Nov; `public.hub_retention(timestamptz)` still calls wa-automation `hub-media-purge` for the media past 90 days.
+  - **(b) «احذف بياناتي» / "Delete my data":** one router for both WhatsApp numbers (`webhook.ts → route`, before the opt-out
+    words) and `social-inbound` for Instagram / Messenger; `hub-social-check` (183) and `hub-webhook-check` (154) pass. The only
+    request so far is one Instagram request (done); no WhatsApp guest has used it yet.
+  - **The 11 lines:** copy.md §4.7 and `text.generated.json` = Ahmed's final wording, word for word.
+  - **S10 still holds:** «السوشيال» audience «حسابات التجربة فقط» (both Meta channels inherit it), «التعليقات» and «الرسائل
+    الخاصة» OFF on both.
+- **The full «السوشيال» lab** (run `a8f28ac4`, 29 Nov 2026 12:07–12:15 Riyadh, hub-agent 53): **32 / 32 passed, 0 failed,
+  0 errors, no known gap, verdict pass; USD 0.67** (estimated 1.62). Started in SQL as the service role after `hub_eval_plan`
+  (`would_pass_cap` false). No mode, audience, licence or switch changed; the app was not published.
+- **Budget note for Ahmed:** the month's total counted model spend (live + lab, every input token at the full price) is about
+  USD 192 of the USD 200 monthly figure, with the live guests spending about USD 10 a day (20–28 Nov). The live cap counts the
+  live spend only (≈ USD 117), so the dashboard will not cut the assistant off; if the 200 is also the Anthropic account's real
+  credit, it may run out around 30 Nov (the real bill is lower: cache reads cost a tenth of what the counter books).
