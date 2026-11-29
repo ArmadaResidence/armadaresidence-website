@@ -47,6 +47,7 @@ import { gradeComment, labComment, type CommentExpect } from '../_shared/hub/com
 import { runComment } from '../_shared/hub/comment-run.ts';
 
 const ALERT_FROM = 'لوحة أرمادا ريزيدنس <no-reply@armadaresidence.com>';
+const TEST_SINK = 'delivered@resend.dev';
 const BUDGET_MS = 50_000;
 // «وضع الاستعداد»: a turn due later than this is left to pg_cron hub-standby (the burst is at most 3 s)
 const STANDBY_HOLD_MS = 8_000;
@@ -325,38 +326,74 @@ async function alerts(): Promise<void> {
 
 /** the credit hold (Ahmed, 29 Nov 2026): the system admin's two notices, ONCE each — «held» when the hold opens,
  *  «recovered» after a probe succeeded — by email and, inside their 24-hour window with a branch number, by WhatsApp (no
- *  template is approved for this alert, so outside the window the email alone). Nothing about a guest. */
-async function creditNotices(): Promise<void> {
-  const n = await rpc<Json>('hub_credit_notices_claim', {});
-  if (!n?.notice) return;
+ *  template is approved for this alert, so outside the window the email alone). Nothing about a guest.
+ *  `test` (qa-credit only): the TEST hold — the email to Resend's sink with «[تجربة]», the WhatsApp built and logged, never sent. */
+async function creditNotices(test = false): Promise<Json | null> {
+  const n = await rpc<Json>('hub_credit_notices_claim', test ? { p_test: true } : {});
+  if (!n?.notice) return null;
   const kind: 'held' | 'recovered' = n.notice === 'recovered' ? 'recovered' : 'held';
   const at = String(kind === 'held' ? n.started_at : n.recovered_at ?? new Date().toISOString());
   const emails = (n.emails ?? []) as string[];
-  const okMail = emails.length ? await mail(emails, hubCreditHoldMail(content, { kind, at })) : false;
+  const to = test ? (emails.length ? [TEST_SINK] : []) : emails;
+  const okMail = to.length ? await mail(to, hubCreditHoldMail(content, { kind, at, test })) : false;
   const H = (content as Json).staff_email.ar.hub_credit_hold;
   const body = String(kind === 'held' ? H.wa_held : H.wa_recovered).replace('{link}', `${String((content as Json).admin_url ?? 'https://admin.armadaresidence.com').replace(/\/$/, '')}/assistant`);
   const wa: string[] = [];
   for (const w of (n.whatsapp ?? []) as Json[]) {
     if (!w.window_expires_at || !w.from) { wa.push('no_window'); continue; }
     if (w.sending_enabled === false) { wa.push('sending_off'); continue; }
-    const r = await sendSession({ payload: textPayload(String(w.from), String(w.to), body, `credit-${n.hold_id}-${kind}-${w.recipient_id}`), windowExpiresAt: w.window_expires_at, test: false, log: null })
+    const r = await sendSession({ payload: textPayload(String(w.from), String(w.to), body, `credit-${n.hold_id}-${kind}-${w.recipient_id}`), windowExpiresAt: w.window_expires_at, test, log: null })
       .catch(() => null);
-    wa.push(r?.accepted ? 'sent' : `failed:${r?.errorCode ?? 'error'}`);
+    wa.push(r?.accepted ? (test ? 'test' : 'sent') : `failed:${r?.errorCode ?? 'error'}`);
   }
   const waLine = wa.length ? wa.join(',') : 'no_number';
-  await rpc('hub_credit_notice_finish', { p_hold: n.hold_id, p_kind: kind, p_email: emails.length ? (okMail ? 'sent' : 'failed') : 'none', p_wa: waLine })
+  const emailLine = to.length ? (okMail ? 'sent' : 'failed') : 'none';
+  await rpc('hub_credit_notice_finish', { p_hold: n.hold_id, p_kind: kind, p_email: emailLine, p_wa: waLine })
     .catch((e) => console.error('hub-agent: credit notice not recorded', String(e).slice(0, 80)));
-  console.log('hub-agent: credit notice', kind, `email=${emails.length ? (okMail ? 'sent' : 'failed') : 'none'}`, `whatsapp=${waLine}`);
+  console.log('hub-agent: credit notice', kind, `email=${emailLine}`, `whatsapp=${waLine}`, test ? 'TEST' : '');
+  return { kind, email: emailLine, whatsapp: waLine, recipients: emails.length, wa_body: test ? body : undefined };
 }
 
 /** the credit hold's probe: one tiny call every 30 minutes while the hold is open and not recovered; a success marks it
- *  recovered (the hold stays open — only «استئناف المساعد» releases it) and tells the system admin */
-async function creditProbe(model: ModelFn): Promise<void> {
-  const p = await rpc<Json>('hub_credit_probe_claim', {});
-  if (!p?.probe) return;
+ *  recovered (the hold stays open — only «استئناف المساعد» releases it) and tells the system admin.
+ *  `test` / `now` (qa-credit only): the TEST hold, at a given time (so the 30 minutes need no wait). */
+async function creditProbe(model: ModelFn, test = false, now?: string): Promise<Json | null> {
+  const p = await rpc<Json>('hub_credit_probe_claim', test ? { p_test: true, ...(now ? { p_now: now } : {}) } : {});
+  if (!p?.probe) return null;
   const r = await model({ layer: 'tag', model: 'claude-haiku-5-5', system: 'Reply with the single word: ok', user: 'ok' });
-  console.log('hub-agent: credit probe', r.ok ? 'ok' : `failed:${r.error ?? 'other'}`);
-  if (r.ok) await rpc('hub_api_credit_mark', { p_exhausted: false });
+  console.log('hub-agent: credit probe', r.ok ? 'ok' : `failed:${r.error ?? 'other'}`, test ? 'TEST' : '');
+  if (r.ok) await rpc('hub_api_credit_mark', test ? { p_exhausted: false, p_test: true } : { p_exhausted: false });
+  return { ok: r.ok, error: r.error ?? null };
+}
+
+/**
+ * The credit hold's test mode (Ahmed, 29 Nov 2026: «verify the hold end to end without spending — simulate the billing
+ * error in test mode»; scripts/hub-credit-hold-live.mjs). One step per call, on the TEST hold only — never the live one,
+ * so no unit stops; no network call to Anthropic (the error is a recorded billing answer through the real classifier;
+ * the probe's success is a stub); the emails to Resend's sink; the WhatsApp built, never sent.
+ */
+async function qaCredit(body: Json): Promise<Json> {
+  const step = String(body.step ?? '');
+  if (step === 'open') {
+    const billing = JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'There is an issue with your billing. Please check your Plans & Billing settings.' } });
+    const raw = anthropicModel('qa-credit', async () => new Response(billing, { status: 400, headers: { 'content-type': 'application/json' } }), 2000, { retries: 0 });
+    const opens: Json[] = [];
+    const watched = creditWatch(raw, async () => { opens.push(await rpc<Json>('hub_api_credit_mark', { p_exhausted: true, p_test: true })); });
+    const call: ModelCall = { layer: 'understand', model: 'claude-sonnet-5-5', system: 'qa', user: 'qa' };
+    const first = await watched(call);
+    const second = await watched(call);
+    // another process seeing the same answer: the hold is already open, nothing new
+    const again = await rpc<Json>('hub_api_credit_mark', { p_exhausted: true, p_test: true });
+    return { ok: true, errors: [first.error ?? null, second.error ?? null], opens, again };
+  }
+  if (step === 'notice') return { ok: true, notice: await creditNotices(true) };
+  if (step === 'probe') {
+    const stubOk: ModelFn = async () => ({ ok: true, text: 'ok', input_tokens: 0, output_tokens: 0, latency_ms: 1 });
+    return { ok: true, probe: await creditProbe(stubOk, true, typeof body.now === 'string' ? body.now : undefined) };
+  }
+  if (step === 'state') return { ok: true, state: await rpc<Json>('hub_credit_test_state', {}) };
+  if (step === 'clear') return { ok: true, clear: await rpc<Json>('hub_credit_test_clear', {}) };
+  return { ok: false, error: 'unknown step' };
 }
 
 /** the H6 alerts that wait for their email: a sent reply flagged wrong, a question spike (once each) */
@@ -685,6 +722,7 @@ Deno.serve(async (req) => {
     if (body.action === 'qa-eval') return json(200, { ok: true, done: await evalStep(stubModel(body.stub ?? {}), Date.now() + BUDGET_MS) });
     if (body.action === 'qa-cards') return json(200, { ok: true, done: await learnJobs(stubModel(body.stub ?? {}), Date.now() + BUDGET_MS) });
     if (body.action === 'qa-voice') return json(200, await voiceAccuracy(body));
+    if (body.action === 'qa-credit') return json(200, await qaCredit(body));
     if (body.action === 'qa-comment' && typeof body.comment === 'string') {
       // a test comment only (stored is_test by social-inbound's QA path): nothing is posted (comment-run sends in test mode)
       const r = await fetch(`${url()}/rest/v1/hub_comments?select=is_test&id=eq.${encodeURIComponent(body.comment)}`, { headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` } });

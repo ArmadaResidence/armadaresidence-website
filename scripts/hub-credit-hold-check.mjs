@@ -5,7 +5,10 @@
 //   b. the engine: a credit answer hands the conversation to the team with NO message to the guest (reply and tag turns);
 //   c. the wiring: hub-agent skips the engine on a held claim, watches every model call, probes with the raw model and
 //      sends the notices from its sweep; wa-automation watches the staff path; the copy (ui.json, copy.md §7);
-//   d. the migration: the hold table, the functions, a WHERE on every UPDATE / DELETE, no unit mode changed, no switch.
+//   d. the migration: the hold table, the functions, a WHERE on every UPDATE / DELETE, no unit mode changed, no switch;
+//   e. part 2 (20261129200000): the staff banner on every page of the dashboard for every staff user, the same sentence in
+//      the admin's alerts; the test mode (qa-credit) touches the TEST hold only, its emails to Resend's sink, its
+//      WhatsApp never sent; the live calls keep their old arguments.
 // The database side is supabase/tests/guest_hub_credit_hold.sql.
 //   node scripts/hub-credit-hold-check.mjs
 import { readFileSync } from 'node:fs';
@@ -97,6 +100,40 @@ const plan = read('scripts/check-plan.mjs');
 check(plan.includes("'hub-credit-hold-check'"), 'd the check is in FAST_CHECKS');
 const sc = read('.github/workflows/server-checks.yml');
 check((sc.match(/guest_hub_credit_hold\.sql/g) ?? []).length === 2, 'd server-checks runs guest_hub_credit_hold.sql (push and dispatch)');
+
+// ── e. part 2: the staff banner and the test mode ──
+const BANNER = 'المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع';
+const cb = read('admin/src/components/CreditBanner.tsx');
+const shell = read('admin/src/components/Shell.tsx');
+check(cb.includes(`'${BANNER}'`) && /rpc\('hub_credit_banner'\)/.test(cb) && /setInterval/.test(cb), 'e the banner: the sentence, read from hub_credit_banner, every minute');
+check(/<CreditBanner \/>\s*<UpdateBar \/>\s*<main/.test(shell), 'e the banner sits in the shell, above every page');
+check(/me\?\.role === 'admin'/.test(cb) && /data-action="credit-banner-open"/.test(cb), 'e the banner links «استئناف المساعد» for the system admin only');
+check(H && H.held.lines.some((l) => l.includes(`«${BANNER}»`)) && H.wa_held.includes(BANNER) && H.recovered.lines.some((l) => l.includes(BANNER)),
+  'e the admin alerts (email held / recovered, WhatsApp held) say the banner sentence');
+check(H && H.held.lines.concat(H.wa_held).some((l) => /أبلغ الاستقبال/.test(l)), 'e the admin alert asks to tell reception');
+const qa = agent.slice(agent.indexOf('async function qaCredit('), agent.indexOf('\n}\n', agent.indexOf('async function qaCredit(')));
+check(qa.length > 200 && !/p_test: false/.test(qa) && (qa.match(/hub_api_credit_mark/g) ?? []).length === (qa.match(/hub_api_credit_mark', \{ p_exhausted: true, p_test: true \}/g) ?? []).length,
+  'e qa-credit marks the TEST hold only');
+check(/creditNotices\(true\)/.test(qa) && /creditProbe\(stubOk, true/.test(qa) && /new Response\(billing, \{ status: 400/.test(qa) && !/fetch\('https:\/\/api\.anthropic/.test(qa),
+  'e qa-credit: the billing answer through the real classifier, no network call; the probe stubbed; the test notices');
+check(/const to = test \? \(emails\.length \? \[TEST_SINK\] : \[\]\) : emails;/.test(agent) && /windowExpiresAt: w\.window_expires_at, test, log: null/.test(agent),
+  'e a test notice: the email to Resend\'s sink, the WhatsApp built in test mode (never sent)');
+check(/rpc<Json>\('hub_credit_notices_claim', test \? \{ p_test: true \} : \{\}\)/.test(agent) && /rpc\('hub_api_credit_mark', test \? \{ p_exhausted: false, p_test: true \} : \{ p_exhausted: false \}\)/.test(agent),
+  'e the live path passes no p_test (works before and after part 2)');
+check(/body\.action === 'qa-credit'/.test(agent.slice(agent.indexOf("const test = req.headers.get('x-armada-test')"), agent.indexOf("const token = req.headers.get('x-armada-agent')"))),
+  'e qa-credit only behind the test token');
+const mig2 = read('supabase/migrations/20261129200000_guest_hub_credit_banner.sql');
+const code2 = mig2.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+for (const fn of ['public.hub_credit_banner', 'internal.hub_credit_hold_of', 'public.hub_credit_test_clear', 'public.hub_credit_test_state']) check(code2.includes(`create or replace function ${fn}(`), `e part 2 defines ${fn}`);
+for (const fn of ['public.hub_api_credit_mark(boolean)', 'public.hub_credit_probe_claim(timestamptz)', 'public.hub_credit_notices_claim(timestamptz)'])
+  check(code2.includes(`drop function ${fn};`), `e part 2 replaces ${fn} (no two signatures for PostgREST)`);
+check(/\(internal\.me\(\)\)\.user_id is null then raise exception 'not allowed'/.test(code2) && /grant execute on function public\.hub_credit_banner\(\) to authenticated/.test(code2),
+  'e the banner: any signed-in staff user, nobody else');
+check(/released_at is null and is_test returning id/.test(code2), 'e the test clear releases the TEST hold only');
+const bad2 = code2.split(';').map((x) => x.trim()).filter((x) => /\b(update|delete from)\s+public\./i.test(x) && !/\bwhere\b/i.test(x));
+check(bad2.length === 0 && !/assistant_mode\s*=/.test(code2) && !/update public\.settings/i.test(code2), 'e part 2: a WHERE on every UPDATE, no mode or switch changed');
+const live = read('scripts/hub-credit-hold-live.mjs');
+check(/--production/.test(live) && /x-armada-test/.test(live) && /'clear'/.test(live) && !/console\.log\([^)]*TOKEN/.test(live), 'e the live test script: --production only, the test token, always clears');
 
 if (fails.length) {
   for (const f of fails) console.log(`✗ ${f}`);

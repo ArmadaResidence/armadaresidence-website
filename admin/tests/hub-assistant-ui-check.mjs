@@ -120,6 +120,8 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
         // the credit hold (29 Nov 2026): open, not yet recovered
         if (fn === 'hub_credit_status') return ok({ held: true, started_at: '2026-11-29T09:00:00Z', reason: 'credit', last_probe_at: '2026-11-29T09:30:00Z', probes: 1, recovered_at: null,
           held_email: 'sent', held_wa: 'no_window', recovered_email: null, recovered_wa: null, system_admin: role === 'admin' });
+        // the staff banner (29 Nov 2026, part 2): every staff user reads the hold
+        if (fn === 'hub_credit_banner') return ok({ held: true, started_at: '2026-11-29T09:00:00Z' });
         if (fn === 'hub_credit_release') return ok({ ok: true, batch_id: id(903), hold_id: id(904) });
         if (fn === 'hub-admin' && body?.action === 'update_webhook_events') return ok({ ok: true, added: ['whatsapp.smb.message.echoes', 'whatsapp.phone_number.quality_updated'], events: [] });
         // H3: the page reads the endpoint's events from YCloud on load (GET only, recorded by the server)
@@ -199,6 +201,9 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
       // the credit hold (29 Nov 2026): the card for every viewer; «استئناف المساعد» for the system admin only
       await page.locator('[data-credit-hold="held"]').waitFor({ timeout: 10000 }).catch(() => {});
       check(await page.locator('[data-credit-hold="held"]').isVisible(), `${tag}: the credit hold's card is on screen`);
+      const banner = page.locator('[data-credit-banner]');
+      check(await banner.isVisible() && (await banner.innerText()).includes('المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع'), `${tag}: the staff banner «المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع» above the page`);
+      check((await page.locator('[data-action="credit-banner-open"]').count()) === (role === 'admin' ? 1 : 0), `${tag}: the banner's «استئناف المساعد» link for the system admin only`);
       check((await page.locator('[data-action="credit-release"]').count()) === (role === 'admin' ? 1 : 0), `${tag}: «استئناف المساعد» for the system admin only`);
       if (role === 'admin' && scheme === 'light') {
         await page.locator('[data-action="credit-release"]').click();

@@ -5008,3 +5008,35 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   bookings") and published in commit dbe82b5 (27 Nov 2026 17:14), entry «Switched on, the messaging privacy sentences
   published». The auto-reply sentence states that replies may be automated, on the policy page only — Ahmed noted it
   conflicts with S2 («no statement that replies are automated»); **nothing changed, his decision is pending.**
+
+## 2026-11-29 — Guest Hub: the credit hold — the staff banner and the test mode; S12; recording approvals (Ahmed, 29 Nov 2026)
+
+- **Migration 1 applied by Ahmed** (29 Nov 2026: `db push` listed only `20261129100000_guest_hub_credit_hold`; "Finished
+  supabase db push").
+- **The staff banner (Ahmed, 29 Nov 2026 in chat):** while a credit hold is open, EVERY signed-in staff user's dashboard
+  (every unit, branch and role — reception included) shows «المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع» above
+  the page (`admin/src/components/CreditBanner.tsx` in the shell; read on load, every minute and when the tab comes back;
+  the system admin also gets the link «استئناف المساعد»). The dashboard has no English; Ahmed's English line "The
+  assistant is paused — reply to guests from the branch phone" is recorded in copy.md §7. Migration
+  `20261129200000_guest_hub_credit_banner`: `public.hub_credit_banner()` — any staff session (`internal.me()`), held and
+  since only.
+- **The admin alert says the same sentence** and asks to tell reception (email held and recovered, WhatsApp held — the
+  session's wording around Ahmed's sentence; **awaiting Ahmed's approval**).
+- **The test mode** (Ahmed: «verify the hold end to end without spending — simulate the billing error in test mode»): the
+  same migration gives the hold's functions `p_test` (a TEST hold, `is_test`, which no unit and no banner ever reads) and
+  `hub_credit_test_clear` / `hub_credit_test_state` (service role); hub-agent's QA action `qa-credit` (the test token)
+  runs open → held notice → probe → recovered notice → clear on the test hold, with a recorded billing answer through the
+  real classifier (no call to Anthropic), the emails to Resend's sink and the WhatsApp built, never sent;
+  `node scripts/hub-credit-hold-live.mjs --production`. The live path keeps its old arguments (it works before and after
+  the migration).
+- Checks: `hub-credit-hold-check` (block e), `guest_hub_credit_hold.sql` B and T, `hub-assistant-ui-check` (the banner,
+  its link for the system admin only).
+- **S12 (Ahmed, 29 Nov 2026 in chat):** the automated-assistant sentence stays on /policies/ only («وقد تصلك بعض الردود
+  من مساعد آلي، ويتابع فريقنا المحادثة ويتدخل عند الحاجة.» / "Some replies may come from an automated assistant; our team
+  follows the conversation and steps in when needed."). Nothing changes in the chat; **S2 still applies to conversations**
+  (nothing in a conversation says a reply is automated). **For later:** if WhatsApp-ad data is ever sent to an ad
+  platform (Meta CAPI or any other), the ads sentence ("we do not send them to any ad platform") must be changed and
+  approved by Ahmed first.
+- **Recording approvals (Ahmed, 29 Nov 2026 in chat — a standing rule):** a guest-facing or legal text is recorded as
+  approved by Ahmed ONLY with where and when he approved it (e.g. «Ahmed, 29 Nov 2026 in chat»); otherwise it is
+  recorded as «awaiting approval». A session never writes «approved» from its own reading of an earlier session.

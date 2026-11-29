@@ -6,6 +6,9 @@
 --       «التقارير» number with the WhatsApp window and its channel when one is open;
 --   P — the probe every 30 minutes while not recovered; a success marks it recovered, the hold stays open;
 --   R — only the system admin releases it («استئناف المساعد»), audited; nothing switches back by itself;
+--   B — the staff banner (20261129200000): every signed-in staff user reads the hold (reception included), nobody else;
+--   T — the test mode (20261129200000): a TEST hold never stops a unit or shows the banner; its notices, probe and
+--       recovery run apart from the live hold; hub_credit_test_clear releases the test hold only;
 --   X — the privileges.
 -- Everything happens INSIDE this transaction, which is ROLLED BACK. Every address is *.invalid.
 -- CI: .github/workflows/server-checks.yml (local database).
@@ -60,11 +63,12 @@ $$;
 
 -- ── fixtures: the assistant on, budgets set, the two branch units and «السوشيال» in «يرد تلقائيًا» (the gates bypassed
 -- inside this transaction only — the triggers disabled around the two updates, as guest_hub_standby.sql) ──
-insert into _ids values ('admin', gen_random_uuid()), ('mgr', gen_random_uuid());
-insert into auth.users (id, email, aud, role) select id, k || '@sql-credithold.qa.invalid', 'authenticated', 'authenticated' from _ids where k in ('admin', 'mgr');
+insert into _ids values ('admin', gen_random_uuid()), ('mgr', gen_random_uuid()), ('rec', gen_random_uuid()), ('stranger', gen_random_uuid());
+insert into auth.users (id, email, aud, role) select id, k || '@sql-credithold.qa.invalid', 'authenticated', 'authenticated' from _ids where k in ('admin', 'mgr', 'rec', 'stranger');
 insert into public.staff (user_id, full_name, role, branch, active) values
   (pg_temp._id('admin'), 'QA hold admin', 'admin', null, true),
-  (pg_temp._id('mgr'), 'QA hold management', 'management', null, true);
+  (pg_temp._id('mgr'), 'QA hold management', 'management', null, true),
+  (pg_temp._id('rec'), 'QA hold reception', 'reception', 'airport-road', true);
 insert into public.staff_permissions (user_id, section, level) values
   (pg_temp._id('admin'), 'assistant', 'edit'), (pg_temp._id('mgr'), 'assistant', 'edit')
 on conflict (user_id, section) do update set level = excluded.level;
@@ -169,13 +173,74 @@ select pg_temp._save('m3', public.hub_api_credit_mark(true));
 select pg_temp._root();
 select pg_temp._check('R5 a new credit answer after the release opens a new hold', (pg_temp._j('m3') ->> 'new_hold')::boolean);
 
+
+-- ══ B — the staff banner: every signed-in staff user, nobody else ══
+select pg_temp._as('rec');
+select pg_temp._save('b1', public.hub_credit_banner());
+select pg_temp._fails('B0 reception has no «إعدادات المساعد» status', $$select public.hub_credit_status()$$, '42501');
+select pg_temp._as('stranger');
+select pg_temp._fails('B2 a signed-in user who is not staff reads nothing', $$select public.hub_credit_banner()$$, '42501');
+select pg_temp._root();
+select pg_temp._check('B1 reception (one branch, no assistant permission) sees the hold: held and since, nothing else',
+  (pg_temp._j('b1') ->> 'held')::boolean and pg_temp._j('b1') ->> 'started_at' is not null and (select count(*) = 2 from jsonb_object_keys(pg_temp._j('b1'))), pg_temp._j('b1')::text);
+select pg_temp._as('admin');
+select pg_temp._save('r2', public.hub_credit_release());
+select pg_temp._as('rec');
+select pg_temp._save('b3', public.hub_credit_banner());
+select pg_temp._root();
+select pg_temp._check('B3 released: the banner goes for everyone', not (pg_temp._j('b3') ->> 'held')::boolean, pg_temp._j('b3')::text);
+
+-- ══ T — the test mode: a TEST hold never stops a unit ══
+select pg_temp._service();
+select pg_temp._save('t1', public.hub_api_credit_mark(true, true));
+select pg_temp._save('t2', public.hub_api_credit_mark(true, true));
+select pg_temp._root();
+select pg_temp._check('T1 a test credit answer opens ONE test hold, no live one',
+  (pg_temp._j('t1') ->> 'new_hold')::boolean and not (pg_temp._j('t2') ->> 'new_hold')::boolean
+  and (select count(*) = 1 from public.hub_credit_holds where released_at is null and is_test)
+  and (select count(*) = 0 from public.hub_credit_holds where released_at is null and not is_test));
+select pg_temp._check('T2 … every unit still active, the budget not held by it',
+  (select bool_and((internal.hub_assistant_state(u) ->> 'active')::boolean) from public.hub_units u where u.key in ('airport-road', 'shafa-road', 'social'))
+  and not (internal.hub_budget_state() ->> 'credit_hold')::boolean);
+select pg_temp._as('rec');
+select pg_temp._save('t3', public.hub_credit_banner());
+select pg_temp._root();
+select pg_temp._check('T3 … no staff banner for a test hold', not (pg_temp._j('t3') ->> 'held')::boolean);
+select pg_temp._service();
+select pg_temp._save('tl', public.hub_credit_notices_claim(now()));
+select pg_temp._save('tn1', public.hub_credit_notices_claim(now(), true));
+select pg_temp._save('tn2', public.hub_credit_notices_claim(now(), true));
+select pg_temp._save('tp0', public.hub_credit_probe_claim(now(), true));
+select pg_temp._save('tp1', public.hub_credit_probe_claim(now() + interval '31 minutes', true));
+select pg_temp._save('tok', public.hub_api_credit_mark(false, true));
+select pg_temp._save('tn3', public.hub_credit_notices_claim(now(), true));
+select pg_temp._save('ts', public.hub_credit_test_state());
+select pg_temp._save('tc', public.hub_credit_test_clear());
+select pg_temp._save('tc2', public.hub_credit_test_clear());
+select pg_temp._root();
+select pg_temp._check('T4 the live claim hands nothing; the test claim hands the held notice once (is_test)',
+  pg_temp._j('tl') ->> 'notice' is null and pg_temp._j('tn1') ->> 'notice' = 'held' and (pg_temp._j('tn1') ->> 'is_test')::boolean and pg_temp._j('tn2') ->> 'notice' is null,
+  pg_temp._j('tn1')::text);
+select pg_temp._check('T5 the test probe waits 30 minutes, then one; the stubbed success marks it recovered; the recovered notice once',
+  not (pg_temp._j('tp0') ->> 'probe')::boolean and (pg_temp._j('tp1') ->> 'probe')::boolean and (pg_temp._j('tok') ->> 'recovered')::boolean
+  and pg_temp._j('tn3') ->> 'notice' = 'recovered');
+select pg_temp._check('T6 the QA state: test open and recovered, no live hold, the live budget not held',
+  (pg_temp._j('ts') ->> 'test_open')::boolean and (pg_temp._j('ts') ->> 'recovered')::boolean and not (pg_temp._j('ts') ->> 'live_open')::boolean
+  and not (pg_temp._j('ts') ->> 'budget_credit_hold')::boolean, pg_temp._j('ts')::text);
+select pg_temp._check('T7 the clear releases the test hold only, once',
+  (pg_temp._j('tc') ->> 'released')::boolean and not (pg_temp._j('tc2') ->> 'released')::boolean
+  and (select count(*) = 0 from public.hub_credit_holds where released_at is null));
+
 -- ══ X — the privileges ══
 select pg_temp._check('X1 staff cannot open, probe, claim or finish the notices',
-  not has_function_privilege('authenticated', 'public.hub_api_credit_mark(boolean)', 'execute')
-  and not has_function_privilege('authenticated', 'public.hub_credit_probe_claim(timestamptz)', 'execute')
-  and not has_function_privilege('authenticated', 'public.hub_credit_notices_claim(timestamptz)', 'execute')
+  not has_function_privilege('authenticated', 'public.hub_api_credit_mark(boolean, boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.hub_credit_probe_claim(timestamptz, boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.hub_credit_notices_claim(timestamptz, boolean)', 'execute')
   and not has_function_privilege('authenticated', 'public.hub_credit_notice_finish(uuid, text, text, text)', 'execute')
-  and not has_function_privilege('anon', 'public.hub_credit_release()', 'execute'));
+  and not has_function_privilege('authenticated', 'public.hub_credit_test_clear()', 'execute')
+  and not has_function_privilege('authenticated', 'public.hub_credit_test_state()', 'execute')
+  and not has_function_privilege('anon', 'public.hub_credit_release()', 'execute')
+  and not has_function_privilege('anon', 'public.hub_credit_banner()', 'execute'));
 select pg_temp._check('X2 no direct write on the holds for staff',
   not has_table_privilege('authenticated', 'public.hub_credit_holds', 'insert') and not has_table_privilege('authenticated', 'public.hub_credit_holds', 'update'));
 
