@@ -1671,17 +1671,21 @@ ${para(L, M.footer)}`,
 const hubDay = (at: string | Date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)).replace(/-/g, '');
 const hubAdmin = (c: Content, path: string) => `${String(c.admin_url ?? 'https://admin.armadaresidence.com').replace(/\/$/, '')}${path}`;
-function hubPlainMail(c: Content, subject: string, lines: string[], url: string, label: string): Mail {
+function hubPlainMail(c: Content, subject: string, lines: string[], url: string, label: string, link?: { label: string; url: string }): Mail {
   const L: Locale = 'ar';
+  // an optional link on its own line after the text (the credit hold's billing page — Ahmed, 29 Nov 2026)
+  const linkHtml = link
+    ? `\n<p class="t-ink" style="margin:0 0 14px; font-family:${FONT[L]}; font-size:16px; line-height:26px; color:${INK};">${esc(link.label)} <a href="${esc(link.url)}" dir="ltr" style="unicode-bidi:isolate; direction:ltr; color:#8A6239; text-decoration:underline;">${esc(link.url)}</a></p>`
+    : '';
   const inner = section(
     L,
     `${headline(L, lines[0])}
-${lines.slice(1).map((l) => para(L, l)).join('\n')}
+${lines.slice(1).map((l) => para(L, l)).join('\n')}${linkHtml}
 <div style="height:18px; line-height:18px; font-size:0;">&nbsp;</div>
 ${buttons(L, [button(L, url, label, 'bronze')])}`,
   );
   const html = doc({ lang: 'ar', title: subject, preheader: lines[0], body: header(c, undefined, true) + card(inner) + footer(c, ['ar']), print: true });
-  const text = [...lines, '', `${label}: ${url}`, '', legalText(c, 'ar')].join('\n');
+  const text = [...lines, ...(link ? [`${link.label} ${link.url}`] : []), '', `${label}: ${url}`, '', legalText(c, 'ar')].join('\n');
   return { subject, html, text };
 }
 
@@ -1740,7 +1744,8 @@ export function hubCreditHoldMail(c: Content, d: { kind: 'held' | 'recovered'; a
   const D = c.staff_email.ar.deploy_alert;
   const K = d.kind === 'held' ? M.held : M.recovered;
   const subject = `${d.test ? D.test_prefix : ''}${fill(K.subject, { yyyymmdd: hubDay(d.at) })}`;
-  return hubPlainMail(c, subject, K.lines as string[], hubAdmin(c, '/assistant'), M.button);
+  const link = d.kind === 'held' && M.held.billing_url ? { label: String(M.held.billing_label), url: String(M.held.billing_url) } : undefined;
+  return hubPlainMail(c, subject, K.lines as string[], hubAdmin(c, '/assistant'), M.button, link);
 }
 
 /** «ميزانية المساعد» (copy.md §7, the session's wording): at the alert percentage and at the cap, once per budget and period */

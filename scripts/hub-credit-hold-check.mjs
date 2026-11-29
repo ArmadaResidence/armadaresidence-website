@@ -135,6 +135,22 @@ check(bad2.length === 0 && !/assistant_mode\s*=/.test(code2) && !/update public\
 const live = read('scripts/hub-credit-hold-live.mjs');
 check(/--production/.test(live) && /x-armada-test/.test(live) && /'clear'/.test(live) && !/console\.log\([^)]*TOKEN/.test(live), 'e the live test script: --production only, the test token, always clears');
 
+// ── f. Ahmed's approval of the texts (29 Nov 2026, the planning chat) with his two edits ──
+const BILL = 'https://console.anthropic.com/settings/billing';
+check(H && !H.held.lines[0].includes('مرة واحدة') && H.held.lines[0] === 'رفضت أنثروبيك طلبات المساعد بسبب الرصيد أو الفوترة أو حد الاستخدام، فأوقفنا المساعد في كل الوحدات.',
+  'f edit a: the hold email\'s first line without «مرة واحدة»');
+check(H && H.held.billing_label === 'لشحن الرصيد:' && H.held.billing_url === BILL, 'f edit b: the billing link of the hold email');
+check(H && H.wa_held.endsWith(`للاستئناف بعد شحن الرصيد: {link}\nلشحن الرصيد: ${BILL}`), 'f edit b: the billing link on its own line in the hold WhatsApp, after the topping-up sentence');
+check(H && !JSON.stringify(H.recovered).includes(BILL), 'f the recovered notice unchanged (no billing link)');
+check(H && /approved by Ahmed in the planning chat on 29 Nov 2026/.test(H._note) && /approved by Ahmed in the planning chat on 29 Nov 2026/.test(copy), 'f the approval recorded with its date and place (ui.json, copy.md)');
+const gen = JSON.parse(read('supabase/functions/booking-request/content.generated.json'));
+const { hubCreditHoldMail } = await import('../supabase/functions/booking-request/email.ts');
+const mh = hubCreditHoldMail(gen, { kind: 'held', at: '2026-11-29T09:00:00Z' });
+const mr = hubCreditHoldMail(gen, { kind: 'recovered', at: '2026-11-29T09:00:00Z' });
+check(mh.html.includes(`<a href="${BILL}"`) && mh.text.includes(`لشحن الرصيد: ${BILL}`), 'f the hold email carries the billing link (HTML and text)');
+check(!mr.html.includes(BILL) && !mr.text.includes(BILL), 'f the recovered email has no billing link');
+check(mh.html.includes('رد على الضيوف من جوال الفرع'), 'f the hold email says the banner sentence');
+
 if (fails.length) {
   for (const f of fails) console.log(`✗ ${f}`);
   console.log(`hub-credit-hold-check: ${fails.length} of ${n} failed`);

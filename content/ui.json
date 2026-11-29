@@ -600,15 +600,17 @@
         "button": "فتح إعدادات المساعد"
       },
       "hub_credit_hold": {
-        "_note": "Guest Hub — the credit hold (Ahmed's brief, 29 Nov 2026; copy.md §7 — the session's wording, awaiting Ahmed's approval; the banner sentence «المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع» is Ahmed's, 29 Nov 2026 in chat): Anthropic refused for the credit, billing or a usage limit → every unit stops, no guest gets a reply, messages are still recorded, every staff user's dashboard shows the banner; the system admin(s) by email and WhatsApp ONCE when it opens and ONCE when a probe succeeds; only «استئناف المساعد» resumes.",
+        "_note": "Guest Hub — the credit hold (Ahmed's brief, 29 Nov 2026; copy.md §7): approved by Ahmed in the planning chat on 29 Nov 2026, with his two edits («مرة واحدة» removed from the hold email's first line; the billing link on its own line in the hold email and WhatsApp). Anthropic refused for the credit, billing or a usage limit → every unit stops, no guest gets a reply, messages are still recorded, every staff user's dashboard shows the banner; the system admin(s) by email and WhatsApp ONCE when it opens and ONCE when a probe succeeds; only «استئناف المساعد» resumes.",
         "held": {
           "subject": "المساعد متوقف مؤقتًا — رصيد أنثروبيك — AR-HUB-{yyyymmdd}",
           "lines": [
-            "رفضت أنثروبيك طلبات المساعد بسبب الرصيد أو الفوترة أو حد الاستخدام، فأوقفنا المساعد في كل الوحدات مرة واحدة.",
+            "رفضت أنثروبيك طلبات المساعد بسبب الرصيد أو الفوترة أو حد الاستخدام، فأوقفنا المساعد في كل الوحدات.",
             "يظهر الآن في لوحة كل الموظفين: «المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع». أبلغ الاستقبال أن يرد على الضيوف من جوال الفرع.",
             "لا يصل للضيوف أي رد من المساعد الآن، وما زالت رسائلهم تُسجَّل في «المحادثات».",
             "نجرّب الاتصال بأنثروبيك كل 30 دقيقة ونبلغك عندما يعود، ولا يعود المساعد للعمل إلا عندما تضغط «استئناف المساعد» في إعدادات المساعد."
-          ]
+          ],
+          "billing_label": "لشحن الرصيد:",
+          "billing_url": "https://console.anthropic.com/settings/billing"
         },
         "recovered": {
           "subject": "عاد الاتصال بأنثروبيك — المساعد ما زال متوقفًا — AR-HUB-{yyyymmdd}",
@@ -617,7 +619,7 @@
             "المساعد ما زال متوقفًا في كل الوحدات، وما زالت لوحة الموظفين تعرض «المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع» حتى تضغط «استئناف المساعد» في إعدادات المساعد."
           ]
         },
-        "wa_held": "تنبيه من مركز الضيوف: المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع. رفضت أنثروبيك طلبات المساعد بسبب الرصيد أو الفوترة أو حد الاستخدام، فأوقفنا المساعد في كل الوحدات، وما زالت الرسائل تُسجَّل في «المحادثات». أبلغ الاستقبال أن يرد على الضيوف من جوال الفرع. للاستئناف بعد شحن الرصيد: {link}",
+        "wa_held": "تنبيه من مركز الضيوف: المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع. رفضت أنثروبيك طلبات المساعد بسبب الرصيد أو الفوترة أو حد الاستخدام، فأوقفنا المساعد في كل الوحدات، وما زالت الرسائل تُسجَّل في «المحادثات». أبلغ الاستقبال أن يرد على الضيوف من جوال الفرع. للاستئناف بعد شحن الرصيد: {link}\nلشحن الرصيد: https://console.anthropic.com/settings/billing",
         "wa_recovered": "تنبيه من مركز الضيوف: عاد الاتصال بأنثروبيك، والمساعد ما زال متوقفًا في كل الوحدات، والاستقبال ما زال يرد من جوال الفرع، حتى تضغط «استئناف المساعد»: {link}",
         "button": "فتح إعدادات المساعد"
       },
