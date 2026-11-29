@@ -60,6 +60,8 @@ try {
   check(n1?.kind === 'held' && n1.email === 'sent', '2 the held notice: the email accepted (Resend sink)', n1);
   check(typeof n1?.whatsapp === 'string' && n1.whatsapp.split(',').every((w) => ['test', 'no_window', 'sending_off', 'no_number'].includes(w)), '2 … the WhatsApp built in test mode or no window — never sent', n1?.whatsapp);
   check(typeof n1?.wa_body === 'string' && n1.wa_body.includes('المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع') && n1.wa_body.includes('/assistant'), '2 … the WhatsApp text says the banner sentence and links «إعدادات المساعد»', n1?.wa_body);
+  check(typeof n1?.wa_body === 'string' && n1.wa_body.endsWith('\nلشحن الرصيد: https://console.anthropic.com/settings/billing') && !n1.wa_body.includes('مرة واحدة'),
+    '2 … the billing link on its own line (Ahmed\'s edit, 29 Nov 2026)', n1?.wa_body);
   const n2 = (await step('notice')).notice;
   check(n2 === null, '2 … ONCE (a second claim hands nothing)', n2);
 

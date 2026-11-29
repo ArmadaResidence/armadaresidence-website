@@ -5047,3 +5047,27 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   Deno, staff path). Production read-only: migration 1 applied, no hold, `hub_agent_kick` watches the holds. **Migration 2
   (`20261129200000_guest_hub_credit_banner`) waits for Ahmed's `db push`** (the dry run lists only it); until then the
   banner reads nothing (no banner) and `qa-credit` cannot run — the live path works either way.
+
+## 2026-11-29 — Guest Hub: the credit hold — tested on production, the alert texts approved, the session closed
+
+- **Migration 2 applied by Ahmed** (29 Nov 2026: `db push` listed only `20261129200000_guest_hub_credit_banner`).
+- **The production test** (`node scripts/hub-credit-hold-live.mjs --production`, a TEST hold only — no unit stopped, no
+  staff banner, no call to Anthropic, the emails to Resend's sink, the WhatsApp built and never sent), first run 21:32:25–
+  21:32:30 Riyadh, 15/15: the billing answer read as `credit` twice → ONE test hold at 21:32:26 (a second answer opened
+  none; no live hold; the live budget not held) → the held notice at 21:32:27 (email accepted by the sink; WhatsApp
+  `no_window` — the system admin had not written to a branch number in the last 24 hours, so the WhatsApp is not sent
+  even in production; its text checked) and only once → no probe before 30 minutes, one at a simulated +31 minutes
+  (22:03:28) whose stubbed success marked it recovered at 21:32:28 → the recovered notice at 21:32:28, once → released at
+  21:32:29. Second run on hub-agent v55 at 21:36:39–21:36:45, 16/16 (the billing link checked). After both: 2 test holds,
+  both released; 0 live holds ever; Airport Road, Shafa Road and «السوشيال» still «يرد تلقائيًا».
+- **The admin alert texts (copy.md §7): approved by Ahmed in the planning chat on 29 Nov 2026**, with two edits: (a) the
+  hold email's first line without «مرة واحدة»; (b) «لشحن الرصيد: https://console.anthropic.com/settings/billing» on its
+  own line in the hold email (a link) and the hold WhatsApp, after the topping-up sentence. Everything else as written;
+  the recovered texts unchanged.
+- **Final versions:** hub-agent **v55** (commit 8072a2d, bundle d4e7ea7111d6); wa-automation **v41** (commit 85ec6c1,
+  bundle 5cd6e6a15732); the dashboard from 85ec6c1 (admin run 46293121909 — no dashboard change after it); migrations
+  `20261129100000` and `20261129200000` applied.
+- **Rollback points:** hub-agent → `node scripts/fn-release.mjs --rollback 85ec6c1 hub-agent` (v54, the texts before the
+  approval) or `--rollback 75d89f4 hub-agent wa-automation` (before the hold). The old code works on the new database (it
+  calls the hold's functions with their old arguments) but a hold it opens would stay until «استئناف المساعد». The
+  migrations have no down migration; a database rollback is a new migration.
