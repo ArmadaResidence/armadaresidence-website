@@ -5040,3 +5040,10 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
 - **Recording approvals (Ahmed, 29 Nov 2026 in chat — a standing rule):** a guest-facing or legal text is recorded as
   approved by Ahmed ONLY with where and when he approved it (e.g. «Ahmed, 29 Nov 2026 in chat»); otherwise it is
   recorded as «awaiting approval». A session never writes «approved» from its own reading of an earlier session.
+- **Released 29 Nov 2026 (commit 85ec6c1):** hub-agent v53 → v54 (bundle 9f65c1426fa5), wa-automation v40 → v41 (bundle
+  5cd6e6a15732) — `docs/guest-hub/releases.jsonl`; rollback point = the previous release, `--rollback 75d89f4 hub-agent
+  wa-automation` (the conversation-alert switch, 28 Nov 2026; 36ca587 was never released alone). The dashboard deployed (admin run
+  46293121909: build, deploy, verify green). Server checks on 85ec6c1 green (SQL incl. guest_hub_credit_hold.sql B / T,
+  Deno, staff path). Production read-only: migration 1 applied, no hold, `hub_agent_kick` watches the holds. **Migration 2
+  (`20261129200000_guest_hub_credit_banner`) waits for Ahmed's `db push`** (the dry run lists only it); until then the
+  banner reads nothing (no banner) and `qa-credit` cannot run — the live path works either way.
