@@ -29,12 +29,12 @@
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { interactivePayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { pageToken as metaPageToken, sendHub as metaSend, typing as metaTyping } from '../_shared/hub/meta.ts';
-import { hubApiCreditMail, hubBudgetMail, hubComplaintMail, hubHandoffMail, hubFlaggedMail, hubModelErrorMail, hubSpikeMail, hubVoiceCapMail, longDate, partnerNotification, type PartnerMail } from '../booking-request/email.ts';
+import { hubApiCreditMail, hubBudgetMail, hubCreditHoldMail, hubComplaintMail, hubHandoffMail, hubFlaggedMail, hubModelErrorMail, hubSpikeMail, hubVoiceCapMail, longDate, partnerNotification, type PartnerMail } from '../booking-request/email.ts';
 import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
-import { anthropicModel, costOf, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
+import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed } from '../_shared/hub/copy.ts';
 import { claimOf, engineVersion, freshState, runItem } from '../_shared/hub/eval.ts';
@@ -323,6 +323,42 @@ async function alerts(): Promise<void> {
   }
 }
 
+/** the credit hold (Ahmed, 29 Nov 2026): the system admin's two notices, ONCE each — «held» when the hold opens,
+ *  «recovered» after a probe succeeded — by email and, inside their 24-hour window with a branch number, by WhatsApp (no
+ *  template is approved for this alert, so outside the window the email alone). Nothing about a guest. */
+async function creditNotices(): Promise<void> {
+  const n = await rpc<Json>('hub_credit_notices_claim', {});
+  if (!n?.notice) return;
+  const kind: 'held' | 'recovered' = n.notice === 'recovered' ? 'recovered' : 'held';
+  const at = String(kind === 'held' ? n.started_at : n.recovered_at ?? new Date().toISOString());
+  const emails = (n.emails ?? []) as string[];
+  const okMail = emails.length ? await mail(emails, hubCreditHoldMail(content, { kind, at })) : false;
+  const H = (content as Json).staff_email.ar.hub_credit_hold;
+  const body = String(kind === 'held' ? H.wa_held : H.wa_recovered).replace('{link}', `${String((content as Json).admin_url ?? 'https://admin.armadaresidence.com').replace(/\/$/, '')}/assistant`);
+  const wa: string[] = [];
+  for (const w of (n.whatsapp ?? []) as Json[]) {
+    if (!w.window_expires_at || !w.from) { wa.push('no_window'); continue; }
+    if (w.sending_enabled === false) { wa.push('sending_off'); continue; }
+    const r = await sendSession({ payload: textPayload(String(w.from), String(w.to), body, `credit-${n.hold_id}-${kind}-${w.recipient_id}`), windowExpiresAt: w.window_expires_at, test: false, log: null })
+      .catch(() => null);
+    wa.push(r?.accepted ? 'sent' : `failed:${r?.errorCode ?? 'error'}`);
+  }
+  const waLine = wa.length ? wa.join(',') : 'no_number';
+  await rpc('hub_credit_notice_finish', { p_hold: n.hold_id, p_kind: kind, p_email: emails.length ? (okMail ? 'sent' : 'failed') : 'none', p_wa: waLine })
+    .catch((e) => console.error('hub-agent: credit notice not recorded', String(e).slice(0, 80)));
+  console.log('hub-agent: credit notice', kind, `email=${emails.length ? (okMail ? 'sent' : 'failed') : 'none'}`, `whatsapp=${waLine}`);
+}
+
+/** the credit hold's probe: one tiny call every 30 minutes while the hold is open and not recovered; a success marks it
+ *  recovered (the hold stays open — only «استئناف المساعد» releases it) and tells the system admin */
+async function creditProbe(model: ModelFn): Promise<void> {
+  const p = await rpc<Json>('hub_credit_probe_claim', {});
+  if (!p?.probe) return;
+  const r = await model({ layer: 'tag', model: 'claude-haiku-5-5', system: 'Reply with the single word: ok', user: 'ok' });
+  console.log('hub-agent: credit probe', r.ok ? 'ok' : `failed:${r.error ?? 'other'}`);
+  if (r.ok) await rpc('hub_api_credit_mark', { p_exhausted: false });
+}
+
 /** the H6 alerts that wait for their email: a sent reply flagged wrong, a question spike (once each) */
 async function labAlerts(): Promise<void> {
   let a: Json;
@@ -452,6 +488,13 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
     await sleep(wait);
   }
   if (!claim?.claimed) return 'not_claimed';
+  // the credit hold (Ahmed, 29 Nov 2026): a turn claimed while the hold is open makes no model call and sends nothing — the
+  // conversation goes to the team silently (api_credit is never alertable); the message itself is already stored
+  if (claim.budget?.credit_hold) {
+    await rpc('hub_turn_finish', { p_turn: turnId, p: { status: 'skipped', error: 'api_credit', models: [], guard_refusals: [], topics: [], failed: 'keep',
+      ...(claim.turn?.kind === 'reply' ? { state: 'human', reason: 'api_credit' } : {}), messages: [] } }).catch((e) => console.error('hub-agent: held turn not finished', String(e).slice(0, 80)));
+    return 'credit_hold';
+  }
   // reply speed (Ahmed, 15 Nov 2026): «يكتب…» (it also marks the guest's message read — YCloud's typing indicator) the
   // moment a live reply turn starts, beside the model calls; never for a test, a draft («بموافقة الفريق»), a turn that
   // only tags (the team is on it), a closed window or a number whose sending is off
@@ -491,9 +534,8 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   }
   if (outcome.credit === 'exhausted') {
     const r = await rpc<Json>('hub_api_credit_mark', { p_exhausted: true }).catch(() => null);
-    if (r?.new_alert) console.error('hub-agent: the Claude API credit is exhausted — every conversation goes to staff');
-  } else if (outcome.credit === 'ok' && claim.budget?.api_credit) {
-    await rpc('hub_api_credit_mark', { p_exhausted: false }).catch(() => null);
+    if (r?.new_hold) console.error('hub-agent: the Claude API credit is exhausted — the credit hold is open, every unit stopped');
+    await creditNotices().catch((e) => console.error('hub-agent: credit notice', String(e).slice(0, 80)));
   }
   // H9: the guest answered this morning's departure check in words («بمدد يومين», «طالع الساعة 11») — recorded on «قائمة
   // المغادرين» (leave → the review request at 19:00; extend → none); the hand-off and the reply are this turn's own
@@ -661,7 +703,9 @@ Deno.serve(async (req) => {
   const token = req.headers.get('x-armada-agent') ?? '';
   const ok = await rpc<boolean>('hub_agent_check', { p_token: token }).catch(() => false);
   if (ok !== true) return json(403, { ok: false });
-  const model = anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '');
+  const raw = anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '');
+  // the credit hold (29 Nov 2026): a credit answer from any call (a turn, a comment, a learning job, the lab) opens it
+  const model = creditWatch(raw, () => rpc('hub_api_credit_mark', { p_exhausted: true }));
   const deadline = Date.now() + BUDGET_MS;
   if (body.action === 'run' && typeof body.turn === 'string') {
     const work = process(body.turn, model, deadline).catch((e) => console.error('hub-agent: run', String(e).slice(0, 120)));
@@ -701,6 +745,9 @@ Deno.serve(async (req) => {
       await comment(id, model).catch(() => 'error');
     }
     await labAlerts();
+    // the credit hold (29 Nov 2026): its probe, then the notice that is due (held / recovered)
+    await creditProbe(raw).catch((e) => console.error('hub-agent: credit probe', String(e).slice(0, 80)));
+    await creditNotices().catch((e) => console.error('hub-agent: credit notice', String(e).slice(0, 80)));
     await altOffers().catch(() => 0);
     await followups().catch(() => 0);
     await unanswered().catch(() => undefined);

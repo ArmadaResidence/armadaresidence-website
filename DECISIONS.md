@@ -4961,3 +4961,50 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   USD 192 of the USD 200 monthly figure, with the live guests spending about USD 10 a day (20–28 Nov). The live cap counts the
   live spend only (≈ USD 117), so the dashboard will not cut the assistant off; if the 200 is also the Anthropic account's real
   credit, it may run out around 30 Nov (the real bill is lower: cache reads cost a tenth of what the counter books).
+
+## 2026-11-29 — Guest Hub: the credit hold (Ahmed's brief, 29 Nov 2026 — urgent)
+
+- **Before (read from the code and production, 29 Nov 2026):** an Anthropic answer that the credit, billing or the
+  workspace usage limit is exhausted (`model.ts → errorKind` = `credit`) gave THAT guest the no-source hand-off notice and
+  sent the conversation to the team; `hub_api_credit_mark` opened the `api_credit` alert (ONE email «رصيد كلود انتهى —
+  المساعد متوقف» to the active role-admins; no WhatsApp); for the next 30 minutes every new guest message went to the team
+  silently (`hub_assistant_state` → `api_credit`, not alertable); then the next guest's message was a try — a model call, and
+  if it failed, another guest with the notice — every 30 minutes; turns already queued each got the notice too; the first
+  success cleared the alert and the assistant resumed by itself (no message to anyone).
+- **Now — the credit hold** (migration `20261129100000_guest_hub_credit_hold`; `public.hub_credit_holds`, one open at a
+  time): the first credit answer of ANY hub model call (a guest turn, a comment, a learning job, the lab — hub-agent; the
+  staff chat and the upload reminders — wa-automation; `model.ts → creditWatch`) opens it once.
+  - **Every unit stops at once** (`internal.hub_assistant_state` → inactive, reason `api_credit`, which is never alertable —
+    no staff WhatsApp, no hand-off row); a turn claimed while held makes no model call and sends nothing (hub-agent). **The
+    unit modes are never written**: releasing the hold brings back exactly the modes that were on. («وضع الاستعداد» of the
+    team page was not used: it only delays a reply, and the reply would call the model again.)
+  - **No guest gets a reply or a hand-off line** — the engine's two credit exits send no message (also for the turn that
+    found the error). Messages are still stored (the storage switch is untouched); conversations move to the team silently
+    and appear in «المحادثات»; reception sees the WhatsApp messages on the branch phones as always.
+  - **The system admin is told ONCE** — every active staff user with the role admin: an email «المساعد موقوف — رصيد
+    أنثروبيك — AR-HUB-{date}» and a WhatsApp from the branch number they last wrote to, **only inside their 24-hour window**
+    (no Meta-approved template exists for a system alert; outside the window the email alone, recorded `no_window`).
+  - **A probe every 30 minutes** (one tiny claude-haiku-5-5 call from hub-agent's sweep; `hub_agent_kick` wakes the sweep for
+    it, since no turn is queued while held); the first success marks the hold recovered and tells the system admin ONCE
+    («عاد الاتصال بأنثروبيك — المساعد ما زال موقوفًا»); **the hold stays open**.
+  - **Only the system admin releases it** — «استئناف المساعد» in «إعدادات المساعد» → «الميزانية» (`public.hub_credit_release`,
+    audited, never undone; a later credit answer opens a new hold). The lab cannot start or claim items while held
+    (`lab_capped`).
+  - The copy (email + WhatsApp, copy.md §7, `ui.json → staff_email.ar.hub_credit_hold`) is the session's wording, for
+    Ahmed's review.
+- **No lab run until Ahmed confirms the balance** (his instruction of 29 Nov 2026).
+- Checks: fast `scripts/hub-credit-hold-check.mjs` (FAST_CHECKS), `hub-failure-check` (a credit turn sends nothing); SQL
+  `supabase/tests/guest_hub_credit_hold.sql` (server-checks) and `guest_hub_assistant.sql` C1–C4 rewritten; offline UI
+  `hub-assistant-ui-check` (the card for every viewer, the button for the system admin only).
+- **S10 re-confirmed (no model call for «تسجيل فقط»):** a real account's DM returns from `hub_turn_queue` with
+  `record_only` before any turn exists (so no understanding, tagging, transcription or vision); a real account's comment is
+  stored `skipped` (`not_tester` / `switch_off`) by `hub_comment_ingest` and never reaches the classifier. Production on
+  29 Nov 2026: 0 record-only conversations yet (the app is in Development mode), 12 comments — all skipped (7 switch_off,
+  5 own), none classified.
+- **The 27 Nov messaging sentences (Ahmed asked who wrote and approved them):** the ad sentence was proposed by the 27 Nov
+  session «WhatsApp ad referral on bookings» (commit fa7f4c4) with «لنعرف أي إعلاناتنا أفاد ضيوفنا»; the auto-reply
+  sentence by the 27 Nov session «price first, the package question…» (commit bd71c34); both «proposed, NOT published —
+  Ahmed approves first»; recorded as approved by Ahmed (the ad sentence with his change to «أدّى إلى حجوزات» / "led to
+  bookings") and published in commit dbe82b5 (27 Nov 2026 17:14), entry «Switched on, the messaging privacy sentences
+  published». The auto-reply sentence states that replies may be automated, on the policy page only — Ahmed noted it
+  conflicts with S2 («no statement that replies are automated»); **nothing changed, his decision is pending.**

@@ -113,6 +113,20 @@ export function backoffMs(attempt: number, retryAfter: string | null, o: RetryOp
 }
 
 /** the live call (Deno: fetch; the key from the function's environment) */
+/** the credit hold (Ahmed, 29 Nov 2026): any model call of the hub that comes back as the credit (credit, billing or a usage
+ *  limit) opens the hold — once per process (the database keeps one hold open anyway); nothing else changes */
+export function creditWatch(m: ModelFn, open: () => Promise<unknown>): ModelFn {
+  let opened = false;
+  return async (c) => {
+    const r = await m(c);
+    if (!r.ok && r.error === 'credit' && !opened) {
+      opened = true;
+      await open().catch(() => undefined);
+    }
+    return r;
+  };
+}
+
 export function anthropicModel(key: string, fetchFn: typeof fetch = fetch, timeoutMs = 25000, retry: RetryOpts = {}): ModelFn {
   const retries = retry.retries ?? 2;
   const sleep = retry.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));

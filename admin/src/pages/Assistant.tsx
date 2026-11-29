@@ -27,12 +27,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { LabPanel, LicencesPanel, PersonaPanel, SimulatorPanel } from './AssistantLab';
 import { SocialPanel } from './AssistantSocial';
 import { phoneAutoList, phoneAutoRemove, type PhoneAutoRow } from '../lib/lab';
-import type { GateCode, Persona } from '../lib/hub';
+import type { CreditHold, GateCode, Persona } from '../lib/hub';
 import * as api from '../lib/api';
 import { BRANCH_NAMES, ROLE_LABELS, riyadhDateTime, west } from '../lib/format';
 import {
   ALERT_LABELS, CATEGORY_LABELS, EMAIL_RE, KIND_LABELS, LANGUAGE_LABELS, LAYER_LABELS, MODEL_LABELS, MODES, MODE_LABELS, NOT_YET, SOURCE_LABELS, STATUS_LABELS, SWITCHES,
-  WEBHOOK_EVENTS, budgetLine, budgetOverview, eligible, gateText, gatesOf, usd, type BudgetOverview,
+  WEBHOOK_EVENTS, budgetLine, budgetOverview, creditRelease, creditStatus, eligible, gateText, gatesOf, usd, type BudgetOverview,
   MEDIA_SWITCHES, mediaSet, minutesOf, channelSendingSet, membersSet, modeSet, overview, phoneText, qualityText, readWebhookEvents, recipientsSet, refreshTemplates, settingSet, templateStatus, unitSave, updateWebhookEvents, verifyChannel, verifyError,
   webhookError, webhookStatus, type HubOverview, type HubUnit, type UnitMode, type WebhookStatus,
 } from '../lib/hub';
@@ -894,11 +894,30 @@ function BudgetCard({ o, onSaved }: { o: HubOverview; onSaved: (batches: string[
   const [voiceMin, setVoiceMin] = useState(String(o.settings.hub_voice_daily_minutes ?? 60));
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  // the credit hold (29 Nov 2026): its state, and «استئناف المساعد» for the system admin
+  const [hold, setHold] = useState<CreditHold | null>(null);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   useEffect(() => {
     budgetOverview().then(setB).catch(() => setB(null));
+    creditStatus().then(setHold).catch(() => setHold(null));
   }, [o]);
   const admin = !!o.system_admin;
   const st = b?.state ?? o.budget;
+  async function release() {
+    setReleasing(true);
+    try {
+      await creditRelease();
+      setReleaseOpen(false);
+      toast('عاد المساعد للعمل في الوحدات بأوضاعها السابقة.');
+      setHold(await creditStatus().catch(() => null));
+      budgetOverview().then(setB).catch(() => undefined);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setReleasing(false);
+    }
+  }
   async function save() {
     const num = (x: string) => (x.trim() === '' ? null : Number(west(x).trim()));
     const want: [string, number | null][] = [['hub_budget_daily_usd', num(daily)], ['hub_budget_monthly_usd', num(monthly)], ['hub_budget_alert_pct', num(pct)], ['hub_voice_daily_minutes', num(voiceMin)]];
@@ -939,6 +958,21 @@ function BudgetCard({ o, onSaved }: { o: HubOverview; onSaved: (batches: string[
           <dt>هذا الشهر</dt><dd className="num">{usd(st.monthly_spent)} من {st.monthly_budget === null ? 'غير محددة' : usd(st.monthly_budget)}</dd>
           <dt>رصيد كلود</dt><dd data-api-credit={st.api_credit ? 'out' : 'ok'}>{st.api_credit ? `انتهى منذ ${riyadhDateTime(st.api_credit_since ?? '')}` : 'متاح'}</dd>
         </dl>
+      )}
+      {hold?.held && (
+        <div className="grid gap-2 rounded border border-error p-3" data-credit-hold={hold.recovered_at ? 'recovered' : 'held'}>
+          <p className="text-sm font-semibold">{hold.recovered_at
+            ? `عاد الاتصال بأنثروبيك في ${riyadhDateTime(hold.recovered_at)}، والمساعد ما زال موقوفًا حتى «استئناف المساعد».`
+            : `المساعد موقوف منذ ${riyadhDateTime(hold.started_at ?? '')}. نجرّب الاتصال بأنثروبيك كل 30 دقيقة دون أي ضيف${hold.last_probe_at ? `، وآخر تجربة ${riyadhDateTime(hold.last_probe_at)}` : ''}.`}</p>
+          <p className="text-xs text-ink-muted">لا يصل للضيوف أي رد من المساعد، وتنتقل المحادثات إلى الفريق دون رسالة، وما زالت الرسائل تُسجَّل في «المحادثات». أوضاع الوحدات لم تتغير وتعود كما كانت عند الاستئناف.</p>
+          {admin
+            ? <div className="flex justify-end"><button type="button" className="btn btn-primary btn-sm" onClick={() => setReleaseOpen(true)} data-action="credit-release">استئناف المساعد</button></div>
+            : <p className="text-xs text-ink-muted">يستأنفه مدير النظام فقط.</p>}
+        </div>
+      )}
+      {releaseOpen && (
+        <Confirm open title="استئناف المساعد" confirmLabel="استئناف المساعد" busy={releasing} onClose={() => setReleaseOpen(false)} onConfirm={() => void release()}
+          body={hold?.recovered_at ? 'يعود المساعد للرد في كل الوحدات بأوضاعها السابقة.' : 'لم تنجح أي تجربة اتصال بأنثروبيك بعد. إن لم يكن الرصيد متاحًا سيُوقَف المساعد مرة أخرى عند أول طلب يُرفض.'} />
       )}
       <DirtyScope version={version} draftKey="hub-budget" className="grid gap-2 sm:grid-cols-3" data-budget-form>
         <Field label="الميزانية اليومية (دولار)" id="hub-budget-daily">

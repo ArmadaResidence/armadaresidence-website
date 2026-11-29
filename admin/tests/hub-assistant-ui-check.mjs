@@ -117,6 +117,10 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
         if (fn === 'hub_budget_overview') return ok(BUDGET_OVERVIEW(role === 'admin'));
         if (fn === 'hub_webhook_status') return ok({ system_admin: role === 'admin', registered: true, events: ['whatsapp.inbound_message.received', 'whatsapp.message.updated'], registered_at: '2026-11-09T07:44:00Z' });
         if (fn === 'hub_setting_set') return ok({ ok: true, batch_id: id(901) });
+        // the credit hold (29 Nov 2026): open, not yet recovered
+        if (fn === 'hub_credit_status') return ok({ held: true, started_at: '2026-11-29T09:00:00Z', reason: 'credit', last_probe_at: '2026-11-29T09:30:00Z', probes: 1, recovered_at: null,
+          held_email: 'sent', held_wa: 'no_window', recovered_email: null, recovered_wa: null, system_admin: role === 'admin' });
+        if (fn === 'hub_credit_release') return ok({ ok: true, batch_id: id(903), hold_id: id(904) });
         if (fn === 'hub-admin' && body?.action === 'update_webhook_events') return ok({ ok: true, added: ['whatsapp.smb.message.echoes', 'whatsapp.phone_number.quality_updated'], events: [] });
         // H3: the page reads the endpoint's events from YCloud on load (GET only, recorded by the server)
         if (fn === 'hub-admin' && body?.action === 'read_webhook_events') return ok({ ok: true, events: ['whatsapp.inbound_message.received', 'whatsapp.message.updated'], changed: false });
@@ -192,6 +196,16 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
       check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${tag}: no horizontal page scroll`);
       await page.screenshot({ path: join(SHOTS, `assistant-${role}-${w}-${scheme}.png`), fullPage: true });
 
+      // the credit hold (29 Nov 2026): the card for every viewer; «استئناف المساعد» for the system admin only
+      await page.locator('[data-credit-hold="held"]').waitFor({ timeout: 10000 }).catch(() => {});
+      check(await page.locator('[data-credit-hold="held"]').isVisible(), `${tag}: the credit hold's card is on screen`);
+      check((await page.locator('[data-action="credit-release"]').count()) === (role === 'admin' ? 1 : 0), `${tag}: «استئناف المساعد» for the system admin only`);
+      if (role === 'admin' && scheme === 'light') {
+        await page.locator('[data-action="credit-release"]').click();
+        await page.locator('dialog[open] [data-action="confirm-go"]').click();
+        await page.waitForTimeout(400);
+        check(calls.filter((c) => c.fn === 'hub_credit_release').length === 1, `${tag}: «استئناف المساعد» → hub_credit_release once, after the confirm`);
+      }
       if (!edit) {
         check((await page.locator('[data-action="team-edit"], [data-action="channel-verify"], [data-action="templates-refresh"], [data-action="recipients-save"], [data-action="unit-name"]').count()) === 0, `${tag}: no edit control for a viewer`);
         check(await page.$$eval('[data-switch-input]', (a) => a.every((x) => x.disabled)), `${tag}: the switches disabled for a viewer`);

@@ -382,12 +382,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       }
     }
     if (out.credit === 'exhausted') {
-      // the API credit (spec §7.3): every conversation to staff at once; tagging stops too
+      // the API credit (spec §7.3): every conversation to staff at once; tagging stops too. The credit hold (Ahmed,
+      // 29 Nov 2026): the guest gets NO notice — the hold stops every unit and the system admin is told once
       finish.state = turnKind === 'tag' ? undefined : 'human';
       finish.reason = 'api_credit';
       finish.status = 'failed';
       finish.error = 'api_credit';
-      finish.messages = turnKind === 'tag' ? [] : [downNotice()];
+      finish.messages = [];
       finish.decision = { actions: ['handoff'], reason: 'api_credit', transitions: ['T29'] };
       return out;
     }
@@ -1275,11 +1276,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   if (noQuote && final) final = { ...final, next: 'human', reason: noQuoteReason };
   if (overrideNext && final && final.next !== 'human') final = { ...final, next: overrideNext };
   if (out.credit === 'exhausted' || final === null) {
+    // the credit hold (Ahmed, 29 Nov 2026): no notice to the guest; what was already composed in this turn is not sent
     finish.state = 'human';
     finish.reason = 'api_credit';
     finish.status = 'failed';
     finish.error = 'api_credit';
-    finish.messages = [downNotice()];
+    finish.messages = [];
     finish.decision = { actions: ['handoff'], reason: 'api_credit', transitions: ['T29'] };
     return out;
   }

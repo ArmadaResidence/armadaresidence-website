@@ -249,19 +249,21 @@ select pg_temp._check('B4 the alerts to email: claimed once, to the active admin
 select pg_temp._root();
 delete from public.hub_usage_daily where unit_id = pg_temp._unit('airport-road') and layer = 'compose' and cost_usd >= 16;
 
--- ══ C — the API credit ══
+-- ══ C — the API credit (since 29 Nov 2026 the credit hold: migration 20261129100000; the full checks in guest_hub_credit_hold.sql) ══
 select pg_temp._service();
 select pg_temp._save('c1', public.hub_api_credit_mark(true));
-select pg_temp._check('C1 the credit exhausted: one api_credit alert', (pg_temp._j('c1') ->> 'new_alert')::boolean and not (public.hub_api_credit_mark(true) ->> 'new_alert')::boolean
-  and (select count(*) = 1 from public.hub_alerts where kind = 'api_credit' and acknowledged_at is null));
+select pg_temp._check('C1 the credit exhausted: ONE hold opens', (pg_temp._j('c1') ->> 'new_hold')::boolean and not (public.hub_api_credit_mark(true) ->> 'new_hold')::boolean
+  and (select count(*) = 1 from public.hub_credit_holds where released_at is null and not is_test));
 select pg_temp._root();
-select pg_temp._check('C2 … the assistant inactive (api_credit) until a try is due', (select internal.hub_assistant_state(u) ->> 'reason' = 'api_credit' from public.hub_units u where key = 'airport-road'));
-update public.hub_alerts set payload = jsonb_build_object('last_try_at', now() - interval '31 minutes') where kind = 'api_credit' and acknowledged_at is null;
-select pg_temp._check('C3 thirty minutes later one try is allowed', (select (internal.hub_assistant_state(u) ->> 'active')::boolean and (internal.hub_assistant_state(u) ->> 'credit_try')::boolean
+select pg_temp._check('C2 … the assistant inactive (api_credit)', (select internal.hub_assistant_state(u) ->> 'reason' = 'api_credit' from public.hub_units u where key = 'airport-road'));
+update public.hub_credit_holds set started_at = now() - interval '2 hours', last_probe_at = now() - interval '31 minutes' where released_at is null and not is_test;
+select pg_temp._check('C3 thirty minutes later still inactive — no guest is a try (the probe is)', (select not (internal.hub_assistant_state(u) ->> 'active')::boolean
   from public.hub_units u where key = 'airport-road'));
 select pg_temp._service();
 select pg_temp._save('c4', public.hub_api_credit_mark(false));
-select pg_temp._check('C4 a call that succeeds clears it', (pg_temp._j('c4') ->> 'cleared')::boolean and not (internal.hub_budget_state() ->> 'api_credit')::boolean);
+select pg_temp._check('C4 a call that succeeds marks it recovered and keeps it open', (pg_temp._j('c4') ->> 'recovered')::boolean and (internal.hub_budget_state() ->> 'api_credit')::boolean);
+select pg_temp._root();
+update public.hub_credit_holds set released_at = now() where released_at is null and not is_test;
 
 -- ══ D — drafts ══
 select pg_temp._root();

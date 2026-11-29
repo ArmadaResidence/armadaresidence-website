@@ -4,7 +4,7 @@
 //      provider's retry-after honoured, capped), a timeout once; a credit, a bad request or a refusal never; the workspace
 //      usage limit is the credit.
 //   2. the engine: when understand or compose cannot reach the model, the turn goes to the team with the no-source notice
-//      and the error kind — never «كيف نساعدك؟», never silence, never «لم أعرف الإجابة»; the credit sends the notice too;
+//      and the error kind — never «كيف نساعدك؟», never silence, never «لم أعرف الإجابة»; the credit sends NOTHING to the guest (the credit hold, 29 Nov 2026);
 //      the repeat rule and the rate limits hand off with the general notice.
 //   3. the salaam (copy.md §1.5) and the thanks reply (§1.6); a greeting mid-episode.
 //   node scripts/hub-failure-check.mjs
@@ -102,7 +102,8 @@ for (const kind of ['rate_limit', 'overloaded', 'other', 'timeout', 'network', '
 }
 {
   const o = await runTurn(claim(Q('f-credit', 'هل المواقف مجانية؟')), deps(err('credit')));
-  check(o.credit === 'exhausted' && o.finish.state === 'human' && bodies(o).join('').includes(NO_SOURCE_AR), 'the credit: the team AND the no-source notice (never silence)');
+  // the credit hold (Ahmed, 29 Nov 2026): no notice to the guest — the hold stops every unit and the system admin is told once
+  check(o.credit === 'exhausted' && o.finish.state === 'human' && o.finish.reason === 'api_credit' && bodies(o).length === 0, 'the credit: the team, NO message to the guest (the credit hold)');
   const tag = claim(Q('f-tag', 'هل المواقف مجانية؟'));
   tag.turn.kind = 'tag';
   const ot = await runTurn(tag, deps(err('overloaded')));

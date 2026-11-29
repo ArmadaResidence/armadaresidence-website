@@ -68,7 +68,7 @@ import { newTiming, stamp, timingKind } from '../_shared/hub/staff.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { staffVoiceText } from '../_shared/hub/staff-voice.ts';
 import { openaiTranscribe } from '../_shared/hub/media.ts';
-import { anthropicModel } from '../_shared/hub/model.ts';
+import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
 import { fixed } from '../_shared/hub/copy.ts';
 
@@ -396,6 +396,8 @@ const call: Call = async <T,>(name: string, args: Record<string, unknown>): Prom
   if (!r.ok) throw new Error(`${name} ${r.status} ${r.message.slice(0, 120)}`);
   return r.data;
 };
+/** the staff path's model — the credit hold (29 Nov 2026): a credit answer opens it (hub-agent's sweep sends the notice) */
+const hubModel = () => creditWatch(anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? ''), () => call('hub_api_credit_mark', { p_exhausted: true }));
 
 /** H6c: the staff alerts and daily reports waiting, then the reports' email archive (pg_cron hub-team, «إرسال تجربة لي») */
 async function staffQueue(): Promise<Record<string, unknown>> {
@@ -404,7 +406,7 @@ async function staffQueue(): Promise<Record<string, unknown>> {
   const templates = await refreshDueTemplates(call).catch(() => 0);
   const d = await drainStaff(call, content);
   // H9 fix 1 (16 Nov 2026): the reminders that today's «قائمة المغادرين» is missing, and the thank-you after the upload
-  const reminders = await drainReminders(call, content, anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '')).catch((e) => {
+  const reminders = await drainReminders(call, content, hubModel()).catch((e) => {
     console.error('wa-automation: reminders failed', String(e).slice(0, 120));
     return { sent: 0, skipped: 0, failed: 0 };
   });
@@ -471,7 +473,7 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
         console.log('wa-automation: staff voice', v.ok ? 'transcribed' : v.reason);
         stamp(T, 'voice');
       } else if (m.kind !== 'text' && m.kind !== 'interactive' && m.kind !== 'button_reply') return { kind: 'staff', handled: false, message_kind: m.kind };
-      const model = anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '');
+      const model = hubModel();
       const r = await staffChat(call, content, model, { from: m.from, to: m.to, text: voice ? voice.text : m.text, id: m.id ?? '', sentAt: m.sentAt, kind: m.kind, buttonId: m.buttonId,
         audioSeconds: voice?.seconds ?? null, voiceFailed, timing: T }, test).catch((e) => {
         console.error('wa-automation: staff chat failed', String(e).slice(0, 120));

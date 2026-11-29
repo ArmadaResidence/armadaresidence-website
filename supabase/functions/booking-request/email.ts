@@ -1733,6 +1733,16 @@ export function hubApiCreditMail(c: Content, d: { at: string; test?: boolean }):
   return hubPlainMail(c, subject, M.lines as string[], hubAdmin(c, '/assistant'), M.button);
 }
 
+/** «المساعد موقوف — رصيد أنثروبيك» / «عاد الاتصال بأنثروبيك» (copy.md §7 — the credit hold, Ahmed's brief of 29 Nov 2026;
+ *  the session's wording for his review): to the system admin(s), ONCE when the hold opens and ONCE when a probe succeeds */
+export function hubCreditHoldMail(c: Content, d: { kind: 'held' | 'recovered'; at: string; test?: boolean }): Mail {
+  const M = c.staff_email.ar.hub_credit_hold;
+  const D = c.staff_email.ar.deploy_alert;
+  const K = d.kind === 'held' ? M.held : M.recovered;
+  const subject = `${d.test ? D.test_prefix : ''}${fill(K.subject, { yyyymmdd: hubDay(d.at) })}`;
+  return hubPlainMail(c, subject, K.lines as string[], hubAdmin(c, '/assistant'), M.button);
+}
+
 /** «ميزانية المساعد» (copy.md §7, the session's wording): at the alert percentage and at the cap, once per budget and period */
 export interface HubBudgetMail {
   budget: 'daily' | 'monthly';

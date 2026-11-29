@@ -158,6 +158,23 @@ export const membersSet = (unit: string, staff: string[]) => saved('hub_unit_mem
 export const modeSet = (unit: string, mode: UnitMode) => saved('hub_unit_mode_set', { p_unit: unit, p_mode: mode });
 export const settingSet = (key: string, value: unknown) => saved('hub_setting_set', { p_key: key, p_value: value });
 /** «إيقاف مؤقت» of a unit (H5): any inbox: edit member; resuming is the system admin's (hub_unit_mode_set) */
+/** the credit hold (29 Nov 2026): its state (assistant: view) and «استئناف المساعد» (the system admin only) */
+export interface CreditHold {
+  held: boolean;
+  started_at: string | null;
+  last_probe_at: string | null;
+  probes: number;
+  recovered_at: string | null;
+  held_email: string | null;
+  held_wa: string | null;
+  system_admin: boolean;
+}
+export async function creditStatus(): Promise<CreditHold> {
+  const { data, error } = await supabase.rpc('hub_credit_status');
+  if (error) api.fail(error, 'hub_credit_status');
+  return data as CreditHold;
+}
+export const creditRelease = () => saved('hub_credit_release', {});
 export const pauseUnit = (unit: string) => saved('hub_pause_unit', { p_unit: unit });
 /** H7: «الفويس» / «الصور» of one unit — on: the system admin; off: any assistant: edit holder of the branch (null = unchanged) */
 export const mediaSet = (unit: string, voice: boolean | null, images: boolean | null) => saved('hub_unit_media_set', { p_unit: unit, p_voice: voice, p_images: images });
@@ -209,7 +226,7 @@ export const MODEL_LABELS: Record<string, string> = { understand: 'الفهم', 
 export const usd = (n: number | null | undefined) => `${(Math.round(Number(n ?? 0) * 100) / 100).toFixed(2)} دولار`;
 /** the state line of the budget: capped, the credit, an alert, or fine */
 export function budgetLine(b: BudgetState): { tone: 'error' | 'amber' | 'ok'; text: string } {
-  if (b.api_credit) return { tone: 'error', text: 'رصيد كلود انتهى: كل المحادثات الجديدة تذهب إلى الفريق حتى يعود الرصيد. نجرّب طلبًا واحدًا كل 30 دقيقة.' };
+  if (b.api_credit) return { tone: 'error', text: 'المساعد موقوف في كل الوحدات: رفضت أنثروبيك الطلبات بسبب الرصيد أو الفوترة أو حد الاستخدام. لا يصل للضيوف أي رد منه، وما زالت الرسائل تُسجَّل. لا يعود إلا بـ«استئناف المساعد».' };
   if (b.unset) return { tone: 'amber', text: 'الميزانية غير محددة، فلا يعمل المساعد في أي وحدة.' };
   if (b.capped) return { tone: 'error', text: 'بلغت التكلفة الحد: كل المحادثات تذهب إلى الفريق حتى تبدأ الفترة التالية أو تُرفع الميزانية.' };
   if (b.daily_alert || b.monthly_alert) return { tone: 'amber', text: `بلغت التكلفة ${b.alert_pct}% من الميزانية ${b.daily_alert ? 'اليومية' : 'الشهرية'}.` };

@@ -265,7 +265,7 @@ export default function Inbox() {
       </div>
       {engine?.assistant_on && (engine.api_credit || engine.capped) && (
         <p className="note-amber text-sm" role="status" data-engine-banner>
-          {engine.api_credit ? 'رصيد كلود انتهى: كل المحادثات الجديدة تذهب إلى الفريق حتى يعود الرصيد.' : 'بلغت تكلفة المساعد الحد: كل المحادثات الجديدة تذهب إلى الفريق حتى تبدأ الفترة التالية.'}
+          {engine.api_credit ? 'المساعد موقوف في كل الوحدات بسبب رصيد أنثروبيك: لا يرد على الضيوف، والمحادثات الجديدة للفريق حتى «استئناف المساعد».' : 'بلغت تكلفة المساعد الحد: كل المحادثات الجديدة تذهب إلى الفريق حتى تبدأ الفترة التالية.'}
         </p>
       )}
       {data && !data.inbox_on && (
