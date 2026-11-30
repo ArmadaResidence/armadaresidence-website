@@ -21,6 +21,10 @@ export interface CommentSettings {
   texts_ready: boolean; texts_missing: string[]; system_admin: boolean;
 }
 
+/** The two switches of one account in words (30 Nov 2026: shown to the system admin too — the ✓ alone was misread). */
+export const commentStateText = (c: { comments_on: boolean; private_on: boolean }) =>
+  c.comments_on ? (c.private_on ? 'التعليقات والرسائل الخاصة تعمل' : 'التعليقات تعمل، والرسائل الخاصة متوقفة') : 'التعليقات متوقفة';
+
 export const STATE_LABELS: Record<CommentState, string> = {
   new: 'جديد', processing: 'قيد المعالجة', replied: 'تم الرد', handed_off: 'محوَّل للفريق', skipped: 'تم تخطيه', review: 'يحتاج مراجعة', test: 'تجربة', failed: 'تعذّر الرد',
 };

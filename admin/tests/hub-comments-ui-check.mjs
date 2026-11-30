@@ -212,7 +212,17 @@ for (const role of ['admin', 'management']) {
         ready = true;
         await page.reload({ waitUntil: 'load' });
         await page.locator('[data-comment-switches]').waitFor({ timeout: 30000 });
+        // 30 Nov 2026 (the Instagram test: «الرسائل الخاصة» read as on): the admin reads each account's state in words
+        check(await page.locator('[data-comment-channel] [data-comment-state]').count() === 2
+          && /الحالة الآن: التعليقات متوقفة/.test(await page.locator('[data-comment-channel="instagram"] [data-comment-state]').innerText())
+          && await page.locator('[data-private-off-note]').count() === 0,
+          `${tag}: the system admin reads «الحالة الآن» under each account, no private-off note while off`);
         await page.locator('[data-comment-channel="instagram"] [data-action="comments-switch"]').click();
+        await page.locator('[data-comment-channel="instagram"] [data-private-off-note]').waitFor({ timeout: 10000 });
+        check(/التعليقات تعمل، والرسائل الخاصة متوقفة/.test(await page.locator('[data-comment-channel="instagram"] [data-comment-state]').innerText())
+          && /تعليقات تحتاج مراجعة/.test(await page.locator('[data-comment-channel="instagram"] [data-private-off-note]').innerText())
+          && await page.locator('[data-comment-channel="messenger"] [data-private-off-note]').count() === 0,
+          `${tag}: comments on and private messages off — the state says so and the amber note says questions go to review`);
         await page.getByRole('button', { name: 'تراجع' }).first().click({ timeout: 10000 });
         await page.waitForTimeout(300);
         const sets = calls.filter((c) => c.fn === 'hub_comment_switch_set').map((c) => `${c.body.p_comments}/${c.body.p_private}`);

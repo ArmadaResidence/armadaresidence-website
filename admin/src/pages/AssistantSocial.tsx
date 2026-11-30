@@ -13,7 +13,7 @@ import { riyadhDateTime, west } from '../lib/format';
 import { CancelButton, Confirm, ErrorBox, Loading, Modal, Spinner, useToast } from '../components/ui';
 import { channelLabel, dataDelete, sendError } from '../lib/inbox';
 import { withTimeout } from '../lib/errors';
-import { KIND_LABELS, commentSettings, setSwitches, type CommentSettings } from '../lib/comments';
+import { KIND_LABELS, commentSettings, commentStateText, setSwitches, type CommentSettings } from '../lib/comments';
 
 type SocialMode = 'test' | 'live' | 'standby';
 interface Overview {
@@ -344,9 +344,17 @@ function CommentSwitches() {
                   </button>
                 </>
               ) : (
-                <span className="text-xs" data-comment-state>{c.comments_on ? (c.private_on ? 'التعليقات والرسائل الخاصة تعمل' : 'التعليقات تعمل') : 'التعليقات متوقفة'}</span>
+                <span className="text-xs" data-comment-state>{commentStateText(c)}</span>
               )}
             </span>
+            {s.system_admin && (
+              <p className="col-span-2 text-xs text-ink-muted" data-comment-state>الحالة الآن: {commentStateText(c)}</p>
+            )}
+            {s.system_admin && c.comments_on && !c.private_on && (
+              <p className="col-span-2 note-amber text-xs" role="note" data-private-off-note>
+                «الرسائل الخاصة» متوقفة لهذا الحساب: الأسئلة وأسئلة الأسعار لا يُرد عليها، وتذهب إلى «تعليقات تحتاج مراجعة».
+              </p>
+            )}
           </li>
         ))}
       </ul>
