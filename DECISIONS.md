@@ -5179,3 +5179,10 @@ today's weekday as next week. The sends — four failed outbound messages in 7 d
 room cards of 30 days checked against the calendar of their own minute: all match (33 carry an extra bed, 50 a night); 444
 differ from today's calendar because rates or breakfast changed afterwards; 49 cards could not be read automatically (36
 early cards without dates, 13 in English with abbreviated months). Nothing changed by the audits.
+
+**Released 30 Nov 2026 (~22:10 Riyadh):** migration `20261130100000_guest_hub_send_fail` applied (`db push --linked`, the dry
+run listed only it); the backfill closed 70 (43 Airport Road, 27 Shafa Road), batch `cda63a57-c41a-4a28-9b44-e63f8f52ed63`;
+hub-agent v56, hub-admin v54, wa-automation v42 (`scripts/fn-release.mjs`; rollback point commit `873f8b5` for the three);
+the dashboard redeployed. Production check (fictional +1555 rows, one transaction ended by an exception — nothing kept):
+10 / 10 (the classes, a failure marked and cleared, retryable / permanent, the leave thanks, the review request closing a
+finished stay and never one with a waiting question, `team_texts`). The CI SQL suite passed on a local database.
