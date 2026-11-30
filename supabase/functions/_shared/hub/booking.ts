@@ -53,6 +53,36 @@ export interface DraftQuote {
   chosen?: (QuoteCard & { at: string }) | null;
 }
 
+/** 30 Nov 2026 (Ahmed — HAEDR, Shafa Road: room cards of 03:01 were shown again after the calendar changed at 18:43): a
+ *  stored quote is used again only while it is this young; older, or of other dates / guests / breakfast, the cards are
+ *  quoted again from the live rate calendar (quote_stay) — never an old figure */
+export const QUOTE_FRESH_MS = 10 * 60_000;
+export const quoteFresh = (q: Pick<DraftQuote, 'at' | 'key'> | null | undefined, key: string, now: number = Date.now()): boolean =>
+  !!q && q.key === key && Number.isFinite(Date.parse(q.at)) && now - Date.parse(q.at) >= 0 && now - Date.parse(q.at) < QUOTE_FRESH_MS;
+
+/** 30 Nov 2026 (Ahmed — Abdulmalik, Airport Road: the team sent 1,810, the assistant then drafted 1,740 for the same stay):
+ *  the amounts the team wrote in this conversation (the inbox or the branch phone) — a number with its currency («1,810
+ *  ريال», «250 ريالًا», «SAR 1,810», «٢٥٠ ر.س»); Arabic-Indic digits read, thousands separators dropped */
+export function teamPrices(texts: readonly unknown[] | null | undefined): number[] {
+  const out = new Set<number>();
+  for (const t of texts ?? []) {
+    const s = String(t ?? '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[٬،]/g, (c) => (c === '٬' ? ',' : '، '));
+    const num = '(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?';
+    const after = new RegExp(`${num}\\s*(?:ريال|ريالًا|ريالا|ريالات|ر\\.\\s?س|ر\\s?س|SAR|SR|riyals?)`, 'giu');
+    const before = new RegExp(`(?:SAR|SR)\\s*${num}`, 'giu');
+    for (const re of [after, before]) {
+      for (const m of s.matchAll(re)) {
+        const n = Number(`${m[1].replace(/,/g, '')}${m[2] ? `.${m[2]}` : ''}`);
+        if (Number.isFinite(n) && n >= 50 && n <= 200_000) out.add(n);
+      }
+    }
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** a price the assistant is about to send that the team's prices of the conversation do not contain (none sent → never) */
+export const contradictsTeam = (totals: readonly number[], team: readonly number[]): boolean =>
+  team.length > 0 && totals.some((x) => !team.some((y) => Math.abs(y - x) < 0.005));
+
 /** the fields a quote depends on */
 export const QUOTE_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'breakfast', 'extra_beds', 'room_type'] as const;
 export const quoteKey = (f: Record<string, unknown>): string => JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => f[k] ?? null));

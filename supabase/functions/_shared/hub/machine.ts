@@ -319,6 +319,9 @@ function mergeFields(f: Record<string, unknown>, u: Understanding, unitBranch: s
                    'organisation', 'layout', 'coffee_break'] as const) {
     if (u[k] !== null && u[k] !== undefined) out[k] = u[k];
   }
+  // 30 Nov 2026: an arrival read from relative words waits for its departure, then the whole stay is confirmed (copy.md §2.1)
+  if (u.dates_rel) out._dates_rel = true;
+  else if (u.check_in && u.check_out) out._dates_rel = null;
   return out;
 }
 

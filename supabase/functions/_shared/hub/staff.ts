@@ -48,6 +48,7 @@ export const REASON_LINES: Record<string, string> = {
   cancel_booking: 'يريد إلغاء حجزه',
   media: 'أرسل صورة أو رسالة صوتية أو ملفًا',
   multi_room: 'حجز أكثر من غرفة',
+  team_price: 'السعر المحسوب يخالف ما أرسله الفريق',
   group_request: 'طلب مجموعة',
   hall_request: 'طلب القاعة',
   early_extension: 'وصول مبكر أو تمديد إقامة',

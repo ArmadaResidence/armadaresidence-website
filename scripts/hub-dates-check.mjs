@@ -3,7 +3,8 @@
 // and a Saturday — so «الخميس اللي جاي» can never again read as 26 Nov. The Hijri dates through Intl islamic-umalqura.
 //   node scripts/hub-dates-check.mjs
 import { readFileSync } from 'node:fs';
-import { hijriText, readNights, resolveStay, stayDateText, fromHijri, normalize, wordsToDigits } from '../supabase/functions/_shared/hub/dates.ts';
+import { hijriText, hourFor, nowLine, readNights, resolveStay, riyadhClock, stayDateText, fromHijri, normalize, wordsToDigits } from '../supabase/functions/_shared/hub/dates.ts';
+import { applyDates, relativeConfirm } from '../supabase/functions/_shared/hub/understand.ts';
 
 let n = 0;
 const fails = [];
@@ -24,7 +25,7 @@ check(eq(R('الخميس اللي جاي', TUE), '2026-11-19'), '«الخميس 
 check(eq(R('يوم الخميس اللي جاي', TUE), '2026-11-19'), '«يوم الخميس اللي جاي» → 19 Nov');
 check(eq(R('الخميس القادم', TUE), '2026-11-19'), '«الخميس القادم» → 19 Nov');
 check(eq(R('هذا الخميس', TUE), '2026-11-19'), '«هذا الخميس» → 19 Nov');
-check(eq(R('ليلة الجمعة', TUE), '2026-11-19', '2026-11-20'), '«ليلة الجمعة» → check-in Thursday 19 Nov, out Friday 20');
+check(eq(R('ليلة الجمعة', TUE), '2026-11-19', '2026-11-20', 'confirm'), '«ليلة الجمعة» → check-in Thursday 19 Nov, out Friday 20 (relative words: confirmed, 30 Nov 2026)');
 check(eq(R('بكرة', TUE), '2026-11-18'), '«بكرة» → 18 Nov');
 check(eq(R('بكره', TUE), '2026-11-18'), '«بكره» → 18 Nov');
 check(eq(R('بعد بكرة', TUE), '2026-11-19'), '«بعد بكرة» → 19 Nov');
@@ -61,11 +62,11 @@ check(eq(r, '2026-11-19', '2026-11-20'), 'Ahmed\'s voice note as one text → 19
 r = resolveStay({ dates_text: 'من 20 إلى 22 ديسمبر' }, TUE);
 check(eq(r, '2026-12-20', '2026-12-22'), '«من 20 إلى 22 ديسمبر» → 20 → 22 Dec');
 r = resolveStay({ arrival_text: 'الخميس الجاي', nights: 2 }, TUE);
-check(eq(r, '2026-11-19', '2026-11-21'), 'the Thursday and 2 nights → 19 → 21');
+check(eq(r, '2026-11-19', '2026-11-21', 'confirm') && r.why === 'relative', 'the Thursday and 2 nights → 19 → 21 (relative: confirmed)');
 check(readNights('ليلة واحدة') === 1 && readNights('ليلتين') === 2 && readNights('3 ليالي') === 3 && readNights('تلات ليالي') === null || readNights('٣ ليالٍ') === 3, 'nights in words');
 check(readNights('ليلة واحدة') === 1 && readNights('ليلتين') === 2 && readNights('2 nights') === 2 && readNights('ليلة الجمعة') === null, 'nights: one, two, "2 nights"; «ليلة الجمعة» is a date, not a count');
 r = resolveStay({ arrival_text: 'الخميس اللي جاي', departure_text: 'ليلة واحدة' }, TUE);
-check(eq(r, '2026-11-19', '2026-11-20'), '«الخميس اللي جاي … ليلة واحدة» → 19 → 20');
+check(eq(r, '2026-11-19', '2026-11-20', 'confirm'), '«الخميس اللي جاي … ليلة واحدة» → 19 → 20 (relative: confirmed)');
 r = resolveStay({ arrival_text: 'الخميس الجاي' }, TUE);
 check(r.status === 'exact' && r.check_in === '2026-11-19' && r.check_out === null, 'an arrival alone: the departure stays to be asked');
 r = resolveStay({ arrival_text: 'يوم 20', departure_text: 'يوم 19' }, TUE);
@@ -81,7 +82,7 @@ check(r.status === 'ambiguous' && r.why === 'unreadable', 'words that are not a 
 // ── the same suite with today = Thursday 19 Nov 2026 ──
 check(eq(R('الخميس الجاي', THU), '2026-11-26'), 'Thursday today: «الخميس الجاي» → next week\'s 26 Nov');
 check(eq(R('الخميس اللي جاي', THU), '2026-11-26'), 'Thursday today: «الخميس اللي جاي» → 26 Nov');
-check(eq(R('ليلة الجمعة', THU), '2026-11-19', '2026-11-20'), 'Thursday today: «ليلة الجمعة» → tonight 19 → 20');
+check(eq(R('ليلة الجمعة', THU), '2026-11-19', '2026-11-20', 'confirm'), 'Thursday today: «ليلة الجمعة» → tonight 19 → 20 (confirmed)');
 check(eq(R('بكرة', THU), '2026-11-20') && eq(R('بعد بكرة', THU), '2026-11-21'), 'Thursday today: بكرة 20, بعد بكرة 21');
 r = R('الويكند', THU);
 check(r.status === 'confirm' && r.check_in === '2026-11-19' && r.check_out === '2026-11-21', 'Thursday today: «الويكند» → 19–21, confirmed');
@@ -94,7 +95,7 @@ check(r.status === 'ambiguous' && r.candidates[0] === '2026-11-22', 'Thursday to
 
 // ── today = Saturday 21 Nov 2026 ──
 check(eq(R('الخميس الجاي', SAT), '2026-11-26'), 'Saturday today: «الخميس الجاي» → 26 Nov');
-check(eq(R('ليلة الجمعة', SAT), '2026-11-26', '2026-11-27'), 'Saturday today: «ليلة الجمعة» → 26 → 27');
+check(eq(R('ليلة الجمعة', SAT), '2026-11-26', '2026-11-27', 'confirm'), 'Saturday today: «ليلة الجمعة» → 26 → 27 (confirmed)');
 check(eq(R('بكرة', SAT), '2026-11-22') && eq(R('بعد بكرة', SAT), '2026-11-23'), 'Saturday today: بكرة 22, بعد بكرة 23');
 r = R('الويكند', SAT);
 check(r.status === 'confirm' && r.check_in === '2026-11-26' && r.check_out === '2026-11-28', 'Saturday today: «الويكند» → the coming 26–28, confirmed');
@@ -149,6 +150,73 @@ check(hijriText('2026-12-02', 'ar') === '22 جمادى الآخرة 1448', `H10:
   const typo = resolveStay({ arrival_text: '2026/12/2', departure_text: '2026/11/5' }, WED);
   check(typo.status === 'order' && typo.check_in === '2026-12-02', 'H10: a departure before the arrival → ONE order question');
 }
+
+// ── 30 Nov 2026 (Ahmed): relative day names — table-driven, a fixed "now" (DECISIONS.md 2026-11-30) ──
+// The failing case: Shafa Road, a guest back from Umrah at 05:00 Riyadh on Monday 30 Nov 2026, «من الاثنين إلى الأربعاء»
+// (two nights) — read as 7 → 9 Dec. A weekday equal to today's is TODAY; only «الجاي» / «القادم» / "next" moves it on.
+const MON = '2026-11-30';
+const S = (inp, today, hour = 12, prev = null) => resolveStay(inp, today, prev, hour);
+r = S({ arrival_text: 'الاثنين', departure_text: 'الاربعاء' }, MON, 5);
+check(r.check_in === '2026-11-30' && r.check_out === '2026-12-02' && r.nights === 2, 'THE 30 NOV CASE: «الاثنين» → «الاربعاء» at 05:00 Monday → 30 Nov → 2 Dec, 2 nights (it read 7 → 9 Dec)');
+check(r.status === 'confirm' && r.why === 'relative' && r.candidates.join() === '2026-11-30,2026-12-02', 'THE 30 NOV CASE: relative words → confirmed with the guest before booking');
+r = S({ dates_text: 'من الاثنين إلى الأربعاء' }, MON, 5);
+check(r.check_in === '2026-11-30' && r.check_out === '2026-12-02', 'THE 30 NOV CASE as one text «من الاثنين إلى الأربعاء» → 30 Nov → 2 Dec');
+const T = [
+  // [words, today, hour, check_in, check_out|null, status, why|null, label]
+  [{ arrival_text: 'الاثنين' }, MON, 12, MON, null, 'exact', null, "today's weekday alone → today"],
+  [{ arrival_text: 'يوم الاثنين' }, MON, 12, MON, null, 'exact', null, '«يوم الاثنين» on a Monday → today'],
+  [{ arrival_text: 'اثنين' }, MON, 12, null, null, 'ambiguous', null, '«اثنين» alone is the number two, never a weekday'],
+  [{ arrival_text: 'يوم اثنين' }, MON, 12, MON, null, 'exact', null, '«يوم اثنين» (no «ال») → the weekday → today'],
+  [{ arrival_text: 'الاثنين الجاي' }, MON, 12, '2026-12-07', null, 'exact', null, '«الاثنين الجاي» on a Monday → next week (7 Dec)'],
+  [{ arrival_text: 'الاثنين القادم' }, MON, 12, '2026-12-07', null, 'exact', null, '«الاثنين القادم» → 7 Dec'],
+  [{ arrival_text: 'next monday' }, MON, 12, '2026-12-07', null, 'exact', null, '"next Monday" on a Monday → 7 Dec'],
+  [{ arrival_text: 'monday' }, MON, 12, MON, null, 'exact', null, '"Monday" on a Monday → today'],
+  [{ arrival_text: 'الثلاثاء' }, MON, 12, '2026-12-01', null, 'exact', null, 'another weekday → its next occurrence (Tue 1 Dec)'],
+  [{ arrival_text: 'الأحد' }, MON, 12, '2026-12-06', null, 'exact', null, 'Sunday on a Monday → 6 Dec (never the past Sunday)'],
+  [{ arrival_text: 'الخميس الجاية' }, MON, 12, '2026-12-03', null, 'exact', null, '«الخميس الجاية» → the coming Thursday 3 Dec'],
+  [{ arrival_text: 'الاثنين', departure_text: 'الاثنين' }, MON, 12, MON, '2026-12-07', 'confirm', 'relative', "arrival today's weekday, departure the same weekday → a week"],
+  [{ arrival_text: 'اليوم', nights: 2 }, MON, 12, MON, '2026-12-02', 'confirm', 'relative', '«اليوم» + 2 nights → confirmed'],
+  [{ arrival_text: 'الحين', nights: 1 }, MON, 14, MON, '2026-12-01', 'confirm', 'relative', '«الحين» at 14:00 → today'],
+  [{ arrival_text: 'هالحين' }, MON, 16, MON, null, 'exact', null, '«هالحين» at 16:00 → today'],
+  [{ arrival_text: 'الليلة', nights: 1 }, MON, 3, MON, '2026-12-01', 'confirm', 'night', '«الليلة» at 03:00 → the night question'],
+  [{ arrival_text: 'الحين' }, MON, 5, MON, null, 'confirm', 'night', '«الحين» at 05:00 → the night question'],
+  [{ arrival_text: 'now' }, MON, 1, MON, null, 'confirm', 'night', '"now" at 01:00 → the night question'],
+  [{ arrival_text: 'tonight', nights: 2 }, MON, 6, MON, '2026-12-02', 'confirm', 'relative', '"tonight" at 06:00 → no longer ambiguous'],
+  [{ arrival_text: 'اليوم', nights: 1 }, MON, 4, MON, '2026-12-01', 'confirm', 'relative', '«اليوم» at 04:00 is today (only tonight / now are asked)'],
+  [{ arrival_text: 'بكرة', nights: 1 }, MON, 12, '2026-12-01', '2026-12-02', 'confirm', 'relative', '«بكرة» → 1 Dec, confirmed'],
+  [{ arrival_text: 'بكره' }, MON, 12, '2026-12-01', null, 'exact', null, '«بكره» → 1 Dec (the departure still to come)'],
+  [{ arrival_text: 'غدًا' }, MON, 12, '2026-12-01', null, 'exact', null, '«غدًا» → 1 Dec'],
+  [{ arrival_text: 'بعد بكرة' }, MON, 12, '2026-12-02', null, 'exact', null, '«بعد بكرة» → 2 Dec'],
+  [{ arrival_text: 'tomorrow', nights: 3 }, MON, 12, '2026-12-01', '2026-12-04', 'confirm', 'relative', '"tomorrow" + 3 nights'],
+  [{ arrival_text: 'نهاية الأسبوع' }, MON, 12, '2026-12-03', '2026-12-05', 'confirm', 'weekend', '«نهاية الأسبوع» → Thu 3 → Sat 5 Dec'],
+  [{ arrival_text: 'الويكند' }, MON, 12, '2026-12-03', '2026-12-05', 'confirm', 'weekend', '«الويكند» → Thu → Sat'],
+  [{ arrival_text: '5/12', departure_text: '7/12' }, MON, 12, '2026-12-05', '2026-12-07', 'exact', null, '5/12 → 7/12: day/month (Saudi order), not relative'],
+  [{ arrival_text: '٥/١٢', departure_text: '٧/١٢' }, MON, 12, '2026-12-05', '2026-12-07', 'exact', null, 'Arabic-Indic day/month'],
+  [{ arrival_text: '3 ديسمبر', departure_text: '5 ديسمبر' }, MON, 12, '2026-12-03', '2026-12-05', 'exact', null, 'an Arabic month name'],
+  [{ arrival_text: 'December 3', departure_text: 'December 5' }, MON, 12, '2026-12-03', '2026-12-05', 'exact', null, 'an English month name'],
+  [{ arrival_text: '29 نوفمبر' }, MON, 12, null, null, 'past', 'past', 'a past check-in is never accepted'],
+  [{ arrival_text: '22 جمادى الآخرة' }, MON, 12, '2026-12-02', null, 'exact', null, 'a Hijri date (Umm al-Qura)'],
+];
+for (const [inp, today, hour, ci, co, st, why, label] of T) {
+  const x = S(inp, today, hour);
+  const ok = x.status === st && (ci === null ? !x.check_in : x.check_in === ci) && (co === null || x.check_out === co) && (why === null || x.why === why);
+  check(ok, `30 Nov table: ${label} — got ${x.status}/${x.why} ${x.check_in}→${x.check_out}`);
+}
+// the confirmation is asked once: the draft holding the dates, or the same dates repeated after the question, is a «نعم»
+const rel = S({ arrival_text: 'الاثنين', departure_text: 'الاربعاء' }, MON, 12);
+check(relativeConfirm(rel, { check_in: MON, check_out: '2026-12-02' }).status === 'exact', 'dates already on the draft → not asked again');
+check(relativeConfirm(rel, { _dq: `confirm:relative:${MON},2026-12-02` }).status === 'exact', 'the same dates repeated after the question → taken as yes');
+// an arrival read from relative words, then the nights in a later turn → the whole stay confirmed (the draft's _dates_rel)
+const u0 = { arrival_text: 'بكرة', departure_text: null, dates_text: null, nights: null, check_in: null, check_out: null };
+const a1 = applyDates({ ...u0 }, MON, null, null, 12);
+check(a1.check_in === '2026-12-01' && a1.dates_rel === true, 'a relative arrival alone → exact arrival, marked for confirmation later');
+const a2 = applyDates({ ...u0, arrival_text: null, nights: 2 }, MON, { check_in: '2026-12-01', check_out: null, _dates_rel: true }, null, 12);
+check(a2.dates_read?.status === 'confirm' && a2.dates_read?.why === 'relative' && !a2.check_in, 'then «ليلتين» → the stay 1 → 3 Dec confirmed before booking');
+// the clock: the model gets the Riyadh date, time and weekday in Arabic and English; the night hour only for the real today
+const c5 = riyadhClock('2026-11-30T02:00:00Z');
+check(c5.date === MON && c5.time === '05:00' && c5.weekday_ar === 'الاثنين' && c5.weekday_en === 'Monday', 'riyadhClock: 02:00 UTC = 05:00 Monday in Riyadh');
+check(nowLine(MON, '2026-11-30T02:12:00Z') === 'NOW (Asia/Riyadh): 2026-11-30 05:12, Monday / الاثنين', 'nowLine: date, time, weekday in English and Arabic');
+check(hourFor(MON, '2026-11-30T02:00:00Z') === 5 && hourFor('2026-11-17', '2026-11-30T02:00:00Z') === null, "hourFor: only when the clock's date is the turn's today");
 
 if (fails.length) {
   console.error(`hub-dates-check: ${fails.length} of ${n} failed`);

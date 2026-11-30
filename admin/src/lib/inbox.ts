@@ -39,6 +39,19 @@ export interface InboxRow {
   last_at: string;
   unread: number;
   last: { author: string; kind: string; line: string; at: string } | null;
+  /** 30 Nov 2026: a message of ours did not reach the guest (after its retries) — «تعذّر الإرسال» */
+  send_failed?: SendFailure | null;
+}
+/** 30 Nov 2026 (Ahmed): a failed send of ours — its code and class (whatsapp.ts waErrorClass); the reason and the next step
+ *  are worded here (sendFailureText), never by the server */
+export interface SendFailure {
+  at: string;
+  code: string | null;
+  class: 'transient' | 'window' | 'permanent' | 'unknown';
+  author: 'assistant' | 'staff' | 'system';
+  window_open: boolean;
+  message_id?: string;
+  retryable?: boolean;
 }
 export interface Timers {
   amber: number;
@@ -56,7 +69,7 @@ export interface InboxUnit {
 export interface InboxList {
   rows: InboxRow[];
   more: boolean;
-  counts: Record<'waiting' | 'assistant' | 'drafts' | 'all' | 'closed', number>;
+  counts: Record<'waiting' | 'assistant' | 'drafts' | 'all' | 'closed', number> & { failed?: number };
   units: InboxUnit[];
   timers: Timers;
   inbox_on: boolean;
@@ -71,6 +84,8 @@ export interface Filters {
   language?: string;
   q?: string;
   blocked?: boolean;
+  /** 30 Nov 2026: «تعذّر الإرسال» only */
+  failed?: boolean;
 }
 
 export interface Msg {
@@ -93,6 +108,10 @@ export interface Msg {
   media_status?: string | null;
   status: string;
   error_code: string | null;
+  /** 30 Nov 2026: the provider's codes of a failure, the attempts, and whether «إعادة الإرسال» can still send it */
+  error_detail?: string | null;
+  send_attempts?: number | null;
+  retryable?: boolean;
   sent_at: string;
   purged: boolean;
   unanswered: boolean;
@@ -168,6 +187,8 @@ export interface Thread {
     assistant?: { active: boolean; mode: string | null; reason: string | null };
     can_release?: boolean;
     can_pause?: boolean;
+    /** 30 Nov 2026: «تعذّر الإرسال» */
+    send_failed?: SendFailure | null;
   };
   guest: {
     id: string;
@@ -221,6 +242,7 @@ export const list = (f: Filters, before?: string) => {
   for (const k of ['unit', 'state', 'owner', 'channel', 'language'] as const) if (f[k]) p[k] = f[k];
   if (f.q?.trim()) p.q = f.q.trim();
   if (f.blocked) p.blocked = true;
+  if (f.failed) p.failed = true;
   if (before) p.before = before;
   return rpc<InboxList>('hub_inbox_list', { p });
 };
@@ -332,7 +354,7 @@ export function metaWindow(windowIso: string | null, agentIso: string | null | u
 export const LANGUAGE_FILTERS: { value: string; label: string }[] = [{ value: '', label: 'كل اللغات' }, { value: 'ar', label: 'العربية' }, { value: 'en', label: 'الإنجليزية' }];
 export const ACTIONS = {
   take_over: 'تولّي المحادثة', release: 'إعادة للمساعد', transfer: 'تحويل', close: 'إغلاق المحادثة', note: 'ملاحظة', template: 'إرسال قالب', held: 'إرسال عند رد الضيف',
-  block: 'حظر الرقم', unblock: 'إلغاء حظر الرقم', unanswered: 'المساعد لم يعرف', send: 'إرسال', retry: 'إعادة الإرسال',
+  block: 'حظر الرقم', unblock: 'إلغاء حظر الرقم', unanswered: 'المساعد لم يعرف', send: 'إرسال', send_close: 'إرسال وإغلاق', retry: 'إعادة الإرسال',
   suggestions: 'اقتراحات', translate: 'الترجمة', pause: 'إيقاف المساعد مؤقتًا',
 } as const;
 export const MARKS = { note: 'ملاحظة داخلية — لا تصل للضيف', phone: 'من الجوال', phone_auto: 'رسالة تلقائية من الجوال', media_gone: 'وسائط محذوفة', test: 'تجربة', template: 'قالب' } as const;
@@ -390,12 +412,50 @@ export const SEND_ERRORS: Record<string, string> = {
   not_configured: 'مفتاح YCloud غير مضبوط على الخادم.',
   payload: 'تعذّر تجهيز الرسالة.',
   rejected: 'رفض واتساب الرسالة.',
+  // 30 Nov 2026: the classes of a failed send (whatsapp.ts waErrorClass)
+  server_error: 'تعذّر على واتساب استلام الرسالة مؤقتًا.',
+  rate_limited: 'تجاوزنا حد الإرسال لدى واتساب مؤقتًا.',
+  maintenance: 'خدمة واتساب في صيانة مؤقتة.',
+  recipient: 'رقم الضيف لا يستقبل رسائل واتساب.',
+  unsupported: 'واتساب لا يقبل هذا النوع من الرسائل.',
+  template_not_approved: 'القالب غير معتمد لدى واتساب.',
+  hub_retry_permanent: 'لن ينجح إرسال هذه الرسالة مرة أخرى: اتصل بالضيف أو أرسل ردًا جديدًا.',
   sending_off: 'الإرسال من المركز متوقف لهذا الرقم.',
   blocked: 'الرقم محظور.',
   closed: 'أُغلقت المحادثة.',
   'not allowed': 'لا صلاحية لهذا الإجراء.',
 };
-export const sendError = (code: string | null | undefined) => (code ? SEND_ERRORS[code] ?? 'تعذّر الإرسال.' : 'تعذّر الإرسال.');
+export const sendError = (code: string | null | undefined) => (code ? SEND_ERRORS[code] ?? META_SEND_ERRORS[code] ?? 'تعذّر الإرسال.' : 'تعذّر الإرسال.');
+/** Meta's own codes, as YCloud's status webhook records them (30 Nov 2026) */
+const META_SEND_ERRORS: Record<string, string> = {
+  '131047': 'انتهت نافذة الـ24 ساعة قبل الإرسال.',
+  '131026': 'رقم الضيف لا يستقبل رسائل واتساب.',
+  '131049': 'لم يُسلّم واتساب الرسالة حفاظًا على جودة الرسائل.',
+  '130403': 'لم يُسلّم واتساب الرسالة لأن الرقم محظور.',
+  '130472': 'لم يُسلّم واتساب الرسالة (تجربة من واتساب).',
+  '131000': 'خطأ مؤقت لدى واتساب.',
+  '131016': 'خدمة واتساب غير متاحة مؤقتًا.',
+  '131051': 'واتساب لا يقبل هذا النوع من الرسائل.',
+  '131053': 'تعذّر رفع الوسائط إلى واتساب.',
+};
+
+/** 30 Nov 2026 (Ahmed): «تعذّر الإرسال» — the Arabic reason and the next step; for a closed window exactly «انتهت نافذة
+ *  الـ24 ساعة — أرسل قالبًا أو اتصل بالضيف» */
+export const SEND_FAILED_LABEL = 'تعذّر الإرسال';
+export function sendFailureText(f: Pick<SendFailure, 'code' | 'class' | 'window_open'>, meta = false): { reason: string; next: string } {
+  if (f.class === 'window' || !f.window_open) {
+    return meta
+      ? { reason: 'انتهت نافذة الرد.', next: 'لا يُرسل شيء على انستجرام أو ماسنجر حتى يكتب الضيف من جديد.' }
+      : { reason: 'انتهت نافذة الـ24 ساعة — أرسل قالبًا أو اتصل بالضيف', next: 'استخدم «إرسال قالب» أو اتصل بالضيف هاتفيًا.' };
+  }
+  const reason = sendError(f.code);
+  if (f.class === 'transient') return { reason: `${reason} حاولنا ثلاث مرات.`, next: 'اضغط «إعادة الإرسال»، وإن تكرر فاتصل بالضيف.' };
+  if (f.class === 'permanent') {
+    if (f.code === 'unsupported' || f.code === '131051' || f.code === '131053') return { reason, next: 'أرسل الرد نصًا مكتوبًا من جديد.' };
+    return { reason, next: 'اتصل بالضيف هاتفيًا؛ لن تنجح إعادة الإرسال.' };
+  }
+  return { reason, next: 'اضغط «إعادة الإرسال»، وإن تكرر فاتصل بالضيف.' };
+}
 
 /** one line of the timeline («الأحداث») — codes only, never guest words */
 const REASONS: Record<string, string> = {
@@ -405,7 +465,7 @@ const REASONS: Record<string, string> = {
   test_mode: 'الوحدة في «تجربة»', budget_cap: 'بلغت التكلفة الحد', budget_unset: 'الميزانية غير محددة', api_credit: 'رصيد كلود انتهى', rate_limit: 'تجاوز حد الرسائل',
   engine_error: 'خطأ في المحرك', no_source: 'لا مصدر للإجابة', guard: 'لم يجتز الرد القواعد', complaint: 'شكوى', compensation: 'طلب تعويض', human_request: 'طلب موظفًا',
   media: 'رسالة وسائط', third_language: 'لغة أخرى', out_of_scope: 'خارج خدمات أرمادا', failed_understanding: 'لم تُفهم الرسالة', draft_rejected: 'رُفضت المسودة',
-  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
+  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
   group_request: 'طلب مجموعة', prices_hidden: 'الأسعار مخفية', always_handoff: 'موضوع للفريق دائمًا', dining_order: 'طلب طعام', cart_order: 'طلب من القائمة',
   order_status: 'حالة طلب', table_booking: 'حجز طاولة', booking_status: 'حالة حجز', assistant: 'المساعد', handoff: 'تحويل للفريق', unit_off: 'الوحدة متوقفة',
   // S3 (26 Nov 2026): S10 — recorded only while the channel is «حسابات التجربة فقط»; back to the assistant once it may reply

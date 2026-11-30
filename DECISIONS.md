@@ -5071,3 +5071,108 @@ From the ads analysis (`docs/whatsapp-ads-analysis-2026-11-27.md`). Each change 
   approval) or `--rollback 75d89f4 hub-agent wa-automation` (before the hold). The old code works on the new database (it
   calls the hold's functions with their old arguments) but a hold it opens would stay until «استئناف المساعد». The
   migrations have no down migration; a database rollback is a new migration.
+
+## 2026-11-30 — Guest Hub: relative dates, silent send failures, finished stays in «بانتظار موظف», live prices (Ahmed's brief of 30 Nov 2026 + the HAEDR price report)
+
+A read-only review of «المحادثات» on Mon 30 Nov 2026 ~20:00 Riyadh found three defects; Ahmed added a fourth (a price) the
+same evening. Each fixed at its source, with tests. Migration `20261130100000_guest_hub_send_fail` (generator
+`scripts/hub-inbox-fix-migration.mjs`).
+
+**1. Dates from relative day names.** Reproduced: Shafa Road, 05:00 Monday 30 Nov, «من الاثنين إلى الأربعاء» (2 nights) was
+read 7 → 9 Dec — `dates.ts → nextWeekday` turned today's weekday into next week's. Decided (Ahmed, 30 Nov 2026 in chat):
+- a weekday equal to today's weekday is TODAY; only «الجاي» / «القادم» / «اللي جاي» / "next" moves it a week ahead; any other
+  weekday is its next occurrence; «يوم اثنين» (no «ال») reads as the weekday, «اثنين» alone stays the number two;
+- «الليلة» / «الحين» / «هالحين» / «الآن» / "tonight" / "now" between 00:00 and 06:00 Riyadh → ONE short question
+  (copy.md §2.3 «dates_night», the stay shown pending, «نعم» / «تواريخ أخرى») — `hourFor(today)` gives the hour only when the
+  clock's date is the turn's today, so a replay or a fixed test date never meets it;
+- dates read from relative words (today, tomorrow, a weekday, the weekend, «بعد N أيام», «ليلة الجمعة») are confirmed before
+  any booking or request: «للتأكيد: إقامتك من {check_in} إلى {check_out}، {nights_text}. هل هذا صحيح؟» (copy.md §2.1; the
+  pattern is Ahmed's, from his brief; the exact line awaiting his approval) — `understand.ts → relativeConfirm`; an arrival
+  read alone waits for its nights (`_dates_rel` on the draft), dates the draft already holds or the same dates repeated after
+  the question count as the yes; never a past check-in (unchanged);
+- every quote and result line writes the stay out with weekdays and the nights: the quote head gained `({nights_text})`, the
+  results of §4.2 / §4.4 are followed by «إقامتك: من {check_in} إلى {check_out}، {nights_text}.» (copy.md §4.3, awaiting
+  approval) — the Meta templates are never edited;
+- the models get «NOW (Asia/Riyadh): {date} {time}, {weekday en} / {weekday ar}» (understand and compose; prompts.md rule 4:
+  never to compute a date). Engine mark e25.
+Checks: `hub-dates-check` (130, the exact failing case and a fixed-now table); five old expectations changed from «exact» to
+«confirm» (relative words) in hub-dates-check and hub-h11-check.
+
+**2. Send failures are never silent.** Reproduced: Airport Road, 13:33 — YCloud answered HTTP 500 (the typing call 500 a
+second earlier); `waErrorCode` mapped every 5xx to `rejected` and nothing retried it or showed it. Decided:
+- the classes (`whatsapp.ts → waErrorClass`, checked 30 Nov 2026 against Meta's error-code page and YCloud's errors page):
+  transient — 429 / 4 / 80007 / 130429 / 131056, 5xx / 1 / 2 / 131000 / 131016 / 133004, 131057, timeout, network → tried
+  again automatically, at most 3 attempts (1.5 s, then 5 s, + jitter; Retry-After up to 10 s), a session message only while
+  the 24-hour window is open (`sendSession` / `sendTemplate`, the one attempts loop); window — 131047; permanent — the
+  recipient (131026, 131049, 130403, 130472, 131021…), unsupported content (131051, 131053), templates (132xxx), parameters,
+  permissions, our own refusals → never retried. A retry after a timeout keeps the same externalId; YCloud documents no
+  way to ask whether the first went, so one duplicate line is accepted over a silent guest. The booking templates keep their
+  v1 fallback on a 5xx (FALLBACK_ON gains `server_error`, which was `rejected`);
+- hub_send_finish records `send_attempts` and `error_detail` (the provider's codes only — «http 500 · INTERNAL_SERVER_ERROR ·
+  meta 131000», never its text); a final failure of an assistant / staff / system message (sync, or by the status webhook)
+  marks the conversation `send_failed_at` (trigger on hub_messages); a later message that reaches the guest clears it;
+- «المحادثات»: a red «تعذّر الإرسال» on the row, first in «بانتظار موظف» (all on the first page), its own filter «تعذّر
+  الإرسال فقط» with its count, a banner on the conversation with the Arabic reason and the next step (a closed window:
+  «انتهت نافذة الـ24 ساعة — أرسل قالبًا أو اتصل بالضيف»), «إعادة الإرسال» when it can still send (`internal.hub_retryable`:
+  not permanent, the window open for a session message) — also for the assistant's own messages now; `hub_send_retry`
+  refuses a permanent one (`hub_retry_permanent`). The badge and «الآن» count it. Dashboard only: no email (the
+  conversation-alert switch of 28 Nov 2026 untouched), never a WhatsApp to staff; the automatic closes (T25 / T26) never
+  hide one;
+- past failures are not resent (Ahmed). QA: hub-agent `qa-turn` takes `send_fail` (each attempt's code, a test conversation
+  only, nothing reaches YCloud).
+Checks: `hub-send-fail-check` (60, FAST), `whatsapp-check` (the 5xx now `server_error`), `hub-webhook-check` (a timeout is
+retried now — the H2 «never retried» line replaced), SQL `supabase/tests/guest_hub_send_fail.sql`.
+
+**3. Finished stays stuck in «بانتظار موظف».** 83 of the 85 (50 Airport Road, 33 Shafa Road): the guest tapped «سأغادر في
+موعدي» in a conversation already with the team; the tap set the wait and the assistant's thanks (in «مع الفريق» an
+assistant message keeps the wait — H6c) never cleared it, so T25 never closed them. Decided:
+- `internal.hub_open_items` — the guest messages still waiting: after the team's last reply (staff, the branch phone) while
+  with the team, else after our last message; a reaction, the «سأغادر في موعدي» tap and a typed leave answered by its thanks
+  never wait. The leave thanks clears the wait when nothing else waits;
+- a review request (stay_review — «قائمة المغادرين» or the site's own) that reaches the guest closes their conversation on
+  that branch when nothing waits, no failed send, no open booking draft (event «stay_end»); a later guest message opens a new
+  one as today;
+- «إرسال وإغلاق» beside «إرسال»: the reply, then hub_close when it reached YCloud;
+- «بانتظار موظف» is ONE rule, `internal.hub_is_waiting` (state human with a wait, or a failed send), read by the list, its
+  count, the sidebar badge and «الآن»;
+- the backfill (in the migration): the conversations of «بانتظار موظف» whose stay ended (the leave thanks went, or a review
+  request after the guest's last message), nothing waiting, our message last, not a test — closed in ONE batch
+  `cda63a57-c41a-4a28-9b44-e63f8f52ed63`, each one's previous state in audit_log; `public.hub_close_backfill_revert(batch)`
+  (service role; `scripts/sql/hub-stay-close-revert.sql`) puts them back with no new hand-off or staff alert
+  (`app.hub_no_handoff`, read by the hand-off triggers). A status change, not a deletion. Counted read-only before applying:
+  74 (45 Airport Road, 29 Shafa Road); 11 more finished stays keep waiting because an earlier guest message has no team
+  reply; 3 because the guest wrote after our last message.
+
+**4. HAEDR's prices (Shafa Road, 9 → 10 Dec, with breakfast).** The cards of 30 Nov 03:01 (250 / 300 / 330) were the live
+calendar of that minute (King: the single-night override 200 of 28 Nov; Balcony 250 and Jacuzzi Studio 280 «موسم الشتاء»;
+breakfast 25 × 2 adults; the child of one free). The December rates were replaced in the dashboard at 18:43–19:18 Riyadh the
+same day and breakfast was set to 20 per adult (children 6–12: 10) at 18:48 (by a staff user, audited); `quote_stay` now
+gives 250 / 250 / 265 — 260 / 260 / 275 would be with breakfast at 25. The defect found: the room cards and «غرف أخرى»
+reused the quote stored on the draft whatever its age (only the summary and the booking re-quoted). Fixed: a stored quote is
+reused only while younger than 10 minutes and of the same dates / guests / breakfast (`booking.ts → QUOTE_FRESH_MS`,
+`quoteFresh`); otherwise every card is quoted again from `quote_stay`. The model never states a room price (the guard: numbers
+only from the payload, which holds no stored price). Check: `hub-quote-live-check` (FAST: HAEDR's exact stay asked of
+quote_stay and shown exactly; 11 minutes later re-quoted, 5 minutes later reused). HAEDR's 10-a-night gap to Ahmed's
+260 / 260 / 275 is the breakfast setting (see 5). **Open for Ahmed: breakfast is 20 per
+adult in Settings since 30 Nov 18:48 while his brief says 25 — the site and the chat charge 20 until it is changed back.**
+
+**5. Abdulmalik (Airport Road, 17 → 24 Dec, King Room, breakfast for two) and a price the team already sent.** Ahmed read the
+gap (the assistant's draft 1,740, the team's 1,810, 10 a night) as the October rates. Checked: the draft's cards were quoted
+at 21:19 Riyadh from the December rates entered at 18:43–19:18 (220 / 220 / 200 / 200 / 200 / 210 / 210 = 1,460 for the
+room); the 280 of breakfast is 20 × 2 × 7 — the Settings value since 18:48; the team's 1,810 is the same room with breakfast
+at 25 (350). Both examples' gap is the breakfast setting, 10 a night for two adults — no October rate is read anywhere (the
+engine reads `quote_stay` only; the cards of the last 30 days all match the calendar of their minute). Decided (Ahmed, 30 Nov
+2026 in chat): the assistant never sends a price that contradicts a price the team already sent in the same conversation —
+`hub_turn_claim` hands the team's texts of the conversation (`team_texts`, the inbox and the branch phone), `booking.ts →
+teamPrices` reads their amounts (a number with its currency; never a time or a count of nights), and the cards, the
+alternatives and the summary go only when every total is one of the team's; otherwise no price reaches the guest and the
+reply is the team's (hand-off reason `team_price` «سعر يخالف ما أرسله الفريق», with a note of both amounts). Check:
+`hub-quote-live-check` §4.
+
+Audits (read-only, 30 Nov 2026): the dates — one booking whose stored dates differ from the corrected reading
+(AR-20261125-HNMJ, Airport Road, «من الاربعاء الى الجمعه» written Wed 25 Nov 21:55, stored 2 → 4 Dec, the new rule reads 25
+→ 27 Nov; the guest confirmed a summary that showed 2 Dec — to be checked with him); nine conversations with no booking read
+today's weekday as next week. The sends — four failed outbound messages in 7 days (all the assistant's). The prices — 570
+room cards of 30 days checked against the calendar of their own minute: all match (33 carry an extra bed, 50 a night); 444
+differ from today's calendar because rates or breakfast changed afterwards; 49 cards could not be read automatically (36
+early cards without dates, 13 in English with abbreviated months). Nothing changed by the audits.

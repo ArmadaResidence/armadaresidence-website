@@ -9,7 +9,7 @@
  */
 import { decide, handoffNote, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
-import { normalize as normDates, stayDateText } from './dates.ts';
+import { hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
 import { buttonForText, COPY, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
@@ -19,7 +19,7 @@ import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
 import type { AdapterResult, InventoryAdapter, Stay } from './adapter/index.ts';
 import {
-  bookButton, cardBody, CHAT_REQUEST_ONLY, hasMore, moreButton, nothingInstantButtons, orderCards, pageOf, parseTap, quoteKey, shownAvailable, summaryBody, summaryButtons,
+  bookButton, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, hasMore, moreButton, nightsText, nothingInstantButtons, orderCards, pageOf, parseTap, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
   typedSummaryButton, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
 import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, roomWords, sentLines, turnFlags } from './context.ts';
@@ -35,6 +35,8 @@ type Json = any;
 
 export interface Deps {
   model: ModelFn;
+  /** 30 Nov 2026: the clock of the stored quote's age (checks only; the wall clock otherwise) */
+  now?: () => number;
   /** public.hub_knowledge_for */
   /** S2e: `words` = the guest's own words this turn — they rank the cards inside a topic (never cut by the cap) */
   knowledge: (unit: string, topics: string[], lang: Lang, branch: string | null, words?: string) => Promise<{ cards: Json[]; faq: Json[]; rules?: Json[] }>;
@@ -353,7 +355,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const layer: Layer = turnKind === 'tag' ? 'tag' : 'understand';
     const model = String(models[layer] ?? models.understand ?? 'claude-sonnet-5-5');
     const user = understandUser(understandSchema(), lists, {
-      today: claim.today, unit: unit.key, state: conv.state, draft: claim.draft?.fields ?? null, history: claim.history ?? [], turn: texts,
+      today: claim.today, now: nowLine(claim.today), unit: unit.key, state: conv.state, draft: claim.draft?.fields ?? null, history: claim.history ?? [], turn: texts,
       // H10: also while a staff message of the last 3 hours asked «خروج ولا تمديد؟»
       departure: claim.departure || claim.staff_departure_q ? understandDeparture() : null,
     });
@@ -375,7 +377,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       try {
         const v = validateUnderstanding(extractJson(r.text), lists);
         // H9 fix 3: the dates from the guest's words, resolved by code against today (the open draft's dates for a correction)
-        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts), texts, unit.branch);
+        // 30 Nov 2026: the Riyadh hour («الليلة» / "now" between 00:00 and 06:00 is asked, never guessed)
+        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today)), texts, unit.branch);
         else note = `invalid fields: ${v.errors.join(', ')}`;
       } catch {
         note = 'not a JSON object';
@@ -632,6 +635,17 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   };
 
   let noCardsLink = false;
+  // 30 Nov 2026 (Ahmed — Abdulmalik): a price the team already sent in this conversation is never contradicted — the
+  // assistant sends a price only when it is one of the team's, else the reply is the team's (a hand-off with a note)
+  const team = teamPrices((claim as Json).team_texts ?? []);
+  const teamBlock = (totals: number[], f: Record<string, unknown>): boolean => {
+    if (!contradictsTeam(totals, team)) return false;
+    lastAction = `لم يُرسل سعر يخالف ما أرسله الفريق (${team.join('، ')}) — حساب التقويم الآن ${totals.join('، ')}`;
+    doHandoff({ type: 'handoff', reason: 'team_price', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'quoted' } });
+    noQuote = true;
+    noQuoteReason = 'team_price';
+    return true;
+  };
   // the package question (Ahmed, 27 Nov 2026 — 32 guests stopped after the package list): ONE question with the packages as
   // buttons right after a reply that listed them; once per conversation; its follow-up 3 hours later is the database's
   // (hub_followups, from the message's package_question flag)
@@ -655,7 +669,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           else if (['result_confirmed', 'result_request', 'result_chat_request', 'result_second_tap'].includes(a.key)) {
             // the result line after the official template (copy.md §4.2): the booking's reference
             const ref = lastBook && 'ref' in lastBook ? String(lastBook.ref) : '';
-            push(fixed(a.key, L, { ref }));
+            // 30 Nov 2026 (Ahmed): every booking request or confirmation writes the stay out — weekdays and the nights
+            const bf = (claim.draft?.fields ?? {}) as Record<string, unknown>;
+            const stay = a.key !== 'result_second_tap' && typeof bf.check_in === 'string' && typeof bf.check_out === 'string'
+              ? fixed('stay_dates_line', L, { check_in: stayDate(bf.check_in, L), check_out: stayDate(bf.check_out, L), nights_text: nightsText(nightsBetweenIso(bf.check_in, bf.check_out), L) })
+              : '';
+            push(stay ? `${fixed(a.key, L, { ref })}\n${stay}` : fixed(a.key, L, { ref }));
           } else if (a.key === 'result_price_changed') {
             const old = draftQuote?.chosen?.total ?? 0;
             const now = lastBook && lastBook.kind === 'price_changed' ? lastBook.new_total : old;
@@ -743,8 +762,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const c0 = a.candidates[0] ? stayDate(a.candidates[0], L) : '';
           const c1 = a.candidates[1] ? stayDate(a.candidates[1], L) : '';
           if (a.status === 'confirm' && a.pending?.check_in) {
-            const body = a.pending.check_out
-              ? fixed('dates_confirm', L, { check_in: stayDate(a.pending.check_in, L), check_out: stayDate(a.pending.check_out, L) })
+            // 30 Nov 2026: the stay written out with its weekdays and the number of nights; «الليلة» after midnight asked
+            const nightsT = a.pending.check_out ? nightsText(nightsBetweenIso(a.pending.check_in, a.pending.check_out), L) : '';
+            const body = a.why === 'night'
+              ? fixed('dates_night', L, { check_in: stayDate(a.pending.check_in, L) })
+              : a.pending.check_out
+              ? fixed('dates_confirm', L, { check_in: stayDate(a.pending.check_in, L), check_out: stayDate(a.pending.check_out, L), nights_text: nightsT })
               : (a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 ? fixed('dates_which', L, { date_a: c0, date_b: c1 })
               : fixed('dates_confirm_arrival', L, { check_in: stayDate(a.pending.check_in, L) });
             const titles = (L === 'en' ? COPY.dates_confirm.buttons.en : COPY.dates_confirm.buttons.ar) as string[];
@@ -956,7 +979,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               lastAction = 'تعذّر حساب السعر — أُرسل رابط الحجز';
               break;
             }
-            draftQuote = { at: new Date().toISOString(), key: quoteKey(f), cards, chosen: null };
+            draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards, chosen: null };
             quoteChanged = true;
             lastAction = 'أُرسلت بطاقات الغرف';
             break;
@@ -978,7 +1001,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             noQuote = true;
             break;
           }
-          push(`${fixed('booking_quote_head', L, { check_in: deps.longDate(String(f.check_in), L), check_out: deps.longDate(String(f.check_out), L) })}\n${lines.join('\n')}`, { payload: { quote: true } });
+          push(`${fixed('booking_quote_head', L, { check_in: deps.longDate(String(f.check_in), L), check_out: deps.longDate(String(f.check_out), L), nights_text: nightsText(nightsBetweenIso(String(f.check_in), String(f.check_out)), L) })}\n${lines.join('\n')}`, { payload: { quote: true } });
           const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
           push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
           lastAction = 'أُرسلت أسعار الإقامة ورابط الحجز';
@@ -987,6 +1010,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         case 'send_room_cards': {
           // H8: photo cards only, three at a time (Ahmed, 16 Nov 2026), each with its «احجز»; then «غرف أخرى» while more fit
           if (noCardsLink) break;
+          // 30 Nov 2026 (HAEDR): a stored quote older than QUOTE_FRESH_MS, or of other dates / guests / breakfast, is priced
+          // again from the live rate calendar before any card goes — the cards never show an old figure
+          if (draftQuote && !quoteFresh(draftQuote, quoteKey(fieldsOf(dec)), deps.now?.() ?? Date.now())) {
+            const fresh = await quoteCards(fieldsOf(dec), []);
+            draftQuote = fresh.length ? { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(fieldsOf(dec)), cards: fresh, chosen: null } : null;
+            quoteChanged = true;
+          }
           const q = draftQuote;
           if (!q || !q.cards.length) break;
           let page = Math.max(0, a.page ?? 0);
@@ -1011,6 +1041,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             lastAction = 'لا غرفة للحجز الفوري';
             break;
           }
+          if (teamBlock(pageOf(q.cards, page).map((c) => c.total), f)) break;
           const cv = await covers();
           const branch = String(f.branch ?? unit.branch);
           for (const c of pageOf(q.cards, page)) {
@@ -1044,10 +1075,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               overrideNext = 'collecting';
               break;
             }
-            draftQuote = { at: new Date().toISOString(), key: quoteKey(f), cards: others, chosen: null };
+            draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards: others, chosen: null };
             quoteChanged = true;
             const id = draftIdFor(dec);
             const v = versionFor(dec);
+            if (teamBlock(pageOf(others, 0).map((c) => c.total), f)) break;
             const cv = await covers();
             for (const c of pageOf(others, 0)) {
               const img = cv[`${String(f.branch ?? unit.branch)}/${c.room}`];
@@ -1057,10 +1089,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             overrideNext = 'quoted';
             break;
           }
+          if (teamBlock([fresh.total], f)) break;
           const before = draftQuote?.chosen?.room === room ? draftQuote.chosen.total : draftQuote?.cards.find((c) => c.room === room)?.total;
           const priceLine = dec.actions.some((x) => x.type === 'fixed' && x.key === 'result_price_changed');
           if (before !== undefined && before !== fresh.total && !priceLine) push(fixed('result_refreshed', L));
-          draftQuote = { ...(draftQuote ?? { at: new Date().toISOString(), key: quoteKey(f), cards: [fresh] }), key: quoteKey(f), chosen: { ...fresh, at: new Date().toISOString() } };
+          draftQuote = { ...(draftQuote ?? { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards: [fresh] }), key: quoteKey(f), chosen: { ...fresh, at: new Date(deps.now?.() ?? Date.now()).toISOString() } };
           quoteChanged = true;
           push(summaryBody(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L)),
             { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L), summary: versionFor(dec) } });
@@ -1174,7 +1207,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             break;
           }
           dec.draft_patch = { kind: 'stay', fields: f };
-          draftQuote = { at: new Date().toISOString(), key: quoteKey(f), cards, chosen: null };
+          draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards, chosen: null };
           quoteChanged = true;
           push(head);
           const id = draftIdFor(dec);
@@ -1217,7 +1250,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       if (rr.length) payload = { ...payload, rules: rr.slice(0, 5) };
     }
     // H10: what was sent outside the chat's text and every booking of this phone with its status (prompts.md §2.1)
-    const user = composeUser({ action, ask_for: askFor, branch: unit.branch, turn: texts, history: claim.history ?? [], payload, opening: openingLine(),
+    const user = composeUser({ action, ask_for: askFor, branch: unit.branch, turn: texts, history: claim.history ?? [], payload, opening: openingLine(), now: nowLine(claim.today),
       sent: sentLines(claim.sent ?? [], deps.content, L), guest_bookings: guestBookings(claim.bookings ?? [], deps.content, L) });
     const gp = { ...guardPayload(payload), confirmed_upcoming: ctx.confirmed_upcoming === true };
     let reason = '';

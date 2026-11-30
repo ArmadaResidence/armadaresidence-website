@@ -54,7 +54,7 @@
 // SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY (automatic). Deployed with verify_jwt = false (supabase/config.toml).
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { waErrorCode } from '../booking-request/whatsapp.ts';
-import { buttonsPayload, sendSession, textPayload } from '../booking-request/whatsapp-send.ts';
+import { buttonsPayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { hubDataDeleteMail, hubExpiryMail, hubQualityMail, hubWaitingMail } from '../booking-request/email.ts';
 import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { allowedOrigins, ALLOWED_HEADERS } from '../_shared/cors.ts';
@@ -346,14 +346,14 @@ async function releaseHeld(conversation: string): Promise<number> {
   if (c.data.reason) console.log('wa-automation: held answers not sent —', c.data.reason);
   let n = 0;
   for (const h of c.data.messages ?? []) {
-    let r;
+    let r: WaResult;
     try {
       r = await sendSession({ payload: textPayload(c.data.from!, c.data.to!, h.body, h.id), windowExpiresAt: c.data.window_expires_at ?? null, test: !!c.data.test, log: null });
     } catch (e) {
       console.error('wa-automation: held payload refused', String(e).slice(0, 120));
       r = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
     }
-    const f = await rpc('hub_send_finish', { p_message: h.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode });
+    const f = await rpc('hub_send_finish', { p_message: h.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode, p_attempts: r.attempts ?? 1, p_error_detail: r.detail ?? null});
     if (!f.ok) console.error('wa-automation: held outcome not recorded', f.status);
     if (r.accepted) n++;
   }
@@ -613,14 +613,14 @@ async function departureAnswer(m: Inbound, choice: 'leave' | 'extend', id: strin
   // the reply: logged in the conversation (when stored) and sent once
   let status = 'test';
   if (a.data.message_id && a.data.context) {
-    let s;
+    let s: WaResult;
     try {
       s = await sendSession({ payload: textPayload(a.data.context.from, a.data.context.to, body, a.data.message_id), windowExpiresAt: a.data.context.window_expires_at, test, log: null });
     } catch {
       s = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
     }
     status = s.accepted ? s.status : 'failed';
-    await rpc('hub_send_finish', { p_message: a.data.message_id, p_status: status, p_ycloud_id: s.messageId, p_error_code: s.errorCode });
+    await rpc('hub_send_finish', { p_message: a.data.message_id, p_status: status, p_ycloud_id: s.messageId, p_error_code: s.errorCode, p_attempts: s.attempts ?? 1, p_error_detail: s.detail ?? null});
   } else if (!a.data.message_id && !conversation && m.to && m.from) {
     // «تخزين المحادثات» is off: the reply still goes (nothing is stored)
     try {

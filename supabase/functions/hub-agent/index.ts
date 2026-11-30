@@ -22,7 +22,9 @@
 // Sending: only rows hub_turn_finish handed back as queued (live, a notice in «بموافقة الفريق»); «تجربة» rows are stored
 // as test and never sent; through the one sender (booking-request/whatsapp-send.ts → sendSession, the 24-hour window
 // checked again), YCloud's typing call for the guest's last message just before (spec §6.2 — only when a reply really
-// goes), never retried by itself; the outcome → public.hub_send_finish. Staff emails (no guest words, no phone): the
+// goes), a transient refusal tried again (30 Nov 2026: at most 3 attempts, only while the window is open); the outcome
+// → public.hub_send_finish (a final failure marks the conversation «تعذّر الإرسال» in the inbox — never an email or a
+// WhatsApp to staff). Staff emails (no guest words, no phone): the
 // complaint (copy.md §7 row 2) once per conversation; the budget alerts and the API credit to the active admins.
 // No log line carries a text, a name, a phone number or the understanding.
 // Secrets: ANTHROPIC_API_KEY (label-suggest's), YCLOUD_API_KEY, RESEND_API_KEY; SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY.
@@ -179,6 +181,8 @@ async function typing(id: string | null | undefined): Promise<void> {
   }
 }
 
+/** 30 Nov 2026: the QA turn's simulated send errors (qa-turn `send_fail`, a test conversation only — nothing is sent) */
+let qaSendFail: string[] | null = null;
 /** the replies hub_turn_finish handed back as queued: each sent once, the outcome recorded */
 async function sendAll(fin: Json, typedAlready = false): Promise<number> {
   if (!fin?.send || !Array.isArray(fin.messages) || !fin.context) return 0;
@@ -199,7 +203,7 @@ async function sendAll(fin: Json, typedAlready = false): Promise<number> {
         header_image: typeof m.payload?.header_image === 'string' ? m.payload.header_image : null,
       }, tk, { test: !!ctx.test });
       try {
-        await rpc('hub_send_finish', { p_message: m.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode });
+        await rpc('hub_send_finish', { p_message: m.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode, p_attempts: r.attempts ?? 1, p_error_detail: r.detail ?? null});
       } catch (e) {
         console.error('hub-agent: send outcome not recorded', String(e).slice(0, 80));
       }
@@ -217,12 +221,12 @@ async function sendAll(fin: Json, typedAlready = false): Promise<number> {
         typed = true;
         await typing(ctx.typing_id);
       }
-      r = await sendSession({ payload, windowExpiresAt: ctx.window_expires_at ?? null, test: !!ctx.test, log: null });
+      r = await sendSession({ payload, windowExpiresAt: ctx.window_expires_at ?? null, test: !!ctx.test, log: null, qaFail: ctx.test ? qaSendFail : null });
     } catch {
       r = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
     }
     try {
-      await rpc('hub_send_finish', { p_message: m.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode });
+      await rpc('hub_send_finish', { p_message: m.id, p_status: r.accepted ? r.status : 'failed', p_ycloud_id: r.messageId, p_error_code: r.errorCode, p_attempts: r.attempts ?? 1, p_error_detail: r.detail ?? null});
     } catch (e) {
       console.error('hub-agent: send outcome not recorded', String(e).slice(0, 80));
     }
@@ -735,8 +739,14 @@ Deno.serve(async (req) => {
     const r = await fetch(`${url()}/rest/v1/hub_turns?select=is_test&id=eq.${encodeURIComponent(body.turn)}`, { headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` } });
     const rows = r.ok ? ((await r.json()) as { is_test: boolean }[]) : [];
     if (!rows[0]?.is_test) return json(403, { ok: false, error: 'test turns only' });
-    const status = await process(body.turn, stubModel(body.stub ?? {}), Date.now() + BUDGET_MS);
-    return json(200, { ok: true, status });
+    // 30 Nov 2026: `send_fail` — the error code of each attempt of the replies (test mode: nothing reaches YCloud)
+    qaSendFail = Array.isArray(body.send_fail) ? (body.send_fail as unknown[]).map(String).slice(0, 5) : null;
+    try {
+      const status = await process(body.turn, stubModel(body.stub ?? {}), Date.now() + BUDGET_MS);
+      return json(200, { ok: true, status });
+    } finally {
+      qaSendFail = null;
+    }
   }
   const token = req.headers.get('x-armada-agent') ?? '';
   const ok = await rpc<boolean>('hub_agent_check', { p_token: token }).catch(() => false);

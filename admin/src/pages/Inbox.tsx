@@ -28,7 +28,7 @@ import { BRANCH_NAMES, riyadhDateTime, shortDate, STATUS_LABELS, west } from '..
 import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json';
 import {
   stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, TEMPLATE_LABELS, approve, assign, assistError, banner,
-  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendSuggestion, statusText, suggest, takeOver,
+  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendFailureText, sendSuggestion, statusText, suggest, takeOver, SEND_FAILED_LABEL,
   standbyReasonText, standbyText, thread, timerTone, transfer, translate, waitingText, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
   type Filters, type HubState, type InboxList, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
 } from '../lib/inbox';
@@ -56,6 +56,8 @@ export default function Inbox() {
     channel: sp.get('channel') ?? '',
     q: sp.get('q') ?? '',
     blocked: sp.get('blocked') === '1',
+    // 30 Nov 2026: «تعذّر الإرسال» only
+    failed: sp.get('failed') === '1',
   }), [sp]);
   const selected = sp.get('c');
   const [data, setData] = useState<InboxList | null>(null);
@@ -319,6 +321,10 @@ export default function Inbox() {
               <input type="checkbox" className="size-4 accent-bronze-deep" checked={!!filters.blocked} onChange={(e) => setParam({ blocked: e.target.checked ? '1' : null })} data-no-dirty data-filter="blocked" />
               الأرقام المحظورة فقط
             </label>
+            <label className="flex items-center gap-2 text-xs min-h-8" data-tour="inbox-failed">
+              <input type="checkbox" className="size-4 accent-bronze-deep" checked={!!filters.failed} onChange={(e) => setParam({ failed: e.target.checked ? '1' : null })} data-no-dirty data-filter="failed" />
+              {SEND_FAILED_LABEL} فقط{data?.counts.failed ? <span className="num inbox-count is-error" data-count="failed">{data.counts.failed}</span> : null}
+            </label>
           </form>
           <ul className="inbox-rows" data-rows>
             {!data && !error && <li className="p-4"><Loading /></li>}
@@ -338,6 +344,7 @@ export default function Inbox() {
                       <span className="inbox-chip" data-row-state data-phase={r.state === 'human' ? (r.owner_kind === 'staff' || r.owner_kind === 'phone' ? 'staff' : 'waiting') : undefined}>{stateText(r.state, r.owner_kind)}</span>
                       {r.tags.map((g) => <span key={g} className="inbox-chip is-bronze">{TAG_LABELS[g] ?? g}</span>)}
                       {r.is_test && <span className="inbox-chip is-test">{MARKS.test}</span>}
+                      {r.send_failed && <span className="inbox-chip is-error" title={sendFailureText(r.send_failed, r.channel_kind !== 'whatsapp').reason} data-send-failed={r.send_failed.class}>{SEND_FAILED_LABEL}</span>}
                       {r.standby_until && <StandbyCountdown until={r.standby_until} className="inbox-chip is-bronze" />}
                     </span>
                     <span className="text-xs text-ink-muted truncate" data-row-last>{r.last?.kind === 'template' ? MARKS.template : r.last?.line || (r.last ? 'وسائط أو رسالة بلا نص' : '')}</span>
@@ -560,6 +567,18 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
         </div>
         <button type="button" className="btn btn-ghost btn-sm inbox-narrow" onClick={onPanel} data-action="open-panel">الضيف</button>
       </header>
+      {c.send_failed && !closed && (() => {
+        // 30 Nov 2026 (Ahmed): a message of ours did not reach the guest — the reason, the next step, «إعادة الإرسال» when it can work
+        const sf = c.send_failed;
+        const txt = sendFailureText(sf, c.channel_provider === 'meta');
+        const failedMsg = t.messages.find((x) => x.id === sf.message_id);
+        return (
+          <div className="note-error text-sm flex flex-wrap items-center justify-between gap-2 p-3 border-b border-line" role="alert" data-send-failed-banner={sf.class}>
+            <p className="min-w-0"><strong>{SEND_FAILED_LABEL}</strong> — {txt.reason} <span className="text-ink-muted">{txt.next}</span></p>
+            {edit && sf.retryable && failedMsg && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void doRetry(failedMsg)} data-action="retry-banner">{ACTIONS.retry}</button>}
+          </div>
+        );
+      })()}
       {edit && !closed && (
         <div className="flex flex-wrap gap-2 p-2 border-b border-line" data-tour="inbox-actions" data-actions>
           {!(mine && c.owner_staff_id && c.state === 'human') && <button type="button" className="btn btn-ghost btn-sm" onClick={onTakeOver} data-action="take-over" aria-keyshortcuts="Alt+T">{ACTIONS.take_over}</button>}
@@ -636,7 +655,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
                 {out && m.staff_name ? `${m.staff_name} · ` : ''}<span className="num">{riyadhDateTime(m.sent_at)}</span>
                 {out && <> · <span className={st.tone === 'error' ? 'text-error' : st.tone === 'ok' ? 'text-ok' : ''} data-msg-status>{st.text}</span></>}
               </span>
-              {out && m.status === 'failed' && edit && !closed && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void doRetry(m)} data-action="retry">{ACTIONS.retry}</button>}
+              {out && m.status === 'failed' && edit && !closed && m.retryable !== false && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void doRetry(m)} data-action="retry">{ACTIONS.retry}</button>}
               {m.author === 'assistant' && ['queued', 'accepted', 'sent', 'delivered', 'read'].includes(m.status) && (flagged.includes(m.id)
                 ? <span className="text-xs text-ink-muted" data-flagged>أُبلغ أنه رد خاطئ</span>
                 : edit && <button type="button" className="inbox-link" onClick={() => setFlagging(m)} data-action="flag-wrong">إبلاغ: رد خاطئ</button>)}
@@ -700,7 +719,7 @@ function Composer({ t, now, composerRef, onSent, onTemplate }: { t: Thread; now:
   }
   const blocker = t.guest.blocked ? 'hub_blocked' : !c.sending_enabled ? 'hub_sending_off' : meta && !w.open ? 'hub_window_meta' : null;
 
-  async function go(mode: 'text' | 'held') {
+  async function go(mode: 'text' | 'held', closeAfter = false) {
     const body = text.trim();
     if (!body || busy) return;
     key.current ??= newKey();
@@ -711,7 +730,16 @@ function Composer({ t, now, composerRef, onSent, onTemplate }: { t: Thread; now:
       if (!r.ok) {
         toast(r.error === 'hub_guard' ? assistError('hub_guard') : sendError(r.error ?? r.results?.find((x) => x.status === 'failed')?.error_code), 'error');
       } else {
-        toast(mode === 'held' ? 'أُرسل قالب «لدى الفريق رد»، ويُرسل ردك عندما يكتب الضيف.' : r.existing ? 'أُرسل هذا الرد من قبل.' : 'أُرسل الرد.');
+        // 30 Nov 2026: «إرسال وإغلاق» — the reply reached YCloud, then the conversation closes (a later guest message opens a new one)
+        let closedNow = false;
+        if (closeAfter && mode === 'text' && (r.results ?? []).every((x) => x.status !== 'failed')) {
+          try {
+            closedNow = (await close(c.id)).ok;
+          } catch (e) {
+            toast(`أُرسل الرد، لكن تعذّر إغلاق المحادثة: ${(e as Error).message}`, 'error');
+          }
+        }
+        toast(mode === 'held' ? 'أُرسل قالب «لدى الفريق رد»، ويُرسل ردك عندما يكتب الضيف.' : r.existing ? 'أُرسل هذا الرد من قبل.' : closedNow ? 'أُرسل الرد وأُغلقت المحادثة.' : 'أُرسل الرد.');
         setText('');
         key.current = null;
         setFromSuggestion(false);
@@ -751,7 +779,10 @@ function Composer({ t, now, composerRef, onSent, onTemplate }: { t: Thread; now:
         {w.open && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void getSuggestions()} disabled={busy || sugBusy || !!blocker} data-action="suggestions" data-tour="inbox-suggestions">{sugBusy && <Spinner />} {ACTIONS.suggestions}</button>}
         {!w.open && !meta && <button type="button" className="btn btn-ghost btn-sm" onClick={onTemplate} disabled={busy || !!blocker} data-action="template">{ACTIONS.template}</button>}
         {w.open
-          ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void go('text')} disabled={busy || !!blocker || !text.trim()} data-action="send">{busy && <Spinner />} {ACTIONS.send}</button>
+          ? <>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void go('text', true)} disabled={busy || !!blocker || !text.trim()} data-action="send-close" data-tour="inbox-send-close">{ACTIONS.send_close}</button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void go('text')} disabled={busy || !!blocker || !text.trim()} data-action="send">{busy && <Spinner />} {ACTIONS.send}</button>
+            </>
           : <button type="button" className="btn btn-primary btn-sm" onClick={() => void go('held')} disabled={busy || !!blocker || !text.trim() || !c.templates_approved.length} data-action="held">{busy && <Spinner />} {ACTIONS.held}</button>}
       </div>
     </DirtyScope>

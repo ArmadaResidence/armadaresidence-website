@@ -12,7 +12,7 @@
 //      its timer (hub_cancel_word_wait_hours 12, 1–23, the 5-minute job), the hand-off notice = copy.md §5, the answer
 //      typed counts only while it waits, a repeated tap never sends twice;
 //   5. the sender: reply buttons within WhatsApp's limits, the 24-hour window refused, test mode never calls YCloud,
-//      a timeout never retried;
+//      a timeout tried again — at most 3 attempts (30 Nov 2026, Ahmed: transient; hub-send-fail-check holds the rule);
 //   6. dedupe, echo → staff, statuses forward only, quality below High, storage off = nothing stored (the SQL side);
 //   7. «تحديث أحداث الاستقبال»: the merge never removes an event, our endpoint only, the answer checked.
 //   node scripts/hub-webhook-check.mjs
@@ -184,8 +184,11 @@ const closed = await sendSession({ payload: pl, windowExpiresAt: new Date(Date.n
 check(closed.status === 'failed' && closed.errorCode === 'window_closed' && noFetch.length === 0, 'the window closed: nothing sent, «window_closed»');
 const tm = await sendSession({ payload: pl, windowExpiresAt: Date.now() + 3600e3, test: true, log: null });
 check(tm.status === 'test' && tm.accepted && noFetch.length === 0, 'test mode: built and logged as test, YCloud never called');
+// 30 Nov 2026 (Ahmed): a timeout is transient — tried again with backoff, at most 3 attempts (the waits skipped here)
+const { __setSleep } = await import('../supabase/functions/booking-request/whatsapp-send.ts');
+__setSleep(async () => {});
 const to = await sendSession({ payload: pl, windowExpiresAt: Date.now() + 3600e3, test: false, log: null });
-check(to.errorCode === 'timeout' && noFetch.filter((u) => u.includes('sendDirectly')).length === 1, 'a timeout: failed once, never retried (the first may still arrive)');
+check(to.errorCode === 'timeout' && to.attempts === 3 && noFetch.filter((u) => u.includes('sendDirectly')).length === 3, 'a timeout: tried again, at most 3 attempts (30 Nov 2026)');
 globalThis.fetch = realFetch;
 check(windowOpen(Date.now() + 1000) && !windowOpen(null) && !windowOpen('') && !windowOpen('x'), 'windowOpen: future only');
 let threw = 0;

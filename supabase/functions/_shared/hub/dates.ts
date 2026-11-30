@@ -12,6 +12,12 @@
  * it has passed (confirmed); a Hijri date (Umm al-Qura, with or without the year — Intl islamic-umalqura); nights («ليلة
  * واحدة», «ليلتين», «3 ليالي», "2 nights").
  *
+ * 30 Nov 2026 (Ahmed — a guest wrote «من الاثنين إلى الأربعاء» at 05:00 on Monday 30 Nov and was read as 7–9 Dec): a weekday
+ * equal to today's weekday is TODAY; only «الجاي» / «القادم» / «اللي جاي» / "next" moves it a week ahead; any other weekday is
+ * its next occurrence. «الليلة» / "tonight" / «الحين» / «الآن» / "now" between 00:00 and 06:00 Riyadh is asked (why 'night'),
+ * never guessed. Dates read from relative words (today, tomorrow, a weekday, the weekend, «بعد N أيام») are confirmed with
+ * the guest before a booking or a request (why 'relative', copy.md §2.1) — `relative` on the read.
+ *
  * Never a silent guess: a past date, a departure on or before the arrival, a weekday that does not match the day given,
  * «الأسبوع الجاي» alone, the weekend or a bare day that has passed → a status other than 'exact' and the candidate(s), and
  * the engine asks ONE short question showing them (copy.md §2).
@@ -29,6 +35,8 @@ export interface StayRead {
   why: string | null;
   /** the guest gave a Hijri date (the reply shows both calendars anyway) */
   hijri: boolean;
+  /** 30 Nov 2026: the dates came from relative words (today, tomorrow, a weekday, the weekend…) — confirmed before booking */
+  relative?: boolean;
 }
 
 const DAY_MS = 86400000;
@@ -153,6 +161,8 @@ interface One {
   past?: string | null;
   hijri?: boolean;
   week?: string | null;
+  /** 30 Nov 2026: read from relative words (today, tomorrow, a weekday, the weekend, «بعد N أيام») */
+  relative?: boolean;
 }
 
 const findName = (s: string, list: [string, number][], prefix = true): { v: number; at: number; len: number } | null => {
@@ -170,8 +180,10 @@ const nextWeekday = (today: string, wd: number): string => addDaysIso(today, ((w
 const nextWeekStart = (today: string): string => addDaysIso(today, 7 - weekdayOf(today));
 
 /** one expression (the arrival's or the departure's words) → its date. `after`: a departure's arrival (a bare day after it) */
-export function readOne(raw: string, today: string, after: string | null = null): One | null {
-  let s = wordsToDigits(normalize(raw));
+export function readOne(raw: string, today: string, after: string | null = null, hour: number | null = null): One | null {
+  // a weekday written without «ال» after «يوم» («يوم اثنين», «يوم خميس») — never «اثنين» alone (two); before the spoken
+  // numbers turn «اثنين» into 2
+  let s = wordsToDigits(normalize(raw).replace(/(?<![\p{L}])(يوم|ليله)\s+(اثنين|اتنين|ثنين|ثلاثاء|ثلاثا|تلات|اربعاء|اربعا|احد|خميس|جمعه|سبت)(?![\p{L}])/gu, '$1 ال$2'));
   if (!s) return null;
   const year = Number(today.slice(0, 4));
 
@@ -238,53 +250,63 @@ export function readOne(raw: string, today: string, after: string | null = null)
   }
 
   // relative days
-  if (rx(`${B}(?:بعد بكره|بعد بكرا|بعد بكره|بعد غد|بعد الغد|بعد باكر|day after tomorrow)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 2) };
+  if (rx(`${B}(?:بعد بكره|بعد بكرا|بعد بكره|بعد غد|بعد الغد|بعد باكر|day after tomorrow)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 2), relative: true };
   const inN = /(?:بعد|in)\s*(\d{1,2})\s*(?:ايام|يوم|days?)/.exec(s);
-  if (inN) return { iso: addDaysIso(today, Number(inN[1])) };
-  if (rx(`${B}(?:بعد يومين|in two days)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 2) };
-  if (rx(`${B}(?:بعد اسبوع|in a week)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 7) };
-  if (rx(`${B}(?:بكره|بكرا|بكرة|غدا|غدوه|الغد|باكر|باچر|بكير|tomorrow)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 1) };
+  if (inN) return { iso: addDaysIso(today, Number(inN[1])), relative: true };
+  if (rx(`${B}(?:بعد يومين|in two days)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 2), relative: true };
+  if (rx(`${B}(?:بعد اسبوع|in a week)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 7), relative: true };
+  if (rx(`${B}(?:بكره|بكرا|بكرة|غدا|غدوه|الغد|باكر|باچر|بكير|tomorrow)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 1), relative: true };
 
   // the weekend: Thursday → Saturday, always confirmed
   if (rx(`${B}(?:ال)?(?:ويكند|ويك اند|wee?kend)${E}|نهايه الاسبوع|اخر الاسبوع|end of the week`, 'u').test(s)) {
     const wd = weekdayOf(today);
     const thu = wd === 4 || wd === 5 ? today : nextWeekday(today, 4);
     const sat = wd === 5 ? addDaysIso(today, 1) : addDaysIso(thu, 2);
-    return { iso: thu, until: sat, confirm: 'weekend' };
+    return { iso: thu, until: sat, confirm: 'weekend', relative: true };
   }
 
   // the first of next month
   if (/(?:اول|بدايه|مطلع)\s*(?:ال)?شهر\s*(?:الجاي|القادم|الجايه|المقبل|اللي جاي|الي جاي)|(?:beginning|start) of next month|next month/.test(s)) {
     const d = new Date(`${today}T00:00:00Z`);
     const iso = isoOf(d.getUTCMonth() === 11 ? year + 1 : year, d.getUTCMonth() === 11 ? 1 : d.getUTCMonth() + 2, 1)!;
-    return { iso, confirm: /اول|بدايه|مطلع|beginning|start/.test(s) ? null : 'month_start' };
+    return { iso, confirm: /اول|بدايه|مطلع|beginning|start/.test(s) ? null : 'month_start', relative: true };
   }
 
   // a weekday — «ليلة الجمعة» is the night before Friday
   const wd = findName(s, WEEKDAYS);
   const weekNext = rx(`(?:الاسبوع|اسبوع)\\s*${NEXT_MOD}|next week`, 'u').test(s);
+  // 30 Nov 2026: only «الجاي» / «القادم» / «اللي جاي» / "next" moves today's weekday a week ahead
+  const saidNext = weekNext || rx(`${B}${NEXT_MOD}${E}|${AFTER_NEXT}|${B}next${E}`, 'u').test(s);
   const dayNum = /(?:يوم|تاريخ|بتاريخ|ال|the|on)\s*(\d{1,2})(?!\d)/.exec(s)
     ?? (wd ? /^\s*(?:يوم\s*)?(\d{1,2})(?!\d)(?!\s*(?:اشخاص|شخص|بالغ|ليالي|ليال|ليله|غرف|غرفه|اطفال|طفل|nights?|people|adults?|rooms?))/u.exec(s.slice(wd.at + wd.len)) : null);
-  // «الليلة» = tonight, never «سعر الليلة» (the price of a night)
-  const todayWord = /(?<![\p{L}])(?:اليوم|today|tonight)(?![\p{L}])/u.test(s) || /(?<!(?:سعر|كم|بكم|اسعار|price)\s)(?<![\p{L}])الليله(?![\p{L}])/u.test(s);
+  // «الليلة» = tonight, never «سعر الليلة» (the price of a night); «الحين» / «الآن» / "now" = today
+  const nowWord = /(?<![\p{L}])(?:الحين|هالحين|الحين|الان|حالا|now|right now|tonight)(?![\p{L}])/u.test(s)
+    || /(?<!(?:سعر|كم|بكم|اسعار|price)\s)(?<![\p{L}])الليله(?![\p{L}])/u.test(s);
+  const todayWord = nowWord || /(?<![\p{L}])(?:اليوم|today)(?![\p{L}])/u.test(s);
+  // 00:00–06:00 Riyadh: «الليلة» / "tonight" / "now" may mean the night already under way — one short question (why 'night')
+  const night0 = nowWord && hour !== null && hour >= 0 && hour < 6 && !after;
   if (wd) {
     const night = /(?:ليله|night of)\s*$/u.test(s.slice(0, wd.at));
-    if (todayWord && wd.v === weekdayOf(today) && !night) return { iso: today };
-    // a departure's weekday is the first one after its arrival («الخروج يوم الجمعة»)
-    let iso = weekNext ? addDaysIso(nextWeekStart(today), wd.v) : nextWeekday(after ?? today, wd.v);
+    const base = after ?? today;
+    if (todayWord && wd.v === weekdayOf(today) && !night) return night0 ? { iso: today, confirm: 'night', relative: true } : { iso: today, relative: true };
+    // a departure's weekday is the first one after its arrival («الخروج يوم الجمعة»); an arrival's weekday equal to today's
+    // weekday is today unless «الجاي» / "next" is said
+    let iso = weekNext ? addDaysIso(nextWeekStart(today), wd.v)
+      : !after && !night && wd.v === weekdayOf(today) && !saidNext ? today
+      : nextWeekday(base, wd.v);
     if (rx(AFTER_NEXT, 'u').test(s)) iso = addDaysIso(iso, 7);
     // «ليلة الجمعة»: the night before Friday — check-in Thursday, check-out Friday
-    if (night) return { iso: addDaysIso(iso, -1), until: iso };
+    if (night) return { iso: addDaysIso(iso, -1), until: iso, relative: true };
     if (dayNum && Number(dayNum[1]) <= 31) {
       const byDay = bareDay(Number(dayNum[1]), today, after);
       if (byDay.iso && byDay.iso === iso) return { iso };
       if (byDay.iso && weekdayOf(byDay.iso) === wd.v) return { iso: byDay.iso };
       return { iso, alt: byDay.iso ? [byDay.iso] : [], confirm: 'weekday_mismatch' };
     }
-    return { iso };
+    return { iso, relative: true };
   }
-  if (weekNext) return { iso: null, week: nextWeekStart(today), confirm: 'week' };
-  if (todayWord) return { iso: today };
+  if (weekNext) return { iso: null, week: nextWeekStart(today), confirm: 'week', relative: true };
+  if (todayWord) return night0 ? { iso: today, confirm: 'night', relative: true } : { iso: today, relative: true };
 
   // a bare day: «يوم 19», «يوم تسعتاشر», «ال19»
   if (dayNum && Number(dayNum[1]) >= 1 && Number(dayNum[1]) <= 31) return bareDay(Number(dayNum[1]), today, after);
@@ -379,7 +401,7 @@ export interface DateInput {
 
 /** the stay's dates from the guest's words. `prev`: the dates of the open draft — a new arrival alone keeps the stay's
  *  length (a correction «لا، يوم 19» of a 1-night stay is 19 → 20) */
-export function resolveStay(inp: DateInput, today: string, prev: { check_in?: string | null; check_out?: string | null } | null = null): StayRead {
+export function resolveStay(inp: DateInput, today: string, prev: { check_in?: string | null; check_out?: string | null } | null = null, hour: number | null = null): StayRead {
   const none: StayRead = { status: 'none', check_in: null, check_out: null, nights: null, candidates: [], why: null, hijri: false };
   let arr = String(inp.arrival_text ?? '').trim();
   let dep = String(inp.departure_text ?? '').trim();
@@ -412,7 +434,7 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
     } else arr = all;
   }
   const nightsStated = inp.nights && inp.nights > 0 && inp.nights <= 60 ? inp.nights : readNights(`${arr} ${dep} ${all}`);
-  const a = arr ? readOne(arr, today) : null;
+  const a = arr ? readOne(arr, today, null, hour) : null;
   const read: StayRead = { ...none, nights: nightsStated ?? null };
   if (!a && !dep) {
     // nights alone change the stay of the draft («ليلتين بدل ليلة»); words we cannot read are asked about, never guessed
@@ -420,6 +442,7 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
     return arr && !nightsStated ? { ...read, status: 'ambiguous', why: 'unreadable' } : read;
   }
   if (a?.hijri) read.hijri = true;
+  if (a?.relative) read.relative = true;
   if (a && !a.iso) {
     if (a.past) return { ...read, status: 'past', candidates: [a.past], why: 'past' };
     if (a.week) return { ...read, status: 'ambiguous', candidates: [a.week], why: 'week' };
@@ -429,6 +452,7 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   let co: string | null = null;
   if (dep && ci) {
     const d = readOne(dep, today, ci);
+    if (d?.relative) read.relative = true;
     if (d?.iso) co = d.iso;
     else if (d?.past) return { ...read, check_in: ci, status: 'order', candidates: [ci, d.past], why: 'order' };
   }
@@ -444,13 +468,43 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   if (ci && co && co <= ci) return { ...read, check_in: ci, check_out: co, status: 'order', candidates: [ci, co], why: 'order' };
   if (ci && co && nightsOf(ci, co) > 60) return { ...read, status: 'ambiguous', candidates: [ci, co], why: 'too_long' };
   const out: StayRead = { ...read, check_in: ci, check_out: co, nights: ci && co ? nightsOf(ci, co) : nightsStated ?? null };
+  // 30 Nov 2026: «الليلة» / "now" between 00:00 and 06:00 — asked (copy.md §2.3 «dates_night»), the stay shown as pending
+  if (a?.confirm === 'night') return { ...out, status: 'confirm', candidates: [ci!, ...(co ? [co] : [])], why: 'night' };
   // H11: a Hijri / Gregorian reading of the same day — the two arrival dates to choose from (the departure waits)
   if (a?.confirm === 'calendar') return { ...out, check_out: null, nights: nightsStated ?? null, status: 'confirm', candidates: [ci!, ...(a.alt ?? [])], why: 'calendar' };
   if (a?.confirm) return { ...out, status: 'confirm', candidates: [ci!, ...(co ? [co] : []), ...(a.alt ?? [])], why: a.confirm };
+  // 30 Nov 2026: both dates known and read from relative words — confirmed with the guest before a booking (copy.md §2.1)
+  if (ci && co && out.relative) return { ...out, status: 'confirm', candidates: [ci, co], why: 'relative' };
   return { ...out, status: ci ? 'exact' : 'none' };
 }
 
 function withNights(ci: string, n: number, today: string): StayRead {
   const co = addDaysIso(ci, n);
   return { status: ci >= today ? 'exact' : 'past', check_in: ci >= today ? ci : null, check_out: ci >= today ? co : null, nights: n, candidates: ci >= today ? [] : [ci], why: ci >= today ? null : 'past', hijri: false };
+}
+
+// ── the clock (30 Nov 2026): the current Riyadh date, time and weekday for the model, in Arabic and English ──
+const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export interface RiyadhClock { date: string; time: string; hour: number; weekday_ar: string; weekday_en: string }
+/** the wall clock in Asia/Riyadh (UTC+3, no daylight saving) */
+export function riyadhClock(at: Date | number | string = Date.now()): RiyadhClock {
+  const t = new Date(typeof at === 'string' ? Date.parse(at) : at).getTime() + 3 * 3600_000;
+  const d = new Date(t);
+  const date = d.toISOString().slice(0, 10);
+  const wd = d.getUTCDay();
+  return { date, time: d.toISOString().slice(11, 16), hour: d.getUTCHours(), weekday_ar: AR_WEEKDAYS[wd], weekday_en: EN_WEEKDAYS[wd] };
+}
+/** the hour that counts for «الليلة» / "now": the clock's when its date is the turn's today, else none (a replay or a fixed
+ *  test date never meets the night question by accident) */
+export const hourFor = (today: string, at: Date | number | string = Date.now()): number | null => {
+  const c = riyadhClock(at);
+  return c.date === today ? c.hour : null;
+};
+/** the line every model call gets: «NOW (Asia/Riyadh): 2026-11-30 05:12, Monday / الاثنين» — the date of the turn (today)
+ *  with its weekday; the time only when the clock agrees with that date */
+export function nowLine(today: string, at: Date | number | string = Date.now()): string {
+  const c = riyadhClock(at);
+  const wd = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return `NOW (Asia/Riyadh): ${today}${c.date === today ? ` ${c.time}` : ''}, ${EN_WEEKDAYS[wd]} / ${AR_WEEKDAYS[wd]}`;
 }

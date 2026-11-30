@@ -37,9 +37,10 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').re
 {
   const T = '2026-11-21';
   const r = resolveStay({ dates_text: 'الوصول اليوم ظهرًا والمغادرة بكرة' }, T);
-  check(r.status === 'exact' && r.check_in === '2026-11-21' && r.check_out === '2026-11-22', `2 «الوصول اليوم ظهرًا والمغادرة بكرة» on 21 Nov → 21 → 22 (${JSON.stringify(r)})`);
+  // 30 Nov 2026: relative words are confirmed with the guest before a booking (status confirm, why relative)
+  check(r.status === 'confirm' && r.why === 'relative' && r.check_in === '2026-11-21' && r.check_out === '2026-11-22', `2 «الوصول اليوم ظهرًا والمغادرة بكرة» on 21 Nov → 21 → 22 (${JSON.stringify(r)})`);
   const r2 = resolveStay({ arrival_text: 'اليوم العصر', departure_text: 'غدًا' }, T);
-  check(r2.status === 'exact' && r2.check_in === '2026-11-21' && r2.check_out === '2026-11-22', '2 «اليوم العصر» / «غدًا» in two fields');
+  check(r2.status === 'confirm' && r2.why === 'relative' && r2.check_in === '2026-11-21' && r2.check_out === '2026-11-22', '2 «اليوم العصر» / «غدًا» in two fields');
   const r3 = resolveStay({ dates_text: 'الليلة' }, T);
   check(r3.check_in === '2026-11-21', '2 «الليلة» = today');
   const r4 = resolveStay({ dates_text: 'بعد بكرة' }, T);

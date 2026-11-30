@@ -278,6 +278,9 @@ body {
   border: 1px solid #f0d58a;
 }
 :root[data-theme="dark"] .note-amber { color: #ffe3a3; background: rgb(107 74 0 / 0.28); border-color: rgb(240 213 138 / 0.4); }
+/* 30 Nov 2026: «تعذّر الإرسال» — a message of ours did not reach the guest (dark red on a light red ground: 8.9:1; dark 9.6:1) */
+.note-error { color: #7f1d1d; background: #fde8e8; border: 1px solid #f5c2c2; line-height: 1.5; }
+:root[data-theme="dark"] .note-error { color: #fecaca; background: rgb(127 29 29 / 0.35); border-color: rgb(248 113 113 / 0.45); }
 
 /* bilingual label suggestions (C4): the list under the focused field, the translation chip */
 .label-list {
@@ -923,6 +926,8 @@ body {
 .inbox-chip { display: inline-flex; align-items: center; padding: 0 0.4rem; border-radius: 999px; border: 1px solid var(--line); font-size: 0.68rem; line-height: 1.25rem; color: var(--ink-muted); }
 .inbox-chip.is-bronze { border-color: var(--color-bronze); color: var(--color-bronze-deep); }
 .inbox-chip.is-test { border-color: var(--color-error); color: var(--color-error); }
+.inbox-chip.is-error { border-color: var(--color-error); background: var(--color-error); color: #fff; font-weight: 600; }
+.inbox-count.is-error { background: var(--color-error); color: #fff; }
 .inbox-timer { font-weight: 600; }
 .inbox-timer.is-green { color: var(--color-ok); }
 .inbox-timer.is-amber { color: #8a5a00; }

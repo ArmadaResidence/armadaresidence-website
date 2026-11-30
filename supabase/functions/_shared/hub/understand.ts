@@ -77,6 +77,9 @@ export interface Understanding {
   frustrated?: boolean;
   /** set by code: what the resolver made of the date words (the status decides whether a question is asked) */
   dates_read?: StayRead | null;
+  /** 30 Nov 2026: the arrival was read from relative words and the departure is not known yet — kept on the draft
+   *  (`_dates_rel`) so the whole stay is confirmed with the guest once both dates are known (copy.md §2.1) */
+  dates_rel?: boolean;
 }
 
 export interface Lists {
@@ -206,22 +209,22 @@ export function recheckDates(u: Understanding, today: string = riyadhToday()): U
  *  Asia/Riyadh (dates.ts) — the model's own ISO dates are never used. `prev`: the open draft's dates (a correction keeps the
  *  stay's length). Then the booking form's rules (no past date, departure after arrival, up to 31 Dec of next year). The
  *  resolver's status travels as dates_read: anything but 'exact' is asked about (copy.md §2), never guessed. */
-export function applyDates(u: Understanding, today: string = riyadhToday(), prev: { check_in?: unknown; check_out?: unknown } | null = null, raw: string[] | null = null): Understanding {
+export function applyDates(u: Understanding, today: string = riyadhToday(), prev: { check_in?: unknown; check_out?: unknown; [k: string]: unknown } | null = null, raw: string[] | null = null, hour: number | null = null): Understanding {
   // H11 (Ahmed, 24 Nov 2026 — b69f08cc, 4d9cf8aa, 2802a3b2): when the model returns no date words, or words the resolver
   // cannot read, the guest's own message is read by the same resolver — dates already given are never asked again
-  const r0 = applyDatesWords(u, today, prev);
+  const r0 = applyDatesWords(u, today, prev, hour);
   if (!raw || !raw.length) return r0;
   const weak = !r0.dates_read || r0.dates_read.status === 'none' || (r0.dates_read.status === 'ambiguous' && r0.dates_read.why === 'unreadable');
   if (!weak) return r0;
   const joined = raw.join(' / ');
   const dateish = !!dayRange(joined) || /(?:يوم|بكر|غد|اليوم|الليله|الليلة|خميس|جمع|سبت|احد|أحد|اثنين|ثلاث|اربع|أربع|نوفمبر|ديسمبر|يناير|فبراير|tomorrow|today|tonight|nov|dec|jan|feb|\d{1,2}\s*[/\-]\s*\d{1,2})/i.test(joined);
   if (!dateish) return r0;
-  const alt = applyDatesWords({ ...u, arrival_text: null, departure_text: null, dates_text: joined }, today, prev);
+  const alt = applyDatesWords({ ...u, arrival_text: null, departure_text: null, dates_text: joined }, today, prev, hour);
   const st = alt.dates_read?.status;
   return st === 'exact' || st === 'confirm' || st === 'past' || st === 'order' ? alt : r0;
 }
 
-function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unknown; check_out?: unknown } | null): Understanding {
+function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unknown; check_out?: unknown; [k: string]: unknown } | null, hour: number | null = null): Understanding {
   const out: Understanding = { ...u, check_in: null, check_out: null, dates_invalid: undefined };
   const words = !!(u.arrival_text || u.departure_text || u.dates_text);
   const p = prev && typeof prev.check_in === 'string' ? { check_in: String(prev.check_in), check_out: typeof prev.check_out === 'string' ? String(prev.check_out) : null } : null;
@@ -230,8 +233,10 @@ function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unk
   const timeOnly = !u.arrival_text && !u.departure_text && !!u.dates_text && /(?:الساعه|الساعة|ساعه|ساعة|\bat\s*\d|\d\s*(?:am|pm)|الصبح|الظهر|العصر|المغرب|العشا|بالليل|مساء|صباحا)/i.test(u.dates_text)
     && !/(?:يوم|بكر|غد|خميس|جمع|سبت|احد|اثنين|ثلاث|اربع|نوفمبر|ديسمبر|يناير|\d{1,2}\s*[/-])/.test(u.dates_text);
   if (timeOnly) return { ...out, nights: u.nights, dates_read: null };
-  const r = resolveStay({ arrival_text: u.arrival_text, departure_text: u.departure_text, dates_text: u.arrival_text || u.departure_text ? null : u.dates_text, nights: u.nights }, today, p);
+  let r = resolveStay({ arrival_text: u.arrival_text, departure_text: u.departure_text, dates_text: u.arrival_text || u.departure_text ? null : u.dates_text, nights: u.nights }, today, p, hour);
+  r = relativeConfirm(r, prev);
   out.dates_read = r;
+  if (r.status === 'exact' && r.relative && r.check_in && !r.check_out) out.dates_rel = true;
   out.nights = r.nights ?? u.nights ?? null;
   if (r.hijri) out.dates_calendar = 'hijri';
   if (r.status === 'exact' || r.status === 'confirm') {
@@ -247,6 +252,20 @@ function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unk
   return out;
 }
 
+/** 30 Nov 2026 (Ahmed): dates read from relative words are confirmed with the guest before a booking or a request — the
+ *  whole stay once both dates are known (also when only the arrival was relative and the nights came later, `_dates_rel`
+ *  on the draft); never twice for the same dates: dates the draft already holds, or the same dates repeated by the guest
+ *  after the question (the draft's `_dq`), count as their «نعم» */
+export function relativeConfirm(r: StayRead, prev: Record<string, unknown> | null): StayRead {
+  const rel = r.relative || (r.status === 'exact' && prev?._dates_rel === true && typeof prev?.check_in === 'string' && r.check_in === prev.check_in);
+  if (!rel || !r.check_in || !r.check_out) return r;
+  if (r.status !== 'exact' && !(r.status === 'confirm' && r.why === 'relative')) return r;
+  // the draft already holds these dates (confirmed or written out before), or the guest repeats the question's dates
+  if (prev?.check_in === r.check_in && prev?.check_out === r.check_out) return { ...r, status: 'exact', candidates: [], why: null };
+  if (prev?._dq === `confirm:relative:${r.check_in},${r.check_out}`) return { ...r, status: 'exact', candidates: [], why: null };
+  return { ...r, status: 'confirm', candidates: [r.check_in, r.check_out], why: 'relative', relative: true };
+}
+
 export interface TurnInput {
   today: string;
   unit: string;
@@ -254,6 +273,8 @@ export interface TurnInput {
   draft: Record<string, unknown> | null;
   history: { author: 'guest' | 'us'; body: string }[];
   turn: string[];
+  /** 30 Nov 2026: «NOW (Asia/Riyadh): …» (dates.ts nowLine) — the date, the time and the weekday in Arabic and English */
+  now?: string | null;
   intents?: readonly string[];
   /** H9: a departure check waits for this guest's answer — prompts.md §1.3, added only then (every other turn unchanged) */
   departure?: string | null;
@@ -284,6 +305,8 @@ export function understandStatic(schema: string, lists: Lists, intents?: readonl
 export function understandUser(schema: string, lists: Lists, t: TurnInput): string {
   return [
     `TODAY (Asia/Riyadh): ${t.today} (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${t.today}T00:00:00Z`).getUTCDay()] ?? ''})`,
+    // 30 Nov 2026: the time and the Arabic weekday too — the model still never computes a date (rule 4)
+    ...(t.now ? [t.now] : []),
     `UNIT: ${t.unit}`,
     `CONVERSATION STATE: ${t.state}`,
     `OPEN DRAFT: ${t.draft ? JSON.stringify(t.draft) : 'none'}`,

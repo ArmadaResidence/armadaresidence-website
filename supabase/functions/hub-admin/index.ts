@@ -204,7 +204,7 @@ async function deliver(req: Request, b: Begin): Promise<Response> {
       r = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
     }
     const status = r.accepted ? r.status : 'failed';
-    const f = await rpc<{ ok: boolean }>('hub_send_finish', { p_message: m.id, p_status: status, p_ycloud_id: r.messageId, p_error_code: r.errorCode }, null);
+    const f = await rpc<{ ok: boolean }>('hub_send_finish', { p_message: m.id, p_status: status, p_ycloud_id: r.messageId, p_error_code: r.errorCode, p_attempts: r.attempts ?? 1, p_error_detail: r.detail ?? null}, null);
     if (!f.ok) console.error('hub-admin: send outcome not recorded', m.kind, f.status);
     results.push({ id: m.id, kind: m.kind, status, error_code: r.errorCode });
   }
@@ -219,7 +219,7 @@ async function deliverMeta(req: Request, b: Begin): Promise<Response> {
   const results: { id: string; kind: string; status: string; error_code: string | null }[] = [];
   let typed = false;
   for (const m of b.messages.filter((x) => x.send)) {
-    let r: { accepted: boolean; status: string; messageId: string | null; errorCode: string | null };
+    let r: { accepted: boolean; status: string; messageId: string | null; errorCode: string | null; attempts?: number; detail?: string | null };
     if (m.kind === 'template') {
       r = { accepted: false, status: 'failed', messageId: null, errorCode: 'no_template' };
     } else {
@@ -231,7 +231,7 @@ async function deliverMeta(req: Request, b: Begin): Promise<Response> {
       r = await metaSend(String(b.to), { body: String(m.body ?? ''), buttons: btns, tag: (m as BeginMsg & { tag?: string | null }).tag ?? null }, tk, { test });
     }
     const status = r.accepted ? r.status : 'failed';
-    const f = await rpc<{ ok: boolean }>('hub_send_finish', { p_message: m.id, p_status: status, p_ycloud_id: r.messageId, p_error_code: r.errorCode }, null);
+    const f = await rpc<{ ok: boolean }>('hub_send_finish', { p_message: m.id, p_status: status, p_ycloud_id: r.messageId, p_error_code: r.errorCode, p_attempts: r.attempts ?? 1, p_error_detail: r.detail ?? null}, null);
     if (!f.ok) console.error('hub-admin: send outcome not recorded', m.kind, f.status);
     results.push({ id: m.id, kind: m.kind, status, error_code: r.errorCode });
   }
@@ -371,7 +371,7 @@ async function dataDelete(req: Request, body: Record<string, unknown>, jwt: stri
   const n = r.data?.notify;
   let sent: string | null = null;
   if (n?.id) {
-    let res: { accepted: boolean; status: string; messageId: string | null; errorCode: string | null };
+    let res: { accepted: boolean; status: string; messageId: string | null; errorCode: string | null; attempts?: number; detail?: string | null };
     if (n.provider === 'meta') {
       res = await metaSend(String(n.to), { body: String(n.body) }, await metaPageToken(Deno.env.get('META_PAGE_TOKEN'), n.page_id ?? null), { test: !!n.test });
     } else {
@@ -381,7 +381,7 @@ async function dataDelete(req: Request, body: Record<string, unknown>, jwt: stri
         res = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
       }
     }
-    await rpc('hub_send_finish', { p_message: n.id, p_status: res.accepted ? res.status : 'failed', p_ycloud_id: res.messageId, p_error_code: res.errorCode }, null);
+    await rpc('hub_send_finish', { p_message: n.id, p_status: res.accepted ? res.status : 'failed', p_ycloud_id: res.messageId, p_error_code: res.errorCode, p_attempts: res.attempts ?? 1, p_error_detail: res.detail ?? null}, null);
     sent = res.accepted ? res.status : 'failed';
   }
   return json(req, 200, { ok: true, batch_id: r.data?.batch_id, conversations: r.data?.conversations, messages: r.data?.messages, media: r.data?.media, notified: sent });

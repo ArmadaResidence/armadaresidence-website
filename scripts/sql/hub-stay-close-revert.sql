@@ -1,0 +1,12 @@
+-- Guest Hub — revert the backfill of 30 Nov 2026 (migration 20261130100000_guest_hub_send_fail, DECISIONS.md 2026-11-30):
+-- the finished stays closed from «بانتظار موظف» in ONE batch go back exactly as they were (state, waiting since, the
+-- hand-off), with no new hand-off and no staff alert. A conversation reopened since, or a guest with a newer open conversation
+-- on the same number, is skipped (counted). Each restored conversation is audited (audit_log.reverts_batch = the batch).
+--
+-- Run it as the database owner (Supabase → SQL editor, or `npx supabase@2.120.0 db query --linked -f scripts/sql/hub-stay-close-revert.sql`):
+select public.hub_close_backfill_revert('cda63a57-c41a-4a28-9b44-e63f8f52ed63');
+-- answer: {"ok": true, "restored": N, "skipped": M, "batch_id": "<the revert's own batch>"}
+--
+-- To list the batch first (read only):
+--   select entity_id as conversation_id, branch, old ->> 'state' as was, old ->> 'waiting_since' as waiting_since, at
+--     from public.audit_log where batch_id = 'cda63a57-c41a-4a28-9b44-e63f8f52ed63' order by id;

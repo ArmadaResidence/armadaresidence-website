@@ -98,11 +98,12 @@ Go ahead and type your question.
 **2.1 Confirming dates the code understood from words** («الخميس الجاي»)
 
 ```
-هل تقصد الوصول يوم {check_in} والمغادرة يوم {check_out}؟
+للتأكيد: إقامتك من {check_in} إلى {check_out}، {nights_text}. هل هذا صحيح؟
 ```
 ```
-Do you mean arriving on {check_in} and leaving on {check_out}?
+To confirm: your stay is from {check_in} to {check_out}, {nights_text}. Is that right?
 ```
+30 Nov 2026 (Ahmed): sent for EVERY stay whose dates came from relative words — «اليوم»، «الليلة»، «بكرة»، a weekday, «الويكند»، «بعد N أيام» — before any booking or request (the line's pattern is Ahmed's, from his brief of 30 Nov 2026 in chat: «من الاثنين 30 نوفمبر إلى الأربعاء 2 ديسمبر، ليلتان»; the exact wording awaiting his approval). A weekday equal to today's weekday is today; only «الجاي» / «القادم» / "next" moves it a week ahead.
 Buttons: «نعم» · «تواريخ أخرى» / “Yes” · “Other dates”.
 
 **2.2 A Hijri date** — no longer sent since H9 fix 3 (17 Nov 2026): Hijri dates are read and answered like Gregorian ones; the line stays for the record.
@@ -120,6 +121,7 @@ We work with Gregorian dates. Please send us your arrival and departure dates in
 |---|---|---|
 | Confirm an arrival only (a day that has passed this month → next month's; «أول الشهر») | «هل تقصد الوصول يوم {check_in}؟» | “Do you mean arriving on {check_in}?” |
 | A weekday that does not match the day | «هل تقصد يوم {date_a} أم يوم {date_b}؟» | “Do you mean {date_a} or {date_b}?” |
+| «الليلة» / «الحين» / «الآن» / "tonight" / "now" written between 00:00 and 06:00 Riyadh (30 Nov 2026 — awaiting Ahmed's approval; the buttons of 2.1) | «الوقت الآن بعد منتصف الليل. هل تقصد أن تبدأ إقامتك من {check_in}؟ وإن كنت تريد الدخول الآن، فاكتب لنا ذلك.» | “It is now after midnight. Do you mean your stay starts on {check_in}? If you would like to check in right now, please tell us.” |
 | A date that has passed | «يوم {date} قد مضى. ما تاريخ وصولك؟» | “{date} has already passed. When will you arrive?” |
 | A departure on or before the arrival | «يكون تاريخ المغادرة بعد الوصول يوم {check_in}. ما تاريخ مغادرتك، أو كم ليلة ستقيم؟» | “The departure comes after your arrival on {check_in}. When will you leave, or how many nights will you stay?” |
 | «الأسبوع الجاي» without a day | «في أي يوم من الأسبوع القادم تصل؟ يبدأ الأسبوع القادم يوم {date}.» | “Which day next week will you arrive? Next week starts on {date}.” |
@@ -179,10 +181,10 @@ When do you arrive and leave, and how many guests are staying?
 The quote's first line (then one line per room type: «{room_name}: {total}»):
 
 ```
-الأسعار لإقامتك من {check_in} إلى {check_out}، شاملة الضريبة:
+الأسعار لإقامتك من {check_in} إلى {check_out} ({nights_text})، شاملة الضريبة:
 ```
 ```
-Prices for your stay from {check_in} to {check_out}, VAT included:
+Prices for your stay from {check_in} to {check_out} ({nights_text}), VAT included:
 ```
 
 The last line, with the quick reply «التحدث مع موظف» / “Talk to our team” (`{booking_url}` from the card «روابط الموقع»):
@@ -270,6 +272,7 @@ The model asks for what is missing (prompts.md §2, ACTION ask) — the branch, 
 | Request line | «هذا طلب حجز يراجعه الاستقبال ويؤكده لك. السبب: {reason}» | “This is a booking request that reception reviews and confirms with you. Reason: {reason}” |
 | Breakfast text | «مع الإفطار» «بدون إفطار» | “With breakfast” “Without breakfast” |
 | Total line | «الإجمالي: {total} شامل الضريبة» | “Total: {total} incl. VAT” |
+| Stay dates line (30 Nov 2026, Ahmed: under every result line of 4.2 / 4.4 — confirmed, request, chat request; awaiting his approval of the wording) | «إقامتك: من {check_in} إلى {check_out}، {nights_text}.» | “Your stay: from {check_in} to {check_out}, {nights_text}.” |
 
 - `{nights_text}`, `{guests_text}`, `{extra_beds_text}`: counted by code with Arabic number agreement («ليلة واحدة»، «ليلتان»، «3 ليالٍ»، «11 ليلة»; «بالغ واحد»، «بالغان»، «3 بالغين»؛ «طفل واحد»، «طفلان»، «3 أطفال»؛ «سرير إضافي واحد»، «سريران إضافيان») — “1 night”, “2 adults”, “1 child”, “1 extra bed”.
 - After «تأكيد الحجز» the guest gets exactly what a website booking sends: the official template `booking_confirmed_v2` or `booking_request_received` first, then the result line of 4.2; a second tap answers «حجزك مسجّل برقم {ref}.» and sends nothing else.

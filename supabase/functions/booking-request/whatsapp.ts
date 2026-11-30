@@ -134,8 +134,60 @@ export function waPayload(c: Content, template: WaTemplate, d: WaBooking, fallba
 export function waErrorCode(status: number, detail: string): string {
   const t = String(detail ?? '').toLowerCase();
   if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|forbidden/.test(t)) return 'auth';
-  if (status === 429 || /rate.?limit|too many|131056|130429/.test(t)) return 'rate_limited';
+  if (status === 429 || /rate.?limit|too many|131056|130429|80007|too_many_requests|rate_limited/.test(t)) return 'rate_limited';
+  // 30 Nov 2026 (the «rejected» reply of 30 Nov 13:33 was YCloud's HTTP 500): the closed 24-hour window, maintenance and
+  // the temporary service errors get their own codes — the last two are retried (waErrorClass)
+  if (/131047|re-?engagement|more than 24 hours/.test(t)) return 'window_closed';
+  if (/131057|maintenance/.test(t)) return 'maintenance';
+  if (status >= 500 || /131000|131016|133004|internal_server_error|service_unavailable|temporar(il)?y? unavailable/.test(t)) return 'server_error';
   if (/13200[01]|132015|132016|template/.test(t) && /not.?(found|approved|exist)|pending|paused|disabled|status|does not|132\d{3}/.test(t)) return 'template_not_approved';
-  if (/131026|131030|131049|not.*(a )?whatsapp|undeliverable|invalid.*(phone|number|recipient|to\b)|recipient/.test(t)) return 'recipient';
+  if (/131026|131030|131049|130403|130472|131021|not.*(a )?whatsapp|undeliverable|invalid.*(phone|number|recipient|to\b)|recipient|blocked/.test(t)) return 'recipient';
+  if (/131051|131053|unsupported/.test(t)) return 'unsupported';
   return 'rejected';
+}
+
+/**
+ * 30 Nov 2026 (Ahmed — a reply YCloud refused with a temporary error was never retried and nobody saw it): every send
+ * error falls in one class, checked against Meta's error-code page and YCloud's errors page (30 Nov 2026):
+ *   transient — retried automatically, at most 3 attempts, only while the 24-hour window is open: rate limits (429, 4,
+ *     80007, 130429, 131056), temporary or unknown service errors (5xx, 1, 2, 131000, 131016, 133004), maintenance
+ *     (131057), a timeout or a network error;
+ *   window — the 24-hour window is closed (131047): never retried; a template or a call;
+ *   permanent — never retried: the recipient (131026, 131049, 130403, 130472, 131021…), unsupported content (131051,
+ *     131053), template errors (132xxx), parameters (100, 131008, 131009, 135000), permissions or the account (0, 3, 10,
+ *     131005, 131031, 131042, 131045, 133010), our own refusals (payload, not_configured, auth, rejected);
+ *   unknown — a code we have never classified: not retried by itself; staff may press «إعادة الإرسال».
+ * The SQL twin is internal.hub_send_error_class (migration 20261130100000); hub-send-fail-check holds both the same.
+ */
+export type WaErrorClass = 'transient' | 'window' | 'permanent' | 'unknown';
+export const WA_TRANSIENT = ['rate_limited', 'server_error', 'maintenance', 'timeout', 'network', '1', '2', '4', '80007', '130429', '131000', '131016', '131056', '131057', '133004'] as const;
+export const WA_WINDOW = ['window_closed', '131047', 'hub_window_closed'] as const;
+export const WA_PERMANENT = [
+  'recipient', 'unsupported', 'template_not_approved', 'auth', 'payload', 'not_configured', 'rejected', 'blocked', 'closed', 'sending_off', 'no_template',
+  '0', '3', '10', '100', '130403', '130472', '130497', '131005', '131008', '131009', '131021', '131026', '131030', '131031', '131037', '131042', '131045',
+  '131048', '131049', '131050', '131051', '131052', '131053', '131064', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068', '133010',
+  '135000',
+] as const;
+export function waErrorClass(code: string | null | undefined): WaErrorClass {
+  const c = String(code ?? '').trim().toLowerCase();
+  if ((WA_TRANSIENT as readonly string[]).includes(c)) return 'transient';
+  if ((WA_WINDOW as readonly string[]).includes(c)) return 'window';
+  if ((WA_PERMANENT as readonly string[]).includes(c) || /^132\d{3}$/.test(c)) return 'permanent';
+  return 'unknown';
+}
+
+/** the provider's own codes of a failure — never its message text (it may quote the recipient): «http 500 ·
+ *  INTERNAL_SERVER_ERROR · meta 131000», at most 80 characters */
+export function waErrorDetail(status: number | null, raw: string): string | null {
+  let j: Record<string, unknown> = {};
+  try {
+    j = JSON.parse(raw);
+  } catch { /* not JSON */ }
+  const err = (j.error && typeof j.error === 'object' ? j.error : j) as Record<string, unknown>;
+  const yc = typeof err.code === 'string' ? err.code : typeof j.errorCode === 'string' ? j.errorCode : null;
+  const wa = (err.whatsappApiError ?? j.whatsappApiError) as Record<string, unknown> | undefined;
+  const meta = wa && (typeof wa.code === 'number' || typeof wa.code === 'string') ? String(wa.code)
+    : (/"code"\s*:\s*(1\d{5}|80007)/.exec(raw)?.[1] ?? null);
+  const parts = [status ? `http ${status}` : null, yc && /^[A-Za-z0-9_.-]{1,40}$/.test(yc) ? yc : null, meta && /^\d{1,6}$/.test(meta) ? `meta ${meta}` : null].filter(Boolean);
+  return parts.length ? parts.join(' · ').slice(0, 80) : null;
 }

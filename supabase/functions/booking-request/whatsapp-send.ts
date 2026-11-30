@@ -17,9 +17,10 @@
 // Session sends (Guest Hub H2, 13 Nov 2026 — spec §3.7 «One sender», §6.2): sendSession() sends a free-form message —
 // interactive reply buttons (today only the «إلغاء» question of T32) or plain text (its hand-off notice) — through the
 // same YCloud call: only while the guest's 24-hour window is open (else 'window_closed', nothing sent), test mode builds
-// and logs as 'test', never retried after a timeout or a network error, and the outcome goes to its log row
+// and logs as 'test', a transient refusal tried again (30 Nov 2026: at most 3 attempts with backoff, only while the window
+// is open — retryDelay below; it was never retried), and the outcome goes to its log row
 // (public.wa_finish: status, YCloud id, error code, the sending number — never the text or the phone).
-import { WA_FALLBACK_NAMES, WA_TEMPLATE_NAMES, waErrorCode, waPayload, type WaBooking, type WaTemplate } from './whatsapp.ts';
+import { WA_FALLBACK_NAMES, WA_TEMPLATE_NAMES, waErrorClass, waErrorCode, waErrorDetail, waPayload, type WaBooking, type WaTemplate } from './whatsapp.ts';
 
 // deno-lint-ignore no-explicit-any
 type Content = any;
@@ -36,6 +37,10 @@ export interface WaResult {
   errorCode: string | null;
   /** the primary template was refused and the fallback (v1) went instead */
   fallback?: boolean;
+  /** 30 Nov 2026: how many times it was tried (sendSession / sendTemplate: a transient error is tried again, at most 3) */
+  attempts?: number;
+  /** 30 Nov 2026: the provider's codes of the failure (waErrorDetail — never its text) */
+  detail?: string | null;
 }
 
 export interface WaSend {
@@ -88,7 +93,8 @@ async function finish(env: { url: string; key: string }, id: string, patch: Reco
 /** Errors after which the v1 fallback goes (9 Nov 2026): YCloud / Meta refused the template or its parameters. Never
  *  after a timeout or a network error (the first message may still arrive — never two), nor when the recipient, the
  *  key or the rate limit is the problem (the fallback would meet the same). */
-const FALLBACK_ON = new Set(['template_not_approved', 'rejected', 'payload']);
+// 30 Nov 2026: a 5xx is 'server_error' now (it was 'rejected'); the booking templates keep their fallback on it
+const FALLBACK_ON = new Set(['template_not_approved', 'rejected', 'payload', 'server_error']);
 
 /** Never throws. */
 export async function sendWhatsApp(c: Content, s: WaSend): Promise<WaResult> {
@@ -276,6 +282,8 @@ export interface SessionSend {
   test: boolean;
   /** the log row already written (eyab_messages / whatsapp_messages, status pending) */
   log: { table: 'eyab_messages' | 'whatsapp_messages'; id: string } | null;
+  /** 30 Nov 2026, test mode only: the error code of each attempt (the retry and the badge checked without sending) */
+  qaFail?: string[] | null;
 }
 
 async function finishLog(log: SessionSend['log'], r: WaResult, error: string | null, from: string): Promise<void> {
@@ -290,78 +298,108 @@ async function finishLog(log: SessionSend['log'], r: WaResult, error: string | n
   if (!res.ok) console.error('whatsapp session log update failed', log.table, log.id, res.status);
 }
 
-/** One free-form send. Never throws, never retries. The console line names the kind and the outcome only. */
+// ── 30 Nov 2026 (Ahmed): a transient refusal is tried again (waErrorClass) — at most SEND_ATTEMPTS, with backoff, a session
+// message only while the guest's 24-hour window is still open; a permanent one never. The first attempt of a timeout may
+// still arrive (YCloud gives no way to ask), so a retry after a timeout keeps the same externalId; the risk of one duplicate
+// line is taken over a silent guest (DECISIONS.md 2026-11-30). ──
+export const SEND_ATTEMPTS = 3;
+/** the wait before the next attempt after `attempt` failed with `code`, or null (never again): 1.5 s, then 5 s (+ up to
+ *  0.5 s of jitter), or YCloud's Retry-After when it is longer (at most 10 s) */
+export function retryDelay(code: string | null, attempt: number, retryAfterS: number | null = null, rand: () => number = Math.random): number | null {
+  if (attempt >= SEND_ATTEMPTS || waErrorClass(code) !== 'transient') return null;
+  const base = attempt === 1 ? 1500 : 5000;
+  const ra = retryAfterS && retryAfterS > 0 ? Math.min(retryAfterS * 1000, 10_000) : 0;
+  return Math.max(base + Math.floor(rand() * 500), ra);
+}
+let sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** checks only: the waits of the retries recorded without waiting */
+export function __setSleep(f: (ms: number) => Promise<void>): void {
+  sleep = f;
+}
+
+interface Attempt { result: WaResult; error: string | null; retryAfter: number | null }
+const failed = (errorCode: string, detail: string | null = null, messageId: string | null = null): WaResult => ({ accepted: false, status: 'failed', messageId, errorCode, detail });
+/** one POST to YCloud — never throws */
+async function postOnce(key: string, payload: unknown): Promise<Attempt> {
+  let res: Response;
+  try {
+    res = await fetch(YCLOUD_SEND, { method: 'POST', headers: { 'X-API-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (e) {
+    const code = (e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network';
+    return { result: failed(code, code), error: String(e).slice(0, 400), retryAfter: null };
+  }
+  const text = await res.text().catch(() => '');
+  let body: { id?: string; status?: string; errorCode?: string; errorMessage?: string; whatsappApiError?: unknown } = {};
+  try {
+    body = JSON.parse(text);
+  } catch { /* not JSON */ }
+  const ra = Number(res.headers.get('retry-after'));
+  const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
+  if (!res.ok) return { result: failed(waErrorCode(res.status, text), waErrorDetail(res.status, text)), error: text.slice(0, 400), retryAfter };
+  if (body.status === 'failed') {
+    const detail = `${body.errorCode ?? ''} ${body.errorMessage ?? ''} ${body.whatsappApiError ? JSON.stringify(body.whatsappApiError) : ''}`.trim();
+    return { result: failed(waErrorCode(res.status, detail), waErrorDetail(null, text), body.id ?? null), error: detail.slice(0, 400), retryAfter };
+  }
+  const st = String(body.status);
+  return { result: { accepted: true, status: SENT.has(st) && st !== 'test' ? st : 'accepted', messageId: body.id ?? null, errorCode: null }, error: null, retryAfter: null };
+}
+/** the attempts of one message: a transient refusal tried again (at most SEND_ATTEMPTS) while `open()` still holds; test
+ *  mode builds only — unless `qaFail` (checks, and the production check on a test conversation) names each attempt's code */
+async function attempts(payload: unknown, open: () => boolean, test: boolean, qaFail: string[] | null | undefined, label: string): Promise<{ r: WaResult; error: string | null }> {
+  const key = test ? 'test' : Deno.env.get('YCLOUD_API_KEY');
+  if (!key) return { r: { ...failed('not_configured'), attempts: 0 }, error: 'YCLOUD_API_KEY missing' };
+  for (let n = 1; ; n++) {
+    if (!open()) return { r: { ...failed('window_closed'), attempts: n - 1 }, error: 'the 24-hour window is closed' };
+    let a: Attempt;
+    if (test) {
+      const code = qaFail?.[n - 1] ?? null;
+      a = code
+        ? { result: failed(code, `qa ${code}`), error: `simulated ${code} (test mode)`, retryAfter: null }
+        : { result: { accepted: true, status: 'test', messageId: null, errorCode: null }, error: null, retryAfter: null };
+    } else {
+      a = await postOnce(key, payload);
+    }
+    if (a.result.accepted) return { r: { ...a.result, attempts: n }, error: null };
+    const wait = retryDelay(a.result.errorCode, n, a.retryAfter);
+    if (wait === null) return { r: { ...a.result, attempts: n }, error: a.error };
+    console.warn(`whatsapp ${label} attempt ${n} failed ${a.result.errorCode} — again in ${wait} ms`);
+    await sleep(test ? 0 : wait);
+  }
+}
+
+/** One free-form send. Never throws. A transient refusal is tried again (above); the console line names the kind, the
+ *  outcome and the attempts only. */
 export async function sendSession(s: SessionSend): Promise<WaResult> {
-  const fail = (errorCode: string): WaResult => ({ accepted: false, status: 'failed', messageId: null, errorCode });
   const kind = s.payload.type === 'interactive' ? (s.payload.interactive?.type === 'list' ? 'list' : 'buttons') : 'text';
   const done = async (r: WaResult, error: string | null = null) => {
     await finishLog(s.log, r, error, s.payload.from);
-    console.log(`whatsapp session ${kind} ${r.status}`, r.messageId ? `id=${r.messageId}` : '', r.errorCode ?? '', s.test ? 'TEST' : '');
+    console.log(`whatsapp session ${kind} ${r.status}`, r.messageId ? `id=${r.messageId}` : '', r.errorCode ?? '', (r.attempts ?? 1) > 1 ? `attempts=${r.attempts}` : '', s.test ? 'TEST' : '');
     return r;
   };
   try {
-    if (!windowOpen(s.windowExpiresAt)) return await done(fail('window_closed'), 'the 24-hour window is closed');
-    if (s.test) return await done({ accepted: true, status: 'test', messageId: null, errorCode: null });
-    const key = Deno.env.get('YCLOUD_API_KEY');
-    if (!key) return await done(fail('not_configured'), 'YCLOUD_API_KEY missing');
-    let res: Response;
-    try {
-      res = await fetch(YCLOUD_SEND, { method: 'POST', headers: { 'X-API-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(s.payload), signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch (e) {
-      // never retried: the first may still arrive
-      return await done(fail((e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network'), String(e).slice(0, 400));
-    }
-    const text = await res.text();
-    let body: { id?: string; status?: string; errorCode?: string; errorMessage?: string; whatsappApiError?: unknown } = {};
-    try {
-      body = JSON.parse(text);
-    } catch { /* not JSON */ }
-    if (!res.ok) return await done(fail(waErrorCode(res.status, text)), text.slice(0, 400));
-    if (body.status === 'failed') {
-      const detail = `${body.errorCode ?? ''} ${body.errorMessage ?? ''} ${body.whatsappApiError ? JSON.stringify(body.whatsappApiError) : ''}`.trim();
-      return await done({ ...fail(waErrorCode(res.status, detail)), messageId: body.id ?? null }, detail.slice(0, 400));
-    }
-    const st = String(body.status);
-    return await done({ accepted: true, status: SENT.has(st) && st !== 'test' ? st : 'accepted', messageId: body.id ?? null, errorCode: null });
+    if (!windowOpen(s.windowExpiresAt)) return await done({ ...failed('window_closed'), attempts: 0 }, 'the 24-hour window is closed');
+    const { r, error } = await attempts(s.payload, () => windowOpen(s.windowExpiresAt), s.test, s.qaFail, `session ${kind}`);
+    return await done(r, error);
   } catch (e) {
     console.error('whatsapp session send crashed', kind, String(e).slice(0, 200));
-    return fail('network');
+    return failed('network');
   }
 }
 
 /** One hub template send (Guest Hub H3, 13 Nov 2026 — hub_reply_ready from the inbox): a template may go outside the
- *  24-hour window, so there is no window check; everything else as sendSession — test mode builds only, never retried
- *  after a timeout or a network error, never throws. The caller records the outcome (public.hub_send_finish). */
-export async function sendTemplate(payload: { from: string; to: string; type: 'template' }, test: boolean): Promise<WaResult> {
-  const fail = (errorCode: string): WaResult => ({ accepted: false, status: 'failed', messageId: null, errorCode });
+ *  24-hour window, so there is no window check; everything else as sendSession — test mode builds only, a transient refusal
+ *  tried again (30 Nov 2026), never throws. The caller records the outcome (public.hub_send_finish). */
+export async function sendTemplate(payload: { from: string; to: string; type: 'template' }, test: boolean, qaFail: string[] | null = null): Promise<WaResult> {
   const done = (r: WaResult) => {
-    console.log(`whatsapp hub template ${r.status}`, r.messageId ? `id=${r.messageId}` : '', r.errorCode ?? '', test ? 'TEST' : '');
+    console.log(`whatsapp hub template ${r.status}`, r.messageId ? `id=${r.messageId}` : '', r.errorCode ?? '', (r.attempts ?? 1) > 1 ? `attempts=${r.attempts}` : '', test ? 'TEST' : '');
     return r;
   };
   try {
-    if (test) return done({ accepted: true, status: 'test', messageId: null, errorCode: null });
-    const key = Deno.env.get('YCLOUD_API_KEY');
-    if (!key) return done(fail('not_configured'));
-    let res: Response;
-    try {
-      res = await fetch(YCLOUD_SEND, { method: 'POST', headers: { 'X-API-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch (e) {
-      return done(fail((e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network'));
-    }
-    const text = await res.text();
-    let body: { id?: string; status?: string; errorCode?: string; errorMessage?: string; whatsappApiError?: unknown } = {};
-    try {
-      body = JSON.parse(text);
-    } catch { /* not JSON */ }
-    if (!res.ok) return done(fail(waErrorCode(res.status, text)));
-    if (body.status === 'failed') {
-      const detail = `${body.errorCode ?? ''} ${body.errorMessage ?? ''} ${body.whatsappApiError ? JSON.stringify(body.whatsappApiError) : ''}`.trim();
-      return done({ ...fail(waErrorCode(res.status, detail)), messageId: body.id ?? null });
-    }
-    const st = String(body.status);
-    return done({ accepted: true, status: SENT.has(st) && st !== 'test' ? st : 'accepted', messageId: body.id ?? null, errorCode: null });
+    // a template needs no open window; a transient refusal is tried again as a session message is
+    const { r } = await attempts(payload, () => true, test, qaFail, 'hub template');
+    return done(r);
   } catch (e) {
     console.error('whatsapp hub template crashed', String(e).slice(0, 200));
-    return fail('network');
+    return failed('network');
   }
 }

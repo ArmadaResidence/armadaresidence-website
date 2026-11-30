@@ -165,7 +165,13 @@ E(400, 'invalid phone number in "to"', 'recipient');
 E(401, 'Unauthorized', 'auth');
 E(403, 'forbidden', 'auth');
 E(429, 'Too many requests', 'rate_limited');
-E(500, 'internal error', 'rejected');
+// 30 Nov 2026: a 5xx is a temporary service error (retried), never a final refusal (the «rejected» reply of 30 Nov 13:33)
+E(500, 'internal error', 'server_error');
+E(503, '{"error":{"status":503,"code":"SERVICE_UNAVAILABLE"}}', 'server_error');
+E(400, '{"whatsappApiError":{"code":131047,"message":"Re-engagement message"}}', 'window_closed');
+E(400, '{"whatsappApiError":{"code":131000}}', 'server_error');
+E(400, 'blocked the end user 130403', 'recipient');
+E(400, '131051 Unsupported message type', 'unsupported');
 
 // ── live (test mode) ──
 // ── Guest Hub H3 (13 Nov 2026): the inbox's sends — hub_reply_ready against its definition (templates.md §1, approved by
@@ -216,7 +222,8 @@ E(500, 'internal error', 'rejected');
   check(tpl.accepted && tpl.status === 'test', 'hub_reply_ready: test mode builds, never sends (no window check for a template)');
   const send = readFileSync('supabase/functions/booking-request/whatsapp-send.ts', 'utf8');
   const st = send.slice(send.indexOf('export async function sendTemplate'));
-  check(/never retried after a timeout/.test(send) && !/retry/i.test(st.replace(/never retried[^\n]*/g, '').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'hub_reply_ready: never retried by itself');
+  // 30 Nov 2026 (Ahmed): a transient refusal is tried again (at most 3 attempts), a permanent one never — hub-send-fail-check
+  check(st.includes('await attempts(payload, () => true, test, qaFail'), 'hub_reply_ready: through the one attempts loop (transient retried, permanent never)');
 }
 
 if (process.argv.includes('--live')) {

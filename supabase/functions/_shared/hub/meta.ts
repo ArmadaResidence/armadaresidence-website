@@ -224,7 +224,7 @@ function splitText(to: string, text: string, tag?: string | null): Json[] {
 export const typingBody = (to: string) => ({ recipient: { id: to }, sender_action: 'typing_on' });
 
 // ═══ the sends ═══
-export interface MetaSendResult { accepted: boolean; status: 'accepted' | 'failed' | 'test'; messageId: string | null; errorCode: string | null }
+export interface MetaSendResult { accepted: boolean; status: 'accepted' | 'failed' | 'test'; messageId: string | null; errorCode: string | null; attempts?: number; detail?: string | null }
 type Fetch = typeof fetch;
 /** the Graph API's error → a short code for the log (no message text, no token) */
 export function metaError(status: number, j: Json): string {

@@ -53,6 +53,8 @@ export interface ComposeInput {
    *  request), each rendered; and every booking of this phone with its current status (prompts.md §2.1) */
   sent?: string[];
   guest_bookings?: Record<string, unknown>[];
+  /** 30 Nov 2026: «NOW (Asia/Riyadh): …» (dates.ts nowLine) — the date, time and weekday; never a date to compute from */
+  now?: string | null;
 }
 
 /** the user message of compose (prompts.md §2.2), built by code */
@@ -62,6 +64,7 @@ export function composeUser(i: ComposeInput): string {
     `ACTION: ${i.action}`,
     ...(i.action === 'ask' || (i.action === 'answer' && i.ask_for?.length) ? [`ASK_FOR: ${JSON.stringify((i.ask_for ?? []).slice(0, 2))}`] : []),
     `BRANCH_OF_THIS_NUMBER: ${i.branch}`,
+    ...(i.now ? [i.now] : []),
     `OPENING_ADDED_BY_SYSTEM: ${i.opening ? JSON.stringify(i.opening) : 'none'}`,
     `GUEST_TURN: ${i.turn.map(scrub).join('\n')}`,
     `LAST_MESSAGES: ${i.history.map((h) => `${h.author}: ${scrub(h.body).slice(0, 500)}`).join('\n') || '(none)'}`,
