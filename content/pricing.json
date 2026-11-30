@@ -19,16 +19,16 @@
     "hours_en": "7:00–10:30 am",
     "where_ar": "المطعم — في الفرعين",
     "where_en": "Restaurant — both branches",
-    "addon_price_per_person": 25,
+    "addon_price_per_person": 20,
     "addon_unit": "per person per day, VAT included",
     "available_at": {
       "airport-road": true,
       "shafa-road": true
     },
-    "display_rule": "Decision 9 Oct: no breakfast price next to room prices; the FAQ and /policies/ state it, generated from Settings (site_fees: breakfast_adult, breakfast_child_tiers — Ahmed, 15 Nov 2026). This file is only the fallback of a build without Settings.",
+    "display_rule": "Decision 9 Oct: no breakfast price next to room prices; the FAQ and /policies/ state it, generated from Settings (site_fees: breakfast_adult, breakfast_child_tiers — Ahmed, 15 Nov 2026; 20 per adult and 10 for 7–12 since 30 Nov 2026, a management decision). This file is only the fallback of a build without Settings.",
     "child_tiers": [
       { "max_age": 6, "price": 0 },
-      { "max_age": 12, "price": 12.5 }
+      { "max_age": 12, "price": 10 }
     ],
     "child_tiers_note": "Settings → breakfast.child_tiers (Ahmed, 15 Nov 2026): up to the first max_age free, up to the next its price, above the last the adult price. The texts are generated from these values ({breakfast_free_age}, {breakfast_child_age}, {breakfast_child}), never typed.",
     "show_price_on_site": false,
@@ -70,7 +70,7 @@
       "name_en": "Room only",
       "breakfast": {
         "included": false,
-        "addon_price_per_person": 25,
+        "addon_price_per_person": 20,
         "addon_label_ar": "الإفطار: يُحدَّد شموله أو رسومه عند تأكيد الحجز",
         "addon_label_en": "Breakfast: included or charged depending on your booking — confirmed with your reservation",
         "show_price": false

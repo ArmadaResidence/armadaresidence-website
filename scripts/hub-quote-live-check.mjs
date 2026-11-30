@@ -5,7 +5,7 @@
 // nothing sent, no model called.
 //   1. HAEDR's case: Shafa Road, 9 → 10 Dec, two adults and a child of one, with breakfast → the adapter (quote_stay) is
 //      asked for those exact dates, each room type, breakfast «with», the two adults, the child and its age; each card shows
-//      the adapter's total exactly (King 210 + breakfast 2 × 25 = 260; the child up to 6 free) — the engine never computes
+//      the adapter's total exactly (King 210 + breakfast 2 × 20 = 250; the child up to 6 free) — the engine never computes
 //      a price itself;
 //   2. a stored quote is used again only while it is younger than QUOTE_FRESH_MS (10 minutes): «غرف أخرى» 11 minutes later
 //      → every card quoted again from the changed calendar (never the old figure); 5 minutes later → the stored cards;
@@ -25,14 +25,14 @@ const check = (ok, msg) => {
   if (!ok) fails.push(msg);
 };
 
-// the calendar: room rate per night (the dashboard's rate_overrides / base rate) + breakfast 25 per adult per night,
-// children up to 6 free, 12.50 up to 12 (Settings) — what quote_stay returns
+// the calendar: room rate per night (the dashboard's rate_overrides / base rate) + breakfast 20 per adult per night,
+// children up to 6 free, 10 up to 12 (Settings since 30 Nov 2026, a management decision) — what quote_stay returns
 const ROOMS = [
   ['king-room', 'غرفة بسرير كينج', 'King Room', 35, 2, 0], ['balcony-room', 'غرفة مع بلكونة', 'Room with Balcony', 45, 2, 1], ['jacuzzi-studio', 'استديو بجاكوزي', 'Studio with Jacuzzi', 40, 2, 0],
   ['one-bedroom-suite', 'جناح بغرفة وصالة', 'One-Bedroom Suite', 45, 2, 1],
 ].map(([key, ar, en, size, cap, beds], i) => ({ branch: 'shafa-road', key, name_ar: ar, name_en: en, size_m2: size, bed_ar: 'سرير كينج', bed_en: 'King bed', capacity: cap, extra_beds_max: beds, bookable: true, sort: i + 1 }));
 const calendar = { 'king-room': 210, 'balcony-room': 210, 'jacuzzi-studio': 225, 'one-bedroom-suite': 225 };
-const breakfast = { adult: 25, tiers: [{ max_age: 6, price: 0 }, { max_age: 12, price: 12.5 }] };
+const breakfast = { adult: 20, tiers: [{ max_age: 6, price: 0 }, { max_age: 12, price: 10 }] };
 function adapter() {
   const calls = [];
   return {
@@ -86,8 +86,8 @@ const D = { arrival_text: '9/12/2026', departure_text: '10/12/2026' };
   check(q.length >= 3 && q.every((s) => s.branch === 'shafa-road' && s.check_in === '2026-12-09' && s.check_out === '2026-12-10' && s.breakfast === 'with' && s.adults === 2 && s.children === 1 && JSON.stringify(s.child_ages) === '[1]'),
     `1 quote_stay asked for 9 → 10 Dec, breakfast «with», 2 adults, 1 child of 1 (${JSON.stringify(q[0])})`);
   const byRoom = Object.fromEntries(c.map((x) => [x.payload.room_card, total(x)]));
-  check(byRoom['king-room'] === '260' && byRoom['balcony-room'] === '260' && byRoom['jacuzzi-studio'] === '275',
-    `1 the cards = the calendar: King 260, Balcony 260, Jacuzzi Studio 275 — breakfast 25 × 2 adults, the child of one free (${JSON.stringify(byRoom)})`);
+  check(byRoom['king-room'] === '250' && byRoom['balcony-room'] === '250' && byRoom['jacuzzi-studio'] === '265',
+    `1 the cards = the calendar: King 250, Balcony 250, Jacuzzi Studio 265 — breakfast 20 × 2 adults, the child of one free (${JSON.stringify(byRoom)})`);
   check(c.every((x) => /من الأربعاء 9 ديسمبر 2026/.test(x.body) && /ليلة واحدة/.test(x.body) && /مع الإفطار/.test(x.body)), '1 each card states the dates with the weekday, the nights and breakfast');
 
 }
@@ -132,7 +132,7 @@ async function moreAfter(minutes) {
   const more = cards(f[5]);
   check(!run.outcome.error && more.length >= 1, `2b «غرف أخرى» 11 minutes later sends the next cards (${run.outcome.error ?? more.length})`);
   const one = more.find((x) => x.payload.room_card === 'one-bedroom-suite');
-  check(!!one && total(one) === '290', `2b … quoted again from the live calendar: One-Bedroom Suite 240 + 50 = 290, not the stored 275 (${one && total(one)})`);
+  check(!!one && total(one) === '280', `2b … quoted again from the live calendar: One-Bedroom Suite 240 + 40 = 280, not the stored 265 (${one && total(one)})`);
   check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite').length >= 2, '2b quote_stay asked again for the stay');
 }
 {
@@ -140,7 +140,7 @@ async function moreAfter(minutes) {
   const f = run.finishes;
   const more = cards(f[5]);
   const one = more.find((x) => x.payload.room_card === 'one-bedroom-suite');
-  check(!!one && total(one) === '275', `2b «غرف أخرى» 5 minutes later → the stored quote (275) (${one && total(one)})`);
+  check(!!one && total(one) === '265', `2b «غرف أخرى» 5 minutes later → the stored quote (265) (${one && total(one)})`);
   check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite').length === 1, '2b … and no second quote');
 }
 
@@ -161,11 +161,11 @@ async function moreAfter(minutes) {
     const it = { ...item(['تاريخ الوصول 9/12/2026 تاريخ المغادرة 10/12/2026 شخصين مع الإفطار']), context: { team_texts: texts } };
     return (await runItem(CTX, it, d)).finishes[0];
   };
-  const f1 = await run(['غرفة بسرير كينج: الإجمالي 270 ريال شامل الضريبة والإفطار.']);
-  check(cards(f1).length === 0, `4 the team sent 270, the calendar gives 260 → no card, no price (${cards(f1).length})`);
+  const f1 = await run(['غرفة بسرير كينج: الإجمالي 260 ريال شامل الضريبة والإفطار.']);
+  check(cards(f1).length === 0, `4 the team sent 260, the calendar gives 250 → no card, no price (${cards(f1).length})`);
   check(f1?.state === 'human' && f1?.reason === 'team_price', `4 … the reply is the team's: a hand-off «team_price» (${f1?.state} ${f1?.reason})`);
   check(!(f1?.messages ?? []).some((m) => /\d{3}\s*ريال/.test(m.body ?? '')), '4 … and no amount reaches the guest');
-  const f2 = await run(['الأسعار: كينج 260 ريال، بلكونة 260 ريال، استديو بجاكوزي 275 ريال']);
+  const f2 = await run(['الأسعار: كينج 250 ريال، بلكونة 250 ريال، استديو بجاكوزي 265 ريال']);
   check(cards(f2).length === 3, `4 the team's prices = the calendar's → the cards go (${cards(f2).length})`);
   const f3 = await run([]);
   check(cards(f3).length === 3, '4 no team price in the conversation → the calendar\'s cards as before');

@@ -5186,3 +5186,26 @@ hub-agent v56, hub-admin v54, wa-automation v42 (`scripts/fn-release.mjs`; rollb
 the dashboard redeployed. Production check (fictional +1555 rows, one transaction ended by an exception — nothing kept):
 10 / 10 (the classes, a failure marked and cleared, retryable / permanent, the leave thanks, the review request closing a
 finished stay and never one with a waiting question, `team_texts`). The CI SQL suite passed on a local database.
+
+## 2026-11-30 — Breakfast 20 per adult; the old failed sends marked; AR-20261125-HNMJ left to reception (Ahmed, 30 Nov 2026 in chat)
+
+- **Breakfast (Ahmed, 30 Nov 2026 in chat):** the Settings change of 30 Nov 2026 18:48 Riyadh (by a staff user, audited) to
+  SAR 20 per adult per night, children up to 6 free, is a deliberate management decision — keep it. It supersedes the adult
+  price of SAR 25 of 2026-11-15 «Breakfast fees» (Ahmed's message names it «the 19 Nov 2026 decision»). The same edit set the
+  7–12 tier to SAR 10 (was 12.50); kept as Settings holds it. Settings stays the one source: the site (`site_fees()` →
+  `fees.generated.json`), the FAQ and the assistant (`{fee:*}`, `{breakfast*}` placeholders, `internal.hub_fill_fees`)
+  read it — searched 30 Nov 2026: no breakfast price of 25 is typed in the site content, the FAQ, the knowledge cards, the
+  content fields, the offers, the persona, the comment texts, copy.md / prompts.md, `text.generated.json`, the email copy or
+  the WhatsApp templates. The one hard-coded value was the build's fallback `content/pricing.json` (used only without
+  Settings): `breakfast.addon_price_per_person` and `rate_plans[room_only].breakfast.addon_price_per_person` 25 → 20, the 7–12
+  tier 12.5 → 10. The test stub of `hub-quote-live-check` follows (HAEDR's cards 250 / 250 / 265 — today's calendar). So
+  HAEDR's 250 / 250 / 265 and Abdulmalik's 1,740 are the right prices.
+- **AR-20261125-HNMJ (Ahmed):** not changed; reception calls the guest.
+- **The failed sends of the 7 days before the release (Ahmed):** marked «تعذّر الإرسال» by the rule of a new failure
+  (migration `20261130200000_guest_hub_send_fail_mark`: a failed message of ours marks its open conversation unless a later
+  message of ours reached the guest): 2 marked (Airport Road 30 Nov 19:19 «131026» and 21:14 «rejected»); 2 not, because the
+  team's own reply reached the guest afterwards (29 Nov 21:03 timeout; Youssef Rizk 30 Nov 13:33, answered at 21:02).
+  Nothing resent.
+- **The three new guest lines** (copy.md §2.1 dates confirmation, §2.3 «dates_night», §4.3 «Stay dates line»): live since
+  the release of 30 Nov 2026 and **awaiting Ahmed's approval of the wording** — he asked to see them before any change.
+
