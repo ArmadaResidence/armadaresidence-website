@@ -5140,8 +5140,11 @@ assistant message keeps the wait — H6c) never cleared it, so T25 never closed 
   `cda63a57-c41a-4a28-9b44-e63f8f52ed63`, each one's previous state in audit_log; `public.hub_close_backfill_revert(batch)`
   (service role; `scripts/sql/hub-stay-close-revert.sql`) puts them back with no new hand-off or staff alert
   (`app.hub_no_handoff`, read by the hand-off triggers). A status change, not a deletion. Counted read-only before applying:
-  74 (45 Airport Road, 29 Shafa Road); 11 more finished stays keep waiting because an earlier guest message has no team
-  reply; 3 because the guest wrote after our last message.
+  70 (43 Airport Road, 27 Shafa Road); 58 other finished stays keep waiting — 28 where the guest wrote after our last
+  message, 28 where an earlier guest message still has no team reply, 2 with an open booking draft. A typed leave answer is
+  exempt only when the very next message is the leave thanks (the first rule let the thanks cover an earlier unanswered
+  question — caught by the CI SQL test before anything was applied). `rejected` (a refusal no rule recognises) is `unknown`,
+  not permanent: never retried by itself, «إعادة الإرسال» offered.
 
 **4. HAEDR's prices (Shafa Road, 9 → 10 Dec, with breakfast).** The cards of 30 Nov 03:01 (250 / 300 / 330) were the live
 calendar of that minute (King: the single-night override 200 of 28 Nov; Balcony 250 and Jacuzzi Studio 280 «موسم الشتاء»;

@@ -155,15 +155,16 @@ export function waErrorCode(status: number, detail: string): string {
  *   window — the 24-hour window is closed (131047): never retried; a template or a call;
  *   permanent — never retried: the recipient (131026, 131049, 130403, 130472, 131021…), unsupported content (131051,
  *     131053), template errors (132xxx), parameters (100, 131008, 131009, 135000), permissions or the account (0, 3, 10,
- *     131005, 131031, 131042, 131045, 133010), our own refusals (payload, not_configured, auth, rejected);
- *   unknown — a code we have never classified: not retried by itself; staff may press «إعادة الإرسال».
+ *     131005, 131031, 131042, 131045, 133010), our own refusals (payload, not_configured, auth);
+ *   unknown — a code we have never classified, and `rejected` (a refusal no rule above recognised): not retried by itself;
+ *     staff may press «إعادة الإرسال».
  * The SQL twin is internal.hub_send_error_class (migration 20261130100000); hub-send-fail-check holds both the same.
  */
 export type WaErrorClass = 'transient' | 'window' | 'permanent' | 'unknown';
 export const WA_TRANSIENT = ['rate_limited', 'server_error', 'maintenance', 'timeout', 'network', '1', '2', '4', '80007', '130429', '131000', '131016', '131056', '131057', '133004'] as const;
 export const WA_WINDOW = ['window_closed', '131047', 'hub_window_closed'] as const;
 export const WA_PERMANENT = [
-  'recipient', 'unsupported', 'template_not_approved', 'auth', 'payload', 'not_configured', 'rejected', 'blocked', 'closed', 'sending_off', 'no_template',
+  'recipient', 'unsupported', 'template_not_approved', 'auth', 'payload', 'not_configured', 'blocked', 'closed', 'sending_off', 'no_template',
   '0', '3', '10', '100', '130403', '130472', '130497', '131005', '131008', '131009', '131021', '131026', '131030', '131031', '131037', '131042', '131045',
   '131048', '131049', '131050', '131051', '131052', '131053', '131064', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068', '133010',
   '135000',

@@ -24,7 +24,7 @@ language sql immutable set search_path = '' as $$
   select case
     when lower(btrim(coalesce(p_code, ''))) in ('rate_limited', 'server_error', 'maintenance', 'timeout', 'network', '1', '2', '4', '80007', '130429', '131000', '131016', '131056', '131057', '133004') then 'transient'
     when lower(btrim(coalesce(p_code, ''))) in ('window_closed', '131047', 'hub_window_closed') then 'window'
-    when lower(btrim(coalesce(p_code, ''))) in ('recipient', 'unsupported', 'template_not_approved', 'auth', 'payload', 'not_configured', 'rejected', 'blocked', 'closed', 'sending_off', 'no_template', '0', '3', '10', '100', '130403', '130472', '130497', '131005', '131008', '131009', '131021', '131026', '131030', '131031', '131037', '131042', '131045', '131048', '131049', '131050', '131051', '131052', '131053', '131064', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068', '133010', '135000') or lower(btrim(coalesce(p_code, ''))) ~ '^132[0-9]{3}$' then 'permanent'
+    when lower(btrim(coalesce(p_code, ''))) in ('recipient', 'unsupported', 'template_not_approved', 'auth', 'payload', 'not_configured', 'blocked', 'closed', 'sending_off', 'no_template', '0', '3', '10', '100', '130403', '130472', '130497', '131005', '131008', '131009', '131021', '131026', '131030', '131031', '131037', '131042', '131045', '131048', '131049', '131050', '131051', '131052', '131053', '131064', '132000', '132001', '132005', '132007', '132012', '132015', '132016', '132068', '133010', '135000') or lower(btrim(coalesce(p_code, ''))) ~ '^132[0-9]{3}$' then 'permanent'
     else 'unknown' end
 $$;
 
@@ -42,8 +42,9 @@ language sql stable security definer set search_path = '' as $$
                                      and m.author in (select unnest(case when c.state = 'human' then array['staff', 'phone'] else array['staff', 'phone', 'assistant', 'system'] end))),
                                  '-infinity'::timestamptz)
      and coalesce(g.payload ->> 'button_id', '') not like 'hubo:leave:%'
-     and not coalesce((select n.author = 'assistant' and n.payload ->> 'departure' = 'leave' from public.hub_messages n
-                        where n.conversation_id = c.id and n.direction = 'out' and n.kind <> 'note' and n.status <> 'internal' and n.created_at > g.created_at
+     -- a typed leave answer: the very next message after it (either way) is the assistant's leave thanks
+     and not coalesce((select n.direction = 'out' and n.author = 'assistant' and n.payload ->> 'departure' = 'leave' from public.hub_messages n
+                        where n.conversation_id = c.id and n.kind <> 'note' and n.status <> 'internal' and n.created_at > g.created_at
                         order by n.created_at limit 1), false)
 $$;
 

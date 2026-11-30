@@ -41,7 +41,7 @@ E(400, '{"error":{"whatsappApiError":{"code":130403}}}', 'recipient', 'permanent
 E(400, '{"error":{"whatsappApiError":{"code":131051,"message":"Unsupported message type"}}}', 'unsupported', 'permanent');
 E(400, '{"error":{"code":"WHATSAPP_TEMPLATE_UNAVAILABLE","message":"Template status is PAUSED"}}', 'template_not_approved', 'permanent');
 E(401, 'Unauthorized', 'auth', 'permanent');
-E(400, '{"error":{"code":"PARAM_INVALID"}}', 'rejected', 'permanent');
+E(400, '{"error":{"code":"PARAM_INVALID"}}', 'rejected', 'unknown');
 check(waErrorClass('timeout') === 'transient' && waErrorClass('network') === 'transient', '1 a timeout and a network error are transient');
 check(waErrorClass('131047') === 'window' && waErrorClass('window_closed') === 'window', '1 the closed window (131047) is never retried');
 check(waErrorClass('131049') === 'permanent' && waErrorClass('132007') === 'permanent' && waErrorClass('135000') === 'permanent', '1 131049, a 132xxx and 135000 are permanent');

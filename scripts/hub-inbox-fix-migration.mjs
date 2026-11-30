@@ -98,8 +98,9 @@ language sql stable security definer set search_path = '' as $$
                                      and m.author in (select unnest(case when c.state = 'human' then array['staff', 'phone'] else array['staff', 'phone', 'assistant', 'system'] end))),
                                  '-infinity'::timestamptz)
      and coalesce(g.payload ->> 'button_id', '') not like 'hubo:leave:%'
-     and not coalesce((select n.author = 'assistant' and n.payload ->> 'departure' = 'leave' from public.hub_messages n
-                        where n.conversation_id = c.id and n.direction = 'out' and n.kind <> 'note' and n.status <> 'internal' and n.created_at > g.created_at
+     -- a typed leave answer: the very next message after it (either way) is the assistant's leave thanks
+     and not coalesce((select n.direction = 'out' and n.author = 'assistant' and n.payload ->> 'departure' = 'leave' from public.hub_messages n
+                        where n.conversation_id = c.id and n.kind <> 'note' and n.status <> 'internal' and n.created_at > g.created_at
                         order by n.created_at limit 1), false)
 $$;
 
