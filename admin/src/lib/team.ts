@@ -169,7 +169,7 @@ export const REPORT_TIMES: string[] = TIMES.filter((t) => t.endsWith(':00') || t
 
 export const REASON_TEXT: Record<string, string> = {
   no_source: 'سؤال بلا مصدر', complaint: 'شكوى', human_request: 'طلب موظف', staff_request: 'طلب خدمة', booking_change: 'تعديل أو إلغاء حجز', cancel_booking: 'إلغاء حجز',
-  media: 'وسائط', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', group_request: 'مجموعة', hall_request: 'القاعة', early_extension: 'وصول مبكر أو تمديد', model_error: 'تعذّر النموذج',
+  media: 'وسائط', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', arrive_now: 'يصل الآن بعد منتصف الليل', group_request: 'مجموعة', hall_request: 'القاعة', early_extension: 'وصول مبكر أو تمديد', model_error: 'تعذّر النموذج',
   engine_error: 'خطأ في المحرك', rate_limit: 'رسائل كثيرة', guard: 'رد مرفوض', unclear: 'غير واضحة', failed_understanding: 'غير واضحة', third_language: 'لغة أخرى',
   prices_hidden: 'السعر', no_quote: 'لا سعر للتواريخ', always_handoff: 'للفريق دائمًا', compensation: 'تعويض', booking_status: 'حالة حجز', handoff: 'تحويل',
 };

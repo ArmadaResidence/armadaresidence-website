@@ -29,8 +29,8 @@ import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json'
 import {
   stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, TEMPLATE_LABELS, approve, assign, assistError, banner,
   block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendFailureText, sendSuggestion, statusText, suggest, takeOver, SEND_FAILED_LABEL,
-  standbyReasonText, standbyText, thread, timerTone, transfer, translate, waitingText, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
-  type Filters, type HubState, type InboxList, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
+  standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
+  type Filters, type HubState, type InboxList, type PickerTemplate, type TemplateOptions, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
 } from '../lib/inbox';
 import { CancelButton, Confirm, DirtyScope, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import { flagWrong, flaggedIn, phoneAutoAdd } from '../lib/lab';
@@ -777,7 +777,7 @@ function Composer({ t, now, composerRef, onSent, onTemplate }: { t: Thread; now:
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {w.open && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void getSuggestions()} disabled={busy || sugBusy || !!blocker} data-action="suggestions" data-tour="inbox-suggestions">{sugBusy && <Spinner />} {ACTIONS.suggestions}</button>}
-        {!w.open && !meta && <button type="button" className="btn btn-ghost btn-sm" onClick={onTemplate} disabled={busy || !!blocker} data-action="template">{ACTIONS.template}</button>}
+        {!meta && <button type="button" className="btn btn-ghost btn-sm" onClick={onTemplate} disabled={busy || !!blocker} data-action="template">{ACTIONS.template}</button>}
         {w.open
           ? <>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void go('text', true)} disabled={busy || !!blocker || !text.trim()} data-action="send-close" data-tour="inbox-send-close">{ACTIONS.send_close}</button>
@@ -789,20 +789,74 @@ function Composer({ t, now, composerRef, onSent, onTemplate }: { t: Thread; now:
   );
 }
 
+/** «إرسال قالب» (1 Dec 2026 — Ahmed): the conversation's template picker. hub_reply_ready (after the 24-hour window) and the
+ *  two Utility templates Meta approved on 30 Nov 2026 — request_follow_up, payment_received — on this number only, in the
+ *  languages approved for it. {{1}} is prefilled with the guest's first name; the language follows the guest's; staff fill the
+ *  rest and read the preview (the body as the guest receives it) before sending; payment_received needs «تم التحقق من وصول
+ *  التحويل». The server checks every value again (public.hub_send_template). */
 function TemplateDialog({ open, t, onClose, onDone }: { open: boolean; t: Thread; onClose: () => void; onDone: () => Promise<void> }) {
   const toast = useToast();
   const c = t.conversation;
   const approved = c.templates_approved;
-  const [lang, setLang] = useState<'ar' | 'en'>(c.language === 'en' && approved.includes('en') ? 'en' : 'ar');
+  const windowOpen = windowState(c.window_expires_at, Date.now()).open;
+  const [opts, setOpts] = useState<TemplateOptions | null>(null);
+  const [optsErr, setOptsErr] = useState<string | null>(null);
+  const [name, setName] = useState<'hub_reply_ready' | PickerTemplate>(windowOpen ? 'request_follow_up' : 'hub_reply_ready');
+  const [lang, setLang] = useState<'ar' | 'en'>(c.language === 'en' ? 'en' : 'ar');
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const key = useRef<string | null>(null);
-  const def = (tplDefs as unknown as { hub_reply_ready: Record<'ar' | 'en', { body: string }> }).hub_reply_ready[lang];
-  const name = c.unit_kind === 'branch' ? (lang === 'en' ? `Armada Residence – ${c.branch === 'shafa-road' ? 'Shafa Road' : 'Airport Road'}` : `أرمادا ريزيدنس – ${BRANCH_NAMES[c.branch] ?? ''}`) : c.unit_name;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    // every opening starts clean, on the conversation shown now
+    setName(windowOpen ? 'request_follow_up' : 'hub_reply_ready');
+    setLang(c.language === 'en' ? 'en' : 'ar');
+    setVals({});
+    setTouched(false);
+    setVerified(false);
+    setOpts(null);
+    key.current = null;
+    setOptsErr(null);
+    templateOptions(c.id).then((o) => {
+      if (!live) return;
+      setOpts(o);
+      setLang(o.language);
+      setVals((v) => ({ first_name: o.first_name ?? '', ...v }));
+    }).catch((e) => live && setOptsErr((e as Error).message));
+    return () => { live = false; };
+  }, [open, c.id]);
+  const picked = name === 'hub_reply_ready' ? null : opts?.templates.find((x) => x.name === name) ?? null;
+  const langs = (n: typeof name): ('ar' | 'en')[] => (n === 'hub_reply_ready' ? (approved as ('ar' | 'en')[]) : (['ar', 'en'] as const).filter((l) => opts?.templates.find((x) => x.name === n)?.languages[l]?.shape_ok));
+  const usable = (n: typeof name) => (n === 'hub_reply_ready' ? !windowOpen && approved.length > 0 : langs(n).length > 0);
+  // the language: the guest's when approved for this template, else the other one
+  const L: 'ar' | 'en' = langs(name).includes(lang) ? lang : langs(name)[0] ?? lang;
+  const replyName = c.unit_kind === 'branch' ? (L === 'en' ? `Armada Residence – ${c.branch === 'shafa-road' ? 'Shafa Road' : 'Airport Road'}` : `أرمادا ريزيدنس – ${BRANCH_NAMES[c.branch] ?? ''}`) : c.unit_name;
+  const errors = picked ? picked.spec.params.map((p) => templateParamError(p, vals[p.key] ?? '')) : [];
+  const body = name === 'hub_reply_ready'
+    ? (tplDefs as unknown as { hub_reply_ready: Record<'ar' | 'en', { body: string }> }).hub_reply_ready[L].body.replace('{{1}}', replyName)
+    : (picked?.languages[L]?.body ?? '').replace(/\{\{(\d)\}\}/g, (_, d: string) => {
+      const p = picked?.spec.params[Number(d) - 1];
+      const v = p ? templateParamValue(vals[p.key] ?? '') : '';
+      return v || `[${p ? TEMPLATE_PARAM_LABELS[p.key]?.label ?? p.key : d}]`;
+    });
+  const needsCheck = !!picked?.spec.verified;
+  const ready = usable(name) && (!picked || (errors.every((e) => !e) && (!needsCheck || verified)));
   async function go() {
+    if (picked && errors.some((e) => e)) {
+      setTouched(true);
+      document.querySelector<HTMLInputElement>('[data-template-dialog] [aria-invalid="true"]')?.focus();
+      return;
+    }
+    if (!ready) return;
     key.current ??= newKey();
     setBusy(true);
     try {
-      const r = await send(c.id, 'template', null, key.current, lang);
+      const r = picked
+        ? await sendStaffTemplate(c.id, picked.name, picked.spec.params.map((p) => templateParamValue(vals[p.key] ?? '')), L, key.current, verified)
+        : await send(c.id, 'template', null, key.current, L);
       if (!r.ok) toast(sendError(r.error ?? r.results?.[0]?.error_code), 'error');
       else {
         toast('أُرسل القالب.');
@@ -815,21 +869,64 @@ function TemplateDialog({ open, t, onClose, onDone }: { open: boolean; t: Thread
       setBusy(false);
     }
   }
+  const choices: { key: typeof name; label: string; note: string }[] = [
+    { key: 'request_follow_up', label: TEMPLATE_LABELS.request_follow_up, note: 'اعتذار عن التأخر في الرد على طلب الضيف، ودعوة للرد ليتابع معه الاستقبال.' },
+    { key: 'payment_received', label: TEMPLATE_LABELS.payment_received, note: 'تأكيد وصول مبلغ لحجز أو عقد — بعد التحقق من وصول التحويل فقط.' },
+    { key: 'hub_reply_ready', label: TEMPLATE_LABELS.hub_reply_ready, note: 'يُرسل بعد انتهاء نافذة الرد ليدعو الضيف إلى متابعة المحادثة.' },
+  ];
   return (
     <Modal open={open} onClose={onClose} title={ACTIONS.template} busy={busy}>
-      <div className="grid gap-3" data-template-dialog>
-        <p className="text-sm">قالب «لدى الفريق رد» (<span className="latin" dir="ltr">hub_reply_ready</span>) — يُرسل بعد انتهاء نافذة الرد ليدعو الضيف إلى متابعة المحادثة. المعتمد على هذا الرقم فقط.</p>
+      <div className="grid gap-3" data-template-dialog data-dirty-version={opts ? 1 : 0}>
+        <ErrorBox error={optsErr} />
+        <div className="grid gap-1" role="radiogroup" aria-label="القالب">
+          {choices.map((x) => {
+            const ok = name === x.key || (opts ? usable(x.key) : x.key === 'hub_reply_ready' && usable(x.key));
+            const why = x.key === 'hub_reply_ready' && windowOpen ? ' (نافذة الرد مفتوحة)' : !ok ? ' (غير معتمد على هذا الرقم)' : '';
+            return (
+              <label key={x.key} className={`flex items-start gap-2 rounded border border-line p-2 ${ok ? '' : 'opacity-60'}`} data-template-choice={x.key}>
+                <input type="radio" name="tpl" checked={name === x.key} disabled={busy || !ok} onChange={() => { setName(x.key); setTouched(false); setVerified(false); }} />
+                <span className="grid">
+                  <span className="text-sm font-semibold">{x.label}<span className="font-normal text-ink-muted">{why}</span> <span className="latin text-xs text-ink-muted" dir="ltr">{x.key}</span></span>
+                  <span className="text-xs text-ink-muted">{x.note}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
         <div className="segmented w-fit" role="radiogroup" aria-label="لغة القالب">
           {(['ar', 'en'] as const).map((l) => (
-            <button key={l} type="button" role="radio" aria-checked={lang === l} className={`seg ${lang === l ? 'is-on' : ''}`} disabled={!approved.includes(l) || busy} onClick={() => setLang(l)} data-lang={l}>
-              {l === 'ar' ? 'العربية' : 'الإنجليزية'}{approved.includes(l) ? '' : ' (غير معتمد)'}
+            <button key={l} type="button" role="radio" aria-checked={L === l} className={`seg ${L === l ? 'is-on' : ''}`} disabled={!langs(name).includes(l) || busy} onClick={() => setLang(l)} data-lang={l}>
+              {l === 'ar' ? 'العربية' : 'الإنجليزية'}{langs(name).includes(l) ? '' : ' (غير معتمد)'}
             </button>
           ))}
         </div>
-        <blockquote className="inbox-note whitespace-pre-wrap" dir={lang === 'en' ? 'ltr' : 'rtl'} data-template-preview>{def.body.replace('{{1}}', name)}</blockquote>
+        {picked && picked.spec.params.map((p, i) => {
+          const id = `tpl-${p.key}`;
+          const err = touched || (vals[p.key] ?? '') !== '' ? errors[i] : null;
+          const lab = TEMPLATE_PARAM_LABELS[p.key] ?? { label: p.key };
+          return (
+            <Field key={p.key} label={lab.label} id={id} hint={err ? undefined : lab.hint}>
+              <input id={id} className="input" value={vals[p.key] ?? ''} maxLength={p.max + 10} disabled={busy}
+                dir={p.key === 'amount' || p.key === 'ref' ? 'ltr' : 'auto'} inputMode={p.key === 'amount' ? 'numeric' : undefined}
+                aria-invalid={err ? 'true' : undefined} aria-describedby={err ? `${id}-err` : undefined}
+                onChange={(e) => setVals((v) => ({ ...v, [p.key]: e.target.value }))} onBlur={() => setTouched(true)} data-template-param={p.key} />
+              {err && <p id={`${id}-err`} className="text-xs text-error mt-1">{err}</p>}
+            </Field>
+          );
+        })}
+        <div className="grid gap-1">
+          <span className="text-xs text-ink-muted">معاينة ما يصل للضيف</span>
+          <blockquote className="inbox-note whitespace-pre-wrap" dir={L === 'en' ? 'ltr' : 'rtl'} data-template-preview>{body}</blockquote>
+        </div>
+        {needsCheck && (
+          <label className="flex items-center gap-2 text-sm" data-template-verified>
+            <input type="checkbox" checked={verified} disabled={busy} onChange={(e) => setVerified(e.target.checked)} />
+            تم التحقق من وصول التحويل
+          </label>
+        )}
         <div className="flex justify-end gap-2">
           <CancelButton disabled={busy} />
-          <button type="button" className="btn btn-primary" onClick={() => void go()} disabled={busy || !approved.includes(lang)} data-action="template-send" data-autofocus>{busy && <Spinner />} إرسال القالب</button>
+          <button type="button" className="btn btn-primary" onClick={() => void go()} disabled={busy || !ready && !(picked && errors.some((e) => e))} data-action="template-send" data-autofocus>{busy && <Spinner />} إرسال القالب</button>
         </div>
       </div>
     </Modal>

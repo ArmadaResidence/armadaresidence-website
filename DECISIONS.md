@@ -5209,3 +5209,30 @@ finished stay and never one with a waiting question, `team_texts`). The CI SQL s
 - **The three new guest lines** (copy.md §2.1 dates confirmation, §2.3 «dates_night», §4.3 «Stay dates line»): live since
   the release of 30 Nov 2026 and **awaiting Ahmed's approval of the wording** — he asked to see them before any change.
 
+## 2026-12-01 — Guest Hub: the 30 Nov wording approved; the after-midnight question; the template picker (Ahmed, 1 Dec 2026 in chat)
+
+- **Approved as written (Ahmed, 1 Dec 2026 in chat):** the stay line «إقامتك: من {check_in} إلى {check_out}، {nights_text}.»
+  (copy.md §4.3) and the quote head with the nights «الأسعار لإقامتك من {check_in} إلى {check_out} ({nights_text})، شاملة الضريبة:»
+  (§4.0).
+- **The dates confirmation (§2.1) approved with two changes:** in that line the dates are the weekday, the day and the
+  Gregorian month — the year only when the stay is not in the current year, the Hijri date only when the guest wrote a Hijri
+  date (`dates.ts → confirmDateText`; the understanding's `dates_read.hijri` travels on the action). Ahmed's filled example:
+  «للتأكيد: إقامتك من الاثنين 30 نوفمبر إلى الأربعاء 2 ديسمبر، ليلتان. هل هذا صحيح؟» / "To confirm: your stay is from Monday 30
+  November to Wednesday 2 December, 2 nights. Is that right?". Every other stay date keeps weekday + Gregorian + Hijri.
+- **The after-midnight question replaced (Ahmed's wording):** «هل وصولك الآن، أم مساء اليوم {weekday_date}؟» — «أصل الآن» ·
+  «مساء اليوم» / "Are you arriving now, or this evening, {weekday_date}?" — "Arriving now" · "This evening";
+  `{weekday_date}` = today's weekday and date («الثلاثاء 1 ديسمبر»). «مساء اليوم» (`hubn:evening`, or its title typed while
+  the question waits) continues with check-in = today; «أصل الآن» (`hubn:now`) hands the conversation to the team with the
+  reason `arrive_now` («يصل الآن بعد منتصف الليل» in the dashboard, «يصل الآن بعد منتصف الليل — حدّد ليلة الإقامة» in the
+  staff alert) — which night it counts as is reception's decision. Engine mark e26.
+- **Nights wording checked:** 1 «ليلة واحدة», 2 «ليلتان», 3–10 «N ليالٍ», 11 and above «N ليلة»; "1 night" / "N nights"
+  (`booking.ts → nightsText`, unchanged — tests for 1, 2, 3, 7, 10, 11, 15, 30, 100 in `hub-dates-check`).
+- **The template picker:** `request_follow_up` and `payment_received` (UTILITY, approved by Meta 30 Nov 2026, ar + en, both
+  branch numbers) read from YCloud by the daily GET (bodies checked equal on both numbers, 1 Dec 2026) and offered in
+  «المحادثات» → «إرسال قالب» with `hub_reply_ready`. {{1}} is prefilled with the guest's first name, the language follows
+  the guest's, staff fill the rest and see the preview; `payment_received` needs «تم التحقق من وصول التحويل» (recorded with
+  who ticked it). Same permissions, logging and failure handling as `hub_reply_ready`. Never edited or resubmitted here.
+  The button «إرسال قالب» now shows inside the window too (the two new templates); `hub_reply_ready` stays after the window
+  only. `hub_templates.shape` stores what YCloud reports (header, buttons, body variables): a template needing a header or
+  URL value is refused; `hub_templates_due` reads a channel whose sendable template has no shape yet (the first minute after
+  the release — GET only).

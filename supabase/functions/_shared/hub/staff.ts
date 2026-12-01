@@ -49,6 +49,7 @@ export const REASON_LINES: Record<string, string> = {
   media: 'أرسل صورة أو رسالة صوتية أو ملفًا',
   multi_room: 'حجز أكثر من غرفة',
   team_price: 'السعر المحسوب يخالف ما أرسله الفريق',
+  arrive_now: 'يصل الآن بعد منتصف الليل — حدّد ليلة الإقامة',
   group_request: 'طلب مجموعة',
   hall_request: 'طلب القاعة',
   early_extension: 'وصول مبكر أو تمديد إقامة',

@@ -9,7 +9,7 @@
 import { supabase } from './supabase';
 import * as api from './api';
 import type { Saved } from './api';
-import { countWord, type CountNoun } from './format';
+import { countWord, west, type CountNoun } from './format';
 
 export type HubState = 'new' | 'inquiry' | 'collecting' | 'quoted' | 'awaiting_confirmation' | 'booked' | 'awaiting_payment' | 'human' | 'closed';
 export type Tab = 'waiting' | 'assistant' | 'drafts' | 'all' | 'closed' | 'orders';
@@ -269,6 +269,37 @@ export interface SendResult {
 export const send = (conversation: string, mode: 'text' | 'template' | 'held', body: string | null, key: string, language?: 'ar' | 'en') =>
   api.edge<SendResult>('hub-admin', { action: 'send', conversation, mode, body, key, ...(language ? { language } : {}) });
 export const retry = (message: string) => api.edge<SendResult>('hub-admin', { action: 'retry', message });
+// ── 1 Dec 2026 (Ahmed): the template picker — request_follow_up / payment_received (Meta-approved 30 Nov 2026) ──
+export type PickerTemplate = 'request_follow_up' | 'payment_received';
+export interface TemplateOptions {
+  first_name: string | null;
+  language: 'ar' | 'en';
+  provider: string;
+  templates: { name: PickerTemplate; spec: { verified: boolean; params: { key: string; min: number; max: number; pattern?: string }[] }; languages: Partial<Record<'ar' | 'en', { body: string; shape_ok: boolean }>> }[];
+}
+export const templateOptions = (conversation: string) => rpc<TemplateOptions>('hub_template_options', { p_conversation: conversation });
+/** a picker template sent with the values staff typed; `verified` = «تم التحقق من وصول التحويل» (payment_received) */
+export const sendStaffTemplate = (conversation: string, template: PickerTemplate, params: string[], language: 'ar' | 'en', key: string, verified: boolean) =>
+  api.edge<SendResult>('hub-admin', { action: 'send_template', conversation, template, params, language, key, verified });
+/** the labels of the picker's fields (staff see these, never the variable numbers) */
+export const TEMPLATE_PARAM_LABELS: Record<string, { label: string; hint?: string }> = {
+  first_name: { label: 'الاسم الأول للضيف' },
+  subject: { label: 'بخصوص', hint: 'ما كان طلب الضيف، مثل: حجز غرفة لنهاية الأسبوع.' },
+  amount: { label: 'المبلغ بالريال', hint: 'أرقام فقط، بلا فواصل أو كسور.' },
+  ref: { label: 'رقم الحجز أو العقد', hint: 'مثل AR-20261201-ABCD أو رقم العقد.' },
+};
+/** a value the server will take (the same rule as internal.hub_staff_template_spec) — the field's error, or null */
+export function templateParamError(p: { key: string; min: number; max: number; pattern?: string }, raw: string): string | null {
+  const v = west(raw).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  if (!v) return 'هذا الحقل مطلوب.';
+  if (v.length < p.min) return `اكتب ${p.min} أحرف على الأقل.`;
+  if (v.length > p.max) return `الحد الأقصى ${p.max} حرفًا.`;
+  if (p.key === 'amount' && !new RegExp(p.pattern ?? '^[0-9]+$').test(v)) return 'اكتب المبلغ أرقامًا فقط، بلا فواصل أو كسور.';
+  if (p.key === 'ref' && !new RegExp(p.pattern ?? '.').test(v)) return 'اكتب رقم الحجز أو العقد بالحروف اللاتينية والأرقام.';
+  return null;
+}
+/** the value as it goes to the server (Western digits, one line) */
+export const templateParamValue = (raw: string) => west(raw).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 /** S6: «حذف بيانات المحادثات» (the system admin) — the texts and media of the guest's conversations on every channel */
 export const dataDelete = (profile: string) =>
   api.edge<{ ok: boolean; error?: string; conversations?: number; messages?: number; media?: number; notified?: string | null }>('hub-admin', { action: 'data_delete', profile });
@@ -390,7 +421,10 @@ export const SEND_ERRORS: Record<string, string> = {
   hub_sending_off: 'الإرسال من المركز متوقف لهذا الرقم. يشغّله من يملك «إعدادات المساعد».',
   hub_inbox_off: '«تخزين المحادثات» متوقف، فلا يُرسل شيء من المحادثات.',
   hub_blocked: 'هذا الرقم محظور، فلا يُرسل إليه شيء.',
-  hub_template_not_approved: 'قالب «hub_reply_ready» غير معتمد لهذا الرقم بهذه اللغة.',
+  hub_template_not_approved: 'هذا القالب غير معتمد لهذا الرقم بهذه اللغة.',
+  hub_template_params: 'راجع الحقول: قيمة غير صالحة.',
+  hub_template_unverified: 'ضع علامة على «تم التحقق من وصول التحويل» قبل الإرسال.',
+  hub_template_shape: 'هذا القالب يحتاج قيمًا لا تملؤها اللوحة، فلا يُرسل من هنا.',
   hub_closed: 'هذه المحادثة مغلقة.',
   hub_body: 'اكتب الرد (حتى 4096 حرفًا).',
   hub_no_phone: 'لا يوجد رقم صالح لهذا الضيف.',
@@ -465,7 +499,7 @@ const REASONS: Record<string, string> = {
   test_mode: 'الوحدة في «تجربة»', budget_cap: 'بلغت التكلفة الحد', budget_unset: 'الميزانية غير محددة', api_credit: 'رصيد كلود انتهى', rate_limit: 'تجاوز حد الرسائل',
   engine_error: 'خطأ في المحرك', no_source: 'لا مصدر للإجابة', guard: 'لم يجتز الرد القواعد', complaint: 'شكوى', compensation: 'طلب تعويض', human_request: 'طلب موظفًا',
   media: 'رسالة وسائط', third_language: 'لغة أخرى', out_of_scope: 'خارج خدمات أرمادا', failed_understanding: 'لم تُفهم الرسالة', draft_rejected: 'رُفضت المسودة',
-  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
+  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', arrive_now: 'يصل الآن بعد منتصف الليل', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
   group_request: 'طلب مجموعة', prices_hidden: 'الأسعار مخفية', always_handoff: 'موضوع للفريق دائمًا', dining_order: 'طلب طعام', cart_order: 'طلب من القائمة',
   order_status: 'حالة طلب', table_booking: 'حجز طاولة', booking_status: 'حالة حجز', assistant: 'المساعد', handoff: 'تحويل للفريق', unit_off: 'الوحدة متوقفة',
   // S3 (26 Nov 2026): S10 — recorded only while the channel is «حسابات التجربة فقط»; back to the assistant once it may reply
@@ -494,7 +528,7 @@ export function eventText(e: HubEvent, units: Record<string, string> = {}): stri
 export const TEMPLATE_LABELS: Record<string, string> = {
   booking_request_received: 'استلام طلب الحجز', booking_confirmed: 'تأكيد الحجز', booking_cancelled: 'إلغاء الحجز', arrival_reminder: 'تذكير الوصول',
   stay_review: 'طلب التقييم', eyab_welcome: 'ترحيب إياب', eyab_offer: 'عرض إياب', optout_reply: 'رد إيقاف العروض', cancel_question: 'سؤال «إلغاء»',
-  cancel_booking_notice: 'إشعار إلغاء الحجز', hub_reply_ready: 'لدى الفريق رد',
+  cancel_booking_notice: 'إشعار إلغاء الحجز', hub_reply_ready: 'لدى الفريق رد', request_follow_up: 'متابعة طلب', payment_received: 'تأكيد استلام مبلغ',
 };
 
 // ── times (copy.md §6: «ينتظر منذ {duration}», «تنتهي نافذة الرد خلال {duration}», «انتهت نافذة الرد») ──

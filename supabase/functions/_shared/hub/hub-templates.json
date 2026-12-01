@@ -1,5 +1,5 @@
 {
-  "_note": "The Guest Hub's own WhatsApp templates as Meta approved them (docs/guest-hub/templates.md §1 — submitted and APPROVED 13 Nov 2026, ar + en on both branch numbers, UTILITY, no header or footer, one quick reply; the statuses are read from YCloud into public.hub_templates by «تحديث حالة القوالب»). Never edited from here: a change is a new template name. scripts/whatsapp-check.mjs builds the payload against this definition. H6c (15 Nov 2026): hub_staff_alert and hub_daily_report (approved by Meta, UTILITY, ar, both branch numbers — templates.md §4 and §5) — each sent only after its status and body are read back from YCloud and the body equals this one. H9 (16 Nov 2026): stay_checkout_check (approved by Meta, UTILITY, ar + en, both branch numbers — templates.md §6), two quick replies whose payloads carry the row of «قائمة المغادرين»; sent only after its status and body (in that language) are read back from YCloud.",
+  "_note": "The Guest Hub's own WhatsApp templates as Meta approved them (docs/guest-hub/templates.md §1 — submitted and APPROVED 13 Nov 2026, ar + en on both branch numbers, UTILITY, no header or footer, one quick reply; the statuses are read from YCloud into public.hub_templates by «تحديث حالة القوالب»). Never edited from here: a change is a new template name. scripts/whatsapp-check.mjs builds the payload against this definition. H6c (15 Nov 2026): hub_staff_alert and hub_daily_report (approved by Meta, UTILITY, ar, both branch numbers — templates.md §4 and §5) — each sent only after its status and body are read back from YCloud and the body equals this one. H9 (16 Nov 2026): stay_checkout_check (approved by Meta, UTILITY, ar + en, both branch numbers — templates.md §6), two quick replies whose payloads carry the row of «قائمة المغادرين»; sent only after its status and body (in that language) are read back from YCloud. 1 Dec 2026 (Ahmed): request_follow_up and payment_received (approved by Meta 30 Nov 2026, UTILITY, ar + en, both branch numbers) — sent by staff from the conversation's template picker; the bodies below are as read from YCloud on 1 Dec 2026 (GET only); a stored body that differs is never sent.",
   "hub_reply_ready": {
     "category": "UTILITY",
     "variables": [
@@ -97,6 +97,54 @@
     },
     "ar": {
       "body": "صباح الخير {{1}} ☀️\nتذكير لطيف: نحتاج قائمة مغادرين اليوم لفرع {{2}} من نزيل، حتى تصل رسائل الخروج للضيوف في موعدها الساعة 9:30.\nارفعها من الزر بالأسفل، وشكرًا لك."
+    }
+  },
+  "request_follow_up": {
+    "category": "UTILITY",
+    "staff_picker": true,
+    "variables": [
+      "first_name",
+      "subject"
+    ],
+    "ar": {
+      "body": "مرحبًا {{1}}،\nنعتذر عن تأخرنا في الرد على طلبك بخصوص {{2}}. يسعدنا إكماله معك الآن، ويكفي الرد على هذه الرسالة ليتابع معك فريق الاستقبال مباشرة.",
+      "sample": [
+        "أحمد",
+        "حجز غرفة لعطلة نهاية الأسبوع"
+      ]
+    },
+    "en": {
+      "body": "Hello {{1}},\nWe apologize for the delay in replying to your request regarding {{2}}. We would be glad to complete it now. Simply reply to this message and our reception team will follow up with you directly.",
+      "sample": [
+        "Ahmed",
+        "a room for the weekend"
+      ]
+    }
+  },
+  "payment_received": {
+    "category": "UTILITY",
+    "staff_picker": true,
+    "verified": true,
+    "variables": [
+      "first_name",
+      "amount",
+      "ref"
+    ],
+    "ar": {
+      "body": "مرحبًا {{1}}،\nنؤكد استلام مبلغ {{2}} ريال لحجزك رقم {{3}}.\nشكرًا لاختيارك أرمادا ريزيدنس.",
+      "sample": [
+        "أحمد",
+        "1810",
+        "AR-20261201-ABCD"
+      ]
+    },
+    "en": {
+      "body": "Hello {{1}},\nWe confirm receipt of SAR {{2}} for your booking no. {{3}}.\nThank you for choosing Armada Residence.",
+      "sample": [
+        "Ahmed",
+        "1810",
+        "AR-20261201-ABCD"
+      ]
     }
   }
 }

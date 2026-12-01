@@ -3,8 +3,10 @@
 // and a Saturday — so «الخميس اللي جاي» can never again read as 26 Nov. The Hijri dates through Intl islamic-umalqura.
 //   node scripts/hub-dates-check.mjs
 import { readFileSync } from 'node:fs';
-import { hijriText, hourFor, nowLine, readNights, resolveStay, riyadhClock, stayDateText, fromHijri, normalize, wordsToDigits } from '../supabase/functions/_shared/hub/dates.ts';
+import { confirmDateText, hijriText, hourFor, nowLine, readNights, resolveStay, riyadhClock, stayDateText, fromHijri, normalize, wordsToDigits } from '../supabase/functions/_shared/hub/dates.ts';
 import { applyDates, relativeConfirm } from '../supabase/functions/_shared/hub/understand.ts';
+import { nightsText } from '../supabase/functions/_shared/hub/booking.ts';
+import { COPY, fixed, nightButtonForText } from '../supabase/functions/_shared/hub/copy.ts';
 
 let n = 0;
 const fails = [];
@@ -217,6 +219,35 @@ const c5 = riyadhClock('2026-11-30T02:00:00Z');
 check(c5.date === MON && c5.time === '05:00' && c5.weekday_ar === 'الاثنين' && c5.weekday_en === 'Monday', 'riyadhClock: 02:00 UTC = 05:00 Monday in Riyadh');
 check(nowLine(MON, '2026-11-30T02:12:00Z') === 'NOW (Asia/Riyadh): 2026-11-30 05:12, Monday / الاثنين', 'nowLine: date, time, weekday in English and Arabic');
 check(hourFor(MON, '2026-11-30T02:00:00Z') === 5 && hourFor('2026-11-17', '2026-11-30T02:00:00Z') === null, "hourFor: only when the clock's date is the turn's today");
+
+// ── 1 Dec 2026 (Ahmed, in chat): the confirmation line's dates, the nights wording, the after-midnight question ──
+const D1 = '2026-12-01';
+check(confirmDateText('2026-11-30', 'ar', '2026-11-30') === 'الاثنين 30 نوفمبر', `confirm date ar, this year: «${confirmDateText('2026-11-30', 'ar', '2026-11-30')}»`);
+check(confirmDateText('2026-12-02', 'en', '2026-11-30') === 'Wednesday 2 December', `confirm date en, this year: "${confirmDateText('2026-12-02', 'en', '2026-11-30')}"`);
+check(confirmDateText('2027-01-03', 'ar', '2026-12-30') === 'الأحد 3 يناير 2027', 'confirm date: the year only when the stay is not in this year');
+check(confirmDateText('2027-01-03', 'en', '2026-12-30') === 'Sunday 3 January 2027', 'confirm date en: the year next year');
+check(!/\(/.test(confirmDateText('2026-12-10', 'ar', D1)), 'confirm date: no Hijri unless the guest wrote one');
+check(confirmDateText('2026-11-30', 'ar', '2026-11-30', true) === `الاثنين 30 نوفمبر (${hijriText('2026-11-30', 'ar')})`, 'confirm date: the Hijri date when the guest wrote one');
+check(confirmDateText('2026-11-30', 'en', '2026-11-30', true) === `Monday 30 November (${hijriText('2026-11-30', 'en')})`, 'confirm date en: the Hijri date when written');
+// the filled example of Ahmed's message
+const ex = fixed('dates_confirm', 'ar', { check_in: confirmDateText('2026-11-30', 'ar', '2026-11-30'), check_out: confirmDateText('2026-12-02', 'ar', '2026-11-30'), nights_text: nightsText(2, 'ar') });
+check(ex === 'للتأكيد: إقامتك من الاثنين 30 نوفمبر إلى الأربعاء 2 ديسمبر، ليلتان. هل هذا صحيح؟', `the Arabic example: «${ex}»`);
+const exEn = fixed('dates_confirm', 'en', { check_in: confirmDateText('2026-11-30', 'en', '2026-11-30'), check_out: confirmDateText('2026-12-02', 'en', '2026-11-30'), nights_text: nightsText(2, 'en') });
+check(exEn === 'To confirm: your stay is from Monday 30 November to Wednesday 2 December, 2 nights. Is that right?', `the English example: "${exEn}"`);
+// nights: 1 «ليلة واحدة», 2 «ليلتان», 3–10 «N ليالٍ», 11 and above «N ليلة»; "1 night" / "N nights"
+for (const [k, ar, en] of [[1, 'ليلة واحدة', '1 night'], [2, 'ليلتان', '2 nights'], [3, '3 ليالٍ', '3 nights'], [7, '7 ليالٍ', '7 nights'], [10, '10 ليالٍ', '10 nights'], [11, '11 ليلة', '11 nights'], [15, '15 ليلة', '15 nights'], [30, '30 ليلة', '30 nights'], [100, '100 ليلة', '100 nights']]) {
+  check(nightsText(k, 'ar') === ar, `nights ${k} ar: «${nightsText(k, 'ar')}» ≠ «${ar}»`);
+  check(nightsText(k, 'en') === en, `nights ${k} en: "${nightsText(k, 'en')}" ≠ "${en}"`);
+}
+// the after-midnight question: one question, two buttons, today's weekday and date
+const nq = fixed('dates_night', 'ar', { weekday_date: confirmDateText(D1, 'ar', D1) });
+check(nq === 'هل وصولك الآن، أم مساء اليوم الثلاثاء 1 ديسمبر؟', `the night question ar: «${nq}»`);
+const nqEn = fixed('dates_night', 'en', { weekday_date: confirmDateText(D1, 'en', D1) });
+check(nqEn === 'Are you arriving now, or this evening, Tuesday 1 December?', `the night question en: "${nqEn}"`);
+check(JSON.stringify(COPY.dates_night.buttons) === JSON.stringify({ ar: ['أصل الآن', 'مساء اليوم'], en: ['Arriving now', 'This evening'] }), 'the night buttons from copy.md');
+for (const b of [...COPY.dates_night.buttons.ar, ...COPY.dates_night.buttons.en]) check([...b].length <= 20, `button ≤ 20: ${b}`);
+check(nightButtonForText('أصل الآن') === 'hubn:now' && nightButtonForText('مساء اليوم') === 'hubn:evening' && nightButtonForText('This evening') === 'hubn:evening' && nightButtonForText('arriving now') === 'hubn:now', 'typed titles → the night ids');
+check(nightButtonForText('نعم') === null, 'another word is not a night button');
 
 if (fails.length) {
   console.error(`hub-dates-check: ${fails.length} of ${n} failed`);

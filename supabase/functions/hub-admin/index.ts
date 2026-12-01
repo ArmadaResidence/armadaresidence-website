@@ -26,6 +26,8 @@
 //     goes out, YCloud's typing call for the guest's last message (it marks it read). Never retried by itself after a
 //     timeout; the outcome → public.hub_send_finish. The same press twice (its key) sends nothing again.
 //   - retry { message } — «إعادة الإرسال» of a failed one (public.hub_send_retry), then the same send.
+//   - send_template { conversation, template: request_follow_up | payment_received, params[], language, key, verified } (1 Dec
+//     2026) — public.hub_send_template stores the row with the body as the guest receives it, then the same delivery.
 // The assistant (session H5, 14 Nov 2026 — spec §5.2, §2.7, prompts.md §3–§4), AS THE USER (inbox: edit in the unit):
 //   - approve { message, body? } — a draft «إرسال» / «تعديل ثم إرسال»: public.hub_draft_approve is a compare-and-set
 //     (pending_approval → queued, once; a newer guest message superseded it), then the same send as a staff reply;
@@ -46,7 +48,7 @@
 // Otherwise it never creates, edits or deletes anything in YCloud.
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { interactivePayload, sendSession, sendTemplate, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
-import { hubReplyReadyPayload, typingUrl, type HubUnitRef } from '../_shared/hub/send.ts';
+import { hubReplyReadyPayload, staffTemplateBodyOk, staffTemplatePayload, STAFF_TEMPLATES, typingUrl, type HubUnitRef, type TemplateShapeRef } from '../_shared/hub/send.ts';
 import { buttonsPayload } from '../booking-request/whatsapp-send.ts';
 import { GRAPH as META_GRAPH, metaError, pageToken as metaPageToken, sendHub as metaSend, typing as metaTyping } from '../_shared/hub/meta.ts';
 import { fixed as fixedCopy } from '../_shared/hub/copy.ts';
@@ -148,6 +150,10 @@ interface BeginMsg {
   language?: 'ar' | 'en' | null;
   send: boolean;
   status?: string;
+  /** 1 Dec 2026: a picker template (request_follow_up, payment_received) — its name, values and YCloud shape */
+  template?: string | null;
+  params?: string[] | null;
+  shape?: TemplateShapeRef | null;
 }
 interface Begin {
   ok: boolean;
@@ -196,6 +202,12 @@ async function deliver(req: Request, b: Begin): Promise<Response> {
           ? interactivePayload(b.from!, b.to!, String(m.body ?? ''), btns as { id: string; title: string }[], m.id, typeof m.payload?.header_image === 'string' ? m.payload.header_image : null, typeof m.payload?.list_button === 'string' ? m.payload.list_button : null)
           : textPayload(b.from!, b.to!, String(m.body ?? ''), m.id);
         r = await sendSession({ payload, windowExpiresAt: b.window_expires_at ?? null, test, log: null });
+      } else if (m.template && (STAFF_TEMPLATES as readonly string[]).includes(m.template)) {
+        // 1 Dec 2026: the picker's templates — the body stored from YCloud must be the approved one, else never sent
+        const L = m.language === 'en' ? 'en' : 'ar';
+        r = staffTemplateBodyOk(m.template, L, m.body)
+          ? await sendTemplate(staffTemplatePayload(b.from!, b.to!, L, m.template, (m.params ?? []).map(String), m.shape ?? null, m.id), test)
+          : { accepted: false, status: 'failed', messageId: null, errorCode: 'template_not_approved' };
       } else {
         r = await sendTemplate(hubReplyReadyPayload(content, b.from!, b.to!, m.language === 'en' ? 'en' : 'ar', b.unit!, m.id), test);
       }
@@ -492,6 +504,18 @@ Deno.serve(async (req) => {
       if (!g.ok) return json(req, 200, { ok: false, error: 'hub_guard', reasons: g.reasons });
     }
     const b = await rpc<Begin>('hub_send_begin', { p_conversation: conv, p_mode: mode, p_body: typeof body.body === 'string' ? body.body : null, p_key: k, p_language: lang }, jwt);
+    if (!b.ok) return refused(req, b);
+    return await deliver(req, b.data);
+  }
+  // 1 Dec 2026 (Ahmed): the template picker — request_follow_up / payment_received with the values staff typed
+  if (body.action === 'send_template') {
+    const conv = String(body.conversation ?? '');
+    const k = String(body.key ?? '');
+    const name = String(body.template ?? '');
+    const params = Array.isArray(body.params) ? body.params.map((x) => String(x ?? '')).slice(0, 5) : null;
+    if (!UUID.test(conv) || !UUID.test(k) || !(STAFF_TEMPLATES as readonly string[]).includes(name) || !params) return json(req, 400, { ok: false, error: 'invalid body' });
+    const lang = body.language === 'en' ? 'en' : 'ar';
+    const b = await rpc<Begin>('hub_send_template', { p_conversation: conv, p_template: name, p_params: params, p_language: lang, p_key: k, p_verified: body.verified === true }, jwt);
     if (!b.ok) return refused(req, b);
     return await deliver(req, b.data);
   }

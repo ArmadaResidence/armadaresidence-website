@@ -187,3 +187,58 @@ The flow (DECISIONS.md 2026-11-14 «Departures (for H9)»): sent 09:30 on the de
 ```
 
 **How the hub uses it (H9 fix 1, 16 Nov 2026 — DECISIONS.md 2026-11-16 «Guest Hub H9 fix 1»):** each morning, when a branch in use has no «قائمة المغادرين» for today: 07:00 and 08:00 → the branch's staff slots on shift (nobody on shift → its «مدير الاستقبال» slots), 08:30 → the «مدير الاستقبال» slots (plus «التنبيهات» and the daily report's fault line). Inside the staff member's 24-hour window with that branch number the reminder is a free-form line written by the model in the colleague tone (prompts.md §9.3 — a different line each day, the link `?hub_d=<branch>`); outside it, this template — only once `hub_templates` shows it APPROVED with this body (the automatic refresh; read again before a send when missing, not approved, different or a day old); otherwise nothing is sent and the reason is recorded (the page «قائمة المغادرين» shows today's reminders). Never after the upload or after 11:00. After the upload, a short thank-you in the colleague tone to whoever was reminded — inside the window only, never this template. Counts toward the shared sending limit (staff sends). `?hub_d=<branch>` opens «قائمة المغادرين» on that branch.
+
+## 8. `request_follow_up` and `payment_received` — approved by Meta (30 Nov 2026); the conversation's template picker (Ahmed, 1 Dec 2026)
+
+Two UTILITY templates Ahmed submitted himself, approved by Meta on 30 Nov 2026 in Arabic and English on both branch numbers. Their bodies below are as read from YCloud on 1 Dec 2026 (GET only — never edited or resubmitted from here; a change is a new name). Sent by staff from «المحادثات» → «إرسال قالب» (any time, inside or after the 24-hour window): `{{1}}` is prefilled with the guest's first name (the name given when booking, else the WhatsApp profile name), the language follows the guest's (switchable only to a language approved on that number), staff fill the rest and read the preview of what the guest receives before «إرسال القالب». Same permissions, logging and failure handling as `hub_reply_ready` (`public.hub_send_template`, hub-admin `send_template`; a stored body different from this one is never sent).
+
+### request_follow_up
+
+| Field | Value |
+|---|---|
+| Name | `request_follow_up` |
+| Category | UTILITY |
+| Languages | `ar`, `en` |
+| Numbers | both branch numbers |
+| Variables | `{{1}}` the guest's first name · `{{2}}` what the request was about (free text typed by staff, 2–120 characters) |
+
+**Body — Arabic**
+
+```
+مرحبًا {{1}}،
+نعتذر عن تأخرنا في الرد على طلبك بخصوص {{2}}. يسعدنا إكماله معك الآن، ويكفي الرد على هذه الرسالة ليتابع معك فريق الاستقبال مباشرة.
+```
+
+**Body — English**
+
+```
+Hello {{1}},
+We apologize for the delay in replying to your request regarding {{2}}. We would be glad to complete it now. Simply reply to this message and our reception team will follow up with you directly.
+```
+
+### payment_received
+
+| Field | Value |
+|---|---|
+| Name | `payment_received` |
+| Category | UTILITY |
+| Languages | `ar`, `en` |
+| Numbers | both branch numbers |
+| Variables | `{{1}}` the guest's first name · `{{2}}` the amount in SAR (digits only, no separators or decimals) · `{{3}}` the booking ref or the contract number |
+| Before sending | «تم التحقق من وصول التحويل» must be ticked (recorded on the message with the staff member) |
+
+**Body — Arabic**
+
+```
+مرحبًا {{1}}،
+نؤكد استلام مبلغ {{2}} ريال لحجزك رقم {{3}}.
+شكرًا لاختيارك أرمادا ريزيدنس.
+```
+
+**Body — English**
+
+```
+Hello {{1}},
+We confirm receipt of SAR {{2}} for your booking no. {{3}}.
+Thank you for choosing Armada Residence.
+```

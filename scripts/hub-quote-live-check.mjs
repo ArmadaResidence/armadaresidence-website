@@ -171,6 +171,34 @@ async function moreAfter(minutes) {
   check(cards(f3).length === 3, '4 no team price in the conversation → the calendar\'s cards as before');
 }
 
+// ── 1 Dec 2026 (Ahmed): the engine's dates confirmation (no Hijri, no year this year) and the after-midnight question ──
+{
+  const ctx1 = { ...CTX, today: '2026-12-01' };
+  const a = adapter();
+  // «الليلة» at 02:30 Riyadh on Tuesday 1 Dec → «هل وصولك الآن، أم مساء اليوم الثلاثاء 1 ديسمبر؟» + «أصل الآن» / «مساء اليوم»
+  clock = Date.parse('2026-11-30T23:30:00Z');
+  let run = await runItem(ctx1, item(['أبغى غرفة الليلة لليلة واحدة']), deps(a, model([U({ arrival_text: 'الليلة', nights: 1, branch: 'shafa-road' })])));
+  let m = run.finishes.at(-1)?.messages ?? [];
+  const q = m.find((x) => /مساء اليوم/.test(x.body ?? ''));
+  check(q?.body.split(String.fromCharCode(10)).at(-1) === 'هل وصولك الآن، أم مساء اليوم الثلاثاء 1 ديسمبر؟', `night: the question (${JSON.stringify(m.map((x) => x.body))})`);
+  check(JSON.stringify(q?.payload?.buttons) === JSON.stringify([{ id: 'hubn:now', title: 'أصل الآن' }, { id: 'hubn:evening', title: 'مساء اليوم' }]), `night: the two buttons (${JSON.stringify(q?.payload)})`);
+  // «أصل الآن» tapped → the team, reason arrive_now
+  run = await runItem(ctx1, { ...item(['أبغى غرفة الليلة لليلة واحدة', '[button:hubn:now]']) }, deps(adapter(), model([U({ arrival_text: 'الليلة', nights: 1, branch: 'shafa-road' })])));
+  const fN = run.finishes.at(-1);
+  check(fN?.state === 'human' && fN?.reason === 'arrive_now', `«أصل الآن» → the team, arrive_now (${fN?.state} ${fN?.reason})`);
+  // «مساء اليوم» typed → check-in today, the booking continues (never the team)
+  run = await runItem(ctx1, item(['أبغى غرفة الليلة لليلة واحدة', 'مساء اليوم']), deps(adapter(), model([U({ arrival_text: 'الليلة', nights: 1, branch: 'shafa-road' })])));
+  const fE = run.finishes.at(-1);
+  check(fE?.state !== 'human' && run.finishes.some((f) => f.draft?.fields?.check_in === '2026-12-01' || f.draft_patch?.fields?.check_in === '2026-12-01' || JSON.stringify(f).includes('"check_in":"2026-12-01"')), `«مساء اليوم» typed → check-in today, no hand-off (${fE?.state} ${fE?.reason})`);
+  // the same at 14:00 → the dates confirmation: Gregorian only, no year
+  clock = Date.parse('2026-12-01T11:00:00Z');
+  run = await runItem(ctx1, item(['أبغى غرفة من بكرة لليلتين']), deps(adapter(), model([U({ arrival_text: 'بكرة', nights: 2, branch: 'shafa-road' })])));
+  m = run.finishes.at(-1)?.messages ?? [];
+  const cf = m.find((x) => /للتأكيد/.test(x.body ?? ''));
+  check(cf?.body.split(String.fromCharCode(10)).at(-1) === 'للتأكيد: إقامتك من الأربعاء 2 ديسمبر إلى الجمعة 4 ديسمبر، ليلتان. هل هذا صحيح؟', `confirm: Gregorian only, no year (${JSON.stringify(m.map((x) => x.body))})`);
+  clock = Date.parse('2026-11-30T00:01:00Z');
+}
+
 if (fails.length) {
   console.error(`hub-quote-live-check: ${fails.length} of ${n} failed`);
   for (const f of fails) console.error(`  ✗ ${f}`);

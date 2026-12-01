@@ -211,6 +211,21 @@ check(has(d, 'T42') && d.draft_patch.fields.check_in === '2026-11-19', 'fix 3: a
     { id: 'w2', kind: 'stay', version: 1, fields: { branch: 'airport-road', _dq: sig } });
   check(x.next === 'human' && x.reason === 'dates_unclear', 'H10: the same date question is never asked twice (89fa56da) → the team', JSON.stringify(x.actions));
 }
+// 1 Dec 2026 (Ahmed): the after-midnight question — the night read carries the guest's Hijri flag; «مساء اليوم» = check-in
+// today (the pending dates); «أصل الآن» = the team, reason arrive_now
+{
+  const NP = { id: 'w3', kind: 'stay', version: 1, fields: { branch: 'airport-road', adults: 2, _dates_pending: { check_in: '2026-12-01', check_out: '2026-12-02' }, _dq: 'confirm:night:2026-12-01,2026-12-02' } };
+  let x = run('new', guest(U({ intents: ['stay_booking'], dates_read: { status: 'confirm', check_in: '2026-12-01', check_out: '2026-12-02', candidates: ['2026-12-01', '2026-12-02'], why: 'night', hijri: false } })), { skills: H8 });
+  check(x.actions[0].type === 'dates_question' && x.actions[0].why === 'night' && x.actions[0].hijri === false, 'night: the question asked, no Hijri flag', JSON.stringify(x.actions));
+  x = run('new', guest(U({ intents: ['stay_booking'], dates_read: { status: 'confirm', check_in: '2026-12-01', check_out: '2026-12-03', candidates: ['2026-12-01', '2026-12-03'], why: 'relative', hijri: true } })), { skills: H8 });
+  check(x.actions[0].type === 'dates_question' && x.actions[0].hijri === true, 'a Hijri date written → the confirm action carries it');
+  x = run('collecting', guest(null, { kind: 'button', button_id: 'hubn:evening' }), { skills: H8 }, NP);
+  check(has(x, 'T42') && x.draft_patch.fields.check_in === '2026-12-01' && x.draft_patch.fields.check_out === '2026-12-02' && x.draft_patch.fields._dates_pending === null && x.next !== 'human', '«مساء اليوم» → check-in today, the booking continues', JSON.stringify(x.draft_patch));
+  x = run('collecting', guest(null, { kind: 'button', button_id: 'hubn:now' }), { skills: H8 }, NP);
+  check(x.next === 'human' && x.reason === 'arrive_now' && x.actions[0].type === 'handoff' && x.actions[0].reason === 'arrive_now' && x.actions[0].note.slots.branch === 'airport-road' && !('_dq' in x.actions[0].note.slots), '«أصل الآن» → the team, reason arrive_now (the note without internal keys)', JSON.stringify(x));
+  x = run('collecting', guest(null, { kind: 'button', button_id: 'hubn:evening' }), { skills: H8 }, { id: 'w4', kind: 'stay', version: 1, fields: { branch: 'airport-road' } });
+  check(x.actions[0].type === 'ask' && x.actions[0].slots.join() === 'dates', '«مساء اليوم» with nothing pending → the dates asked');
+}
 d = run('collecting', guest(null, { kind: 'button', button_id: 'hubd:other' }), { skills: H8 }, PEND);
 check(d.actions[0].type === 'ask' && d.actions[0].slots.join() === 'dates' && d.draft_patch.fields.check_in === null, 'fix 3: «تواريخ أخرى» → the dates asked again');
 d = run('awaiting_confirmation', guest(U({ intents: ['stay_booking'], kind: 'booking', dates_read: { status: 'confirm', check_in: '2026-12-15', candidates: ['2026-12-15'], why: 'day_passed' } })), { skills: H8 }, DRAFT);

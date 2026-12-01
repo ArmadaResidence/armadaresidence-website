@@ -96,6 +96,16 @@ export const QUICK_IDS = {
   dining: ['hubq:menu', 'hubq:offers', 'hubq:team'],
 } as const;
 export const DATES_IDS = ['hubd:yes', 'hubd:other'] as const;
+/** 1 Dec 2026: the after-midnight question's two quick replies (copy.md §2.3) */
+export const NIGHT_IDS = ['hubn:now', 'hubn:evening'] as const;
+/** a title of the after-midnight question typed (either language) → its id */
+export function nightButtonForText(text: string): string | null {
+  const k = looseKey(text);
+  if (!k) return null;
+  const b = C.dates_night.buttons as { ar: string[]; en: string[] };
+  for (const L of ['ar', 'en'] as const) for (let i = 0; i < 2; i++) if (looseKey(b[L][i]) === k) return NIGHT_IDS[i];
+  return null;
+}
 
 /** the greeting's three quick replies (copy.md §1.4) */
 export function quickReplies(kind: 'branch' | 'dining' | 'brand', L: Lang): { id: string; title: string }[] {

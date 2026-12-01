@@ -63,7 +63,7 @@ export type Action =
   | { type: 'request_update'; kind: 'hall' | 'group'; route: 'sales' | 'reception'; fields: Record<string, unknown> }
   /** H9 fix 3 (Ahmed, 17 Nov 2026): the dates the resolver could not settle — ONE short question showing the candidate(s)
    *  (copy.md §2); `pending` = the dates a «نعم» / «hubd:yes» accepts */
-  | { type: 'dates_question'; why: string; status: string; candidates: string[]; pending?: { check_in: string | null; check_out: string | null } | null }
+  | { type: 'dates_question'; why: string; status: string; candidates: string[]; pending?: { check_in: string | null; check_out: string | null } | null; hijri?: boolean }
   | { type: 'fixed'; key: string; buttons?: 'quick' | 'dates' | 'team' | null; vars?: Record<string, string | number> }
   /** «باقات بسعر خاص» (Ahmed, 18 Nov 2026): the details of a package order still missing — asked in ONE fixed message
    *  (copy.md §5: the lead, then the branch, the occasion's date, the room booking) */
@@ -600,7 +600,19 @@ function decideCore(input: DecideInput): Decision {
       t.push('T42');
       return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, check_in: pend.check_in, check_out: pend.check_out ?? input.draft!.fields.check_out ?? null, _dates_pending: null } });
     }
-    if (ev.button_id === 'hubd:other' || (ev.button_id === 'hubd:yes' && !pend)) {
+    // 1 Dec 2026 (Ahmed): the after-midnight question «هل وصولك الآن، أم مساء اليوم …؟» — «مساء اليوم» = check-in today (the
+    // pending dates), «أصل الآن» = the team (which night it counts as is reception's decision), reason arrive_now
+    if (ev.button_id === 'hubn:evening' && pend) {
+      t.push('T42');
+      return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, check_in: pend.check_in, check_out: pend.check_out ?? input.draft!.fields.check_out ?? null, _dates_pending: null, _dq: null } });
+    }
+    if (ev.button_id === 'hubn:now') {
+      t.push('T21');
+      const slots = input.draft?.kind === 'stay' ? Object.fromEntries(Object.entries(input.draft.fields).filter(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined)) : {};
+      return out({ next: 'human', actions: [handoff('arrive_now', 'handoff', { intent: 'stay_booking', slots, stopped: stopped(state) })],
+        draft_patch: input.draft?.kind === 'stay' ? { kind: 'stay', fields: { ...input.draft.fields, _dates_pending: null, _dq: null } } : undefined, reason: 'arrive_now', failed: 'reset' });
+    }
+    if (ev.button_id === 'hubd:other' || (ev.button_id === 'hubd:yes' && !pend) || (ev.button_id === 'hubn:evening' && !pend)) {
       t.push('T15');
       const fields = { ...(input.draft?.kind === 'stay' ? input.draft.fields : {}), check_in: null, check_out: null, nights: null, _dates_pending: null };
       return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['dates'] }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
@@ -1047,7 +1059,7 @@ function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, c
       draft_patch: { kind: 'stay', fields: { ...prev, _dq: null } }, reason: 'dates_unclear', failed: 'reset' });
   }
   t.push('T41');
-  return out({ next: 'collecting', actions: [{ type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending }],
+  return out({ next: 'collecting', actions: [{ type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending, hijri: !!r.hijri }],
     draft_patch: { kind: 'stay', fields: { ...fields, _dates_pending: pending, _dq: sig } }, draft_replace: replace, failed: 'reset' });
 }
 

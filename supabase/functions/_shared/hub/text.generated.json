@@ -84,8 +84,18 @@
    "en": "Do you mean {date_a} or {date_b}?"
   },
   "dates_night": {
-   "ar": "الوقت الآن بعد منتصف الليل. هل تقصد أن تبدأ إقامتك من {check_in}؟ وإن كنت تريد الدخول الآن، فاكتب لنا ذلك.",
-   "en": "It is now after midnight. Do you mean your stay starts on {check_in}? If you would like to check in right now, please tell us."
+   "ar": "هل وصولك الآن، أم مساء اليوم {weekday_date}؟",
+   "en": "Are you arriving now, or this evening, {weekday_date}?",
+   "buttons": {
+    "ar": [
+     "أصل الآن",
+     "مساء اليوم"
+    ],
+    "en": [
+     "Arriving now",
+     "This evening"
+    ]
+   }
   },
   "dates_past": {
    "ar": "يوم {date} قد مضى. ما تاريخ وصولك؟",

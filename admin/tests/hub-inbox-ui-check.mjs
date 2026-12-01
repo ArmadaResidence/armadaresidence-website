@@ -157,6 +157,12 @@ async function context(browser, role, perms, w, h, scheme) {
     if (fn === 'hub_pause_unit') return ok({ ok: true, batch_id: id(903) });
     if (fn === 'hub_phone_auto_add') return ok({ ok: true, changed: true, batch_id: id(904), id: id(905), marked: 1 });
     if (fn === 'hub_engine_banner') return ok({ assistant_on: true, capped: false, api_credit: false, alert: false });
+    // 1 Dec 2026: the template picker — the two Utility templates, Arabic approved on this number, English for request_follow_up only
+    if (fn === 'hub_template_options') return ok({ first_name: 'سارة', language: 'ar', provider: 'ycloud', templates: [
+      { name: 'request_follow_up', spec: { verified: false, params: [{ key: 'first_name', min: 1, max: 40 }, { key: 'subject', min: 2, max: 120 }] },
+        languages: { ar: { body: 'مرحبًا {{1}}،\nنعتذر عن تأخرنا في الرد على طلبك بخصوص {{2}}.', shape_ok: true }, en: { body: 'Hello {{1}},\nWe apologize for the delay regarding {{2}}.', shape_ok: true } } },
+      { name: 'payment_received', spec: { verified: true, params: [{ key: 'first_name', min: 1, max: 40 }, { key: 'amount', min: 1, max: 7, pattern: '^[1-9][0-9]{0,6}$' }, { key: 'ref', min: 3, max: 30, pattern: '^[A-Za-z0-9][A-Za-z0-9/-]{2,29}$' }] },
+        languages: { ar: { body: 'مرحبًا {{1}}،\nنؤكد استلام مبلغ {{2}} ريال لحجزك رقم {{3}}.', shape_ok: true } } }] });
     if (fn === 'hub-admin' && body?.action === 'translate') return ok({ ok: true, translation: 'هل الإفطار مشمول؟' });
     if (fn === 'hub-admin' && body?.action === 'suggest') return ok({ ok: true, suggestions: [{ text: 'نعم، المواقف مجانية.', ok: true, reasons: [] }, { text: 'المواقف 50 ريالًا.', ok: false, reasons: ['number'] }] });
     if (fn === 'hub-admin') return ok({ ok: true, results: [{ id: id(600), kind: body?.mode === 'held' ? 'template' : 'text', status: 'accepted', error_code: null }] });
@@ -386,7 +392,39 @@ for (const [role, level] of [['reception', 'edit'], ['management', 'view']]) {
           await page.waitForTimeout(400);
           const s3 = calls.find((c) => c.fn === 'hub-admin' && c.body?.mode === 'template');
           check(s3 && s3.body.language === 'ar' && s3.body.body === null && s3.body.conversation === B.id, `${tag}: «إرسال القالب» → mode template (ar) — ${JSON.stringify(s3?.body)}`);
-          check(!calls.some((c) => c.fn === 'hub-admin' && !['send', 'retry'].includes(c.body?.action)), `${tag}: the inbox calls hub-admin with send / retry only`);
+          // 1 Dec 2026 (Ahmed): the picker — payment_received: {{1}} prefilled, the amount in Arabic-Indic digits sent Western,
+          // the preview of what the guest receives, «إرسال القالب» waits for «تم التحقق من وصول التحويل»
+          await page.locator('[data-action="template"]').click();
+          await page.locator('[data-template-dialog]').waitFor({ timeout: 5000 });
+          await page.locator('[data-template-choice="payment_received"] input').check();
+          check((await page.locator('[data-template-param="first_name"]').inputValue()) === 'سارة', `${tag}: {{1}} prefilled with the guest's first name`);
+          check(await page.locator('[data-template-dialog] [data-lang="en"]').isDisabled(), `${tag}: payment_received English not approved → disabled`);
+          await page.locator('[data-template-param="amount"]').fill('1,810');
+          await page.locator('[data-template-param="ref"]').fill('AR-20261201-ABCD');
+          await page.locator('[data-template-param="ref"]').blur();
+          check((await page.locator('[data-template-param="amount"]').getAttribute('aria-invalid')) === 'true', `${tag}: an amount with a separator → the field's error`);
+          await page.locator('[data-template-param="amount"]').fill('١٨١٠');
+          check((await page.locator('[data-template-preview]').textContent())?.includes('نؤكد استلام مبلغ 1810 ريال لحجزك رقم AR-20261201-ABCD'), `${tag}: the preview with the values (Western digits)`);
+          check(await page.locator('[data-action="template-send"]').isDisabled(), `${tag}: payment_received waits for «تم التحقق من وصول التحويل»`);
+          await page.locator('[data-template-verified] input').check();
+          await page.locator('[data-action="template-send"]').click();
+          await page.waitForTimeout(400);
+          const s4 = calls.find((c) => c.fn === 'hub-admin' && c.body?.action === 'send_template');
+          check(s4 && s4.body.template === 'payment_received' && JSON.stringify(s4.body.params) === JSON.stringify(['سارة', '1810', 'AR-20261201-ABCD']) && s4.body.verified === true && s4.body.language === 'ar' && UUID.test(s4.body.key),
+            `${tag}: «إرسال القالب» → send_template with the values and the check — ${JSON.stringify(s4?.body)}`);
+          // request_follow_up in English: {{2}} typed, the preview
+          await page.locator('[data-action="template"]').click();
+          await page.locator('[data-template-dialog]').waitFor({ timeout: 5000 });
+          await page.locator('[data-template-choice="request_follow_up"] input').check();
+          await page.locator('[data-template-dialog] [data-lang="en"]').click();
+          await page.locator('[data-template-param="subject"]').fill('a room for the weekend');
+          check((await page.locator('[data-template-preview]').textContent())?.includes('regarding a room for the weekend'), `${tag}: request_follow_up preview in English`);
+          check((await page.locator('[data-template-verified]').count()) === 0, `${tag}: request_follow_up asks no transfer check`);
+          await page.locator('[data-action="template-send"]').click();
+          await page.waitForTimeout(400);
+          const s5 = calls.filter((c) => c.fn === 'hub-admin' && c.body?.action === 'send_template').at(-1);
+          check(s5 && s5.body.template === 'request_follow_up' && s5.body.language === 'en' && JSON.stringify(s5.body.params) === JSON.stringify(['سارة', 'a room for the weekend']), `${tag}: request_follow_up sent — ${JSON.stringify(s5?.body)}`);
+          check(!calls.some((c) => c.fn === 'hub-admin' && !['send', 'retry', 'send_template'].includes(c.body?.action)), `${tag}: the inbox calls hub-admin with send / retry / send_template only`);
         }
       }
       // the closed tab

@@ -97,7 +97,7 @@ const COPY_CASES = {
 const DATE_CASES = {
   "Confirm an arrival only (a day that has passed this month → next month's; «أول الشهر»)": 'dates_confirm_arrival',
   'A weekday that does not match the day': 'dates_which',
-  [`«الليلة» / «الحين» / «الآن» / "tonight" / "now" written between 00:00 and 06:00 Riyadh (30 Nov 2026 — awaiting Ahmed's approval; the buttons of 2.1)`]: 'dates_night',
+  [`«الليلة» / «الحين» / «الآن» / "tonight" / "now" written between 00:00 and 06:00 Riyadh (Ahmed, 1 Dec 2026 in chat — replaces the line of 30 Nov; {weekday_date} = today's weekday and date, e.g. «الثلاثاء 1 ديسمبر»; «مساء اليوم» → check-in today; «أصل الآن» → the team, reason arrive_now — which night it counts as is reception's decision)`]: 'dates_night',
   'A date that has passed': 'dates_past',
   'A departure on or before the arrival': 'dates_order',
   '«الأسبوع الجاي» without a day': 'dates_week',
@@ -121,7 +121,7 @@ const BOOKING_CASES = {
   'Request line': 'request_line',
   'Breakfast text': 'breakfast_text',
   'Total line': 'total_line',
-  'Stay dates line (30 Nov 2026, Ahmed: under every result line of 4.2 / 4.4 — confirmed, request, chat request; awaiting his approval of the wording)': 'stay_dates_line',
+  'Stay dates line (30 Nov 2026, Ahmed: under every result line of 4.2 / 4.4 — confirmed, request, chat request; approved by Ahmed, 1 Dec 2026 in chat)': 'stay_dates_line',
 };
 
 // copy.md §4.4 (H10, 18 Nov 2026): chat bookings are requests; cancellations and alternatives
@@ -242,6 +242,8 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     const en = allQuoted(r[2], '“', '”');
     if (!ar.length || !en.length) throw new Error(`copy.md §2.3: ${r[0]} has no quoted text`);
     out[key] = { ar: ar[0], en: en[0] };
+    // 1 Dec 2026: a row whose cell names buttons after the line («— buttons «…» · «…»») keeps them
+    if (ar.length > 1 && en.length === ar.length) out[key].buttons = { ar: ar.slice(1), en: en.slice(1) };
   }
   for (const k of Object.values(DATE_CASES)) if (!out[k]) throw new Error(`copy.md §2.3: the line ${k} is missing`);
   // H6 pass 5 (15 Nov 2026): booking from the chat before H8 (§4.0) — the question, the quote's first line, the last line

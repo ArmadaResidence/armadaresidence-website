@@ -84,3 +84,42 @@ export function hubReplyReadyPayload(c: Content, from: string, to: string, L: Lo
 
 /** YCloud: mark the guest's message read and show «يكتب…» (POST, no body) */
 export const typingUrl = (inboundMessageId: string) => `https://api.ycloud.com/v2/whatsapp/inboundMessages/${encodeURIComponent(inboundMessageId)}/typing`;
+
+// ═══ 1 Dec 2026 (Ahmed): the template picker's two Utility templates (request_follow_up, payment_received) ═══
+export const STAFF_TEMPLATES = ['request_follow_up', 'payment_received'] as const;
+export type StaffTemplate = (typeof STAFF_TEMPLATES)[number];
+export interface TemplateShapeRef {
+  body_vars?: number;
+  header?: { format?: string; vars?: number } | null;
+  buttons?: { type?: string; text?: string; vars?: number }[];
+}
+/** the shape a payload of ours can fill: body variables only — no header with a variable or media, no URL button with one */
+export function shapeSendable(shape: TemplateShapeRef | null | undefined, vars: number): boolean {
+  if (!shape) return true;
+  if (shape.header && ((shape.header.vars ?? 0) > 0 || String(shape.header.format ?? 'TEXT').toUpperCase() !== 'TEXT')) return false;
+  if ((shape.buttons ?? []).some((b) => (b.vars ?? 0) > 0)) return false;
+  return shape.body_vars === undefined || shape.body_vars === vars;
+}
+/** the YCloud body of a picker template: the values in order as the body's text parameters (quick replies need none);
+ *  throws on anything WhatsApp would refuse or a value the template does not take */
+export function staffTemplatePayload(from: string, to: string, L: Locale, name: string, params: string[], shape: TemplateShapeRef | null, externalId?: string): TemplatePayload {
+  if (!E164.test(from) || !E164.test(to)) throw new Error(`${name}: from / to must be E.164`);
+  const def = (defs as Record<string, unknown>)[name] as { staff_picker?: boolean; variables?: string[] } | undefined;
+  if (!def?.staff_picker) throw new Error(`${name}: not a picker template`);
+  const vals = (params ?? []).map((p) => clean(String(p ?? '')));
+  if (vals.length !== (def.variables ?? []).length || vals.some((v) => !v || v.length > 120)) throw new Error(`${name}: the values`);
+  if (name === 'payment_received' && !/^[1-9][0-9]{0,6}$/.test(vals[1])) throw new Error(`${name}: the amount`);
+  if (!shapeSendable(shape, vals.length)) throw new Error(`${name}: the template takes more than its body`);
+  return {
+    from,
+    to,
+    type: 'template',
+    ...(externalId ? { externalId } : {}),
+    template: { name, language: { code: L === 'en' ? 'en' : 'ar' }, components: [{ type: 'body', parameters: vals.map((text) => ({ type: 'text' as const, text })) }] },
+  };
+}
+/** the stored body (as YCloud reports it) equals the approved one of hub-templates.json — a different body is never sent */
+export function staffTemplateBodyOk(name: string, L: Locale, body: string | null | undefined): boolean {
+  const def = (defs as Record<string, unknown>)[name] as Record<string, { body?: string }> | undefined;
+  return !!body && def?.[L]?.body === body;
+}

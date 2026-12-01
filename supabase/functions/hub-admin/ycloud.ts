@@ -53,13 +53,32 @@ export interface TemplateItem {
   status?: string;
   reason?: string;
   wabaId?: string;
-  components?: { type?: string; text?: string }[];
+  components?: { type?: string; text?: string; format?: string; buttons?: { type?: string; text?: string; url?: string }[] }[];
+}
+
+export interface TemplateShape {
+  body_vars: number;
+  header: { format: string; vars: number } | null;
+  buttons: { type: string; text: string; vars: number }[];
+}
+const varCount = (s: unknown) => new Set(String(s ?? '').match(/\{\{\d+\}\}/g) ?? []).size;
+/** 1 Dec 2026: what a send of this template must fill — the body's variables, a header, the buttons (a URL with a variable) */
+export function templateShape(components: TemplateItem['components']): TemplateShape {
+  const list = Array.isArray(components) ? components : [];
+  const of = (t: string) => list.find((c) => String(c?.type ?? '').toUpperCase() === t);
+  const h = of('HEADER');
+  const b = of('BUTTONS');
+  return {
+    body_vars: varCount(of('BODY')?.text),
+    header: h ? { format: String(h.format ?? 'TEXT').toUpperCase().slice(0, 20), vars: varCount(h.text) } : null,
+    buttons: (Array.isArray(b?.buttons) ? b!.buttons : []).slice(0, 10).map((x) => ({ type: String(x?.type ?? '').toUpperCase().slice(0, 30), text: String(x?.text ?? '').slice(0, 40), vars: varCount(x?.url) })),
+  };
 }
 
 /** a WABA's templates as hub_templates_store takes them; malformed rows left out, one row per name + language */
-export function templateRows(items: TemplateItem[], waba: string): { name: string; language: string; category: string | null; status: string; reason: string | null; body: string | null }[] {
+export function templateRows(items: TemplateItem[], waba: string): { name: string; language: string; category: string | null; status: string; reason: string | null; body: string | null; shape: TemplateShape }[] {
   const seen = new Set<string>();
-  const out: { name: string; language: string; category: string | null; status: string; reason: string | null; body: string | null }[] = [];
+  const out: { name: string; language: string; category: string | null; status: string; reason: string | null; body: string | null; shape: TemplateShape }[] = [];
   for (const t of items) {
     if (t.wabaId && String(t.wabaId) !== String(waba)) continue;
     const name = String(t.name ?? '');
@@ -71,7 +90,7 @@ export function templateRows(items: TemplateItem[], waba: string): { name: strin
     seen.add(k);
     // H6c: the BODY's text as YCloud stores it — a hub template whose body differs from templates.md is never sent
     const body = (Array.isArray(t.components) ? t.components : []).find((c) => String(c?.type ?? '').toUpperCase() === 'BODY')?.text;
-    out.push({ name, language, category: clip(t.category, 40), status, reason: clip(t.reason, 300), body: typeof body === 'string' ? body.slice(0, 2000) : null });
+    out.push({ name, language, category: clip(t.category, 40), status, reason: clip(t.reason, 300), body: typeof body === 'string' ? body.slice(0, 2000) : null, shape: templateShape(t.components) });
   }
   return out;
 }

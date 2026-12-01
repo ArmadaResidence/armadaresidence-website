@@ -226,6 +226,54 @@ E(400, '131051 Unsupported message type', 'unsupported');
   check(st.includes('await attempts(payload, () => true, test, qaFail'), 'hub_reply_ready: through the one attempts loop (transient retried, permanent never)');
 }
 
+// ── 1 Dec 2026 (Ahmed): the template picker — request_follow_up and payment_received (approved by Meta 30 Nov 2026, ar + en,
+// both numbers; templates.md §8) against their definitions: the bodies = templates.md, the values as body text parameters in
+// order, from the branch's own number, single-line values, the amount digits only, a template that takes more than its body
+// (a header or URL variable) refused before YCloud, a different stored body never sent ──
+{
+  globalThis.Deno ??= { env: { get: () => undefined } };
+  const { HUB_TEMPLATE_DEFS, STAFF_TEMPLATES, staffTemplatePayload, staffTemplateBodyOk, shapeSendable } = await import('../supabase/functions/_shared/hub/send.ts');
+  const { sendTemplate } = await import('../supabase/functions/booking-request/whatsapp-send.ts');
+  const { templateShape, templateRows } = await import('../supabase/functions/hub-admin/ycloud.ts');
+  const TPL = readFileSync('docs/guest-hub/templates.md', 'utf8').replace(/\r\n/g, '\n');
+  const SAMPLE = { request_follow_up: ['أحمد', 'حجز غرفة لنهاية الأسبوع'], payment_received: ['أحمد', '1810', 'AR-20261201-ABCD'] };
+  check(JSON.stringify(STAFF_TEMPLATES) === JSON.stringify(['request_follow_up', 'payment_received']), 'picker: the two templates');
+  for (const name of STAFF_TEMPLATES) {
+    const def = HUB_TEMPLATE_DEFS[name];
+    check(def.staff_picker === true && def.category === 'UTILITY', `${name}: a picker template, UTILITY`);
+    for (const L of ['ar', 'en']) {
+      check(TPL.includes('```\n' + def[L].body + '\n```'), `${name} ${L}: the definition = templates.md word for word`);
+      const vars = new Set(def[L].body.match(/\{\{\d+\}\}/g) ?? []).size;
+      check(vars === def.variables.length, `${name} ${L}: ${vars} variable(s) = its list`);
+      for (const b of content.branches) {
+        const p = staffTemplatePayload(b.whatsapp, '+966500009999', L, name, SAMPLE[name], { body_vars: vars, header: null, buttons: [] }, 'msg-2');
+        const body = p.template.components.find((x) => x.type === 'body');
+        check(p.template.name === name && p.template.language.code === L && p.from === b.whatsapp && p.to === '+966500009999' && p.externalId === 'msg-2', `${name} ${L} ${b.slug}: the template, its language, from the branch's own number`);
+        check(p.template.components.length === 1 && JSON.stringify(body.parameters.map((x) => x.text)) === JSON.stringify(SAMPLE[name]), `${name} ${L} ${b.slug}: the values in order as body parameters`);
+      }
+      check(staffTemplateBodyOk(name, L, def[L].body) && !staffTemplateBodyOk(name, L, def[L].body + ' ') && !staffTemplateBodyOk(name, L, null), `${name} ${L}: only the approved body is sent`);
+    }
+  }
+  const refused = (fn) => { try { fn(); return false; } catch { return true; } };
+  check(refused(() => staffTemplatePayload('+966536622277', '+966500009999', 'ar', 'payment_received', ['أحمد', '1,810', 'AR-1'], null)), 'payment_received: an amount with a separator refused');
+  check(refused(() => staffTemplatePayload('+966536622277', '+966500009999', 'ar', 'payment_received', ['أحمد', '1810'], null)), 'payment_received: a missing value refused');
+  check(refused(() => staffTemplatePayload('+966536622277', '+966500009999', 'ar', 'hub_reply_ready', ['x'], null)), 'picker: hub_reply_ready is not a picker template');
+  check(refused(() => staffTemplatePayload('0536622277', '+966500009999', 'ar', 'request_follow_up', ['أحمد', 'طلب'], null)), 'picker: a number that is not E.164 refused');
+  const multi = staffTemplatePayload('+966536622277', '+966500009999', 'ar', 'request_follow_up', ['أحمد  ', 'حجز\nغرفة'], null);
+  check(multi.template.components[0].parameters.every((x) => !/[\r\n\t]| {2,}/.test(x.text)), 'picker: a value made single-line before WhatsApp');
+  check(!shapeSendable({ body_vars: 2, header: { format: 'TEXT', vars: 1 }, buttons: [] }, 2) && !shapeSendable({ body_vars: 2, header: { format: 'IMAGE', vars: 0 }, buttons: [] }, 2)
+    && !shapeSendable({ body_vars: 2, header: null, buttons: [{ type: 'URL', text: 'x', vars: 1 }] }, 2) && shapeSendable({ body_vars: 2, header: null, buttons: [{ type: 'QUICK_REPLY', text: 'x', vars: 0 }] }, 2)
+    && !shapeSendable({ body_vars: 3, header: null, buttons: [] }, 2) && shapeSendable(null, 2), 'picker: a header / URL variable or another count refused; quick replies and an unknown shape go');
+  const sh = templateShape([{ type: 'BODY', text: 'a {{1}} b {{2}} {{1}}' }, { type: 'HEADER', format: 'TEXT', text: 'h' }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'u', url: 'https://x/{{1}}' }, { type: 'QUICK_REPLY', text: 'q' }] }]);
+  check(sh.body_vars === 2 && sh.header.vars === 0 && sh.buttons[0].vars === 1 && sh.buttons[1].vars === 0, 'ycloud: the shape read from the components');
+  const rows = templateRows([{ name: 'payment_received', language: 'ar', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: HUB_TEMPLATE_DEFS.payment_received.ar.body }] }], 'w1');
+  check(rows[0].shape.body_vars === 3 && rows[0].shape.header === null && rows[0].body === HUB_TEMPLATE_DEFS.payment_received.ar.body, 'ycloud: a template row carries its shape and body');
+  const t = await sendTemplate(staffTemplatePayload('+966536622277', '+966500009999', 'en', 'payment_received', SAMPLE.payment_received, null), true);
+  check(t.accepted && t.status === 'test' && t.messageId === null, 'picker: test mode builds, never sends');
+  const admin = readFileSync('supabase/functions/hub-admin/index.ts', 'utf8');
+  check(admin.includes("body.action === 'send_template'") && admin.includes("rpc<Begin>('hub_send_template'") && admin.includes('staffTemplateBodyOk(m.template, L, m.body)'), 'hub-admin: send_template through hub_send_template, the body checked before the send');
+}
+
 if (process.argv.includes('--live')) {
   const env = Object.fromEntries(readFileSync('.env', 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
   const H = { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json', 'x-armada-test': env.BOOKING_TEST_TOKEN };

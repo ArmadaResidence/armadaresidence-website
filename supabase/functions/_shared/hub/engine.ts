@@ -9,8 +9,8 @@
  */
 import { decide, handoffNote, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
-import { hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
-import { buttonForText, COPY, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
+import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
+import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
 import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, type OfferItem, type Payload } from './sources/index.ts';
@@ -326,7 +326,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // our own button by its id — or the guest typing a button's title (H6 pass 5: the same result)
   // S1: «في أي فرع تقصد…؟»'s quick replies (hubb:<branch>) are read as the branch's name typed (the understanding)
   const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && !x.startsWith('hubb:')) ??
-    (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null);
+    (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null) ??
+    // 1 Dec 2026: «أصل الآن» / «مساء اليوم» typed while the after-midnight question waits
+    (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null);
   // H8: a booking button (a room card's «احجز», «غرف أخرى», the summary's three) by its id — or a summary button's title
   // typed while the summary waits for it
   const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0]) : null;
@@ -355,7 +357,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const layer: Layer = turnKind === 'tag' ? 'tag' : 'understand';
     const model = String(models[layer] ?? models.understand ?? 'claude-sonnet-5-5');
     const user = understandUser(understandSchema(), lists, {
-      today: claim.today, now: nowLine(claim.today), unit: unit.key, state: conv.state, draft: claim.draft?.fields ?? null, history: claim.history ?? [], turn: texts,
+      today: claim.today, now: nowLine(claim.today, deps.now?.() ?? Date.now()), unit: unit.key, state: conv.state, draft: claim.draft?.fields ?? null, history: claim.history ?? [], turn: texts,
       // H10: also while a staff message of the last 3 hours asked «خروج ولا تمديد؟»
       departure: claim.departure || claim.staff_departure_q ? understandDeparture() : null,
     });
@@ -378,7 +380,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         const v = validateUnderstanding(extractJson(r.text), lists);
         // H9 fix 3: the dates from the guest's words, resolved by code against today (the open draft's dates for a correction)
         // 30 Nov 2026: the Riyadh hour («الليلة» / "now" between 00:00 and 06:00 is asked, never guessed)
-        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today)), texts, unit.branch);
+        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today, deps.now?.() ?? Date.now())), texts, unit.branch);
         else note = `invalid fields: ${v.errors.join(', ')}`;
       } catch {
         note = 'not a JSON object';
@@ -764,14 +766,19 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (a.status === 'confirm' && a.pending?.check_in) {
             // 30 Nov 2026: the stay written out with its weekdays and the number of nights; «الليلة» after midnight asked
             const nightsT = a.pending.check_out ? nightsText(nightsBetweenIso(a.pending.check_in, a.pending.check_out), L) : '';
+            // 1 Dec 2026 (Ahmed): the confirmation's dates without the Hijri date (unless the guest wrote one) and without the
+            // year (unless it is not this year); after midnight «هل وصولك الآن، أم مساء اليوم {weekday_date}؟»
+            const cDate = (iso: string) => confirmDateText(iso, L, claim.today, !!a.hijri);
             const body = a.why === 'night'
-              ? fixed('dates_night', L, { check_in: stayDate(a.pending.check_in, L) })
+              ? fixed('dates_night', L, { weekday_date: confirmDateText(claim.today, L, claim.today) })
               : a.pending.check_out
-              ? fixed('dates_confirm', L, { check_in: stayDate(a.pending.check_in, L), check_out: stayDate(a.pending.check_out, L), nights_text: nightsT })
+              ? fixed('dates_confirm', L, { check_in: cDate(a.pending.check_in), check_out: cDate(a.pending.check_out), nights_text: nightsT })
               : (a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 ? fixed('dates_which', L, { date_a: c0, date_b: c1 })
               : fixed('dates_confirm_arrival', L, { check_in: stayDate(a.pending.check_in, L) });
             const titles = (L === 'en' ? COPY.dates_confirm.buttons.en : COPY.dates_confirm.buttons.ar) as string[];
-            if ((a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 && !a.pending.check_out) push(body);
+            const nightT = (L === 'en' ? COPY.dates_night.buttons.en : COPY.dates_night.buttons.ar) as string[];
+            if (a.why === 'night') push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubn:now', title: nightT[0] }, { id: 'hubn:evening', title: nightT[1] }] } });
+            else if ((a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 && !a.pending.check_out) push(body);
             else push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubd:yes', title: titles[0] }, { id: 'hubd:other', title: titles[1] }] } });
           } else if (a.status === 'past' && c0) push(fixed('dates_past', L, { date: c0 }));
           else if (a.status === 'order' && c0) push(fixed('dates_order', L, { check_in: c0 }));
@@ -1250,7 +1257,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       if (rr.length) payload = { ...payload, rules: rr.slice(0, 5) };
     }
     // H10: what was sent outside the chat's text and every booking of this phone with its status (prompts.md §2.1)
-    const user = composeUser({ action, ask_for: askFor, branch: unit.branch, turn: texts, history: claim.history ?? [], payload, opening: openingLine(), now: nowLine(claim.today),
+    const user = composeUser({ action, ask_for: askFor, branch: unit.branch, turn: texts, history: claim.history ?? [], payload, opening: openingLine(), now: nowLine(claim.today, deps.now?.() ?? Date.now()),
       sent: sentLines(claim.sent ?? [], deps.content, L), guest_bookings: guestBookings(claim.bookings ?? [], deps.content, L) });
     const gp = { ...guardPayload(payload), confirmed_upcoming: ctx.confirmed_upcoming === true };
     let reason = '';

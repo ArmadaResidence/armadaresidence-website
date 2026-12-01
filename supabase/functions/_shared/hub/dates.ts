@@ -149,6 +149,22 @@ export function fromHijri(d: number, m: number, y: number | null, from: string):
  *  long date (deps.longDate) followed by the Umm al-Qura date */
 export const stayDateText = (longDate: (iso: string, L: 'ar' | 'en') => string, iso: string, L: 'ar' | 'en'): string => `${longDate(iso, L)} (${hijriText(iso, L)})`;
 
+const AR_WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const EN_WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const AR_MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const EN_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** the dates confirmation line's dates (copy.md §2.1 — Ahmed, 1 Dec 2026 in chat): «الاثنين 30 نوفمبر» / "Monday 30 November";
+ *  the year only when the day is not in today's year; the Hijri date only when the guest wrote a Hijri date */
+export function confirmDateText(iso: string, L: 'ar' | 'en', today: string, hijri = false): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  const wd = (L === 'en' ? EN_WEEKDAY_NAMES : AR_WEEKDAY_NAMES)[d.getUTCDay()];
+  const mo = (L === 'en' ? EN_MONTH_NAMES : AR_MONTH_NAMES)[d.getUTCMonth()];
+  const year = iso.slice(0, 4) !== String(today).slice(0, 4) ? ` ${d.getUTCFullYear()}` : '';
+  const h = hijri ? ` (${hijriText(iso, L)})` : '';
+  return `${wd} ${d.getUTCDate()} ${mo}${year}${h}`;
+}
+
 // ── one date expression ──
 interface One {
   iso: string | null;
