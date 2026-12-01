@@ -5234,5 +5234,16 @@ finished stay and never one with a waiting question, `team_texts`). The CI SQL s
   who ticked it). Same permissions, logging and failure handling as `hub_reply_ready`. Never edited or resubmitted here.
   The button «إرسال قالب» now shows inside the window too (the two new templates); `hub_reply_ready` stays after the window
   only. `hub_templates.shape` stores what YCloud reports (header, buttons, body variables): a template needing a header or
-  URL value is refused; `hub_templates_due` reads a channel whose sendable template has no shape yet (the first minute after
-  the release — GET only).
+  URL value is refused; `hub_templates_due` reads a channel whose sendable template has no shape yet, at the staff sender's
+  next run (GET only).
+
+**Released 1 Dec 2026 (~11:45 Riyadh):** migration `20261201100000_guest_hub_staff_templates` applied (`db push --linked`, the
+dry run listed only it; CI server-checks green with `guest_hub_staff_templates.sql`); hub-agent v57, hub-admin v55,
+wa-automation v43 (`scripts/fn-release.mjs`; rollback point commit `6fffd43` for the three); the dashboard redeployed. The
+staff sender was run once by hand (`internal.hub_kick_staff_sender()`, nothing queued) so the template list was read from
+YCloud at 08:43 UTC: `request_follow_up` (2 body variables) and `payment_received` (3) have no header and no buttons on both
+numbers, ar + en, APPROVED — the payload (body parameters only) matches. Production check (fictional +1555 rows and user, one
+transaction ended by an exception — nothing kept, nothing sent): the options gave «سارة», Arabic, both templates ar + en;
+`payment_received` without the check refused (`hub_template_unverified`); with it one queued row «مرحبًا سارة، / نؤكد استلام
+مبلغ 1810 ريال لحجزك رقم AR-20261201-QA01. / شكرًا لاختيارك أرمادا ريزيدنس.» marked verified; `request_follow_up` in English
+filled; from the branch's number, test.
