@@ -42,10 +42,10 @@ select pg_temp._check('A3 the live turn''s claim reads the same map',
 select pg_temp._service();
 select pg_temp._save('store', public.hub_social_channels_store('{"page_id": "100000000000077", "page_name": "QA Page 77", "ig_id": "17800000000000077", "ig_username": "qa_ig77"}'::jsonb));
 select pg_temp._root();
-insert into public.hub_comments (channel_id, kind, comment_id, body, is_test)
-select ch.id, 'instagram', '18000000000000771', 'qa', true from public.hub_channels ch where ch.provider = 'meta' and ch.kind = 'instagram' and ch.address = '17800000000000077';
-insert into public.hub_comments (channel_id, kind, comment_id, body, is_test)
-select ch.id, 'instagram', '18000000000000772', 'qa', true from public.hub_channels ch where ch.provider = 'meta' and ch.kind = 'instagram' and ch.address = '17800000000000077';
+insert into public.hub_comments (channel_id, kind, comment_id, body, commented_at, is_test)
+select ch.id, 'instagram', '18000000000000771', 'qa', now(), true from public.hub_channels ch where ch.provider = 'meta' and ch.kind = 'instagram' and ch.address = '17800000000000077';
+insert into public.hub_comments (channel_id, kind, comment_id, body, commented_at, is_test)
+select ch.id, 'instagram', '18000000000000772', 'qa', now(), true from public.hub_channels ch where ch.provider = 'meta' and ch.kind = 'instagram' and ch.address = '17800000000000077';
 select pg_temp._service();
 select pg_temp._save('d1', public.hub_comment_done((select id from public.hub_comments where comment_id = '18000000000000771'),
   '{"class": "price", "language": "ar", "state": "handed_off", "handoff_reason": "comment_question", "answer_reason": "prices_hidden"}'::jsonb));
