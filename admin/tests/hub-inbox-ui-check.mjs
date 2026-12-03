@@ -93,6 +93,8 @@ const THREAD = (r, edit) => ({
     msg(12, 'in', 'guest', null, { kind: 'audio', media_path: 'airport-road/x/v.ogg', media_mime: 'audio/ogg', transcript: 'هل عندكم مواقف للسيارات؟', transcript_seconds: 6.4, media_status: 'transcribed' }),
     msg(13, 'in', 'guest', 'المكيف', { kind: 'image', media_path: 'airport-road/x/p.jpg', media_mime: 'image/jpeg', media_category: 'problem', media_status: 'classified' }),
     msg(14, 'in', 'guest', null, { kind: 'audio', media_path: 'airport-road/x/f.ogg', media_mime: 'audio/ogg', media_status: 'failed_transcribe' }),
+    // S13 (3 Dec 2026): a message the guest unsent — the placeholder only, with its time
+    msg(15, 'in', 'guest', null, { kind: 'image', payload: { unsent_at: ago(2) } }),
   ],
   templates: [{ source: 'booking', template: 'booking_confirmed', meta_template: 'booking_confirmed_v2', status: 'read', ref: 'AR-20261020-ABCD', branch: 'airport-road', language: 'ar', at: ago(10000) }],
   events: [{ kind: 'state', from: null, to: 'human', reason: 'assistant_off', at: ago(40), actor: null }],
@@ -317,6 +319,12 @@ for (const [role, level] of [['reception', 'edit'], ['management', 'view']]) {
             `${tag}: the voice note's transcript labelled «تفريغ صوتي»`);
           check((await page.locator(`[data-msg="${id(513)}"] [data-media-category="problem"]`).innerText()).includes('صورة مشكلة'), `${tag}: the image's category «صورة مشكلة»`);
           check((await page.locator(`[data-msg="${id(514)}"] [data-media-status="failed_transcribe"]`).innerText()).includes('تعذّر التفريغ'), `${tag}: a failed voice note says «تعذّر التفريغ»`);
+          {
+            const u = page.locator(`[data-msg="${id(515)}"][data-unsent]`);
+            const txt = (await u.count()) ? await u.innerText() : '';
+            check(txt.includes('سحب الضيف هذه الرسالة') && /\d/.test(txt) && (await u.locator('[data-inline-image], [data-action="media"]').count()) === 0 && !txt.includes('وسائط لم تُحفظ'),
+              `${tag}: an unsent message shows «سحب الضيف هذه الرسالة» with its time, no media`);
+          }
           // media through a signed link: the inline image opens the viewer
           await page.locator('[data-inline-image]').first().click();
           await page.locator('[data-media-viewer]').waitFor({ timeout: 5000 }).catch(() => {});

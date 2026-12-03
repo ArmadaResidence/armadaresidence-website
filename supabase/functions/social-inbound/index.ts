@@ -9,6 +9,8 @@
 //          A message: «احذف بياناتي» / “Delete my data” → the request, the fixed acknowledgement (copy.md §4.6) and ONE email
 //          to the admins, no assistant turn; else the held answers, the media into hub-media, then the turn (the audience of
 //          «السوشيال» is decided by the database: test accounts only until the system admin chooses «الكل»).
+//          An unsent Instagram message (message.is_deleted) → hub_social_unsend: erased, the placeholder kept, never answered
+//          (S13, Ahmed, 3 Dec 2026); Messenger sends no unsend event.
 //          An echo with our app id is our own send (nothing); any other echo (Business Suite, the Instagram app) is a staff
 //          reply (T23). Delivery / read → the messages' status, forward only. Anything else is logged by its type only.
 //   QA (header x-armada-test = BOOKING_TEST_TOKEN, a preview branch): the same handler on TEST rows, the signature checked
@@ -155,6 +157,23 @@ export async function handleEvent(e: MetaEvent, test: boolean): Promise<Record<s
   if (e.type === 'status') {
     const r = await rpc<number>('hub_social_status', { p: { kind: e.kind, channel: e.channel, user: e.user, status: e.status, mids: e.mids, watermark: e.watermark } });
     return { kind: 'status', updated: r.ok ? r.data : null };
+  }
+  if (e.type === 'unsend') {
+    // S13 (Ahmed, 3 Dec 2026): the guest unsent a message — its text, translations, transcript and media reference erased
+    // everywhere, a pending assistant turn no longer answers it, the placeholder «سحب الضيف هذه الرسالة» stays in the
+    // thread. Nothing is sent to the guest and no staff alert is raised. The stored file is deleted at once (the media sweep
+    // retries a failure)
+    const r = await rpc<J>('hub_social_unsend', { p: { kind: e.kind, channel: e.channel, user: e.user, provider_id: e.mid, unsent_at: e.at, is_test: test } });
+    let media = false;
+    if (r.ok && r.data?.media_path && r.data?.message_id && !test) {
+      const del = await fetch(`${url()}/storage/v1/object/hub-media`, {
+        method: 'DELETE', headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: [String(r.data.media_path)] }),
+      }).catch(() => null);
+      if (del?.ok) media = (await rpc('hub_media_done', { p_ids: [r.data.message_id] })).ok;
+    }
+    console.log('social-inbound: unsent', e.kind, r.ok ? (r.data?.found ? 'erased' : r.data?.reason ?? 'not_found') : 'failed', media ? 'media deleted' : '', test ? 'TEST' : '');
+    return { kind: 'unsend', found: r.ok && !!r.data?.found, turns: r.ok ? r.data?.turns_changed ?? 0 : 0, media_pending: r.ok ? !!r.data?.media_path : false };
   }
   if (e.type === 'echo') {
     // our own send (the Send API echoes it with our app id): already recorded as ours

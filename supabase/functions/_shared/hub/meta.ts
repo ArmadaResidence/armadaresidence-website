@@ -59,6 +59,9 @@ export type MetaEvent =
       media: { url: string; type: string } | null }
   | { type: 'echo'; kind: MetaKind; channel: string; user: string; mid: string; at: string; msgKind: string; text: string; appId: string | null }
   | { type: 'status'; kind: MetaKind; channel: string; user: string; status: 'delivered' | 'read'; mids: string[]; watermark: string | null }
+  // S13 (Ahmed, 3 Dec 2026): the guest unsent a message — Instagram's `messages` event with message.is_deleted (Meta's
+  // Instagram webhook reference); Messenger sends no such event (its webhook events list none, read 3 Dec 2026)
+  | { type: 'unsend'; kind: MetaKind; channel: string; user: string; mid: string; at: string }
   | { type: 'other'; kind: MetaKind; what: string };
 
 const ID = /^[0-9]{5,40}$/;
@@ -91,7 +94,12 @@ export function parseWebhook(body: Json): MetaEvent[] {
                      appId: m.app_id != null ? String(m.app_id) : null });
           continue;
         }
-        if (m.is_deleted) { out.push({ type: 'other', kind, what: 'deleted' }); continue; }
+        if (m.is_deleted) {
+          // S13: an unsent message — matched later by its mid; nothing of it is read (Meta sends no text with it)
+          if (!ID.test(sender) || !m.mid) { out.push({ type: 'other', kind, what: 'deleted:bad' }); continue; }
+          out.push({ type: 'unsend', kind, channel: ID.test(recipient) ? recipient : account, user: sender, mid: String(m.mid), at: iso(ev.timestamp) });
+          continue;
+        }
         if (!ID.test(sender) || !m.mid) { out.push({ type: 'other', kind, what: 'message:bad' }); continue; }
         const channel = ID.test(recipient) ? recipient : account;
         const payload: Record<string, unknown> = {};

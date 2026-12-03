@@ -74,8 +74,9 @@ const check = (ok, what) => {
     { sender: { id: u }, recipient: { id: ig }, timestamp: ts, message: { mid: 'ig_3', is_unsupported: true } },
     { sender: { id: ig }, recipient: { id: u }, timestamp: ts, message: { mid: 'ig_4', text: 'from the app', is_echo: true } },
   ] }], changes: [] });
-  check(is[0].type === 'message' && is[0].kind === 'instagram' && is[0].channel === ig && is[1].type === 'other' && is[2].msgKind === 'unsupported'
-    && is[3].type === 'echo' && is[3].appId === null && is[3].channel === ig, 'A19 Instagram: text, a deleted message ignored, unsupported, an app echo without app id');
+  check(is[0].type === 'message' && is[0].kind === 'instagram' && is[0].channel === ig && is[1].type === 'unsend' && is[1].mid === 'ig_2' && is[1].user === u && is[1].channel === ig
+    && is[2].msgKind === 'unsupported' && is[3].type === 'echo' && is[3].appId === null && is[3].channel === ig,
+    'A19 Instagram: text, an unsent message (is_deleted → unsend by its mid, S13), unsupported, an app echo without app id');
   check(parseWebhook({ object: 'whatsapp_business_account', entry: [] })[0].type === 'other', 'A20 another object → other');
   const ch = parseWebhook({ object: 'instagram', entry: [{ id: ig, changes: [{ field: 'comments', value: {} }] }] });
   // S2 (26 Nov 2026): the comment changes are comments.ts's — meta.ts leaves them out (no «not read» line)
@@ -642,6 +643,37 @@ const check = (ok, what) => {
   const mach = read('supabase/functions/_shared/hub/machine.ts');
   check(!/!ctx\.show_prices\b/.test(mach) && (mach.match(/pricesShown\(ctx/g) ?? []).length >= 5 && decide !== undefined,
     'K11 every price check of the machine goes through pricesShown');
+}
+
+// ═══ L. S13 (Ahmed, 3 Dec 2026 — DECISIONS.md 2026-12-03 «Guest Hub S13»): a message the guest unsent ═══
+{
+  const ig = '17800000000000001', u = '9100000000000001', ts = 1764000000000;
+  const ev = parseWebhook({ object: 'instagram', entry: [{ id: ig, time: ts, messaging: [
+    { sender: { id: u }, recipient: { id: ig }, timestamp: ts, message: { mid: 'ig_del', is_deleted: true } },
+    { sender: { id: 'abc' }, recipient: { id: ig }, timestamp: ts, message: { mid: 'ig_bad', is_deleted: true } },
+    { sender: { id: u }, recipient: { id: ig }, timestamp: ts, message: { is_deleted: true } },
+  ] }] });
+  check(ev[0].type === 'unsend' && ev[0].mid === 'ig_del' && ev[0].at === new Date(ts).toISOString() && !('text' in ev[0]) && ev[1].type === 'other' && ev[2].type === 'other',
+    'L1 is_deleted → unsend (the mid, the time, nothing of the text); a bad sender or no mid → other');
+  const si = read('supabase/functions/social-inbound/index.ts');
+  const body = si.slice(si.indexOf("if (e.type === 'unsend')"), si.indexOf("if (e.type === 'echo')"));
+  check(body.includes("rpc<J>('hub_social_unsend'") && /prefixes: \[String\(r\.data\.media_path\)\]/.test(body) && body.includes("rpc('hub_media_done'")
+    && !/sendHub|sendFixed|queueTurn|sendAdminMail|hub_turn_queue/.test(body) && si.indexOf("if (e.type === 'unsend')") < si.indexOf('// a guest message'),
+    'L2 social-inbound: the unsend goes to hub_social_unsend, deletes the file, then hub_media_done — nothing sent, no turn, no email');
+  const mig = read('supabase/migrations/20261203200000_guest_hub_unsend.sql');
+  const fn = mig.slice(mig.indexOf('create or replace function public.hub_social_unsend'), mig.indexOf('revoke execute on function public.hub_social_unsend'));
+  check(/set body = null, translation_ar = null, translation_en = null, transcript = null/.test(fn) && /payload = jsonb_build_object\('unsent_at', v_at\)/.test(fn)
+    && /media_pending_delete = \(media_path is not null\)/.test(fn) && /status = 'skipped', error = 'guest_unsent'/.test(fn) && /understanding = null/.test(fn)
+    && /question_excerpt = null/.test(fn) && /g\.direction = 'in' and g\.author = 'guest'/.test(fn) && /internal\.hub_social_user\(/.test(fn)
+    && !/insert into public\.hub_messages|hub_alerts|hub_handoffs/.test(fn) && /grant execute on function public\.hub_social_unsend\(jsonb\) to service_role/.test(mig)
+    && /not \(g\.payload \? 'unsent_at'\)/.test(mig),
+    'L3 the migration: the guest own inbound message only; text, translations, transcript, media erased; the placeholder; a pending turn skipped; no message, alert or hand-off; service role only; never an open item');
+  check((mig.match(/\bupdate public\.\w+[^;]*?;/gs) ?? []).length >= 6 && (mig.match(/\bupdate public\.\w+[^;]*?;/gs) ?? []).every((x) => /\bwhere\b/i.test(x)) && !/\+9665|\b05\d{8}\b/.test(mig),
+    'L4 every UPDATE carries a WHERE; no phone number');
+  const ib = read('admin/src/pages/Inbox.tsx');
+  check(/m\.payload\?\.unsent_at/.test(ib) && /data-unsent/.test(ib) && /unsent: 'سحب الضيف هذه الرسالة'/.test(read('admin/src/lib/inbox.ts')),
+    'L5 «المحادثات» shows «سحب الضيف هذه الرسالة» with its time in place of the message');
+  check(read('.github/workflows/server-checks.yml').split('guest_hub_unsend.sql').length === 3, 'L6 the SQL test guest_hub_unsend.sql runs in server-checks');
 }
 
 if (fails.length) {

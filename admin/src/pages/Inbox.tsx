@@ -612,6 +612,15 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
               </div>
             );
           }
+          // S13 (Ahmed, 3 Dec 2026): a message the guest unsent — its words and media were erased; only the placeholder stays
+          if (m.payload?.unsent_at) {
+            return (
+              <div key={m.id} className="inbox-bubble is-in" data-msg={m.id} data-author={m.author} data-unsent>
+                <p className="text-ink-muted italic">{MARKS.unsent}</p>
+                <span className="inbox-meta"><span className="num">{riyadhDateTime(String(m.payload.unsent_at))}</span></span>
+              </div>
+            );
+          }
           const st = statusText(m);
           return (
             <div key={m.id} className={`inbox-bubble ${out ? 'is-out' : 'is-in'} ${m.status === 'pending_approval' ? 'is-draft' : ''}`} data-msg={m.id} data-author={m.author} data-status={m.status}
