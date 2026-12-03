@@ -1,5 +1,10 @@
 # Screencast scripts for Meta App Review (S3, 26 Nov 2026 — for Ahmed to record)
 
+> **Status (S4, 3 Dec 2026):** recorded by Ahmed and edited — the final files are in `F:\Armada App Review\final\`
+> (never in the repository); `final-notes.md` has their timestamps, what was cut and the texts for Meta's form. The final
+> numbering differs from this script: **Video 2 = connecting the Page + Human Agent, Video 3 = comments** (Instagram and
+> Facebook joined in one file). The scripts below are kept as recorded history.
+
 Three videos, each under 3 minutes. Only Ahmed's own test accounts appear — his personal Instagram and Facebook accounts
 (app roles), marked «حساب تجربة» in «إعدادات المساعد» → «السوشيال». **No real guest may appear on screen**: before each
 recording open «المحادثات» with the filter «انستجرام» / «ماسنجر» and the search on the test account's name, so the list

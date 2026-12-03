@@ -82,6 +82,9 @@ are never confirmed either. So, by Ahmed's rule (drop it only if Meta confirms),
 
 ## 4. Use descriptions and reviewer instructions (English, paste-ready)
 
+> **Superseded (S4, 3 Dec 2026):** the texts to paste are in `final-notes.md` §4 (one per item, with the final videos'
+> timestamps); `business_management` is no longer requested. The ads_read finding of 3 Dec 2026 is `final-notes.md` §5.
+
 Common context — paste at the top of every field when the form allows it:
 
 > Armada Residence is a hotel group in Taif, Saudi Arabia (two properties). This app connects ONLY our own Facebook Page and

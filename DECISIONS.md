@@ -5283,3 +5283,34 @@ before), `eval.ts → commentAnswerTurn` (shared by the worker and the lab, retu
 bound ≈ USD 1.10): the 11 comment cases of the bank with a private answer (c2-01 … c2-04, c2-14, c2-21 … c2-26) 11/11; s4-01,
 s4-02 2/2; the 18 social DM cases 16/18, the two misses (s2-01, s2-02) only for the bathroom card the local runner lacks — 2/2
 with the production card (`--cards`). Spend USD 0.34. No full branch lab (Ahmed's brief).
+
+## 2026-12-03 — Website notifications: the general mailbox off the central recipients (Ahmed, 3 Dec 2026 in chat)
+
+**Decision.** No website notification email goes to the general-enquiries mailbox any more: booking requests, confirmed
+bookings, low-inventory alerts and the central copy of partner enquiries. The reservations mailbox stays the active central
+recipient and keeps receiving all of them; the two branch reception mailboxes and the sales mailbox are unchanged.
+
+**Done (production data, no migration — addresses never enter the repository).** Before: 7 active rows of
+`booking_notification_recipients` — branch × 2 (one per branch), partners × 1, careers × 1, central × 2 (the general and the
+reservations mailboxes), hub_summary × 1 (the general mailbox). The general mailbox's `central` row set `active = false` by one
+`UPDATE … WHERE scope = 'central' AND branch_slug IS NULL AND email = <it> AND active` through the Supabase MCP, 3 Dec 2026
+13:07 UTC (a flag, never a delete; central rows have no audit trigger, so this entry is the record). After: 6 active rows —
+central × 1 (reservations). Checked first: reservations active central, each branch and the partners scope with an active
+recipient, so no routing is ever empty. No dashboard screen lists the central rows (only «ملخص الصباح» lists hub_summary).
+
+**Checked.** The real routing functions — `booking-request/notify.ts → route` (site requests, instant confirmations, the site's
+low-inventory alert), `booking-admin → route` (dashboard confirmations and their low-inventory alert) and the careers fallback —
+run on the live active rows, nothing sent: 14 / 14 cases (a request per branch and with no branch, confirmed bookings site +
+dashboard per branch, low-inventory ×5, a partner enquiry, a job application) carry no general-mailbox address and none is empty.
+No function or content file hard-codes the general mailbox as a recipient (`content/contact.json → emails.info` is the public
+contact address shown on the site, not a recipient).
+
+**Still reaching the general mailbox (left as they are — outside this decision).**
+- `hub_summary` row: the Guest Hub daily report's email archive (`hub_report_email_claim`), and the «تحويل بلا رد» escalation's
+  fallback when no `hub_escalation` recipient exists (`hub_handoffs_unanswered_claim`) — the latter only while
+  `hub_handoff_email` is on (OFF since 28 Nov 2026).
+- The general mailbox is also a dashboard login (role management, users: edit), so emails sent to the active admins / users:edit
+  holders reach it (deploy / backup / live-check alerts, Guest Hub admin alerts such as number quality, credit, budget,
+  expiring cards, data deletion, the careers purge alert).
+- The Guest Hub complaint / waiting emails and the hub's group-request copy read the central rows — now the reservations mailbox
+  only (the first two also gated by `hub_handoff_email`).
