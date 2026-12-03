@@ -5334,3 +5334,37 @@ its own recording.
 **Changed.** `docs/guest-hub/app-review/submission-prompt.md` (the item and its texts gone; the agent told not to add it),
 `final-notes.md` (§3, §4, §5), `review-items.md` (§2, §3), CLAUDE.md §14 S3. Nothing on Meta or in production changed;
 nothing submitted.
+
+## 2026-12-03 — Users permission: the system admin alone (Ahmed, 3 Dec 2026 in chat)
+
+**Decision.** In the dashboard, the general manager's login (role management, all branches) had its «المستخدمون» permission
+changed from edit to view, by Ahmed from «المستخدمون». The system admin (staff role admin — Ahmed's own login) is now the only
+user holding users: edit. Deliberate, in line with the 9 Oct 2026 decision that user management belongs to the system admin only.
+Nothing else about that login changed (its role, branch scope and every other section kept).
+
+**Checked in production (read-only, 3 Dec 2026).**
+- Role admin (`internal.is_system_admin()`): one active login — the system admin.
+- users: edit (`internal.is_admin()`): the same one login only. Two other logins hold users: view (the general manager's and the
+  Airport Road reception login); view grants no user management.
+- The last-admin guard is in place: `internal.guard_last_admin()` on both triggers `staff_last_admin` (public.staff) and
+  `staff_permissions_last_admin` (public.staff_permissions), enabled; with one holder left, that holder can no longer be
+  deactivated, deleted or lowered from users: edit.
+
+**Admin alert recipients (resolved without sending anything — the pure resolvers called, the claim functions read, never run).**
+- Role admin (`public.site_deploy_alert_recipients()` or the same inline query): deploy failure (`site_deploy_alert_claim`),
+  live-check failure, weekly backup failure (site-deploy-report); Guest Hub number quality (`hub_quality_update`), expiring
+  cards / offers (`hub_expiry_claim`), budget, API credit, voice cap, a reply flagged wrong, a question spike
+  (`hub_alerts_claim`), the credit hold and its recovery (`hub_credit_notices_claim`), repeated model errors
+  (`hub_model_error_note`), data-deletion requests (`hub_data_delete_request`); a test account's conversation alerts, and the
+  social team's fallback (`internal.hub_social_team_emails()` — today the system admin).
+- users: edit (`public.job_application_admin_emails()`): the careers alert for an application dropped unsent (its fallback, the
+  careers recipients, only when no holder exists).
+- Every one resolves to the system admin alone; none includes the general mailbox.
+
+**Correction to the entry above («Website notifications…», same day).** It said the general mailbox received the deploy /
+backup / live-check alerts and the Guest Hub admin alerts as a users: edit holder. Those read the staff ROLE admin, which that
+login never had (role management), so they never reached it; of the admin alerts only the careers purge alert (users: edit)
+did, until this change.
+
+**Noted, not changed.** The Airport Road reception login holds more than the reception preset (users: view, assistant: edit,
+knowledge: publish, guests and guests_export: view, and view on several content sections). Ahmed's call.
