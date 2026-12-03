@@ -43,7 +43,7 @@ Everything below was read on Meta's own pages on 26 Nov 2026 (sources in §7). A
 | 8 | `instagram_manage_comments` | permission | Instagram comments: the webhook, the public reply, the private reply | yes; `comments` notifications need Advanced Access | yes — Meta's page copies the content-publishing steps by mistake; show the comment handled end to end | 2 |
 | 9 | `pages_manage_engagement` | permission | the public reply on a Facebook Page comment | yes | yes — a comment published and shown on the Page | 2 |
 | 10 | `pages_read_user_content` | permission | read comments on the Page | yes | yes — a user comment read and shown in the app | 2 |
-| 11 | `ads_read` | permission | comments when the Page role comes through Business Manager (Meta's Instagram comment-reply reference, S2) | yes | yes — Meta's steps describe ad performance; nothing ties it to comments (see §3) | 2 |
+| 11 | ~~`ads_read`~~ | — | **dropped (Ahmed, 3 Dec 2026 in chat)** — not requested; was: | comments when the Page role comes through Business Manager (Meta's Instagram comment-reply reference, S2) | yes | yes — Meta's steps describe ad performance; nothing ties it to comments (see §3) | 2 |
 | 12 | **Human Agent** | feature | staff replies up to 7 days after the guest's last message, `HUMAN_AGENT` tag, Messenger and Instagram | approval of the feature (without it: role holders only) | yes — ONE continuous take: a person writes a manual reply in our app between 24 h and 7 days after the guest's last message, and it arrives in the Instagram and/or Messenger inbox — each surface claimed; «screenshots of received messages are not sufficient» | 1 (step 8), Messenger and Instagram |
 | 13 | **Business Asset User Profile Access** | feature | the Messenger guest's name and picture in the inbox | approval of the feature | Meta lists no feature-specific steps — show the name used in the staff inbox | 1 (step 6) |
 
@@ -56,7 +56,7 @@ Ahmed's test accounts (the Send API page that would confirm it did not render: *
 
 - **`business_management` — dropped** from the review list. It stays on the system user's token as it is today (nothing is
   changed on Meta); it is simply not requested for Advanced Access.
-- **`ads_read` — KEPT** (§3a): Meta's current pages do not confirm that comments on our own ads reach us and can be answered
+- **`ads_read` — DROPPED (Ahmed, 3 Dec 2026 in chat;** supersedes «kept» of 26 Nov — `final-notes.md` §5). Kept until then because (§3a): Meta's current pages do not confirm that comments on our own ads reach us and can be answered
   without it — on Instagram they say the opposite for a Page role granted through Business Manager, which is our system user.
 
 Every other item is used by the hub today.
@@ -83,7 +83,7 @@ are never confirmed either. So, by Ahmed's rule (drop it only if Meta confirms),
 ## 4. Use descriptions and reviewer instructions (English, paste-ready)
 
 > **Superseded (S4, 3 Dec 2026):** the texts to paste are in `final-notes.md` §4 (one per item, with the final videos'
-> timestamps); `business_management` is no longer requested. The ads_read finding of 3 Dec 2026 is `final-notes.md` §5.
+> timestamps); `business_management` is no longer requested. `ads_read` is no longer requested (3 Dec 2026, `final-notes.md` §5).
 
 Common context — paste at the top of every field when the form allows it:
 

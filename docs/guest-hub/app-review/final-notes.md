@@ -114,7 +114,6 @@ team; on Messenger the booking summary shows the price for the dates).
 | instagram_manage_comments | Video 3 | 0:00–0:10, 0:55–1:33 |
 | pages_manage_engagement | Video 3 | 0:10–0:35 |
 | pages_read_user_content | Video 3 | 0:35–0:55 |
-| ads_read | Video 3 | the comment flow 0:00–1:33 — **no ad comment shown** |
 | Human Agent | Video 2 | 0:16–0:51 |
 | Business Asset User Profile Access | Video 1 | 1:13–1:24, 2:02–2:10 |
 
@@ -190,15 +189,6 @@ them.
 Reviewer steps: Video 3, 0:10–0:15 a comment «Follow me»; 0:35–0:48 the comments in our staff view with our reply and
 state; 0:48–0:55 the spam-like comment waiting for staff review.
 
-### ads_read — upload Video 3
-Use: Guests also comment on our own Instagram and Facebook ads. Our app uses our business's system user, which holds our
-Page and Instagram account through Business Manager; Meta's IG Comment and IG Comment Replies references require ads_read
-(or ads_management) to read and reply to comments when the Page role is granted through Business Manager, and a comment on an
-ad reaches the app as the ad's Instagram media. We use ads_read only for that: to read and answer comments on our own ads
-in exactly the same way as on our posts (Video 3). We read no ad insights, manage no ads and send no events.
-Reviewer steps: Video 3 shows the comment flow on our posts; **the video does not show a comment on an ad** (no ad was
-running when it was recorded). The same flow applies to an ad's comments.
-
 ### Human Agent — upload Video 2
 Use: Some guest requests cannot be resolved within the 24-hour window: a booking change that reception must check, a lost
 item, a complaint. Our staff then reply personally from our internal inbox, outside the 24-hour standard messaging window
@@ -217,16 +207,17 @@ Reviewer steps: Video 1, 1:13–1:24 the Messenger conversation in our staff inb
 
 ## 5. What Meta's pages say we still miss (read 3 Dec 2026)
 
-- **ads_read:** Meta's permission page lists its allowed usage as ad performance data in dashboards and server-side web
-  events, and asks the recording to show the Facebook login grant and ads performance data (impressions, spend, clicks…).
-  Our use (comments on our own ads) is not on that list and our video shows no ad comment → a **high risk of rejection for
-  this item**. Ahmed's decision of 26 Nov 2026 keeps it; dropping it from this submission is his call.
+- **ads_read — removed from this submission (Ahmed, 3 Dec 2026 in chat).** Meta's permission page lists its allowed usage
+  as ad performance data (dashboards, server-side web events) and our video shows no ad comment, so it was likely to be
+  rejected. Consequence: Meta's IG Comment / IG Comment Replies references ask for ads_read (or ads_management) when the
+  Page role comes through Business Manager, so comments on our own ads may not reach the app or may not be answerable;
+  comments on our posts are not affected. If ad comments are needed later, it is a separate request with its own video.
 - **Reviewers' own accounts get no reply:** the «السوشيال» audience is «حسابات التجربة فقط» (S10). Meta says reviewers test
   with their own test accounts; ours will be recorded only. The notes say so and point to the videos. Whether to open the
   audience during the review is Ahmed's decision.
 - **One successful API call per permission in the last 30 days:** the request button stays grey until a call is logged
   (logged within 2 days). Messaging, comments and webhooks have run on 30 Nov – 3 Dec 2026; whether Meta logged a call for
-  `ads_read` and `pages_read_user_content` can only be seen on the App Review page.
+  `pages_read_user_content` can only be seen on the App Review page.
 - **Login flow in the recording:** Meta asks to record the full login; our app has no Facebook Login for users (system user
   token) — the notes say so.
 - **English UI:** our dashboard is Arabic; English captions at each step stand in for it, as Meta allows.

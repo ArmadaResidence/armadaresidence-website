@@ -5314,3 +5314,23 @@ contact address shown on the site, not a recipient).
   expiring cards, data deletion, the careers purge alert).
 - The Guest Hub complaint / waiting emails and the hub's group-request copy read the central rows — now the reservations mailbox
   only (the first two also gated by `hub_handoff_email`).
+
+## 2026-12-03 — Meta App Review: ads_read removed from the submission (Ahmed, 3 Dec 2026 in chat)
+
+**Decision.** `ads_read` is not requested in the App Review submission of «Armada Guest Hub». It replaces «ads_read kept» of
+26 Nov 2026 (`review-items.md` §3). The request is now 9 permissions + 2 features: pages_messaging, instagram_manage_messages,
+instagram_basic, pages_manage_metadata, pages_show_list, pages_read_engagement, instagram_manage_comments,
+pages_manage_engagement, pages_read_user_content; Human Agent, Business Asset User Profile Access.
+
+**Why.** Meta's permission page (read 3 Dec 2026) lists ads_read's allowed usage as ad performance data in dashboards and
+server-side web events; our use (comments on our own ads) is not on that list, and the comments video shows no ad comment
+(no ad was running), so the item was likely to be rejected.
+
+**Consequence.** Meta's IG Comment / IG Comment Replies references ask for ads_read (or ads_management) when the Page role
+comes through Business Manager — our system user — so comments on our own ads may not reach the app or may not be
+answerable. Comments on our posts and every DM are unaffected. Ad comments, if wanted later, are a separate request with
+its own recording.
+
+**Changed.** `docs/guest-hub/app-review/submission-prompt.md` (the item and its texts gone; the agent told not to add it),
+`final-notes.md` (§3, §4, §5), `review-items.md` (§2, §3), CLAUDE.md §14 S3. Nothing on Meta or in production changed;
+nothing submitted.
