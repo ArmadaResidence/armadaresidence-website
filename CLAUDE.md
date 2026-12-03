@@ -831,13 +831,17 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
 
 - **Prices per branch on «السوشيال» (Ahmed, 3 Dec 2026 in chat — DECISIONS.md 2026-12-03):** with no branch chosen the prices show while at least one branch's «إظهار الأسعار» is on (the dates and the branch asked); the chosen branch's own switch decides once it is known (`machine.ts → pricesShown`, the claims' `show_prices_by_branch`); branch units keep their own. A question / price comment records the engine's reason (`hub_comments.answer_reason`, shown in «التعليقات»); the lab runs a comment's private answer through the engine (`eval.ts → commentAnswerTurn`; an item's `context.show_prices`). Migration `20261203100000_guest_hub_social_prices`; checks `hub-social-check` K, `hub-comments-ui-check`, SQL `guest_hub_social_prices.sql`; `hub-bank-run.mjs --bank comments`.
 
+- **No test ever runs against production data (Ahmed, 3 Dec 2026 in chat):** an SQL test or any test fixture runs on a local
+  database (CI `server-checks.yml`, `supabase start`) or a preview branch with QA users — never on production, not even
+  inside a transaction that is rolled back or ended by an exception. Production gets read-only checks only. (On 3 Dec 2026
+  `guest_hub_unsend.sql` was run on production inside an aborted transaction — nothing kept, but against this rule.)
 - **Unsent messages (S13 — Ahmed, 3 Dec 2026 in chat; DECISIONS.md 2026-12-03 «Guest Hub S13»; the brief's «S12»):** an
   Instagram message the guest unsends (`message.is_deleted`; Messenger sends no such event) is matched by its mid on its
   channel and user (`public.hub_social_unsend`, service role); its text, translations, transcript and media are erased (the
   file deleted at once), a pending turn no longer answers it, its understanding and «لم أعرف الإجابة» excerpt erased; the
   thread keeps «سحب الضيف هذه الرسالة» with its time (`payload.unsent_at`); nothing is sent, no staff alert. A photo on the
   social channels goes to staff (shown in «المحادثات»; «الصور» OFF on «السوشيال»). App Review description v2:
-  `docs/guest-hub/app-review/final-notes.md` §6 (awaiting Ahmed's approval). Migration `20261203200000_guest_hub_unsend`;
+  `docs/guest-hub/app-review/final-notes.md` §6 (approved by Ahmed, 3 Dec 2026 in chat, with his three edits). Migration `20261203200000_guest_hub_unsend`;
   social-inbound v12 (rollback `--rollback eaf0de0 social-inbound`); checks `hub-social-check` L, SQL
   `guest_hub_unsend.sql`, `hub-inbox-ui-check`.
 

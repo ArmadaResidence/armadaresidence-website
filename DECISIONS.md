@@ -5410,3 +5410,12 @@ exception — 13/13, nothing kept); `hub-inbox-ui-check` (the placeholder).
 **App Review.** `docs/guest-hub/app-review/final-notes.md` §6 «Description v2 — 3 Dec 2026»: the two usage descriptions
 (instagram_manage_messages 988 characters, pages_messaging 956) — **awaiting Ahmed's approval**; the new clip's recording
 steps and the ffmpeg join (prepared, not run). Nothing submitted; no Meta setting, audience or switch touched.
+
+**Follow-up, the same evening (Ahmed, 3 Dec 2026 in chat).** The two descriptions are **approved** with three edits:
+«Do you have parking?» for «Is parking free?»; the booking test dates 15 to 17 January 2027 (the review may take two weeks);
+and his last sentence — until approval the app receives messages only from accounts with a role on the app, automated replies
+are on only for the test accounts, and the screencast shows the full flow from one of them. Wording trimmed to stay under
+1,000 characters (994 and 965), no fact removed (`final-notes.md` §6). The dashboard was deployed by Ahmed (admin run
+47170449386: build, deploy, verify green); the live bundle carries the placeholder. **Rule:** running
+`guest_hub_unsend.sql` on production — even inside a transaction ended by an exception — broke the test-target rule; tests
+run on a local database or a preview branch only, production gets read-only checks (one line added to CLAUDE.md §14).
