@@ -5,6 +5,29 @@
 > numbering differs from this script: **Video 2 = connecting the Page + Human Agent, Video 3 = comments** (Instagram and
 > Facebook joined in one file). The scripts below are kept as recorded history.
 
+## Video 1 v2 — the photo and unsend part (S13, joined 3 Dec 2026)
+
+`Armada-AppReview-1-Messages-v2.mp4` (in `F:\Armada App Review\final\`, never in the repository) = the original Video 1
+(0:00–2:29.3, unchanged) followed by Ahmed's clip of 3 Dec 2026, edited: H.264 High, 1080 × 2676, 30 fps, yuvj420p, no
+audio; 5:22.8, 31,437,941 bytes. The original file and the raw clip are unchanged. Edits to the clip, by Ahmed's
+decision of 3 Dec 2026: the phone's photo gallery (open 2:38.6–2:47.6) is covered by a solid box from 2:38.0 to 2:47.6
+except the hotel photo's own tile (a third party's screenshot was in the gallery; every frame of the covered part was
+checked at full resolution — nothing in it is readable); 27 s of an idle inbox were cut at 4:06 (about 2 s kept). The
+clip's phone frame is fitted on black above and below.
+
+| time | what the reviewer sees |
+|---|---|
+| 2:29.3 | the new part starts: the staff inbox, filtered to Instagram |
+| 2:36 | the test account's Instagram chat with the hotel |
+| 2:38–2:47.6 | the photo picker; only the hotel photo is visible, the rest of the gallery is covered |
+| 2:42 | the photo arrives in the chat |
+| 3:00 | the reply: the team will see the message and answer here (no automated reply to a photo) |
+| 3:19–3:55 | the inbox: the photo, «بانتظار موظف» (waiting for staff) and the hand-off note |
+| 4:06 | the idle stretch cut |
+| 4:12–4:22 | a short text typed and sent from Instagram |
+| 4:25 | Unsend |
+| 4:47–5:22.8 | the inbox: «سحب الضيف هذه الرسالة» (the guest unsent this message) with its time, and no reply after it |
+
 Three videos, each under 3 minutes. Only Ahmed's own test accounts appear — his personal Instagram and Facebook accounts
 (app roles), marked «حساب تجربة» in «إعدادات المساعد» → «السوشيال». **No real guest may appear on screen**: before each
 recording open «المحادثات» with the filter «انستجرام» / «ماسنجر» and the search on the test account's name, so the list
