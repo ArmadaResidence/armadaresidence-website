@@ -5247,3 +5247,39 @@ transaction ended by an exception — nothing kept, nothing sent): the options g
 `payment_received` without the check refused (`hub_template_unverified`); with it one queued row «مرحبًا سارة، / نؤكد استلام
 مبلغ 1810 ريال لحجزك رقم AR-20261201-QA01. / شكرًا لاختيارك أرمادا ريزيدنس.» marked verified; `request_follow_up` in English
 filled; from the branch's number, test.
+
+## 2026-12-03 — Guest Hub: prices per branch on «السوشيال»; the engine's reason on a comment (Ahmed, 3 Dec 2026 in chat)
+
+**What happened (read-only check of 3 Dec 2026).** On 30 Nov 2026 at 19:05 Riyadh Ahmed's Instagram test account commented
+«كم سعر الغرفة؟»; the public reply was the approved price text, but the private message was the hand-off notice and the
+comment went to «محوّل للفريق». Cause: «إظهار الأسعار» (settings `show_prices`) was off at Airport Road from 29 Nov 2026
+23:18 («قسم الحجوزات») to 30 Nov 2026 19:16 («أحمد محمد حلمي»), and «السوشيال» (no branch of its own) read both branches
+together (`hub_turn_claim` / `hub_eval_context`: airport-road AND shafa-road), so every price question there went to the team
+(`prices_hidden`) — the comment's private answer (one engine turn) included. Reproduced offline on the code live at the time
+(hub-agent v55): the same text, one model call, no compose. Not an open conversation or a staff reply. The DM of 17:45 that
+day went to the team for the same reason. The only `show_prices` changes of the 14 days before 3 Dec 2026 are those two.
+
+**Decided (Ahmed, 3 Dec 2026 in chat — the three points proposed after the check):**
+1. On «السوشيال» with no branch chosen, prices show while at least ONE branch shows them: the dates and the branch are asked;
+   the «الأسعار مخفية» check runs once the guest chooses a branch, on that branch only (a price question naming it, or the
+   booking's branch — handed to the team as soon as it is known). Branch units are unchanged (their own switch).
+2. The engine's reason for a question / price comment's private answer is recorded on the comment (`hub_comments.answer_reason`,
+   a code) and shown in «التعليقات» («سبب قرار المساعد في الرسالة الخاصة: …»).
+3. The lab runs a comment item's private answer through the real engine (as the worker does) and grades it (`answer`,
+   `answer_reason`); an item may set `context.show_prices` per branch.
+
+**Built.** Migration `20261203100000_guest_hub_social_prices` (generator `scripts/hub-social-prices-migration.mjs`): the claims
+add `show_prices_by_branch` (the stored map) beside the single value; `answer_reason` (check `^[a-z0-9_:-]{1,40}$`) written by
+`hub_comment_done`, listed by `hub_comments_list`; lab items c2-21 … c2-26 (comments — c2-15 / c2-16 already belonged to S2e)
+and s4-01, s4-02 (DMs), tagged `prices-per-branch`. No mode, licence, audience, switch or conversation touched. Code:
+`machine.ts → pricesShown` (every price check of the machine), `engine.ts` (`prices_by_branch` in the context; absent → as
+before), `eval.ts → commentAnswerTurn` (shared by the worker and the lab, returns the reason) and `pricesFor` (an item's
+`show_prices`), `comments.ts → labComment(…, answer)` / `gradeComment`, `comment-run.ts` (records the reason), the dashboard
+(`lib/comments.ts → answerReasonText`, `InboxComments.tsx`), `hub-bank-run.mjs --bank comments`. Engine mark e27.
+
+**Checks.** `hub-social-check` block K (FAST, 194); `hub-comments-ui-check` (238, the reason line); SQL
+`supabase/tests/guest_hub_social_prices.sql` (new) and the lab counts of `guest_hub_comments.sql` (22 c2 items) and
+`guest_hub_social.sql` (40 social items). Targeted real-model runs (local key; Ahmed's ceiling USD 2, estimate at the upper
+bound ≈ USD 1.10): the 11 comment cases of the bank with a private answer (c2-01 … c2-04, c2-14, c2-21 … c2-26) 11/11; s4-01,
+s4-02 2/2; the 18 social DM cases 16/18, the two misses (s2-01, s2-02) only for the bathroom card the local runner lacks — 2/2
+with the production card (`--cards`). Spend USD 0.34. No full branch lab (Ahmed's brief).

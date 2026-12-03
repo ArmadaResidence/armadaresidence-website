@@ -5,6 +5,8 @@
 // for the run, CLAUDE.md §12) with the LOCAL key of .env (read here, never printed). The conversations' model-written
 // replies are also graded for naturalness by claude-haiku-5-5 (short, natural, polite, MSA, nothing invented, no AI
 // wording) — the code grading (grade.ts) decides pass / fail; a naturalness failure is a failure too.
+// 3 Dec 2026: --bank comments — the comment cases of «السوشيال» (tests/hub-bank/comments-social.jsonl): the classifier, the plan and
+// a question / price comment's private answer through the real engine (eval.ts commentAnswerTurn), graded by comments.ts gradeComment.
 // H7b (15 Nov 2026): + the learning bank (tests/hub-bank/conversations-learn.jsonl): «تعلّم:», «امسح», a staff reply, the guest after.
 //   node scripts/hub-bank-run.mjs [--bank questions|conversations|learning|both] [--only c001,q014] [--unit airport-road] [--out <file>]
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +23,8 @@ import * as L from '../supabase/functions/_shared/hub/learn.ts';
 import { gradeStandby } from '../supabase/functions/_shared/hub/standby.ts';
 import { isDataDelete } from '../supabase/functions/_shared/hub/meta.ts';
 import { fixed } from '../supabase/functions/_shared/hub/copy.ts';
+import { commentAnswerTurn } from '../supabase/functions/_shared/hub/eval.ts';
+import { gradeComment, labComment } from '../supabase/functions/_shared/hub/comments.ts';
 
 const arg = (k) => {
   const i = process.argv.indexOf(k);
@@ -61,14 +65,15 @@ const PACKAGES = (() => {
 // item; --offers-from <id> — the offers of that packages-bank item for every item that carries none
 const EXTRA_CARDS = arg('--cards') ? JSON.parse(readFileSync(arg('--cards'), 'utf8')).filter((c) => !/^k-wifi-password/.test(c.id)) : [];
 const EXTRA_OFFERS = arg('--offers-from') ? (PACKAGES.find((x) => x.id === arg('--offers-from'))?.offers ?? []) : [];
-const items = [
+const COMMENTS = jsonl('tests/hub-bank/comments-social.jsonl');
+const items = (bank === 'comments' ? COMMENTS : [
   // q032 / q068 are retired on production (the Airport Road laundry, H6 pass 3)
   ...(['conversations', 'learning'].includes(bank) ? [] : engineItems().filter((q) => !['q032', 'q068'].includes(q.id))),
   ...(['questions', 'learning'].includes(bank) ? [] : [...CONV, ...STANDBY, ...FIX3, ...H10, ...PACKAGES]),
   ...(['questions', 'conversations'].includes(bank) ? [] : LEARN),
   // --extra <file.jsonl>: more single questions (e.g. the production bank's own items)
   ...(arg('--extra') ? readFileSync(arg('--extra'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).map((q) => ({ ...q, extra: true })) : []),
-].filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
+]).filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
 
 // the website's own public reads (anon, read-only)
 const anonRpc = async (fn, args) => {
@@ -431,7 +436,28 @@ async function learnOne(q) {
   return { id: q.id, unit: q.unit, bank: 'learning', pass: reasons.length === 0, reasons, steps };
 }
 
+/** 3 Dec 2026: one comment case — as the production lab runs it (hub-agent evalStep), with the context of the branch units */
+async function commentOne(q) {
+  const claim = claimFor({ ...q, messages: ['x'] });
+  const ctx = {
+    unit: { ...claim.unit, skills: [...claim.unit.skills, 'room_booking'] }, channel: claim.channel,
+    licences: Object.fromEntries(Object.entries(claim.licences).map(([k, v]) => [k, v === 'blocked' ? 'blocked' : 'auto'])),
+    topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday,
+  };
+  const deps = {
+    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: [] }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
+    content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
+  };
+  const r = await labComment(counted, MODELS.tag, { messages: q.messages, context: q.context ?? {} }, null,
+    (b, L, o) => commentAnswerTurn(ctx, b, L, o, deps, q.context ?? {}));
+  if (r.answer) guestMessages += 1;
+  const g = gradeComment(q.expect, r);
+  return { id: q.id, unit: 'social', bank: 'comments', pass: g.pass, reasons: g.reasons, nat: [],
+    steps: [{ guest: q.messages[0], kind: r.skip ? `skip:${r.skip}` : r.plan?.state ?? null, state: r.class, replies: r.answer?.text ? [r.answer.text] : [], reason: r.answer?.reason ?? null, guard: [] }] };
+}
+
 async function one(q) {
+  if (q.expect?.action === 'comment') return commentOne(q);
   if (q.kind === 'learn') return learnOne(q);
   if (q.kind === 'staff_chat') return staffOne(q);
   if (q.kind === 'team') return teamOne(q);
@@ -507,7 +533,7 @@ const sum = (bk, u) => {
   const r = results.filter((x) => x.bank === bk && (!u || x.unit === u));
   return `${r.filter((x) => x.pass).length}/${r.length}`;
 };
-console.log(`questions: airport-road ${sum('questions', 'airport-road')}, shafa-road ${sum('questions', 'shafa-road')} · conversations: airport-road ${sum('conversations', 'airport-road')}, shafa-road ${sum('conversations', 'shafa-road')}, social ${sum('conversations', 'social')} · learning ${sum('learning')} · $${spent.toFixed(3)}`);
+console.log(`questions: airport-road ${sum('questions', 'airport-road')}, shafa-road ${sum('questions', 'shafa-road')} · conversations: airport-road ${sum('conversations', 'airport-road')}, shafa-road ${sum('conversations', 'shafa-road')}, social ${sum('conversations', 'social')} · learning ${sum('learning')} · comments ${sum('comments')} · $${spent.toFixed(3)}`);
 console.log(`models: understand ${MODELS.understand}, compose ${MODELS.compose}, staff ${MODELS.staff ?? '—'} · guest engine $${guestSpent.toFixed(4)} for ${guestMessages} guest messages = $${(guestMessages ? guestSpent / guestMessages : 0).toFixed(5)} a guest message (cache reads as billed)`);
 const out = arg('--out');
 if (out) writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), spent_usd: Number(spent.toFixed(4)), models: MODELS, guest_spent_usd: Number(guestSpent.toFixed(5)), guest_messages: guestMessages, results }, null, 2));

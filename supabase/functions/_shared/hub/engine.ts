@@ -431,6 +431,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const ctx: Context = {
     unit_kind: unit.kind, unit_branch: unit.branch, skills: usableSkills(unit.skills ?? []), show_prices: showPrices,
     price_first: set.price_first === true,
+    // 3 Dec 2026: «إظهار الأسعار» per branch (machine.ts pricesShown — read by «السوشيال»); absent → the single value as before
+    prices_by_branch: set.show_prices_by_branch && typeof set.show_prices_by_branch === 'object' ? (set.show_prices_by_branch as Record<string, boolean>) : null,
     // S1: a booking on Instagram / Messenger asks the mobile number before the summary
     needs_phone: claim.channel?.provider === 'meta',
     instant_booking: set.instant_booking !== false,

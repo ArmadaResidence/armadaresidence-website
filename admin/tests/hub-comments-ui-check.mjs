@@ -42,7 +42,7 @@ const ROW = (n, o) => ({
 });
 const ROWS = [
   ROW(1, {}),
-  ROW(2, { kind: 'facebook', class: 'complaint', state: 'handed_off', body: 'Nobody answered the phone', language: 'en', public_body: 'We are sorry.', private_body: null, private_status: null, can_private: true, is_ad: true }),
+  ROW(2, { kind: 'facebook', class: 'complaint', state: 'handed_off', body: 'Nobody answered the phone', language: 'en', public_body: 'We are sorry.', private_body: null, private_status: null, can_private: true, is_ad: true, answer_reason: 'prices_hidden' }),
   ROW(3, { class: 'spam', state: 'review', body: 'متابعين مجانا', public_body: null, public_status: null, private_body: null, private_status: null, can_public: true, can_private: true, tester: false }),
 ];
 const LIST = { rows: [], more: false, counts: { waiting: 0, assistant: 0, drafts: 0, all: 0, closed: 0 }, units: [], timers: { amber: 5, red: 15, escalate: 30, human_close_hours: 72 }, inbox_on: true, can_edit: true };
@@ -167,6 +167,9 @@ for (const role of ['admin', 'management']) {
         `${tag}: a row shows the type, the state, our public reply and the private message`);
       check(await page.locator(`[data-comment="${id(1)}"] [data-post-link]`).getAttribute('href') === 'https://www.instagram.com/p/qa/', `${tag}: the post's link`);
       check(await page.locator(`[data-comment="${id(2)}"] [data-ad]`).count() === 1, `${tag}: an ad comment is marked «إعلان»`);
+      // 3 Dec 2026: why the assistant's private answer handed it off (hub_comments.answer_reason), and nothing on a row without one
+      check(/سبب قرار المساعد في الرسالة الخاصة: «إظهار الأسعار» متوقف لهذا الفرع/.test(await page.locator(`[data-comment="${id(2)}"] [data-answer-reason]`).innerText().catch(() => ''))
+        && await page.locator(`[data-comment="${id(1)}"] [data-answer-reason]`).count() === 0, `${tag}: the engine's reason under a handed-off comment`);
       check(await page.locator(`[data-comment="${id(1)}"] [data-action="reply-public"]`).count() === 0 && await page.locator(`[data-comment="${id(2)}"] [data-action="reply-private"]`).count() === 1,
         `${tag}: «رد علني» / «رسالة خاصة» only where the server allows them`);
       check(await page.locator('[data-action="comment-tester"]').count() === (sys ? 3 : 0), `${tag}: «حساب تجربة» for the system admin only`);

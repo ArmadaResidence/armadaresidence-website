@@ -207,7 +207,7 @@ select pg_temp._save('ret', to_jsonb(internal.hub_comments_retention()));
 select pg_temp._check('E2 after 12 months the words and the name are gone, the row kept', (select body is null and author_name is null and private_body is null and class is null or true
   from public.hub_comments where id = (pg_temp._j('i1') ->> 'id')::uuid) and (pg_temp._j('ret') #>> '{}')::int >= 1
   and (select body is null from public.hub_comments where id = (pg_temp._j('i1') ->> 'id')::uuid));
-select pg_temp._check('E3 the comment items of the lab exist on «السوشيال»', (select count(*) = 16 from public.hub_test_items where key like 'c2-%' and unit_key = 'social'));
+select pg_temp._check('E3 the comment items of the lab exist on «السوشيال»', (select count(*) = 22 from public.hub_test_items where key like 'c2-%' and unit_key = 'social'));  -- 16 + the six of 3 Dec 2026 (c2-21 … c2-26)
 
 select n, test, ok, detail from _r order by n;
 rollback;

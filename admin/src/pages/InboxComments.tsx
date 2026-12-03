@@ -9,7 +9,7 @@ import { useSearchParams } from 'react-router-dom';
 import { riyadhDateTime } from '../lib/format';
 import { CancelButton, ErrorBox, Loading, Modal, Spinner, useToast } from '../components/ui';
 import {
-  CLASS_LABELS, FILTERS, KIND_LABELS, SKIP_LABELS, STATE_LABELS, commentError, listComments, publicProblem, reply, review, setTester,
+  CLASS_LABELS, FILTERS, KIND_LABELS, SKIP_LABELS, STATE_LABELS, answerReasonText, commentError, listComments, publicProblem, reply, review, setTester,
   type CommentList, type CommentRow,
 } from '../lib/comments';
 
@@ -113,6 +113,7 @@ export function CommentsTab() {
                   </div>
                   <p className="text-sm break-words"><span className="font-bold" dir="auto">{r.author_name ?? 'حساب بلا اسم'}</span>: <span dir="auto">{r.body ?? '—'}</span></p>
                   {r.skip_reason && <p className="text-xs text-ink-muted" data-skip>{SKIP_LABELS[r.skip_reason] ?? r.skip_reason}</p>}
+                  {answerReasonText(r) && <p className="text-xs text-ink-muted" data-answer-reason={r.answer_reason ?? ''}>{answerReasonText(r)}</p>}
                   {r.public_body && (
                     <p className="text-sm border-s-2 border-bronze ps-2" data-public>
                       <span className="text-xs text-ink-muted">ردنا العام{r.public_status === 'test' ? ' (تجربة — لم يُنشر)' : r.public_status === 'failed' ? ` — ${commentError(r.public_error)}` : ''}: </span>

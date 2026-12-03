@@ -39,7 +39,7 @@ import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed } from '../_shared/hub/copy.ts';
-import { claimOf, engineVersion, freshState, runItem } from '../_shared/hub/eval.ts';
+import { claimOf, commentAnswerTurn, engineVersion, freshState, runItem } from '../_shared/hub/eval.ts';
 import { grade, type Item } from '../_shared/hub/grade.ts';
 import { runReplyJobs, runTeachJobs } from '../_shared/hub/learn-run.ts';
 import { drainStaff } from '../_shared/hub/staff-send.ts';
@@ -465,17 +465,20 @@ async function evalStep(model: ModelFn, deadline: number): Promise<number> {
         // S2: a comment item of «السوشيال» — the code rules, the classifier and the plan (nothing posted), graded by code
         if ((item.expect as Json)?.action === 'comment') {
           const m = String(ctx.settings?.models?.tag ?? 'claude-sonnet-5-5');
-          const r0 = await labComment(model, m, item, null);
+          // 3 Dec 2026: a question / price comment's private answer through the real engine (the item's show_prices applied)
+          const r0 = await labComment(model, m, item, null, (b, L, o) => commentAnswerTurn(ctx, b, L, o, deps(model), item.context ?? {}));
           const g = gradeComment(item.expect as unknown as CommentExpect, r0);
           const res = r0.result;
           await rpc('hub_eval_finish', {
             p_result: r.result_id,
-            p: { status: g.pass ? 'pass' : 'fail', reasons: g.reasons, replies: [],
+            p: { status: g.pass ? 'pass' : 'fail', reasons: g.reasons, replies: r0.answer?.text ? [r0.answer.text] : [],
                  outcome: { kind: 'comment', state: r0.plan?.state ?? (r0.skip ? 'skipped' : null), reason: r0.skip ?? r0.plan?.reason ?? null, transitions: [], topics: [],
                             card_keys: [], faq_keys: [], guard_refusals: [], expected: 'comment', engine: ver, class: r0.class,
-                            plan: r0.plan ? { public: !!r0.plan.public, private: !!r0.plan.private, handoff: r0.plan.handoff } : null },
-                 models: res ? [{ layer: 'tag', model: m, input_tokens: res.input_tokens, output_tokens: res.output_tokens, latency_ms: res.latency_ms, ok: res.ok,
-                                  ...(res.error ? { error: res.error } : {}), cost_usd: costOf(ctx.settings?.prices, m, res.input_tokens, res.output_tokens) }] : [] },
+                            plan: r0.plan ? { public: !!r0.plan.public, private: !!r0.plan.private, handoff: r0.plan.handoff } : null,
+                            answer: r0.answer ? { handoff: r0.answer.handoff, reason: r0.answer.reason, state: r0.answer.state } : null },
+                 models: [...(res ? [{ layer: 'tag', model: m, input_tokens: res.input_tokens, output_tokens: res.output_tokens, latency_ms: res.latency_ms, ok: res.ok,
+                                  ...(res.error ? { error: res.error } : {}), cost_usd: costOf(ctx.settings?.prices, m, res.input_tokens, res.output_tokens) }] : []),
+                          ...((r0.answer?.models ?? []) as Json[]).map((x) => ({ ...x, ok: true, latency_ms: 0, cost_usd: costOf(ctx.settings?.prices, x.model, x.input_tokens, x.output_tokens) }))] },
           });
           done++;
           return;
@@ -636,19 +639,10 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   return outcome.finish.status;
 }
 
-/** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer — ONE turn of
- *  the real engine on «السوشيال» in test mode (nothing stored, nothing sent; the calls counted on the comment), the text
- *  messages joined; another language → the English third-language notice and the team (§5.6) */
-const commentAnswer = (unitKey: string, model: ModelFn) => async (body: string, L: 'ar' | 'en', other: boolean) => {
-  if (other) return { text: fixed('third_language', 'en'), handoff: true, models: [] };
-  const ctx = await rpc<Json>('hub_eval_context', { p_unit: unitKey });
-  const out = await runTurn(claimOf(ctx, { key: 'comment', language: L, context: {} }, body, freshState(), null, 0), deps(model));
-  const f = out.finish;
-  const models = f.models.map((m) => ({ layer: m.layer, model: m.model, input_tokens: m.input_tokens, output_tokens: m.output_tokens }));
-  if (f.reason === 'third_language') return { text: fixed('third_language', 'en'), handoff: true, models };
-  const text = f.messages.map((m) => String(m.body ?? '').trim()).filter(Boolean).join('\n\n');
-  return { text: text || null, handoff: f.state === 'human', models, error: text ? null : (f.status === 'failed' ? 'engine' : 'empty') };
-};
+/** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer (eval.ts
+ *  commentAnswerTurn — one turn of the real engine on «السوشيال» in test mode; the calls counted on the comment) */
+const commentAnswer = (unitKey: string, model: ModelFn) => async (body: string, L: 'ar' | 'en', other: boolean) =>
+  commentAnswerTurn(other ? {} : await rpc<Json>('hub_eval_context', { p_unit: unitKey }), body, L, other, deps(model));
 
 /** S2: one comment through the worker (comment-run.ts) */
 const comment = (id: string, model: ModelFn) => runComment(id, { rpc: (n, a) => rpc(n, a), model, token: (page) => metaPageToken(Deno.env.get('META_PAGE_TOKEN'), page),

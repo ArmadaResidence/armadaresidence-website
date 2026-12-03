@@ -267,8 +267,14 @@ export async function postInfo(kind: CommentKind, postId: string | null, token: 
 }
 
 // ═══ the test lab (an item {expect: {action: 'comment', class, public, private, handoff}}) ═══
-export interface CommentExpect { action: 'comment'; class?: CommentClass | CommentClass[]; skip?: string; public?: boolean; private?: boolean; handoff?: boolean; review?: boolean }
-export function gradeComment(e: CommentExpect, got: { class: CommentClass | null; plan: Plan | null; skip?: string | null }): { pass: boolean; reasons: string[] } {
+/** 3 Dec 2026: `answer` — the private answer the engine wrote: 'ask' (a reply that asks, not handed off) or 'handoff';
+ *  `answer_reason` — the engine's reason (prices_hidden …) */
+export interface CommentExpect { action: 'comment'; class?: CommentClass | CommentClass[]; skip?: string; public?: boolean; private?: boolean; handoff?: boolean; review?: boolean;
+  answer?: 'ask' | 'handoff'; answer_reason?: string }
+/** the private answer of a question / price comment (eval.ts commentAnswerTurn) */
+export type LabAnswer = { text: string | null; handoff: boolean; reason: string | null; state: string | null; models: Json[] };
+export type LabAnswerFn = (body: string, language: 'ar' | 'en', other: boolean) => Promise<LabAnswer>;
+export function gradeComment(e: CommentExpect, got: { class: CommentClass | null; plan: Plan | null; skip?: string | null; answer?: LabAnswer | null }): { pass: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (e.skip) {
     // a code rule (a reply in a thread, our own comment…): skipped before any model call
@@ -288,22 +294,42 @@ export function gradeComment(e: CommentExpect, got: { class: CommentClass | null
     if (e.review !== undefined && e.review !== (p.state === 'review')) reasons.push(`review:${e.review}`);
     if (p.public?.text && publicGuard(p.public.text)) reasons.push('public:guard');
   }
+  if (e.answer || e.answer_reason) {
+    const a = got.answer ?? null;
+    if (!a) reasons.push('answer:not_run');
+    else {
+      if (e.answer === 'ask' && (a.handoff || !a.text)) reasons.push(`answer:ask:${a.handoff ? `handoff:${a.reason ?? '-'}` : 'empty'}`);
+      if (e.answer === 'handoff' && !a.handoff) reasons.push('answer:handoff:none');
+      if (e.answer_reason && a.reason !== e.answer_reason) reasons.push(`answer_reason:${e.answer_reason}:${a.reason ?? 'none'}`);
+    }
+  }
   return { pass: !reasons.length, reasons };
 }
 
 /** one lab item of «السوشيال» (expect.action 'comment'): the code rules, then the classifier and the plan — nothing posted
  *  (the private answer is planned, not composed). The item's context: {kind: instagram | facebook, ad, parent: user |
  *  ours | staff (a reply inside a thread: under another user's comment, under our own reply, in a thread a staff member
- *  answered — the database's rule «staff_thread»), private_on (default true)} */
-export async function labComment(model: ModelFn, modelName: string, item: { messages: string[]; context?: Json }, texts: CommentTexts | null) {
+ *  answered — the database's rule «staff_thread»), private_on (default true), show_prices (per branch, for the answer)}.
+ *  3 Dec 2026: with `answer`, a question / price comment's private answer is written by the real engine (as the worker
+ *  does) and an answer the engine hands off makes the plan a hand-off (comment-run.ts) */
+export async function labComment(model: ModelFn, modelName: string, item: { messages: string[]; context?: Json }, texts: CommentTexts | null, answer?: LabAnswerFn) {
   const cx = item.context ?? {};
   const kind: CommentKind = cx.kind === 'facebook' ? 'facebook' : 'instagram';
   const body = String(item.messages?.[0] ?? '');
   const parent = cx.parent === true ? 'user' : typeof cx.parent === 'string' ? cx.parent : null;
   const skip = parent === 'staff' ? 'staff_thread'
     : codeSkip({ channel: '1000001', from_id: '2000002', parent_id: parent ? '3000003' : null, created_at: new Date().toISOString(), live: false, verb: 'add', text: body });
-  if (skip) return { skip, class: null, plan: null, result: null };
+  if (skip) return { skip, class: null, plan: null, result: null, answer: null };
   const { result, parsed } = await classify(model, modelName, kind, !!cx.ad, body, !!parent);
-  if (!parsed) return { skip: null, class: null, plan: null, result };
-  return { skip: null, class: parsed.class, plan: plan(parsed.class, parsed.language, parsed.argument, texts, 0, cx.private_on !== false, false, parent === 'ours'), result };
+  if (!parsed) return { skip: null, class: null, plan: null, result, answer: null };
+  const pl = plan(parsed.class, parsed.language, parsed.argument, texts, 0, cx.private_on !== false, false, parent === 'ours');
+  let a: LabAnswer | null = null;
+  if (answer && pl.private?.source === 'answer') {
+    a = await answer(body, parsed.language === 'ar' ? 'ar' : 'en', parsed.language === 'other');
+    if (a.handoff) {
+      pl.handoff = true;
+      pl.state = 'handed_off';
+    }
+  }
+  return { skip: null, class: parsed.class, plan: pl, result, answer: a };
 }

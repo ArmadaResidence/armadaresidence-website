@@ -170,6 +170,8 @@ export interface Context {
   unit_branch: string;
   skills: string[];
   show_prices: boolean;
+  /** 3 Dec 2026: «إظهار الأسعار» per branch (settings show_prices), read by «السوشيال» — see pricesShown */
+  prices_by_branch?: Record<string, boolean> | null;
   /** H8: the branch's «الحجز الفوري» switch — off keeps the booking link of copy.md §4.0 as the fallback */
   instant_booking?: boolean;
   window_open: boolean;
@@ -277,6 +279,19 @@ export function replyLicence(topics: string[], licences: Record<string, string>)
 }
 
 const isAssistant = (s: State) => ASSISTANT_STATES.includes(s);
+
+/** «إظهار الأسعار» for this answer (3 Dec 2026 — DECISIONS.md 2026-12-03 «Guest Hub: prices per branch on «السوشيال»»).
+ *  A branch or dining unit keeps its own switch (ctx.show_prices). «السوشيال» (no branch of its own) reads the branch the
+ *  guest chose — or the conversation's —, and while none is chosen yet the prices show when at least one branch shows
+ *  them (the branch is asked next and checked then); on 30 Nov 2026 one branch switched off sent every price question of
+ *  «السوشيال» to the team */
+export function pricesShown(ctx: Pick<Context, 'unit_kind' | 'show_prices' | 'prices_by_branch'>, branch?: unknown): boolean {
+  const m = ctx.prices_by_branch;
+  if (ctx.unit_kind !== 'brand' || !m || typeof m !== 'object') return ctx.show_prices;
+  if (branch === 'airport-road' || branch === 'shafa-road') return m[branch] === true;
+  return m['airport-road'] === true || m['shafa-road'] === true;
+}
+const oneBranch = (b: unknown): string | null => (b === 'airport-road' || b === 'shafa-road' ? b : null);
 type Note = { intent: string; slots: Record<string, unknown>; stopped: string };
 const handoff = (reason: string, notice: NoticeKey | null, note: Note, priority?: 'high'): Action => ({ type: 'handoff', reason, notice, note, ...(priority ? { priority } : {}) });
 
@@ -812,7 +827,7 @@ function decideCore(input: DecideInput): Decision {
     // H9 fix 3 (Ahmed, 17 Nov 2026): a room price only for dates — the dates and the guests asked, then the real total of
     // those nights from the website's engine (quote_stay, the room cards); never «يبدأ من» or a lowest price. A hidden
     // price → the reception (T9b)
-    if (!ctx.show_prices) return H('prices_hidden', 'handoff', 'price_question');
+    if (!pricesShown(ctx, oneBranch(u.branch) ?? ctx.unit_branch)) return H('prices_hidden', 'handoff', 'price_question');
     return stayIntent(input, state, t, out, u, { price: true });
   }
 
@@ -1066,10 +1081,10 @@ function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, c
 /** «السعر أولًا» (Ahmed, 27 Nov 2026): the first room-price question of a stay without its dates, on a branch whose prices
  *  show, while the switch is on — once per draft (a second price question gets price_needs_dates, as before) */
 function priceFirst(opts: StayOpts, prev: Record<string, unknown>, fields: Record<string, unknown>, missing: string[], ctx: Context): Action | null {
-  if (!opts.price || !ctx.price_first || !ctx.show_prices || prev._from_sent || Number(prev._price_asks ?? 0) >= 1) return null;
+  if (!opts.price || !ctx.price_first || prev._from_sent || Number(prev._price_asks ?? 0) >= 1) return null;
   if (!missing.includes('dates')) return null;
   const b = fields.branch;
-  return b === 'airport-road' || b === 'shafa-road' ? { type: 'price_from', branch: b } : null;
+  return (b === 'airport-road' || b === 'shafa-road') && pricesShown(ctx, b) ? { type: 'price_from', branch: b } : null;
 }
 
 /** the four date quick replies of «السعر أولًا» (hubt:tonight · tomorrow · weekend · other) → the stay's dates in Riyadh;
@@ -1112,6 +1127,11 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   const topics = u ? answerTopics(u).filter((k) => !filled.has(k)) : [];
   const asks = !!u && topics.length > 0 && (u.intents.some((i) => QUESTION_ONLY.includes(i)) || state === 'new' || state === 'inquiry');
   const first: Action[] = asks ? [{ type: 'answer', topics, intents: u!.intents, branch: u!.branch, mixed: true, nogap: true }] : [];
+  // 3 Dec 2026: on «السوشيال» the branch's own «إظهار الأسعار», checked as soon as the branch is known
+  if (ctx.unit_kind === 'brand' && oneBranch(fields.branch) && !pricesShown(ctx, fields.branch)) {
+    t.push('T9b');
+    return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
+  }
   const missing = bookingMissing(fields, ctx.unit_kind);
   if (missing.length) {
     t.push('T8');
@@ -1127,7 +1147,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     }
     return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: askGroup(missing) }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
   }
-  if (!ctx.show_prices) {
+  if (!pricesShown(ctx, fields.branch)) {
     t.push('T9b');
     return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
   }
@@ -1187,6 +1207,11 @@ function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Un
   const asks = !!u && topics.length > 0;
   if (state === 'new') t.push('T3');
   else if (state === 'inquiry') t.push('T7');
+  // 3 Dec 2026: on «السوشيال» the branch's own «إظهار الأسعار», checked as soon as the branch is known
+  if (ctx.unit_kind === 'brand' && oneBranch(fields.branch) && !pricesShown(ctx, fields.branch)) {
+    t.push('T9b');
+    return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
+  }
   if (missing.length) {
     t.push('T8');
     const pf = priceFirst(opts, prev, fields, missing, ctx);
@@ -1201,7 +1226,7 @@ function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Un
     const a: Action = asks ? { type: 'answer', topics, intents: u!.intents, branch: u!.branch, mixed: true } : { type: 'ask', slots: missing };
     return out({ next: 'collecting', actions: asks ? [a, { type: 'ask', slots: missing }] : [a], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
   }
-  if (!ctx.show_prices) {
+  if (!pricesShown(ctx, fields.branch)) {
     t.push('T9b');
     return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
   }

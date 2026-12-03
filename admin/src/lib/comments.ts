@@ -14,6 +14,8 @@ export interface CommentRow {
   private_body: string | null; private_status: 'sent' | 'failed' | 'test' | null; private_error: string | null; private_at: string | null;
   conversation_id: string | null; commented_at: string; received_at: string; done_at: string | null; reviewed_at: string | null; staff_answered_at: string | null;
   can_private: boolean; can_public: boolean;
+  /** 3 Dec 2026: the engine's reason for the private answer (a code; absent before the migration) */
+  answer_reason?: string | null;
 }
 export interface CommentList { rows: CommentRow[]; counts: { needs_review: number; handed_off: number; all: number }; can_edit: boolean; system_admin: boolean }
 export interface CommentSettings {
@@ -37,6 +39,16 @@ export const SKIP_LABELS: Record<string, string> = {
   switch_off: 'التعليقات متوقفة لهذا الحساب', unit_off: 'وحدة «السوشيال» متوقفة', not_tester: 'ليس حساب تجربة', staff_answered: 'رد عليه أحد الفريق',
   argument: 'نقاش بين المعلّقين', other: 'لا يحتاج ردًا', language: 'لغة أخرى بلا رسالة خاصة', spam: 'مزعج أو مسيء', unclear: 'لم يُفهم التعليق', model_error: 'تعذّر تصنيف التعليق',
 };
+/** 3 Dec 2026: why the assistant's private answer was what it was (hub_comments.answer_reason — the engine's reason) */
+export const ANSWER_REASON_LABELS: Record<string, string> = {
+  prices_hidden: '«إظهار الأسعار» متوقف لهذا الفرع', human_request: 'طلب التحدث مع موظف', third_language: 'لغة أخرى', complaint: 'شكوى',
+  payment: 'سؤال عن الدفع', no_source: 'لا مصدر للإجابة', failed_understanding: 'لم يُفهم السؤال', unclear: 'لم يُفهم السؤال',
+  always_handoff: 'موضوع للفريق دائمًا', model_error: 'تعذّر الوصول إلى النموذج', api_credit: 'المساعد متوقف مؤقتًا', staff_request: 'طلب خدمة من الفريق',
+  booking_change: 'تعديل أو إلغاء حجز', handoff: 'حوّله المساعد للفريق',
+};
+/** the line under a comment: why the assistant handed it off, or what it answered for (null = nothing to say) */
+export const answerReasonText = (r: Pick<CommentRow, 'answer_reason'>): string | null =>
+  r.answer_reason ? `سبب قرار المساعد في الرسالة الخاصة: ${ANSWER_REASON_LABELS[r.answer_reason] ?? r.answer_reason}` : null;
 export const FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'الكل' },
   { value: 'needs_review', label: 'تعليقات تحتاج مراجعة' },

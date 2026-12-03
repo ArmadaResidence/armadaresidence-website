@@ -16,7 +16,7 @@ type Json = any;
 export type Rpc = <T = Json>(name: string, args: Record<string, unknown>) => Promise<T>;
 /** the assistant's answer to a comment, for the private message (hub-agent: the engine on «السوشيال», nothing stored).
  *  `other` = the comment is in another language (the answer in English — SOCIAL-SPEC §5.6) */
-export type CommentAnswer = (body: string, language: 'ar' | 'en', other: boolean) => Promise<{ text: string | null; handoff: boolean; models: Json[]; error?: string | null }>;
+export type CommentAnswer = (body: string, language: 'ar' | 'en', other: boolean) => Promise<{ text: string | null; handoff: boolean; models: Json[]; reason?: string | null; error?: string | null }>;
 
 /** the commenter's DM: their PSID / IGSID from the private reply's answer → the same identity and conversation as a DM */
 export async function openDm(rpc: Rpc, kind: CommentKind, channelAddress: string, recipient: string, comment: Json, privateText: string, messageId: string | null, language: 'ar' | 'en', test: boolean): Promise<string | null> {
@@ -67,8 +67,11 @@ export async function runComment(id: string, deps: { rpc: Rpc; model: ModelFn; t
       pl.private.text = null;
       done.private_error = c.budget?.capped || c.budget?.unset ? 'budget' : 'no_answer';
     } else {
-      const a = await deps.answer(String(cm.body ?? ''), L, parsed.language === 'other').catch(() => ({ text: null, handoff: false, models: [], error: 'engine' }));
+      const a = await deps.answer(String(cm.body ?? ''), L, parsed.language === 'other').catch(() => ({ text: null, handoff: false, models: [], reason: null, error: 'engine' }));
       done.models = a.models ?? [];
+      // 3 Dec 2026: why the engine answered as it did (prices_hidden, human_request …), shown in «التعليقات» — a code, never words
+      const why = a.reason ? String(a.reason) : a.handoff ? 'handoff' : null;
+      if (why && /^[a-z0-9_:-]{1,40}$/.test(why)) done.answer_reason = why;
       pl.private.text = a.text ? String(a.text).slice(0, 1000) : null;
       if (!a.text) done.private_error = a.error ?? 'no_answer';
       if (a.handoff && pl.state !== 'test') {

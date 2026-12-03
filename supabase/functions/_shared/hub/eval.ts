@@ -11,6 +11,7 @@ import { IMAGE_CATEGORIES, SENSITIVE, type ImageCategory, type TranscribeResult,
 import { outcomeKind, type Item, type Outcome, type StepOutcome } from './grade.ts';
 import type { ModelFn } from './model.ts';
 import text from './text.generated.json' with { type: 'json' };
+import { fixed } from './copy.ts';
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -18,8 +19,8 @@ type Json = any;
 /** the engine's version a run is judged with: the instructions of prompts.md and copy.md as loaded, + this module */
 export async function engineVersion(): Promise<string> {
   // the leading code marks a change of the engine's code that the texts do not show: e2 = the H6 gaps (mixed messages,
-  // the room-only «يبدأ من», the guard's phones, emails and first person); e3 = H6 pass 3 (replyLicence; the workspace usage limit read as the credit); e4 = H6 pass 5 (the natural-conversation policy: kinds, chat / clarify / redirect, the booking conversation, no drafts in «يرد تلقائيًا»); e5 = no second quote when nothing it depends on changed; the guard graded per turn; e6 = H6c «بانتظار موظف» / «مع موظف» and the alert line; e7 = H7 voice notes and images; e8 = H8 booking in the chat (cards, summary, book); e9 = H9 the departure check's answers; e10 = H9 fix 3 (dates in code with Hijri, prices only by date, corrections, frustration, reply rules, Sonnet understanding with its lists cached); e11 = H10 (chat bookings as requests, the context of what was sent and the bookings, payment to the team, no repetition, the notice once, alternatives); e12 = H10b (the cards filtered by the adults only, the named type first); e13 = the H10 lab's fixes (the guest's own counts, the payment rule narrowed, discount words, «لماذا أُلغي؟» before a complaint); e14 = «باقات بسعر خاص» (the packages offer as a source, the package order collected and handed to reception, the 24-hour notice); e15 = the package order's branch defaults to the number's, another branch's order handed to that branch; e16 = the package lead time is one day (today → reception, «لنفس اليوم»; no 24-hour notice); e17 = H11 (the unsupported message, dates from the guest's own words, the waiting request, the extension's date, a change to an existing booking, «غرفتين وصالة», switched-off types, the 2-minute dedupe, the summary not resent, photos, the invented reference); e18 = the H11 lab's fixes (an extension with its length hands off at once, the packages no discount, the Shafa Road room phones to the team, the reception extension a branch-only card, «لم يتوفر لدينا ما يؤكده»); e19 = H11c (reception 0 from the room phone at both branches; only an unknown department's extension to the team); e20 = S1 / S1c (the brand unit «السوشيال»: the branch question, the mobile number, every branch's offers, its quick replies; the notice of an episode that never had one); e21 = S2 (the comment items of the lab: the code rules, the classifier, the plan; on «السوشيال» a both-branches card naming the guest's word answers for both, its branch «both»); e22 = S2e (the guest's own words rank the cards inside a topic; the comment items' threads and private answers); e23 = S2f (the dialect word named in the retry and recorded; never echo the guest's dialect); e24 = S3 (on «السوشيال» the hand-off and booking-request lines are their social twins — the social team, never reception); e25 = 30 Nov 2026 (today's weekday is today unless «الجاي» / "next"; «الليلة» / "now" between 00:00 and 06:00 asked; relative dates confirmed with the nights; the NOW line to the models) — bump it with any such change
-  const data = new TextEncoder().encode(`e26|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}`);
+  // the room-only «يبدأ من», the guard's phones, emails and first person); e3 = H6 pass 3 (replyLicence; the workspace usage limit read as the credit); e4 = H6 pass 5 (the natural-conversation policy: kinds, chat / clarify / redirect, the booking conversation, no drafts in «يرد تلقائيًا»); e5 = no second quote when nothing it depends on changed; the guard graded per turn; e6 = H6c «بانتظار موظف» / «مع موظف» and the alert line; e7 = H7 voice notes and images; e8 = H8 booking in the chat (cards, summary, book); e9 = H9 the departure check's answers; e10 = H9 fix 3 (dates in code with Hijri, prices only by date, corrections, frustration, reply rules, Sonnet understanding with its lists cached); e11 = H10 (chat bookings as requests, the context of what was sent and the bookings, payment to the team, no repetition, the notice once, alternatives); e12 = H10b (the cards filtered by the adults only, the named type first); e13 = the H10 lab's fixes (the guest's own counts, the payment rule narrowed, discount words, «لماذا أُلغي؟» before a complaint); e14 = «باقات بسعر خاص» (the packages offer as a source, the package order collected and handed to reception, the 24-hour notice); e15 = the package order's branch defaults to the number's, another branch's order handed to that branch; e16 = the package lead time is one day (today → reception, «لنفس اليوم»; no 24-hour notice); e17 = H11 (the unsupported message, dates from the guest's own words, the waiting request, the extension's date, a change to an existing booking, «غرفتين وصالة», switched-off types, the 2-minute dedupe, the summary not resent, photos, the invented reference); e18 = the H11 lab's fixes (an extension with its length hands off at once, the packages no discount, the Shafa Road room phones to the team, the reception extension a branch-only card, «لم يتوفر لدينا ما يؤكده»); e19 = H11c (reception 0 from the room phone at both branches; only an unknown department's extension to the team); e20 = S1 / S1c (the brand unit «السوشيال»: the branch question, the mobile number, every branch's offers, its quick replies; the notice of an episode that never had one); e21 = S2 (the comment items of the lab: the code rules, the classifier, the plan; on «السوشيال» a both-branches card naming the guest's word answers for both, its branch «both»); e22 = S2e (the guest's own words rank the cards inside a topic; the comment items' threads and private answers); e23 = S2f (the dialect word named in the retry and recorded; never echo the guest's dialect); e24 = S3 (on «السوشيال» the hand-off and booking-request lines are their social twins — the social team, never reception); e25 = 30 Nov 2026 (today's weekday is today unless «الجاي» / "next"; «الليلة» / "now" between 00:00 and 06:00 asked; relative dates confirmed with the nights; the NOW line to the models); e27 = 3 Dec 2026 («إظهار الأسعار» per branch on «السوشيال»: no branch chosen → the prices show while one branch shows them; the chosen branch's own switch; a comment item's private answer through the engine) — bump it with any such change
+  const data = new TextEncoder().encode(`e27|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}`);
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return `h6-${[...h.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
@@ -203,12 +204,39 @@ export function claimOf(ctx: Json, item: Pick<Item, 'key' | 'language' | 'contex
     staff_departure_q: st.staff_at !== null && st.clock - st.staff_at <= 3 * 3_600_000 && DEPARTURE_Q.test(String([...st.history].reverse().find((h) => h.author === 'staff')?.body ?? '')),
     licences: ctx.licences ?? {},
     topics: ctx.topics ?? [],
-    settings: ctx.settings ?? {},
+    settings: pricesFor(ctx.settings ?? {}, c.show_prices, ctx.unit?.branch ?? null),
     forbidden: ctx.forbidden ?? [],
     rate: { phone_hour: 0, replies_hour: 0, repeated: false, phone_max: 30, replies_max: 20 },
     budget: { api_credit: false },
     today: ctx.today,
   };
+}
+
+/** 3 Dec 2026: a bank item's «إظهار الأسعار» per branch (context.show_prices {"airport-road": false, …}) over the settings it
+ *  runs with — the single show_prices as hub_turn_claim reads it (a branch unit its own, «السوشيال» both together) */
+export function pricesFor(set: Json, over: unknown, unitBranch: string | null): Json {
+  if (!over || typeof over !== 'object') return set;
+  const base = set.show_prices_by_branch && typeof set.show_prices_by_branch === 'object' ? set.show_prices_by_branch
+    : { 'airport-road': set.show_prices !== false, 'shafa-road': set.show_prices !== false };
+  const by: Record<string, boolean> = { ...base, ...(over as Record<string, boolean>) };
+  return { ...set, show_prices_by_branch: by, show_prices: unitBranch ? by[unitBranch] === true : by['airport-road'] === true && by['shafa-road'] === true };
+}
+
+export type CommentAnswerResult = { text: string | null; handoff: boolean; models: Json[]; reason: string | null; state: string | null; error?: string | null };
+/** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer — ONE turn of
+ *  the real engine on «السوشيال» in test mode (nothing stored, nothing sent), the text messages joined; another language →
+ *  the English third-language notice and the team (§5.6). 3 Dec 2026: shared by the worker (hub-agent) and the lab's
+ *  comment items (the item's context — show_prices — applied); the engine's reason returned, recorded on the comment */
+export async function commentAnswerTurn(ctx: Json, body: string, L: 'ar' | 'en', other: boolean, deps: Deps, context: Json = {}): Promise<CommentAnswerResult> {
+  if (other) return { text: fixed('third_language', 'en'), handoff: true, models: [], reason: 'third_language', state: 'human' };
+  const out = await runTurn(claimOf(ctx, { key: 'comment', language: L, context: context ?? {} }, body, freshState(), null, 0), deps);
+  const f = out.finish;
+  const models = f.models.map((m) => ({ layer: m.layer, model: m.model, input_tokens: m.input_tokens, output_tokens: m.output_tokens }));
+  const handoff = f.state === 'human';
+  const reason = f.reason ? String(f.reason).slice(0, 40) : handoff ? 'handoff' : null;
+  if (f.reason === 'third_language') return { text: fixed('third_language', 'en'), handoff: true, models, reason, state: 'human' };
+  const text = f.messages.map((m) => String(m.body ?? '').trim()).filter(Boolean).join('\n\n');
+  return { text: text || null, handoff, models, reason, state: f.state ?? null, error: text ? null : (f.status === 'failed' ? 'engine' : 'empty') };
 }
 
 /** a turn's finish → the next turn's state */

@@ -562,7 +562,8 @@ export function migration() {
   if v_due + v_lab + v_jobs + v_alerts > 0 then`);
   out.push(k);
 
-  const items = read('tests/hub-bank/comments-social.jsonl').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l))
+  // the S2 rows only (later sessions append their own cases to the same bank — 3 Dec 2026)
+  const items = read('tests/hub-bank/comments-social.jsonl').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((it) => NEW_ITEMS.includes(it.id))
     .map((it) => ({ key: it.id, unit: it.unit, language: it.language, messages: it.messages, expect: it.expect, note: it.note ?? null, tags: it.tags, context: it.context ?? {} }));
   if (items.map((x) => x.key).join() !== NEW_ITEMS.join()) throw new Error('the comment bank and NEW_ITEMS differ');
   out.push(`-- the comment cases of «السوشيال» (SOCIAL-SPEC.md §10): each class, Arabic and English, a price question, an ad comment,

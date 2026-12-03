@@ -421,7 +421,7 @@ const check = (ok, what) => {
   const { alertVars } = await import('../supabase/functions/_shared/hub/staff.ts');
   check(alertVars({ token: 't', branch_name: 'x', guest_name: 'qa', guest_phone: null, ref: 'تعليق', summary: null, reason: 'comment_complaint', channel_kind: 'facebook_comment', both: true })[2] === 'تعليق فيسبوك',
     'H24 the staff alert of a comment complaint names «تعليق فيسبوك» / «تعليق انستجرام»');
-  const bank = read('tests/hub-bank/comments-social.jsonl').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const bank = read('tests/hub-bank/comments-social.jsonl').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => s2b.NEW_ITEMS.includes(x.id));
   const classes = new Set(bank.map((x) => x.expect.class).flat().filter(Boolean));
   check(bank.length === s2b.NEW_ITEMS.length && ['question', 'price', 'complaint', 'praise', 'spam'].every((c) => classes.has(c)) && bank.some((x) => x.context?.ad) && bank.some((x) => x.expect.skip === 'thread')
     && bank.some((x) => x.language === 'en') && bank.every((x) => x.unit === 'social' && x.expect.action === 'comment'), 'H25 the comment bank: every class, Arabic and English, a price question, an ad, a thread, spam');
@@ -473,7 +473,8 @@ const check = (ok, what) => {
   check(run.indexOf('replyPrivate(cm.comment_id') < run.indexOf('replyPublic(kind, cm.comment_id') && /if \(pl\.public && privateOk\)/.test(run) && /deps\.answer\(/.test(run),
     'I8 the private message first (the public texts name it), then the public reply; the private answer = the engine');
   const agent = read('supabase/functions/hub-agent/index.ts');
-  check(/hub_eval_context', \{ p_unit: unitKey \}/.test(agent) && /fixed\('third_language', 'en'\)/.test(agent) && /answer: commentAnswer\('social', model\)/.test(agent),
+  // 3 Dec 2026: the turn itself lives in eval.ts commentAnswerTurn (shared with the lab)
+  check(/hub_eval_context', \{ p_unit: unitKey \}/.test(agent) && /fixed\('third_language', 'en'\)/.test(read('supabase/functions/_shared/hub/eval.ts')) && /answer: commentAnswer\('social', model\)/.test(agent),
     'I9 hub-agent: the private answer is ONE engine turn on «السوشيال», nothing stored; another language → the English notice and the team');
   // the guest's own words rank the cards inside a topic (Ahmed, 26 Nov 2026)
   check(JSON.stringify(rt.STOP_WORDS) === JSON.stringify(s2e.STOP_WORDS) && JSON.stringify(rt.guestWords('عندكم الشامبو في الغرف؟')) === '["شامبو"]'
@@ -565,6 +566,82 @@ const check = (ok, what) => {
     && msg.body_ar.includes('لنعرف أيّ إعلاناتنا أدّى إلى حجوزات') && msg.body_en.includes('so we know which of our ads led to bookings')
     && msg.body_ar.includes('وقد تصلك بعض الردود من مساعد آلي، ويتابع فريقنا المحادثة ويتدخل عند الحاجة.') && msg.body_en.includes('Some replies may come from an automated assistant'),
     'J19 the policies page: the messaging section after «عضوية إياب والتسويق» (12 months / 90 days / «احذف بياناتي», the ad and assistant sentences), the operator at 11, updated 27 Nov 2026');
+}
+
+// ═══ K. prices per branch on «السوشيال» and the engine's reason on a comment (3 Dec 2026 — DECISIONS.md 2026-12-03) ═══
+{
+  const { pricesShown, decide } = await import('../supabase/functions/_shared/hub/machine.ts');
+  const { commentAnswerTurn, pricesFor } = await import('../supabase/functions/_shared/hub/eval.ts');
+  const { labComment, gradeComment } = await import('../supabase/functions/_shared/hub/comments.ts');
+  const { CONTENT, claimFor, knowledgeFor } = await import('./hub-fixtures-lib.mjs');
+  const { longDate } = await import('../supabase/functions/booking-request/email.ts');
+  const { sarText } = await import('../supabase/functions/booking-request/rules.ts');
+  const AOFF = { 'airport-road': false, 'shafa-road': true };
+  const brand = (m) => ({ unit_kind: 'brand', show_prices: false, prices_by_branch: m });
+  check(pricesShown(brand(AOFF)) === true && pricesShown(brand(AOFF), 'shafa-road') === true && pricesShown(brand(AOFF), 'airport-road') === false
+    && pricesShown(brand({ 'airport-road': false, 'shafa-road': false })) === false && pricesShown(brand(AOFF), 'both') === true,
+    'K1 «السوشيال»: no branch → shown while one branch shows; the chosen branch its own switch');
+  check(pricesShown({ unit_kind: 'branch', show_prices: true, prices_by_branch: { 'airport-road': false } }, 'airport-road') === true
+    && pricesShown({ unit_kind: 'brand', show_prices: true, prices_by_branch: null }) === true && pricesShown({ unit_kind: 'brand', show_prices: false, prices_by_branch: null }) === false,
+    'K2 a branch unit keeps its own value; without the map (before the migration) the single value as before');
+  const p = pricesFor({ show_prices: true }, { 'airport-road': false }, null);
+  check(p.show_prices === false && p.show_prices_by_branch['shafa-road'] === true && pricesFor({ show_prices: true }, null, null).show_prices === true
+    && pricesFor({ show_prices_by_branch: { 'airport-road': true, 'shafa-road': true } }, { 'shafa-road': false }, 'airport-road').show_prices === true,
+    'K3 a bank item\'s show_prices over the settings (the single value as the claim reads it)');
+  // the comment's private answer through the real engine, the model stubbed
+  const base = claimFor({ id: 'k', unit: 'social', language: 'ar', messages: ['x'] });
+  const lic = Object.fromEntries(Object.entries(base.licences).map(([k, v]) => [k, v === 'blocked' ? 'blocked' : 'auto']));
+  const ctxOf = (by) => ({ unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking'] }, channel: base.channel, licences: lic, topics: base.topics, forbidden: base.forbidden,
+    today: '2026-12-03', settings: { ...base.settings, show_prices: by['airport-road'] && by['shafa-road'], show_prices_by_branch: by } });
+  const U = (branch) => ({ kind: 'hotel_question', sensitive: null, ack_only: false, intents: ['price_question'], topics: ['price'], new_topic_hint: null, branch, check_in: null, check_out: null,
+    nights: null, dates_text: null, dates_calendar: null, room_type: null, breakfast: null, adults: null, children: null, child_ages: null, extra_beds: null, rooms_count: null,
+    guest_name: null, booking_ref: null, language: 'ar', complaint: false, frustrated: false, confidence: { kind: 0.95, intents: 0.95 } });
+  const stub = (branch, cls = 'price') => async (c) => c.layer === 'understand' ? { ok: true, text: JSON.stringify(U(branch)), input_tokens: 1, output_tokens: 1, latency_ms: 1 }
+    : c.layer === 'tag' ? { ok: true, text: JSON.stringify({ class: cls, language: 'ar', argument: false }), input_tokens: 1, output_tokens: 1, latency_ms: 1 }
+    : c.layer === 'compose' ? { ok: true, text: JSON.stringify({ reply: 'في أي فرع، ومتى موعد وصولك ومغادرتك، وكم عدد الضيوف؟', used_card_ids: [], unanswered: [] }), input_tokens: 1, output_tokens: 1, latency_ms: 1 }
+    : { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' };
+  const adapter = { source: 'fixture', roomTypes: async () => [], fromPrice: async () => 300, quote: async () => ({ kind: 'not_bookable', reason: 'no_rate' }), book: async () => ({ kind: 'error' }) };
+  const deps = (m) => ({ model: m, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b), offers: async () => [], adapter, content: CONTENT,
+    longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}) });
+  const a1 = await commentAnswerTurn(ctxOf(AOFF), 'كم سعر الغرفة؟', 'ar', false, deps(stub(null)));
+  const a2 = await commentAnswerTurn(ctxOf(AOFF), 'كم سعر الغرفة في طريق المطار؟', 'ar', false, deps(stub('airport-road')));
+  const a3 = await commentAnswerTurn(ctxOf(AOFF), 'كم سعر الغرفة في طريق الشفا؟', 'ar', false, deps(stub('shafa-road')));
+  const a4 = await commentAnswerTurn(ctxOf({ 'airport-road': false, 'shafa-road': false }), 'بكم الليلة؟', 'ar', false, deps(stub(null)));
+  check(!a1.handoff && !!a1.text && !/سيكمل معك/.test(a1.text) && !a3.handoff && a2.handoff && a2.reason === 'prices_hidden' && a4.handoff && a4.reason === 'prices_hidden',
+    `K4 the 30 Nov 2026 comment: one branch off and none named → the dates asked (${a1.handoff ? a1.reason : 'ask'}); the hidden branch named → the team (prices_hidden); the other branch → asked; both off → the team`);
+  const a5 = await commentAnswerTurn({}, 'Bonjour', 'en', true, deps(stub(null)));
+  check(a5.handoff && a5.reason === 'third_language' && !!a5.text, 'K5 another language → the English notice and the team, reason third_language');
+  const lab = (ctxBy, branch) => labComment(stub(branch), 'claude-sonnet-5-5', { messages: ['كم سعر الغرفة؟'], context: { kind: 'instagram' } }, null,
+    (b, L, o) => commentAnswerTurn(ctxOf(ctxBy), b, L, o, deps(stub(branch))));
+  const l1 = await lab(AOFF, null);
+  const l2 = await lab(AOFF, 'airport-road');
+  check(l1.answer && !l1.answer.handoff && l1.plan?.handoff === false && gradeComment({ action: 'comment', class: 'price', handoff: false, answer: 'ask' }, l1).pass
+    && l2.plan?.handoff === true && gradeComment({ action: 'comment', class: 'price', handoff: true, answer: 'handoff', answer_reason: 'prices_hidden' }, l2).pass
+    && !gradeComment({ action: 'comment', class: 'price', handoff: false, answer: 'ask' }, l2).pass && !gradeComment({ action: 'comment', answer: 'ask' }, { class: 'price', plan: null }).pass,
+    'K6 the lab\'s comment item runs the private answer through the engine; a hand-off makes the plan a hand-off; graded by answer / answer_reason');
+  const run = read('supabase/functions/_shared/hub/comment-run.ts');
+  const agent = read('supabase/functions/hub-agent/index.ts');
+  check(/done\.answer_reason = why/.test(run) && /commentAnswerTurn\(ctx, b, L, o, deps\(model\), item\.context \?\? \{\}\)/.test(agent)
+    && /commentAnswerTurn\(other \? \{\} : await rpc<Json>\('hub_eval_context'/.test(agent),
+    'K7 the worker records the engine\'s reason; the worker and the lab share eval.ts commentAnswerTurn');
+  const sp = await import('./hub-social-prices-migration.mjs');
+  const sql = sp.migration();
+  check(read(sp.OUT_PATH) === sql && (sql.match(/'show_prices_by_branch', \(select s\.value from public\.settings s where s\.key = 'show_prices'\)/g) ?? []).length === 2
+    && /answer_reason = case when coalesce\(p ->> 'answer_reason', ''\) ~/.test(sql) && /'answer_reason', c\.answer_reason/.test(sql)
+    && !/^\s*(update|delete)\b/im.test(sql.split('\n').filter((l) => !/^\s{2,}/.test(l)).join('\n')) && !/\+9665/.test(sql) && !/hub_conversations set/.test(sql),
+    'K8 the migration = its generator: the per-branch map in both claims, answer_reason written and listed; no conversation, mode or switch touched');
+  const bank = [...read('tests/hub-bank/comments-social.jsonl').split('\n'), ...read('tests/hub-bank/conversations-social.jsonl').split('\n')].filter((l) => l.trim()).map((l) => JSON.parse(l))
+    .filter((x) => [...sp.COMMENT_ITEMS, ...sp.DM_ITEMS].includes(x.id));
+  check(bank.length === 8 && JSON.stringify(sp.newItems().map((x) => x.key)) === JSON.stringify([...sp.COMMENT_ITEMS, ...sp.DM_ITEMS])
+    && bank.filter((x) => x.expect.answer).length === 6 && bank.some((x) => x.context?.show_prices?.['airport-road'] === false),
+    'K9 the eight lab cases = the bank (a price comment\'s answer; one branch\'s prices hidden)');
+  const page = read('admin/src/pages/InboxComments.tsx');
+  const lib = read('admin/src/lib/comments.ts');
+  check(/data-answer-reason/.test(page) && /answerReasonText/.test(page) && /prices_hidden: '«إظهار الأسعار» متوقف لهذا الفرع'/.test(lib),
+    'K10 «التعليقات» shows why the assistant\'s private answer handed the comment off');
+  const mach = read('supabase/functions/_shared/hub/machine.ts');
+  check(!/!ctx\.show_prices\b/.test(mach) && (mach.match(/pricesShown\(ctx/g) ?? []).length >= 5 && decide !== undefined,
+    'K11 every price check of the machine goes through pricesShown');
 }
 
 if (fails.length) {
