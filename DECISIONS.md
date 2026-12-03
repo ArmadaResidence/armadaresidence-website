@@ -5368,3 +5368,45 @@ did, until this change.
 
 **Noted, not changed.** The Airport Road reception login holds more than the reception preset (users: view, assistant: edit,
 knowledge: publish, guests and guests_export: view, and view on several content sections). Ahmed's call.
+
+## 2026-12-03 — Guest Hub S13: unsent messages; photos on the social channels; the App Review description v2 (Ahmed, 3 Dec 2026 in chat)
+
+**Why.** Meta's «apps for your own business» page for instagram_manage_messages asks the screencast to show how the app
+processes rich media (a photo) and a message the sender unsent, and the description to say automated / custom inbox / both,
+how to start and the test commands. Video 1 showed neither a photo nor an unsent message. (The brief called this decision
+«S12»; S12 already names the 29 Nov 2026 policy-sentence decision, so it is recorded as **S13**.)
+
+**Found (read only, 3 Dec 2026).**
+- A photo on Instagram / Messenger: social-inbound downloads it into `hub-media` (`social/<conversation>/<message>.<ext>`) and
+  «المحادثات» shows it inline (signed 5-minute link, the unit's RLS). «الصور» is OFF on «السوشيال», so the assistant does not
+  read it: the guest gets copy.md's media notice and the conversation goes to the social team (the approved H7 rule «images
+  go to staff» applies). No photo had ever reached the social channels, so the path has not run live yet.
+- An unsent message: Instagram sends `entry[].messaging[].message` `{ mid, is_deleted: true }` on the `messages` field (Meta's
+  Instagram webhook reference); Messenger has no unsend event (its webhook events list none; `message_edits` is edits only).
+  Until today `is_deleted` was logged as «not read» and the text stayed.
+- Quick replies (the greeting, the branch and date choices) and generic templates (the room cards, postback buttons) are
+  sent on both channels; no ice breakers.
+- Accounts outside the test accounts: 0 messages in the last 14 days (the app is unpublished; Meta delivers only role
+  accounts); S10 would record them only.
+
+**S13 (Ahmed, 3 Dec 2026 in chat): a message the guest unsends** (Instagram; Messenger sends no event) is matched by its
+platform message id on its channel and user; its text, translations, transcript, button title and media reference are
+erased, the stored file deleted at once (else by the media sweep); a pending assistant turn no longer reads it (skipped when
+nothing is left); the understanding of a turn that read it and its «لم أعرف الإجابة» excerpt are erased; a conversation that
+waited only for it stops waiting. The thread keeps the placeholder «سحب الضيف هذه الرسالة» with its time
+(`payload.unsent_at`). Nothing is sent to the guest; no staff alert. Not erased: a booking draft's fields and a hand-off's
+one-line summary (derived, not the guest's text) — the conversation's data deletion («حذف بيانات المحادثات») covers them.
+
+**Built.** `meta.ts` (the `unsend` event); `social-inbound` (`hub_social_unsend`, the file deleted, `hub_media_done`);
+migration `20261203200000_guest_hub_unsend` (`public.hub_social_unsend`, service role; `internal.hub_open_items` skips an
+unsent message); «المحادثات» shows the placeholder. Checks: `hub-social-check` A19 + L1–L6; SQL
+`supabase/tests/guest_hub_unsend.sql` (13, in server-checks; also run on production inside one transaction ended by an
+exception — 13/13, nothing kept); `hub-inbox-ui-check` (the placeholder).
+
+**Released 3 Dec 2026.** Migration applied (`db push --linked`, the dry run listed only it); social-inbound v11 → v12 (commit
+36910b7, bundle b4a67925536b) — `docs/guest-hub/releases.jsonl`; rollback
+`node scripts/fn-release.mjs --rollback eaf0de0 social-inbound` (bundle 66a0609c5061). No model call, no spend.
+
+**App Review.** `docs/guest-hub/app-review/final-notes.md` §6 «Description v2 — 3 Dec 2026»: the two usage descriptions
+(instagram_manage_messages 988 characters, pages_messaging 956) — **awaiting Ahmed's approval**; the new clip's recording
+steps and the ffmpeg join (prepared, not run). Nothing submitted; no Meta setting, audience or switch touched.

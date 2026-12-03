@@ -221,3 +221,53 @@ Reviewer steps: Video 1, 1:13–1:24 the Messenger conversation in our staff inb
 - **Login flow in the recording:** Meta asks to record the full login; our app has no Facebook Login for users (system user
   token) — the notes say so.
 - **English UI:** our dashboard is Arabic; English captions at each step stand in for it, as Meta allows.
+
+## 6. Description v2 — 3 Dec 2026
+
+Meta's «apps for your own business» page for instagram_manage_messages (read 3 Dec 2026) asks the screencast to show how a
+conversation starts, how a message, quick replies / ice breakers / generic templates (if implemented), rich media (a photo)
+and a message the sender **unsent** are processed, in this same app; and the description to say automated, custom inbox or
+both, how to start a conversation and, if automated, test commands. The form has only a description, a video and a checkbox,
+so all of it is here and in the video. These two texts replace the `Use:` paragraphs of §4 for these two permissions (the §4
+reviewer-step lines stay, plus the new clip's times once it is joined). True to what runs after S13 (3 Dec 2026):
+
+- **Quick replies and generic templates:** sent (the greeting's quick replies, the branch and date choices; the room cards
+  as generic templates with a postback button). **Ice breakers:** not set up — not mentioned.
+- **A photo:** stored in the private bucket and shown to staff in «المحادثات»; «الصور» is OFF on «السوشيال», so the
+  assistant does not read it — the guest gets copy.md's media notice and the conversation goes to staff. No photo had
+  reached the social channels before 3 Dec 2026, so this path has not yet run live; the new clip is its first live run.
+- **An unsent message:** Instagram sends `message.is_deleted` → erased (S13), the placeholder «سحب الضيف هذه الرسالة».
+  Messenger sends no unsend event (its webhook events list none, read 3 Dec 2026).
+- **Other accounts:** «السوشيال» audience «حسابات التجربة فقط» (S10) — recorded only, no reply. In the last 14 days no
+  message from an account outside the test accounts reached us (the app is unpublished; Meta delivers only role accounts).
+
+Both under 1,000 characters (988 and 956). No phone number, price, guest data or key.
+
+### instagram_manage_messages — description v2 (988 characters)
+
+```text
+Armada Guest Hub is both an automated assistant and a custom inbox for our two hotels, Armada Residence in Taif. The assistant answers hotel questions only from our own confirmed sources (our knowledge base, FAQ, policies and live rates); anything it cannot answer is handed to our staff, who take over in our custom inbox. To start, send a direct message to @armadar25 on Instagram. Test messages: "Is parking free?", "Do you serve breakfast?", "Where are you located?", "I want to book a room for 2 adults from 20 to 22 December". Replies may include quick replies and room cards (generic templates with a Book button). A photo is shown to our staff in the inbox; the guest is told our team will reply, and staff take over. If a guest unsends a message, we delete its text and photo, the inbox shows only a "message unsent" note and its time, and the assistant does not reply to it. Automated replies are on only for our test accounts until approval; the screencast shows the full flow.
+```
+
+### pages_messaging — description v2 (956 characters)
+
+```text
+Armada Guest Hub is both an automated assistant and a custom inbox for our two hotels, Armada Residence in Taif. The assistant answers hotel questions only from our own confirmed sources (our knowledge base, FAQ, policies and live rates); anything it cannot answer is handed to our staff, who take over in our custom inbox. To start, send a message to our Facebook Page "Armada Residence" on Messenger. Test messages: "Is parking free?", "Do you serve breakfast?", "Where are you located?", "I want to book a room for 2 adults from 20 to 22 December". Replies may include quick replies and room cards (generic templates with a Book button). A photo is shown to our staff in the inbox; the guest is told our team will reply, and staff take over. Messenger does not send apps an event when a message is unsent, so there is nothing for our app to process. Automated replies are on only for our test accounts until approval; the screencast shows the full flow.
+```
+
+### The new clip for Video 1 (Ahmed records it on his phone — under 90 seconds; never in the repository)
+
+His test Instagram account → @armadar25, then the dashboard «المحادثات»:
+1. a photo sent → it arrives in «المحادثات» as an image; the guest gets «وصلتنا رسالتك…»; the conversation is with the team;
+2. a short text sent and unsent within a few seconds → the thread shows «سحب الضيف هذه الرسالة» with its time, no reply;
+3. stop.
+
+Joined to the end of the original (checked with ffprobe 3 Dec 2026: H.264 High, 1080 × 2676, 30 fps, yuvj420p, no audio,
+2:29) into a new file in the same folder — run only when Ahmed gives the clip's path (`<CLIP>`):
+
+```powershell
+ffmpeg -i "F:\Armada App Review\final\Armada-AppReview-1-Messages.mp4" -i "<CLIP>" -filter_complex "[0:v]setsar=1,format=yuvj420p[a];[1:v]scale=1080:2676:force_original_aspect_ratio=decrease,pad=1080:2676:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,setsar=1,format=yuvj420p[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" -c:v libx264 -profile:v high -preset medium -crf 20 -r 30 -movflags +faststart -an "F:\Armada App Review\final\Armada-AppReview-1-Messages-v2.mp4"
+```
+
+The clip's sound is dropped (the original has none); a clip of another shape is fitted inside 1080 × 2676 on black. After
+joining: the §2 Video 1 table gets the new steps (from 2:29) and the two descriptions' reviewer steps their times.
