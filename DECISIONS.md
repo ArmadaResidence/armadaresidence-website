@@ -5479,3 +5479,34 @@ value sent or printed):
   `scripts/guest-data-allow.json`; a reference dated 2090 or later is fake by construction); `.githooks/commit-msg`
   does the same for the message. It prints the file, line and kind — never the value — and tells the writer to use
   «booking 1–N», a count or a fake value. Its self-test is in FAST_CHECKS. One line in CLAUDE.md §14.
+
+## 2026-12-04 — partners.armadaresidence.com redirect (Ahmed, 4 Dec 2026 in chat)
+
+- **Decision:** `partners.armadaresidence.com` (it had no DNS record and opened nothing) redirects to the partners pages
+  of the site, the same way as `club.` and `discovertaif.`: the public GitHub Pages repository
+  `ArmadaResidence/armada-partners` (created by the session, `88d6689`): `index.html` = `404.html`, `redirect.js`
+  (`location.replace`), a meta refresh without JavaScript, canonical to `/partners/`, `noindex`, the whole query string
+  kept; custom domain `partners.armadaresidence.com`, Enforce HTTPS. DNS: `CNAME partners → armadaresidence.github.io`
+  (TTL 300), added by Ahmed at Hostinger.
+- **Path map** (from the legacy B2B export `legacy-sites/b2b.zip`, the source of `content/partners-pages.json`; `/ar/…`
+  Arabic, `/en/…` or `?lang=en` English; `.html`, a trailing slash or neither; any case):
+  `/` and `index.html` → `/partners/`; `groups-umrah.html` → `/partners/groups-umrah/`; `corporate.html` →
+  `/partners/corporate/`; `meetings-events.html` → `/partners/meetings-events/`; `enquiry.html` →
+  `/partners/enquiry/` (its `?request=` kept); `airport-road.html` / `al-shafa-road.html` (no page of their own on
+  the site) → `/partners/#hotels`; `assets/doc/Armada-Residence-Fact-Sheet-2026(-AR).pdf` → `/docs/` (the same
+  files); anything else → `/partners/`. Every target answered 200 on the live site before the switch.
+- **Live (4 Dec 2026):** CNAME resolved at ns1.dns-parking.com, 1.1.1.1 and 8.8.8.8 at 18:12 UTC; the certificate was
+  issued only after the custom domain was removed and set again (approved, expires 4 Mar 2027); Enforce HTTPS on;
+  `http://` → 301 `https://`. Checked with curl (canonical + `noindex` on every path) and in a browser: `/` →
+  `/partners/`; `/ar/groups-umrah.html` → `/partners/groups-umrah/`; `/en/corporate.html` → `/en/partners/corporate/`;
+  `/en/airport-road.html` → `/en/partners/#hotels`; `/no/such/page` → `/partners/`;
+  `/ar/enquiry.html?request=b2b-rates&utm_source=qa&utm_campaign=partners-redirect` →
+  `/partners/enquiry/?request=b2b-rates&utm_source=qa&utm_campaign=partners-redirect`; `/?utm_source=qa&…` →
+  `/partners/?utm_source=qa&…`.
+- **GitHub Pages cannot send a 301:** a path other than the root answers HTTP 404 with `404.html`, which redirects at
+  once — as for `club.` and `discovertaif.`.
+- **b2b.armadaresidence.com** (the address the legacy B2B site was built for — its README; DECISIONS 2026-10-22 «Hostinger
+  handover status»): served by Hostinger's hosting (A `2.57.91.220`, `84.32.84.183`, two AAAA), already
+  a Hostinger 301 to `https://armadaresidence.com/partners/` for every path, the query kept, `http://` → `https://`
+  first; the old page paths are not mapped to their twins. Nothing changed. The note of 19 Nov 2026 that «b2b. still
+  serves the old B2B site» is outdated.

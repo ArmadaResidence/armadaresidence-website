@@ -80,6 +80,13 @@ Written 30 Oct 2026. Nothing in this document has been done yet. It is the order
       GitHub serves the page, and `http://discovertaif.armadaresidence.com?lang=en` lands on
       `https://armadaresidence.com/en/discover-taif/?lang=en` in a browser. **Step 6b′ is complete.**
 6a. **club.armadaresidence.com (added 8 Nov 2026).** The standalone club repository `ArmadaResidence/armada-club` is a redirect only (since 3 Nov 2026). In its `redirect.js`, `index.html` and `404.html` change the target from the review address to `https://armadaresidence.com/club/` (keeping the query string, the printed QR codes carry `?src=`), push, and check `https://club.armadaresidence.com/?src=qa` lands on `https://armadaresidence.com/club/?src=qa`. Do not touch the `club` DNS record.
+6c. **partners.armadaresidence.com (added 4 Dec 2026).** It had no DNS record. Same pattern as `club.` and
+   `discovertaif.`: the GitHub Pages redirect repository `ArmadaResidence/armada-partners` (custom domain
+   `partners.armadaresidence.com`, Enforce HTTPS), DNS `CNAME partners → armadaresidence.github.io` (TTL 300, added by
+   Ahmed). Each legacy B2B page goes to its twin: `/ar|en/{index,groups-umrah,corporate,meetings-events,enquiry}.html`
+   → `/(en/)partners/…/`, `airport-road.html` / `al-shafa-road.html` → `/(en/)partners/#hotels`, the fact-sheet PDFs →
+   `/docs/`, anything else → `/partners/`; the query string kept. `b2b.armadaresidence.com` (the address the legacy B2B
+   site was built for) stays a Hostinger redirect to `/partners/` (every path, query kept) — not changed.
 6b. **Email links (added 4 Nov 2026).** In `content/seo.json` set `live_url` to `https://armadaresidence.com` (it holds the review address until today; on 8 Nov 2026 this was part of the launch commit, with the QA defaults and the Auth templates), commit and push, then redeploy the email-sending functions (`booking-request`, `club`, `dining-notify`, `job-application`, `login-code`) so their generated content carries it — every link in the club / member-offer / dining emails, the club `?go=` redirect and the email logo move to the domain. Regenerate the Auth templates (`node scripts/auth-templates.mjs`) and `supabase config push`.
 7. **Search Console.** The Domain property is already verified by the DNS TXT record. Submit `https://armadaresidence.com/sitemap-index.xml` (Sitemaps → Add). Use URL Inspection → *Request indexing* for `/`, `/en/`, `/airport-road/` and `/shafa-road/`.
 8. **Live suite against the domain:**
