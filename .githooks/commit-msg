@@ -1,0 +1,4 @@
+#!/bin/sh
+# Every commit message (Ahmed, 4 Dec 2026): no guest phone number or real booking reference — counts or «booking 1–N»
+# instead (scripts/guest-data-guard.mjs; DECISIONS.md 2026-12-04). Never --no-verify.
+exec node scripts/guest-data-guard.mjs --message "$1"

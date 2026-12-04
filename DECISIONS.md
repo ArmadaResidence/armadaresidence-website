@@ -5459,3 +5459,23 @@ value sent or printed):
   force-pushed.
 - **Rule:** no guest name, phone number or booking reference in a doc, report, commit message or memory — counts or
   «[removed]» (CLAUDE.md §14).
+
+## 2026-12-04 — Git history left as is; the guest data guard (Ahmed, 4 Dec 2026 in chat)
+
+- **Decision:** the git history is left as is — no rewrite, no force-push, no change of the repository's visibility. The
+  11 real booking references (without names or phone numbers) stay in older commits of the public repository
+  (305 of 606 commits on `main`, «Guest data removed from current files» above).
+- **Safeguard 1 — read-only check (code reading only, nothing run against production):** no public endpoint, website
+  page or assistant path returns or confirms booking details from a booking reference alone. The anon RPCs
+  (`quote_stay`, `offer_from_prices`, `site_fees`, `site_room_catalog`, `site_room_types`) take no reference;
+  booking-request's `wa-log` needs the test token and reads test rows only; the success page reads sessionStorage; the
+  «إياب» invite is a signed token (`<reservation id>.<HMAC>`), never the reference; the assistant answers a booking's
+  status only from the guest's own bookings matched by the sender's WhatsApp number (`hub_turn_claim → bookings`,
+  `machine.ts` booking_status), and a social profile has no phone, so a reference typed on Instagram / Messenger is
+  handed to the team; the guard refuses a reference the payload does not hold.
+- **Safeguard 2 — `scripts/guest-data-guard.mjs`:** `.githooks/pre-commit` refuses a commit whose ADDED lines hold a
+  Saudi mobile number (05…, 9665…, +9665…, 009665…) or an `AR-YYYYMMDD-XXXX` reference not on the allowlist (the
+  official numbers of `content/contact.json`, the fake test numbers and the known test / sample references of
+  `scripts/guest-data-allow.json`; a reference dated 2090 or later is fake by construction); `.githooks/commit-msg`
+  does the same for the message. It prints the file, line and kind — never the value — and tells the writer to use
+  «booking 1–N», a count or a fake value. Its self-test is in FAST_CHECKS. One line in CLAUDE.md §14.

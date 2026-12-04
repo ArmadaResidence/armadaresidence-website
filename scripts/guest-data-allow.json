@@ -1,0 +1,43 @@
+{
+  "_note": "Guest data guard (scripts/guest-data-guard.mjs, 4 Dec 2026). FAKE values only: the team's own test bookings, Meta's template examples and synthetic test values already in the repository. Never add a real guest's reference or number. Official hotel numbers come from content/contact.json; a reference dated 2090 or later is fake by construction.",
+  "fake_prefixes": [
+    "50000",
+    "50060",
+    "512345",
+    "501234",
+    "555555",
+    "551234",
+    "55512"
+  ],
+  "phones": [],
+  "refs": [
+    "AR-20261020-ABCD",
+    "AR-20261022-8LH7",
+    "AR-20261022-N8U3",
+    "AR-20261023-PTST",
+    "AR-20261023-QKBP",
+    "AR-20261023-SJYM",
+    "AR-20261023-TEST",
+    "AR-20261023-YEE3",
+    "AR-20261024-XY6S",
+    "AR-20261027-NANU",
+    "AR-20261028-JOBS",
+    "AR-20261028-PRNT",
+    "AR-20261028-PRTN",
+    "AR-20261102-ABCD",
+    "AR-20261103-479Y",
+    "AR-20261103-ZZHW",
+    "AR-20261108-HY62",
+    "AR-20261108-WD8A",
+    "AR-20261110-ABCD",
+    "AR-20261110-FYG5",
+    "AR-20261115-ABCD",
+    "AR-20261115-QAGR",
+    "AR-20261115-QAGZ",
+    "AR-20261120-ABCD",
+    "AR-20261120-CD34",
+    "AR-20261201-ABCD",
+    "AR-20261201-QA47",
+    "AR-20261201-ZZZZ"
+  ]
+}

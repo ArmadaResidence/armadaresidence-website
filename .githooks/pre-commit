@@ -6,4 +6,7 @@
 # GitHub Actions on the push, and the deploy waits for them. The whole suite by hand: node scripts/check-all.mjs.
 # A failing check blocks the commit; fix the cause, never --no-verify.
 # Enable once per clone: git config core.hooksPath .githooks
+# First (Ahmed, 4 Dec 2026): no guest phone number or real booking reference in the added lines
+# (scripts/guest-data-guard.mjs — DECISIONS.md 2026-12-04).
+node scripts/guest-data-guard.mjs --staged || exit 1
 exec node scripts/check-all.mjs --staged
