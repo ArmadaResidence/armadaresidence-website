@@ -221,7 +221,7 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
     if (!(host === 'armadaresidence.com' || host === 'www.armadaresidence.com' || pay.includes(clean))) r.push('link');
   }
   const noUrls = rest.replace(URL_RE, ' ');
-  // 1b · H11 (882141b2, 20 Nov 2026 — «حجزك رقم AR-20261120-GLD9» matched no reservation): a booking reference only as the
+  // 1b · H11 (882141b2, 20 Nov 2026 — «حجزك رقم [removed]» matched no reservation): a booking reference only as the
   // PAYLOAD writes it (the guest's own bookings, a reference the guest gave)
   for (const ref of text.match(/AR-\d{8}-[A-Z0-9]{4}/g) ?? []) if (!pay.includes(ref)) {
     r.push('ref');

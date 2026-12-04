@@ -188,7 +188,7 @@ the Page or the Instagram account, and the staff dashboard is shown in the recor
 | Contact email | `marketing@armadaresidence.com` (Ahmed, 26 Nov 2026) | decided |
 | Website URL (Platform → Website) | `https://armadaresidence.com` | ready |
 | Business verification | «Armada Residence» verified | done |
-| Data handling questions (Advanced Access) | data processors, responsible entity (the company in `content/legal.json`), national security requests | Ahmed answers in the form |
+| Data handling questions (Advanced Access) | data processors, responsible entity (the company in `content/legal.json`), national security requests | answered 4 Dec 2026 (DECISIONS.md 2026-12-04); the public-authority policy: `docs/guest-hub/privacy/public-authority-requests.md` |
 
 Missing today: the privacy paragraph's approval (draft) and the icon's.
 

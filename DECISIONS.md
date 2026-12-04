@@ -3123,7 +3123,7 @@ interaction (`Base.astro`), so a visitor from an ad who moved on quickly could l
 
 ## 2026-11-11 — Internal devices and the booking source «مصدر الحجز» (session 28, Ahmed's brief of 11 Nov 2026)
 
-Context: staff book on the public site for guests who write on Instagram or WhatsApp (AR-20261111-T8KA, Shafa Road,
+Context: staff book on the public site for guests who write on Instagram or WhatsApp ([removed], Shafa Road,
 made by Ahmed from his own computer for a guest who wrote on Instagram). Those bookings fired Purchase from a staff
 browser and trained the ad platforms on staff behaviour.
 
@@ -3186,7 +3186,7 @@ browser and trained the ad platforms on staff behaviour.
   (`scripts/booking-source-server-check.mjs`): a forged source without / with a wrong token is stored as website, a valid
   token stores instagram / walk_in, a missing or unknown one is 422 and nothing stored, submit_booking itself never
   called. Lighthouse (mobile, live home without the mark): `lighthouse.yml` before (run 43076276396) and after the deploy.
-- **AR-20261111-T8KA** gets `booking_source = instagram` (Ahmed's approval for exactly this field on exactly this row);
+- **[removed]** gets `booking_source = instagram` (Ahmed's approval for exactly this field on exactly this row);
   the row before is in `reports/session28-db-backup/before.json` (gitignored — guest data), checked equal to the
   database row (jsonb equality) before the write.
 - **Order of release:** the migration first, then booking-request (it calls `submit_booking_sourced`), then the site and
@@ -3891,7 +3891,7 @@ Read-only audit of 17 Nov 2026 17:15 Riyadh and Ahmed's own test conversation on
 7. **Stronger models.** understand, tag, translate, vision (and the staff alert's line, which reads `understand`) on claude-sonnet-5-5; compose / suggest stay claude-sonnet-5-5; the staff path (the colleague chat, the staff intent, teaching and reply rules, the reminders) on claude-opus-5-5 (the new key `hub_models.staff`, also `draft_card`). Opus 5.5 always thinks (its thinking field is left out, effort low, a 4× output ceiling). Prompt caching kept and widened: understanding's closed lists and schema now sit after the system block, inside the cached prefix. `hub_model_prices` gains claude-opus-5-5 (USD 4 / 20 per million tokens, cache reads 0.20, read 17 Nov 2026). The measured cost per guest message (the guest engine only, cache reads as billed, the same 20 conversations): **USD 0.00272 before (Haiku understanding) → USD 0.00546 after**; over the whole bank run after: USD 0.00526 for 254 guest messages. The database's budget formula keeps counting every input token at the input price (conservative).
 8. **Standby visibility.** Every guest turn records why it waited or not (`hub_turns.standby_reason`: waiting · off · no_shift · engaged · tap · tag; `internal.hub_standby_reason`, the twin `standby.ts → standbyReason`), shown in the thread header («ينتظر رد الفريق —» beside the countdown, «لم ينتظر: وضع الاستعداد متوقف» / «… لا يوجد موظف في الوردية الآن» / «… المحادثة جارية مع المساعد») and in «المحاكي». The exchange with the assistant ends after 30 minutes without a message (`internal.hub_exchange_open`), so a guest who writes again later waits again. The standby card shows a live line «الآن: ينتظر / لا ينتظر — السبب» (`public.hub_standby_now`, Riyadh time). The shifts were re-checked: `internal.hub_slot_covers` evaluates in Asia/Riyadh, an overnight shift belongs to the day it starts, and an end of 23:45 is exclusive (a slot 00:00–23:45 does not cover 23:45–24:00).
 9. **The upload reminders did not run on 17 Nov 2026 — the cause.** `internal.hub_departures_in_use` (H9 fix 1) let the 07:00 / 08:00 reminders and the 08:30 alert run only while a sending switch was on or a list had been uploaded in the last 7 days; both switches were off until Ahmed switched them on at 17:42 Riyadh, and no list had ever been uploaded on either branch — so the morning found both branches «not in use». Now (Ahmed's choice) they run on their own per-branch switch «تذكير رفع القائمة» (`hub_departure_config.remind_on`, default ON, the system admin's, audited, «تراجع»), whatever the two sending switches say; the daily report's missing-list fault follows the same switch. Tested on a simulated clock (SQL R1–R6).
-10. **«أرقام التجربة» and AR-20261117-54B8.** Up to 5 numbers (the system admin's, in «الفريق والتقارير» → «التقارير») that go through the guest path but book only TEST reservations (`hub_test_numbers`, `internal.hub_test_guest`); never a staff number. The booking AR-20261117-54B8 (Airport Road, 19 → 20 Nov, a request — sold out that night; from the chat, «مساعد واتساب»; not a test booking, the number was neither a staff test number nor a test number): `booking_request_received` was delivered to the guest and the reception email went out; Ahmed cancelled it himself from the dashboard 37 seconds later with the reason test_booking, so nothing was sent to the guest (no `booking_cancelled_v2`). Not changed.
+10. **«أرقام التجربة» and [removed].** Up to 5 numbers (the system admin's, in «الفريق والتقارير» → «التقارير») that go through the guest path but book only TEST reservations (`hub_test_numbers`, `internal.hub_test_guest`); never a staff number. The booking [removed] (Airport Road, 19 → 20 Nov, a request — sold out that night; from the chat, «مساعد واتساب»; not a test booking, the number was neither a staff test number nor a test number): `booking_request_received` was delivered to the guest and the reception email went out; Ahmed cancelled it himself from the dashboard 37 seconds later with the reason test_booking, so nothing was sent to the guest (no `booking_cancelled_v2`). Not changed.
 11. **«يحتاج قرارك» in one place.** «قاعدة المعرفة» → «يحتاج قرارك» lists every staff reply that was not learned (a price, a contradiction) with the guest's question and the staff wording (unit members), «اعتماد كمعلومة» (the card editor prefilled with the staff wording; its save answers the decision with the card) and «تجاهل» (`hub_decisions_list`, `hub_decision_set`, `hub_card_jobs.decided`); the daily report's link (?hub_r=) lands on «التقارير», which now shows «يحتاج قرارك: N — فتح» to it.
 12. **The singular in group requests.** compose: the guest is one person even when booking for a family, a group or an office (the plural forms named); the guard knows more plural forms and its retry names the word found and its singular; understand rule 37; only the numbers the guest wrote.
 
@@ -4168,9 +4168,9 @@ Instant booking keeps its limit of 3 units per room type per night (unchanged).
 - **Until Ahmed imports and publishes**, the live container is version 11 and the pixels still load on /careers/ for a
   visitor who granted ads consent; the site half is live with this deploy.
 
-## 2026-11-20 — Reinstating a cancelled booking: AR-20261114-5SY4 (Ahmed, 20 Nov 2026)
+## 2026-11-20 — Reinstating a cancelled booking: [removed] (Ahmed, 20 Nov 2026)
 
-- **The case.** AR-20261114-5SY4 (Airport Road, two-bedroom suite with living room, 24 → 26 Nov 2026, 2 nights,
+- **The case.** [removed] (Airport Road, two-bedroom suite with living room, 24 → 26 Nov 2026, 2 nights,
   4 adults, no breakfast, SAR 600 incl. VAT, confirmed instantly on the site on 14 Nov) was cancelled from the dashboard
   on 20 Nov 2026 at 10:48 Riyadh with the reason no_availability; the guest got booking_cancelled_v2. The room was in
   fact free. Ahmed approved reinstating it as confirmed, through an audited path, notifying the guest exactly as a
@@ -4200,7 +4200,7 @@ Instant booking keeps its limit of 3 units per room type per night (unchanged).
   reinstatement, the inventory, history, audit, the claimed WhatsApp row, a second call refused; no Resend / YCloud key
   there, so nothing left the branch).
 - **Production (20 Nov 2026).** The dry run listed only the new migration; applied; booking-admin deployed (v27 → the
-  next version; rollback v27). `node scripts/reinstate-booking.mjs --ref AR-20261114-5SY4 --production` (the service key
+  next version; rollback v27). `node scripts/reinstate-booking.mjs --ref [removed] --production` (the service key
   from the CLI in memory only): confirmed again, SAR 600, the original confirmation time kept, both nights now
   `rooms_to_sell` 1 / `booked` 1, the history row by «الإدارة», the audit batch 8b22da8f-… (the reservation + both
   nights), and every notification accepted — the reception email, the guest email, the low-inventory alert (Resend ids
@@ -4421,7 +4421,7 @@ Built (migration `20261124100000_guest_hub_h11`, generator `scripts/hub-h11-migr
 - **The extension** (8da7c373 and the extension taps of 24 Nov): «أرغب في التمديد» (button or typed) asks «يسعدنا ذلك. حتى أي تاريخ ترغب في التمديد؟» — an open draft of the new kind `extend` (the Nazeel number, the departure date) holds the conversation; the date (resolved as above) → «سجّلنا طلب التمديد حتى {date}، وسيكمل معك فريق الاستقبال في هذه المحادثة لتأكيده.» and the hand-off, the staff alert «تمديد — الضيف في يوم المغادرة — حتى d/m/yyyy» with the Nazeel number; a date that cannot be read is asked once more, then the team. The escalation to the managers after 10 minutes is the branch's existing «escalate_minutes» (10). A conversation already with staff keeps the old hand-off. The review stays cancelled for an extension (H9).
 - **A change to a booking the guest already has** (bd27baf4 19 Nov 10:50 got room cards): «عندي حجز … أبي أقدّمه / أأخّره / أغيّره» (`turnFlags.change_existing`) → change_cancel and the team, never cards (a stay still being made in the chat stays the draft's).
 - **Room types.** «غرفتين وصالة», «شقة غرفتين», «جناح غرفتين» are ONE «جناح بغرفتي نوم وصالة» (with a jacuzzi at Shafa Road, «جناح بغرفتي نوم وجاكوزي»), never two one-bedroom suites unless two units are named (`context.ts → roomWords`). A type switched off in «الغرف» (`bookable` false) is never offered — switched off is not full: the guest who names one hears «{room} غير متاح للحجز في {branch} حاليًا، ويتوفر في {other}. هل ترغب أن نعرض لك أسعاره هناك؟» (a «نعم» quotes the other branch, T50) or, off at both, the line and the team. The H10 «named type first even when full» applies to switched-on types only. On 24 Nov 2026 the Airport Road two-bedroom suite reads ON again in «الغرف» (it was off on 23–24 Nov); the Airport Road accessible room is off.
-- **Repetition** (882141b2 the summary three times; «تم، أضفنا ذلك إلى طلبك.» twice in 5 seconds; duplicate notices). The parallel turns: `hub_turn_claim` looked for a running turn before locking anything, so two claims at once could both see none — the claim now locks the conversation row first. The history hands each message its kind and time; a text identical to one the conversation got in the last 2 minutes is dropped, and a near-same reply dropped within 2 minutes of the earlier one never hands off (T46 only when older). The summary is never sent again while nothing in it changed: «ملخص حجزك أعلاه جاهز، اضغط زر إرسال طلب الحجز تحته…» with no new version, so its buttons still work; «إرسال طلب الحجز» on the current summary after «تعديل» books (it answered «كيف نساعدك؟»). 882141b2 also showed a composed «حجزك رقم AR-20261120-GLD9» that matches no reservation: the output guard now refuses a booking reference the PAYLOAD does not give (rule 1b, `ref`).
+- **Repetition** (882141b2 the summary three times; «تم، أضفنا ذلك إلى طلبك.» twice in 5 seconds; duplicate notices). The parallel turns: `hub_turn_claim` looked for a running turn before locking anything, so two claims at once could both see none — the claim now locks the conversation row first. The history hands each message its kind and time; a text identical to one the conversation got in the last 2 minutes is dropped, and a near-same reply dropped within 2 minutes of the earlier one never hands off (T46 only when older). The summary is never sent again while nothing in it changed: «ملخص حجزك أعلاه جاهز، اضغط زر إرسال طلب الحجز تحته…» with no new version, so its buttons still work; «إرسال طلب الحجز» on the current summary after «تعديل» books (it answered «كيف نساعدك؟»). 882141b2 also showed a composed «حجزك رقم [removed]» that matches no reservation: the output guard now refuses a booking reference the PAYLOAD does not give (rule 1b, `ref`).
 - **No hand-off after a complete answer:** card `k-branches-taif-only` «فرعا أرمادا ريزيدنس في الطائف فقط: طريق المطار وطريق الشفا.» (both branches; Jeddah, Medina, Jazan).
 - **The guest's language; packages only when asked:** the reply language follows the guest's message (unchanged); a guest who wants only a room («أبغى غرفة بس») is never offered the packages (`turnFlags.room_only` drops the offers topic); prompts.md §2.1: never mention or offer the packages unless asked or an occasion is named.
 - **Package questions:** answered from the offer's items; card `k-packages-no-jacuzzi` (no package includes a jacuzzi; the jacuzzi rooms are booked separately; a package's price does not change with the date); prompts.md: a package's price never needs a date.
@@ -5173,7 +5173,7 @@ reply is the team's (hand-off reason `team_price` «سعر يخالف ما أر�
 `hub-quote-live-check` §4.
 
 Audits (read-only, 30 Nov 2026): the dates — one booking whose stored dates differ from the corrected reading
-(AR-20261125-HNMJ, Airport Road, «من الاربعاء الى الجمعه» written Wed 25 Nov 21:55, stored 2 → 4 Dec, the new rule reads 25
+([removed], Airport Road, «من الاربعاء الى الجمعه» written Wed 25 Nov 21:55, stored 2 → 4 Dec, the new rule reads 25
 → 27 Nov; the guest confirmed a summary that showed 2 Dec — to be checked with him); nine conversations with no booking read
 today's weekday as next week. The sends — four failed outbound messages in 7 days (all the assistant's). The prices — 570
 room cards of 30 days checked against the calendar of their own minute: all match (33 carry an extra bed, 50 a night); 444
@@ -5187,7 +5187,7 @@ the dashboard redeployed. Production check (fictional +1555 rows, one transactio
 10 / 10 (the classes, a failure marked and cleared, retryable / permanent, the leave thanks, the review request closing a
 finished stay and never one with a waiting question, `team_texts`). The CI SQL suite passed on a local database.
 
-## 2026-11-30 — Breakfast 20 per adult; the old failed sends marked; AR-20261125-HNMJ left to reception (Ahmed, 30 Nov 2026 in chat)
+## 2026-11-30 — Breakfast 20 per adult; the old failed sends marked; [removed] left to reception (Ahmed, 30 Nov 2026 in chat)
 
 - **Breakfast (Ahmed, 30 Nov 2026 in chat):** the Settings change of 30 Nov 2026 18:48 Riyadh (by a staff user, audited) to
   SAR 20 per adult per night, children up to 6 free, is a deliberate management decision — keep it. It supersedes the adult
@@ -5200,7 +5200,7 @@ finished stay and never one with a waiting question, `team_texts`). The CI SQL s
   Settings): `breakfast.addon_price_per_person` and `rate_plans[room_only].breakfast.addon_price_per_person` 25 → 20, the 7–12
   tier 12.5 → 10. The test stub of `hub-quote-live-check` follows (HAEDR's cards 250 / 250 / 265 — today's calendar). So
   HAEDR's 250 / 250 / 265 and Abdulmalik's 1,740 are the right prices.
-- **AR-20261125-HNMJ (Ahmed):** not changed; reception calls the guest.
+- **[removed] (Ahmed):** not changed; reception calls the guest.
 - **The failed sends of the 7 days before the release (Ahmed):** marked «تعذّر الإرسال» by the rule of a new failure
   (migration `20261130200000_guest_hub_send_fail_mark`: a failed message of ours marks its open conversation unless a later
   message of ours reached the guest): 2 marked (Airport Road 30 Nov 19:19 «131026» and 21:14 «rejected»); 2 not, because the
@@ -5419,3 +5419,43 @@ are on only for the test accounts, and the screencast shows the full flow from o
 47170449386: build, deploy, verify green); the live bundle carries the placeholder. **Rule:** running
 `guest_hub_unsend.sql` on production — even inside a transaction ended by an exception — broke the test-target rule; tests
 run on a local database or a preview branch only, production gets read-only checks (one line added to CLAUDE.md §14).
+
+## 2026-12-04 — Meta App Review: data handling answers (Ahmed, submitted 4 Dec 2026 01:00)
+
+The App Review of «Armada Guest Hub» was submitted on 4 Dec 2026 at 01:00 and is in review. The data handling answers, as
+submitted:
+
+- **Data processors:** Supabase (Germany + US — the database, storage and functions); Anthropic (US — the assistant's
+  models); OpenAI (US — voice-note transcription, declared as a precaution); YCloud (Singapore — WhatsApp); Resend (US —
+  email; the default region, not verified from its dashboard).
+- **Responsible entity:** Armada Residence's verified legal name (`content/legal.json → entity_en` / `entity_ar`);
+  country: Saudi Arabia.
+- **Requests from public authorities:** none in the past 12 months.
+- **Processes declared:** a required review of the legality of every such request; data minimisation (only the minimum
+  necessary disclosed); documentation of each request and our response. They are made true by the internal policy
+  `docs/guest-hub/privacy/public-authority-requests.md` (adopted by Ahmed on 3 Dec 2026; owner: Armada Residence
+  management), linked from the App Review privacy notes and CLAUDE.md §14.
+
+## 2026-12-04 — Guest data removed from current files
+
+The session of 27–29 Nov 2026 wrote guest booking references into `docs/ad-conversions-2026-11-27.md`, and earlier
+sessions wrote some into DECISIONS.md and code comments. A scan of every tracked file on 4 Dec 2026: booking references in
+the `AR-YYYYMMDD-XXXX` format and Saudi mobile numbers (05…, 9665…, +9665…), the hotel's public numbers of
+`content/contact.json` excepted. Each value was checked against the production database read-only, by MD5 hash only (no
+value sent or printed):
+
+- **11 references belong to real bookings** — replaced: `docs/ad-conversions-2026-11-27.md` 6 (now «booking 1–6»),
+  DECISIONS.md 11 («[removed]»), `supabase/functions/_shared/hub/guard.ts` 1 (a comment, «[removed]»),
+  `scripts/hub-h11-check.mjs` 3 (a synthetic `AR-20991231-…` test value; the check is unchanged).
+- **Left on purpose:** one in the applied migration `supabase/migrations/20261120100000_reinstate_reservation.sql` (a
+  comment; an applied migration is never edited — CLAUDE.md §12); the other `AR-2026…` values are the team's own test
+  bookings (most deleted since), Meta's template examples (`whatsapp-templates.json`, which must equal YCloud's read) or
+  synthetic test values — none is a guest's.
+- **No guest phone number** is in any current tracked file (every Saudi mobile found is synthetic test data or a
+  staff / test number; none matches a guest profile, reservation or partner enquiry).
+- **Git history** (read-only, not changed): the 11 references are still in older commits — first added between 11 and 30 Nov 2026,
+  present in 305 of the 606 commits on `main` (every commit from 11 Nov 2026 until the clean-up). The repository is
+  public, so they stay readable on GitHub until history is rewritten — Ahmed's decision; nothing was rewritten or
+  force-pushed.
+- **Rule:** no guest name, phone number or booking reference in a doc, report, commit message or memory — counts or
+  «[removed]» (CLAUDE.md §14).

@@ -251,8 +251,8 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 // ── 882141b2: an invented booking reference; the report's fault line ──
 {
   const o = { forbidden: [], language: 'ar', max_chars: 900, emoji_allowed: false };
-  check(guard('حجزك رقم AR-20261120-GLD9 طلب يراجعه الاستقبال.', { text: '' }, o).reasons.includes('ref'), '7 a booking reference not in the PAYLOAD is refused (rule 1b)');
-  check(!guard('حجزك رقم AR-20261120-GLD9 طلب يراجعه الاستقبال.', { text: 'ref AR-20261120-GLD9' }, o).reasons.includes('ref'), '7 … the PAYLOAD\'s own reference passes');
+  check(guard('حجزك رقم AR-20991231-QARF طلب يراجعه الاستقبال.', { text: '' }, o).reasons.includes('ref'), '7 a booking reference not in the PAYLOAD is refused (rule 1b)');
+  check(!guard('حجزك رقم AR-20991231-QARF طلب يراجعه الاستقبال.', { text: 'ref AR-20991231-QARF' }, o).reasons.includes('ref'), '7 … the PAYLOAD\'s own reference passes');
   check(faultsText({ branches: { 'airport-road': { requests_late: 2 }, 'shafa-road': {} } }).includes('طلبات حجز لم تُؤكَّد خلال 15 دقيقة 2'), '3 the faults line counts the requests left more than 15 minutes');
 }
 

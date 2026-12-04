@@ -1,6 +1,6 @@
 # Why ad bookings were not counted as conversions — 20–26 Nov 2026
 
-Investigation of 27 Nov 2026 (DECISIONS.md 2026-11-27 «Ad conversions»). Booking refs only — no guest name, phone or email.
+Investigation of 27 Nov 2026 (DECISIONS.md 2026-11-27 «Ad conversions»). No guest name, phone, email or booking reference (the refs were replaced by «booking 1–6» on 4 Dec 2026).
 
 ## 1. The bookings
 
@@ -9,12 +9,12 @@ Meta first-visit source (`reservations.visit`, captured in the booking's own bro
 
 | ref | source (dashboard) | channel | click ID stored | ads consent granted | same session as the click |
 |---|---|---|---|---|---|
-| AR-20261120-QQAC | Google (paid, gclid) | site — request, confirmed by reception | gclid: yes · gbraid / wbraid / fbclid / fbc: no¹ | not recorded² | yes |
-| AR-20261122-SCC3 | Google (paid, gclid) | site — request, confirmed by reception | gclid: yes · others: no¹ | not recorded² | yes |
-| AR-20261126-H6KX | Google (paid, gclid) | site — instant confirmation | gclid: yes · others: no¹ | not recorded² | yes |
-| AR-20261121-P7YL | Google (`gbp-airport-road`, organic) | site — instant confirmation | none | not recorded² | yes |
-| AR-20261122-7THR | Meta (`dec26_bookings_airport`, fbclid) | site — request, confirmed by reception | fbclid: yes · others: no¹ | not recorded² | yes |
-| AR-20261121-B44J | Meta (referrer facebook.com, no fbclid) | site — request, confirmed by reception | none | not recorded² | yes |
+| booking 1 | Google (paid, gclid) | site — request, confirmed by reception | gclid: yes · gbraid / wbraid / fbclid / fbc: no¹ | not recorded² | yes |
+| booking 2 | Google (paid, gclid) | site — request, confirmed by reception | gclid: yes · others: no¹ | not recorded² | yes |
+| booking 3 | Google (paid, gclid) | site — instant confirmation | gclid: yes · others: no¹ | not recorded² | yes |
+| booking 4 | Google (`gbp-airport-road`, organic) | site — instant confirmation | none | not recorded² | yes |
+| booking 5 | Meta (`dec26_bookings_airport`, fbclid) | site — request, confirmed by reception | fbclid: yes · others: no¹ | not recorded² | yes |
+| booking 6 | Meta (referrer facebook.com, no fbclid) | site — request, confirmed by reception | none | not recorded² | yes |
 
 ¹ Until today the visit recorded only gclid / fbclid / ttclid / ScCid as booleans; gbraid / wbraid were not captured, and
 `_fbc` is a cookie that never reached the database. ² Advertising consent was never stored with a booking. Both are fixed
