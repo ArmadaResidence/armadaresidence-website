@@ -229,7 +229,9 @@ alter table public.meal_prices enable trigger meal_prices_guard;
 select pg_temp._check('F1 site_fees: the breakfast in effect today and its child tiers as prices',
   (public.site_fees() ->> 'breakfast_adult')::numeric = 30 and public.site_fees() -> 'breakfast_child_tiers' = '[{"max_age": 6, "price": 0}, {"max_age": 12, "price": 15}]'::jsonb,
   public.site_fees()::text);
+select pg_temp._as('admin');
 select pg_temp._check('F2 the services price list reads the same', (public.hub_service_prices() -> 'breakfast' ->> 'adult')::numeric = 30);
+select pg_temp._root();
 select pg_temp._check('F3 the assistant''s fee fill: 30 ريالًا', internal.hub_fill_fees('{breakfast}', 'ar') = '30 ريالًا');
 
 select n, test, ok, detail from _r order by n;
