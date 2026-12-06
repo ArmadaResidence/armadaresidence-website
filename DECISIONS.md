@@ -5655,3 +5655,13 @@ assistant's bookings confirmed vs handed off and why; an Excel sheet. **Tour:** 
 shared hub engine and notify.ts); dashboard Bookings / Users / Reports / tours. Checks: `hub-cancel-check` (FAST),
 `hub-booking-check`, `hub-h10-check` updated; SQL `supabase/tests/booking-cancel-control.sql` (+ guest_hub_booking,
 guest_hub_h10) on the local database in CI; offline UI `admin/tests/cancel-control-check.mjs` (inside admin-audit-check).
+
+**Released (6 Dec 2026):** main `fb6de3f` (feature `751b2d7`); server checks green on the branch (after fixing four SQL
+fixtures and one Deno type narrowing) and on main; the site deploy green. Migration `20261206200000_booking_cancel_control`
+applied (`db push --linked`; the dry run listed only it). Read-only before: the reception role = exactly the two shared
+reception logins; after: «إلغاء الحجوزات» off for those two, on for the system admin, both management logins and sales.
+Functions through `scripts/fn-release.mjs`: **booking-admin 32 → 33, wa-automation 45 → 46, hub-agent 60 → 61, hub-admin
+58 → 59 — rollback = `node scripts/fn-release.mjs --rollback a9091d8 booking-admin wa-automation hub-agent hub-admin`**
+(the database change stays; a rollback of the functions alone leaves chat bookings stored by the new `hub_book_draft`).
+Smoke: the three JWT functions 401, hub-agent 403 without their token. Dashboard deployed (armadaresidence-admin run
+47665451753, verify green). Nothing sent to a guest; the copy rows (§4.10, §6, §7) await Ahmed's approval.
