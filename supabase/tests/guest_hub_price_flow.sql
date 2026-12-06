@@ -13,6 +13,10 @@ grant usage on sequence _r_n_seq to authenticated, anon, service_role;
 create function pg_temp._check(p_test text, p_ok boolean, p_detail text default null) returns void
 language sql as $$ insert into _r (test, ok, detail) values (p_test, coalesce(p_ok, false), p_detail) $$;
 create function pg_temp._id(p_k text) returns uuid language sql stable as $$ select id from _ids where k = p_k $$;
+create temp table _js (k text primary key, v jsonb);
+grant all on _js to authenticated, anon, service_role;
+create function pg_temp._save(p_k text, p_v jsonb) returns void language sql as $$ insert into _js values (p_k, p_v) on conflict (k) do update set v = excluded.v $$;
+create function pg_temp._j(p_k text) returns jsonb language sql stable as $$ select v from _js where k = p_k $$;
 create function pg_temp._root() returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
