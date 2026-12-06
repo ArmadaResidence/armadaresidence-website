@@ -209,8 +209,9 @@ select pg_temp._check('H8 a future price can be removed («تراجع»)', (publ
   and internal.meal_price('airport-road', 'lunch', pg_temp._d(400)) = 55);
 select pg_temp._save('h9', public.meal_plan_save('half_board', 'نصف إقامة', 'Half board', 5, 2, '{"airport-road": true, "shafa-road": false}'));
 select pg_temp._check('H9 meal_plan_save: names, discount, a branch off; the previous plan returned',
-  (pg_temp._j('h9') -> 'previous' ->> 'discount_pct') is null and (select discount_pct = 5 from public.meal_plans where code = 'half_board')
-  and (select not enabled from public.meal_plan_branches where plan_code = 'half_board' and branch = 'shafa-road'));
+  (pg_temp._j('h9') -> 'previous' ->> 'discount_pct') is null
+  and (select (x ->> 'discount_pct')::numeric = 5 and not (x -> 'branches' ->> 'shafa-road')::boolean
+         from jsonb_array_elements(public.meal_settings() -> 'plans') x where x ->> 'code' = 'half_board'));
 select pg_temp._as('shafa');
 select pg_temp._fails('H10 a one-branch user cannot switch the other branch', $$select public.meal_plan_save('half_board', 'نصف إقامة', 'Half board', 5, 2, '{"airport-road": false, "shafa-road": false}')$$, '42501');
 select pg_temp._as('admin');
