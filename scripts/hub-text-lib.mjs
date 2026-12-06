@@ -97,7 +97,7 @@ const COPY_CASES = {
 const CANCEL_CASES = {
   'Cancel — the confirmation (one per booking)': 'cancel_confirm_q',
   'Cancel — done (after the official cancellation template)': 'cancel_done',
-  'Cancel — a payment to refund (after the done line, in the same message) [awaiting approval — the session\'s wording, 6 Dec 2026]': 'cancel_refund',
+  'Cancel — a payment to refund (after the done line, in the same message) [**approved by Ahmed, 6 Dec 2026 in chat**, as written]': 'cancel_refund',
   "Cancel — a request (a reference not on the guest's number)": 'cancel_requested',
   'Cancel — kept': 'cancel_kept',
   'Cancel — already cancelled': 'cancel_already',

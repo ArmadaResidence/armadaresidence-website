@@ -5698,8 +5698,8 @@ window banner — reception sends the follow-up template (`request_follow_up`). 
 
 **Texts.** copy.md §4.10 approved by Ahmed, 6 Dec 2026 in chat, with his four changes (the done and request lines, «للأسف»
 / "Sorry" on the no-availability lines, the extra-bed line); §6 approved with «تمت الموافقة» and the tab «منتهية»; §7 the
-request email approved without the removed reasons. Awaiting approval (the session's wording): the guest's refund line
-(§4.10), the late / refund / rejection-reply labels (§6), the refund email (§7).
+request email approved without the removed reasons. The session's new lines — the guest's refund line (§4.10), the late / refund /
+rejection-reply labels (§6), the refund email (§7) — approved by Ahmed as written, 6 Dec 2026 in chat.
 
 **Built:** migration `20261206300000_booking_cancel_instant` (generator `scripts/cancel-instant-migration.mjs`);
 functions booking-admin (the rejection reply), wa-automation (the paid / late outcome, the refund email), hub-agent (the

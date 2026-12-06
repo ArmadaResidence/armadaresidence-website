@@ -14,7 +14,7 @@
 //   E. the migration: «إلغاء الحجوزات» changed only by the system admin (a trigger on every path), staff_cancel_reservation
 //      needs it, the reception logins start without it, hub_book_draft never sets app.hub_chat_request and never stores a
 //      request, the alternatives, the report; every UPDATE / DELETE with a WHERE; no phone or email address;
-//   F. the copy: copy.md §4.10 «awaiting approval», singular, no typed amount; the staff email's wording in ui.json.
+//   F. the copy: copy.md §4.10 approved by Ahmed (6 Dec 2026), singular, no typed amount; the staff email's wording in ui.json.
 //   node scripts/hub-cancel-check.mjs
 import { readFileSync } from 'node:fs';
 import { cancelConfirmations, cancelReply, cancelTap, CANCEL_MAX } from '../supabase/functions/_shared/hub/cancel.ts';
@@ -241,7 +241,7 @@ const ctx = (o = {}) => ({ unit_kind: 'branch', unit_branch: 'shafa-road', skill
 {
   const copy = read('docs/guest-hub/copy.md');
   const sec = copy.slice(copy.indexOf('**4.10 '), copy.indexOf('## 5.'));
-  check(/\*\*Approved by Ahmed, 6 Dec 2026 in chat\*\*/.test(sec) && /a payment to refund[^|]*awaiting approval/.test(sec), 'F copy.md §4.10 approved by Ahmed (6 Dec 2026), the refund row awaiting');
+  check(/\*\*Approved by Ahmed, 6 Dec 2026 in chat\*\*/.test(sec) && /a payment to refund[^|]*approved by Ahmed, 6 Dec 2026 in chat/.test(sec) && !/awaiting/.test(sec), 'F copy.md §4.10 approved by Ahmed (6 Dec 2026), the refund row included');
   for (const k of ['cancel_confirm_q', 'cancel_done', 'cancel_refund', 'cancel_requested', 'cancel_kept', 'cancel_already', 'no_avail_alts', 'no_avail_none', 'no_avail_named', 'extra_bed_pending']) {
     const t = TEXT[k];
     check(!!t?.ar && !!t?.en, `F ${k} in both languages`);
