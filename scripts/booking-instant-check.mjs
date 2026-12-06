@@ -277,6 +277,12 @@ async function run(width, lang) {
     if (v === 'without') return f.locator('label:has(input[name="meals"][value="none"])').click();
     await f.locator('label:has(input[name="meals"][value="with"])').click();
     await f.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+    // the plan cards just opened: no «اختر خطة الوجبات» yet and no card marked invalid (the submit asks)
+    const early = await f.evaluate((form) => ({
+      err: !form.querySelector('[data-error-for="meal_plan"]')?.classList.contains('hidden'),
+      inv: [...form.querySelectorAll('input[name="meal_plan"]')].some((i) => i.getAttribute('aria-invalid') === 'true'),
+    }));
+    check(!early.err && !early.inv, `${tag} meals: no plan error before a plan could be picked`, JSON.stringify(early));
     await f.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
   };
   await breakfast(form, 'without');

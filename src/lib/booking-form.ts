@@ -462,8 +462,14 @@ function initForm(form: HTMLFormElement) {
         childrenIn.value = '0';
         agesList.replaceChildren();
       }
-      touched.add('meal_plan');
-      validateField('meal_plan');
+      if (r.value === 'with' && !planNow()) {
+        // «مع وجبات» just opened the plan cards: no error before the guest had a chance to pick one (the submit asks)
+        touched.delete('meal_plan');
+        showError('meal_plan', null);
+      } else {
+        touched.add('meal_plan');
+        validateField('meal_plan');
+      }
       refresh();
     }),
   );
