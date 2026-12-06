@@ -5564,3 +5564,13 @@ value sent or printed):
 conversations had the breakfast question asked two or more times (17 three or more, 3 five or more); item 2 — 1
 conversation went silent on a price conflict; item 3 — 21 conversations had a typed request, 16 not booked, 12 of them
 never reached reception.
+
+**Released (6 Dec 2026):** main `7a90715` (+ `276b3ff`, the SQL test's helpers); server checks green (SQL 11/11 on the
+local database; one rerun after a Docker networking error of the runner); the site deploy green. Functions through
+`scripts/fn-release.mjs`: **hub-agent 58 → 59, hub-admin 56 → 57, wa-automation 43 → 44 — rollback =
+`node scripts/fn-release.mjs --rollback 84f8334 hub-agent hub-admin` and `--rollback 5ad3c89 wa-automation`**. Smoke:
+hub-agent without its token 403, hub-admin and wa-automation without a JWT 401. The dashboard deployed (armadaresidence-admin
+run 47647602294: the chips «طلب حجز مكتوب» and «تعارض سعر»). **Not applied:** migration `20261206100000_guest_hub_price_flow`
+(the dry run listed only it) — the session's `db push` was refused by the permission guard; until Ahmed applies it the
+typed requests are confirmed back with the link but the 30-minute hand-off to reception does not run. The functions do
+not depend on it.
