@@ -5785,6 +5785,18 @@ to a guest.
   1–3 Mar 2027, 2 adults + a child of 8, full board → meals 700 (2 × (2 × 140 + 70)), room 570, total 1,270; 31 Dec 2026 →
   2 Jan 2027 with breakfast → 90 (2 × 20 + 2 × 25). Functions released (`fn-release.mjs`): booking-request v64,
   booking-admin v35, wa-automation v48, hub-agent v63, hub-admin v61.
+- End to end on the live site (`node scripts/meals-e2e-shots.mjs https://armadaresidence.com`: the real read-only quotes,
+  only the booking POST stubbed — no booking, email or WhatsApp made): both branches × 1440 / 375, 80 / 80 — room only
+  (no children asked), adults above the beds, a 2026 stay (only breakfast offered), each plan in 2027 with its own total,
+  children 3 / 8 / 14 on full board (Shafa Road, 2 nights: room 590 + breakfast 175 + lunch 385 + dinner 420 = 1,570), meals
+  off and on (children cleared), the success page with the plan and its lines (half board: 570 + 100 + 240 = 910), across
+  31 Dec (breakfast 130 = 2 × 2 × 20 + 2 × 25). Screenshots in `screenshots/meals/` (gitignored). Two faults it found, fixed
+  and deployed: the floating WhatsApp button covered the phone total bar (it now rises above it — `<html
+  data-total-bar-on>`, translate only; `booking-instant-check` asserts no overlap at 375 px), and the plan cards opened
+  already marked invalid with «اختر خطة الوجبات.» (the error now waits for the submit; asserted too). Two browser checks
+  needed the step form: `mobile-forms-check` (never the honeypot) and the meals step stubbed in `booking-whatsapp-check` /
+  `datepicker-check`. Dashboard deployed (`armadaresidence-admin` run, build + deploy + CORS verify green); the
+  dashboard e2e (`admin/tests/dashboard-check.mjs`) needs a paid preview branch and was not run.
 - Awaiting Ahmed's approval (written by the session): the new booking-form strings in `ui.json` (step labels, plan card
   texts, the ages hint), the dashboard labels, and any /policies/ or /faq/ sentence for lunch and dinner (none added — the
   pages state breakfast only until a text is approved).
