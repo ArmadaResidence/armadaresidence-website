@@ -61,8 +61,6 @@ insert into public.meal_prices (branch, meal, effective_from, price) values
   ('shafa-road', 'breakfast', date '2027-01-01', 25),
   ('shafa-road', 'lunch', date '2027-01-01', 55),
   ('shafa-road', 'dinner', date '2027-01-01', 60);
-insert into public.settings (key, value) values ('meal_child_tiers', '[{"max_age":6,"pct":0},{"max_age":12,"pct":50}]'::jsonb)
-on conflict (key) do nothing;
 
 -- the history: a row in effect today or earlier is never changed or removed
 create function internal.meal_price_guard() returns trigger
@@ -779,6 +777,10 @@ begin
   return new;
 end;
 $$;
+
+-- the children's tiers, once check_setting knows the key
+insert into public.settings (key, value) values ('meal_child_tiers', '[{"max_age":6,"pct":0},{"max_age":12,"pct":50}]'::jsonb)
+on conflict (key) do nothing;
 
 -- ── «التقارير»: the meals revenue of confirmed bookings, each booking's meals spread evenly over its nights ──
 create function internal.meals_revenue(p_branches text[], p_from date, p_to date) returns jsonb

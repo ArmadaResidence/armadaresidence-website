@@ -111,8 +111,6 @@ insert into public.meal_plan_branches (plan_code, branch, enabled)
 select p.code, b.slug, true from public.meal_plans p cross join public.branches b where b.slug in (${BRANCHES.map((b) => `'${b}'`).join(', ')});
 insert into public.meal_prices (branch, meal, effective_from, price) values
 ${prices};
-insert into public.settings (key, value) values ('meal_child_tiers', '${JSON.stringify(CHILD_TIERS)}'::jsonb)
-on conflict (key) do nothing;
 
 -- the history: a row in effect today or earlier is never changed or removed
 create function internal.meal_price_guard() returns trigger
@@ -502,6 +500,9 @@ $$;`);
       end loop;
     when 'extra_bed_per_night' then`);
   out.push(cs);
+  out.push(`-- the children's tiers, once check_setting knows the key
+insert into public.settings (key, value) values ('meal_child_tiers', '${JSON.stringify(CHILD_TIERS)}'::jsonb)
+on conflict (key) do nothing;`);
   return out.join('\n\n');
 }
 
