@@ -1744,6 +1744,10 @@ body.has-room-bar .cookie-banner {
 [data-theme='dark'] .room-bar {
   background: var(--dk-surface);
 }
+/* the booking form's total bar on phones (6 Dec 2026): the WhatsApp button rises above it (transform only) */
+html[data-total-bar] .wa-fab {
+  translate: 0 calc(-1 * (max(var(--total-bar-h, 0px), var(--consent-h, 0px)) + 0.75rem));
+}
 body.has-room-bar .wa-fab {
   bottom: calc(4.75rem + env(safe-area-inset-bottom));
   transition: bottom var(--motion-base) var(--ease-out);

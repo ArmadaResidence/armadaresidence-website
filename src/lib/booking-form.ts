@@ -991,7 +991,17 @@ function initForm(form: HTMLFormElement) {
     totalBar.classList.toggle('hidden', !shown);
     totalValue.textContent = shown ? money(quotedTotal as number, L) : '';
     if (totalPanel && !totalPanel.classList.contains('hidden')) fillTotalPanel();
+    liftFab();
   }
+  /** the floating WhatsApp button rises above the total bar while the bar is on screen (phones, /booking/ — inside the
+   *  drawer the dialog covers it), so it never hides «التفاصيل» or the total */
+  function liftFab() {
+    const root = document.documentElement;
+    const on = !!totalBar && !totalBar.classList.contains('hidden') && !form.closest('dialog') && matchMedia('(max-width: 639.98px)').matches;
+    root.toggleAttribute('data-total-bar', on);
+    if (on) root.style.setProperty('--total-bar-h', `${(totalBar as HTMLElement).offsetHeight}px`);
+  }
+  document.addEventListener('astro:before-swap', () => document.documentElement.removeAttribute('data-total-bar'), { once: true });
   function fillTotalPanel() {
     if (!totalPanel) return;
     const t = qTable.cloneNode(true) as HTMLElement;
@@ -1010,6 +1020,7 @@ function initForm(form: HTMLFormElement) {
     totalPanel.classList.toggle('hidden', !open);
     totalToggle.setAttribute('aria-expanded', String(open));
     totalToggle.textContent = open ? S.totalClose : S.totalOpen;
+    liftFab();
   });
 
   /** After a 409 price_changed: show the fresh quote and say so; the guest confirms again. */

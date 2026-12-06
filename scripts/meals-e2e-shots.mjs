@@ -25,7 +25,7 @@ const ROOMS = { 'airport-road': 'king-room', 'shafa-road': 'king-room' };
 const PLANS = ['bed_and_breakfast', 'half_board', 'full_board', 'lunch_only', 'dinner_only'];
 const BLOCK = /googletagmanager|google-analytics|facebook|connect\.facebook|tiktok|snapchat|sc-static|clarity\.ms|doubleclick|wa\.me|api\.whatsapp/;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: 'chrome' });
 for (const branch of Object.keys(ROOMS)) {
   for (const vp of [{ w: 1440, h: 1000 }, { w: 375, h: 812, mobile: true }]) {
     const tag = `${branch} ${vp.w}`;

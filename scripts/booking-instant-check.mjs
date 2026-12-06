@@ -284,6 +284,17 @@ async function run(width, lang) {
   const money = (n) => (L === 'ar' ? `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'ريالات' : n % 100 === 0 || (n % 100 <= 2 && n > 100) ? 'ريال' : 'ريالًا'}` : `SAR ${n}`);
   const totalCell = () => form.locator('[data-quote-row="total"] td').nth(1).textContent();
   check((await totalCell()) === money(370), `${tag} quote: total = 2 × 185`, await totalCell());
+  if (width < 640) {
+    // the total bar on phones (6 Dec 2026) and the floating WhatsApp button never overlap: the button rises above it
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const bar = document.querySelector('form[data-booking-form] [data-total-bar]')?.getBoundingClientRect();
+      const fab = [...document.querySelectorAll('.wa-fab')].map((e) => e.getBoundingClientRect()).find((x) => x.width > 0);
+      return { bar: bar && bar.height > 0 ? { top: bar.top, bottom: bar.bottom } : null, fab: fab ? { top: fab.top, bottom: fab.bottom } : null };
+    });
+    check(!!r.bar, `${tag} quote: the total bar on a phone`, JSON.stringify(r));
+    check(!r.bar || !r.fab || r.fab.bottom <= r.bar.top + 1, `${tag} quote: the WhatsApp button stays above the total bar`, JSON.stringify(r));
+  }
   check((await form.locator('[data-quote-badge]').textContent()) === S.quote.instant_badge, `${tag} quote: instant badge`);
   check((await form.locator('[data-submit-label]').textContent()) === S.quote.submit_instant, `${tag} quote: submit label «أكّد الحجز»`);
   check(await form.locator('[data-quote-pay]').isVisible(), `${tag} quote: pay-at-hotel note`);
