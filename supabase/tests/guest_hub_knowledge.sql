@@ -280,7 +280,11 @@ select pg_temp._check('F1 the breakfast FAQ answer comes with the fee filled fro
   and not exists (select 1 from jsonb_array_elements(pg_temp._j('f1') -> 'faq') e where e ->> 'a' ~ '\{(breakfast|extra_bed)\}'), pg_temp._j('f1')::text);
 select pg_temp._root();
 update public.faq_items set live = jsonb_set(live, '{a_ar}', to_jsonb('الإفطار {breakfast} للشخص.'::text)) where key = 'breakfast';
-update public.settings set value = jsonb_set(value, '{adult}', '25') where key = 'breakfast';
+-- the breakfast in effect (6 Dec 2026: «الوجبات والخطط», no longer Settings → breakfast)
+alter table public.meal_prices disable trigger meal_prices_guard;
+insert into public.meal_prices (branch, meal, effective_from, price) values ('airport-road', 'breakfast', internal.riyadh_today(), 25)
+on conflict (branch, meal, effective_from) do update set price = excluded.price;
+alter table public.meal_prices enable trigger meal_prices_guard;
 select pg_temp._service();
 select pg_temp._check('F2 read live: the published answer and a new fee show at once («25 ريالًا»)',
   (select e ->> 'a' from jsonb_array_elements(public.hub_knowledge_for('airport-road', '{breakfast}', 'ar') -> 'faq') e where e ->> 'key' = 'breakfast') = 'الإفطار 25 ريالًا للشخص.');
