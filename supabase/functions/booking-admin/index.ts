@@ -301,7 +301,7 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!jwt) return json(req, 401, { ok: false, error: 'sign in' });
 
-  let body: { action?: string; id?: string; ref?: string; room_type_id?: string | null; reason_code?: string; note?: string; template?: string; test_notify?: string };
+  let body: { action?: string; id?: string; ref?: string; room_type_id?: string | null; reason_code?: string; note?: string; template?: string; test_notify?: string; guest_reply?: string };
   try {
     body = await req.json();
   } catch {
