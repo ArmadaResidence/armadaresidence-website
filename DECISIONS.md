@@ -5832,3 +5832,16 @@ booking total." — Ahmed's own wording of 6 Dec 2026 — **approved by Ahmed, 7
 snapshot; the policy draft live with its revision; one site job each), audited as «أحمد — اعتماد 7 ديسمبر 2026». They were
 the only pending FAQ item and content field that day. Applied after a dry run listing only it.
 
+The dashboard e2e on a preview branch (Ahmed's OK, 7 Dec 2026 in chat — Chrome for the WebKit print step, the branch
+deleted right after): `admin/tests/dashboard-check.mjs` **1218 / 1218** on a fresh branch (16.1 min from creation to
+deletion), the meals block included (the plan and meal lines in the details, «الأطفال: —», a future price saved and undone,
+the tiers «حتى 6 سنوات مجانًا», a plan discount, reception read-only at its branch, 375 px). Getting there took seven short-
+lived branches, about 83 minutes of branch time in all, each deleted at once; none is left. The check had not been run
+since early November and was behind the dashboard — fixed in the test: sign-in lands on «النظرة العامة» (4 Nov), so the
+blocks open «الحجوزات» first; the show-prices switch is compared with the stored value (both branches ON since 5 Nov); the
+cancel resend is the third attempt (the v1 fallback of 9 Nov is the second); the system admin sees the last site update in
+the bar, not under «الغرف» (10 Nov); C1 counts branch choosers only (the plan-name fields are comboboxes) and checks every
+switch is the user's own branch's. One fault of the dashboard itself, fixed: «الأسعار» loaded the label history after the
+grid, so with the 2027 rates a pair just saved was not yet suggested — the overrides now load with the grid
+(`Calendar.tsx`).
+

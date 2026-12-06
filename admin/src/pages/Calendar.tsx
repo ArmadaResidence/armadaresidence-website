@@ -68,10 +68,11 @@ export default function Calendar({ mode }: { mode: Mode }) {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [t, c] = await Promise.all([api.roomTypes(branch), api.calendar(branch, from, to)]);
+      // the label history (the overrides) arrives with the grid, so a pair just saved is suggested at once
+      const [t, c, o] = await Promise.all([api.roomTypes(branch), api.calendar(branch, from, to), mode === 'rates' ? api.overrides(branch) : Promise.resolve(null)]);
       setTypes(t);
       setCells(c);
-      if (mode === 'rates') setOverridesList(await api.overrides(branch));
+      if (o) setOverridesList(o);
     } catch (e) {
       setError((e as Error).message);
       setCells([]);

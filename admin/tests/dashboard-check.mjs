@@ -233,6 +233,9 @@ try {
     check((await page.locator('[data-branch-static]').first().innerText()).trim() === 'طريق المطار', 'reception: its branch shown as text');
     check((await page.locator('nav a:has-text("المستخدمون")').count()) === 0, 'reception: no Users nav');
     check((await page.locator('[data-sidebar] a[data-nav="settings"]').count()) === 1, 'reception: Settings nav shown (view)'); // the sidebar (3 Nov 2026)
+    // sign-in lands on «النظرة العامة» since 4 Nov 2026: the bookings list is one click away
+    await page.goto(`${BASE}/bookings`);
+    await page.waitForSelector('#f-q', { timeout: 20000 });
     await page.fill('#f-q', r1.ref);
     await page.waitForTimeout(900);
     check((await page.locator(`[data-ref="${r1.ref}"]`).count()) === 0, 'reception: test booking hidden (is_test)');
@@ -321,11 +324,15 @@ try {
   // ── management: email code, both branches, settings save + undo, rates single-night override + revert conflict ──
   {
     const { ctx, page } = await login(USERS.mgmt);
+    await page.goto(`${BASE}/bookings`); // sign-in lands on «النظرة العامة» (4 Nov 2026)
+    await page.waitForSelector('#f-branch', { timeout: 20000 });
     await page.waitForFunction(() => document.querySelectorAll('#f-branch option').length >= 3, null, { timeout: 10000 }).catch(() => {});
     check((await page.locator('#f-branch option').count()) === 3, 'management: both branches + all');
     await page.goto(`${BASE}/settings`);
     await page.waitForSelector('[data-switch="show_prices:airport-road"]');
-    check(!(await page.locator('[data-switch="show_prices:airport-road"]').isChecked()), 'settings: show_prices airport-road is OFF');
+    // the switch shows the stored value (both branches have been ON since 5 Nov 2026; the branch may hold either)
+    const storedPrices = (await serviceRead('settings?key=eq.show_prices&select=value'))?.[0]?.value?.['airport-road'] === true;
+    check((await page.locator('[data-switch="show_prices:airport-road"]').isChecked()) === storedPrices, 'settings: the show_prices switch of airport-road shows the stored value', String(storedPrices));
     await digits(page, 'settings');
     // extra bed fee: save → undo
     await page.fill('#bed', '55');
@@ -388,6 +395,8 @@ try {
   // ── admin: confirm / cancel, rooms toggle, users + matrix, last-admin guard, revocation in another session ──
   {
     const { ctx, page } = await login(USERS.admin);
+    await page.goto(`${BASE}/bookings`); // sign-in lands on «النظرة العامة» (4 Nov 2026)
+    await page.waitForSelector('#f-q', { timeout: 20000 });
     await page.fill('#f-q', r2.ref);
     await page.waitForSelector(`[data-ref="${r2.ref}"]`, { timeout: 10000 });
     await page.click(`[data-ref="${r2.ref}"]`);
@@ -576,7 +585,8 @@ try {
     await cancelFailed.locator('[data-action="wa-resend"]').click();
     const cancelResent = page.locator('[data-wa="booking_cancelled"][data-wa-status="test"]');
     await cancelResent.waitFor({ timeout: 20000 }).catch(() => {});
-    check((await cancelResent.count()) === 1 && (await cancelResent.innerText()).includes('المحاولة 2'), 'whatsapp: «إعادة الإرسال» of «رسالة الإلغاء» → a second attempt, built', await page.locator('[data-wa-section]').innerText().catch(() => ''));
+    // the refused v2 already logged its v1 fallback as a second attempt (9 Nov 2026), so the resend is the next one
+    check((await cancelResent.count()) === 1 && /المحاولة [23]/.test(await cancelResent.innerText()), 'whatsapp: «إعادة الإرسال» of «رسالة الإلغاء» → a new attempt, built', await page.locator('[data-wa-section]').innerText().catch(() => ''));
     await closeDrawer();
     st = await rpc('qa_fixture', { p_action: 'state', p_args: { branch: 'airport-road' } });
     const n20b = st.inventory.find((i) => i.night === D(20));
@@ -652,8 +662,11 @@ try {
       await page.route('**/functions/v1/site-rebuild', (r) => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS })
         : r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"ok":true,"dispatched":true}' })));
       await page.goto(`${BASE}/rooms`);
-      await page.locator('[data-rooms-deploy] [data-site-deploy="succeeded"]').waitFor({ timeout: 15000 });
-      check((await page.locator('[data-rooms-deploy]').textContent()).includes('آخر تحديث للموقع: نجح'), 'rooms: the last site deploy «آخر تحديث للموقع: نجح — …»');
+      // the system admin (this user) sees the last deploy in the update bar at all times (10 Nov 2026), so the page
+      // leaves its own line out; anyone else sees it under the page title
+      const lastDeploy = page.locator('[data-update-bar] [data-site-deploy="succeeded"], [data-rooms-deploy] [data-site-deploy="succeeded"]').first();
+      await lastDeploy.waitFor({ timeout: 15000 });
+      check((await lastDeploy.textContent()).includes('آخر تحديث للموقع: نجح') && (await page.locator('[data-update-bar] [data-site-deploy]').count()) + (await page.locator('[data-rooms-deploy]').count()) === 1, 'rooms: the last site deploy «آخر تحديث للموقع: نجح — …», shown once (the bar for the system admin)', await lastDeploy.textContent());
       await acc.click();
       await page.locator('[data-rooms-note="info"]').waitFor({ timeout: 15000 });
       check((await page.locator('[data-rooms-note]').textContent()).includes('تم حفظ التعديل وظهر في نموذج الحجز. سيظهر في صفحات الغرف خلال دقائق، بعد تحديث الموقع.'), 'rooms: after a change «تم حفظ التعديل وظهر في نموذج الحجز …»');
@@ -1520,21 +1533,28 @@ try {
         await page.goto(`${BASE}/${path}`);
         await page.waitForSelector('#app-main h1', { timeout: 20000 });
         await page.waitForTimeout(800);
-        const n = await page.locator('#app-main select[id*="branch"], #app-main [data-branch-select], #app-main [role=combobox]').count();
+        // a branch chooser of any kind; the bilingual name fields (LabelPair, role=combobox — «الوجبات والخطط» since
+        // 6 Dec 2026) are not branch choosers
+        const n = await page.locator('#app-main select[id*="branch"], #app-main [data-branch-select], #app-main [role=combobox]:not([data-label-pair] *)').count();
         check(n === 0, `C1 ${u} /${path}: no branch select or combobox (${n})`);
         if (path !== 'settings') {
           const txt = (await page.locator('[data-branch-static]').first().innerText().catch(() => '')).trim();
           check(txt === name, `C1 ${u} /${path}: branch shown as text «${txt}» (want «${name}»)`);
           check((await page.locator('[data-branch-static]').first().evaluate((el) => el.tabIndex >= 0 || el.matches('select, button, input'))) === false, `C1 ${u} /${path}: the branch text is focusable`);
         } else {
-          const cards = await page.locator('[data-switch]').count();
-          check(cards === 2, `C1 ${u} /settings: only the user's branch switches (${cards} switches)`);
+          // every per-branch switch on the page (show prices, instant booking, the WhatsApp automations, the meal plans)
+          // is the user's own branch's; none names the other branch
+          const own = u === USERS.rec_air ? 'airport-road' : 'shafa-road';
+          const keys = await page.locator('[data-switch]').evaluateAll((els) => els.map((e) => e.getAttribute('data-switch')));
+          const other = keys.filter((k) => /(airport-road|shafa-road)$/.test(k) && !k.endsWith(own));
+          check(keys.length >= 2 && other.length === 0 && keys.includes(`show_prices:${own}`) && keys.includes(`instant_booking:${own}`), `C1 ${u} /settings: only the user's branch switches (${keys.length} switches)`, other.join(', '));
         }
       }
       await ctx.close();
     }
     // admin: the select with both branches
     const { ctx, page } = await login(USERS.admin);
+    await page.goto(`${BASE}/bookings`); // sign-in lands on «النظرة العامة» (4 Nov 2026)
     await page.waitForSelector('#f-branch', { timeout: 20000 });
     await page.waitForFunction(() => document.querySelectorAll('#f-branch option').length >= 3, null, { timeout: 10000 }).catch(() => {});
     check((await page.locator('select#f-branch option').count()) === 3, 'C1 admin: the branch select offers both branches + all');
@@ -1726,6 +1746,7 @@ try {
     await open(D(RATE + 7));
     await page.focus('#night-label');
     await page.waitForSelector('[data-label-list]', { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector('[data-label-list] [role=option]')?.textContent?.includes('موسم الاختبار'), null, { timeout: 5000 }).catch(() => {});
     const first = (await page.locator('[data-label-list] [role=option]').first().innerText()).replace(/\s+/g, ' ').trim();
     check(first.includes('موسم الاختبار') && first.includes('QA season'), 'C4: a pair saved on the branch is suggested first', first);
     await page.keyboard.press('Escape');
