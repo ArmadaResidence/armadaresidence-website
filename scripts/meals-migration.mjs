@@ -501,6 +501,11 @@ $$;`);
     when 'extra_bed_per_night' then`);
   out.push(cs);
   out.push(`-- the children's tiers, once check_setting knows the key
+alter table public.settings drop constraint settings_key_check;
+alter table public.settings add constraint settings_key_check
+  check (key in ('breakfast', 'extra_bed_per_night', 'instant_booking', 'show_prices', 'instant_limits', 'rate_high_multiplier', 'reply_alert_hours',
+                 'wa_eyab_welcome', 'wa_arrival_reminder', 'wa_stay_review', 'wa_message_cost', 'meal_child_tiers')
+         or key = any(internal.hub_setting_keys()));
 insert into public.settings (key, value) values ('meal_child_tiers', '${JSON.stringify(CHILD_TIERS)}'::jsonb)
 on conflict (key) do nothing;`);
   return out.join('\n\n');
