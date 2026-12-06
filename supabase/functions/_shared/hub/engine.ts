@@ -126,6 +126,8 @@ export interface Finish {
   /** H8 (16 Nov 2026): a reservation the chat made this turn — hub-agent sends the official template and the reception
    *  emails exactly as for a website booking, BEFORE the turn's own messages (never in a test run: simulated there) */
   booking?: { status: 'confirmed' | 'request'; ref: string; data: Record<string, unknown> } | null;
+  /** 6 Dec 2026: a cancellation request made in this turn (a reference not on the guest's number) — hub-agent emails the holders */
+  cancel_request?: { request_id: string; created: boolean } | null;
   /** H8: the room types quoted without a published cover (their cards went without an image) */
   no_cover?: string[];
   /** H10: «ما زال طلبك مع فريق الاستقبال…» went — the staff on shift are alerted again (hub_turn_finish) */
@@ -774,6 +776,20 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           cancelOffered = cands.length > 0;
           lastAction = 'سُئل الضيف عن تأكيد الإلغاء';
           break;
+        }
+        case 'cancel_foreign': {
+          // 6 Dec 2026 (Ahmed): a reference not on this number → a request for the holders of «إلغاء الحجوزات» (never its
+          // details); not found or the guest's own past booking → the team. The lab and «تجربة» only simulate it.
+          const r = claim.turn.mode === 'test' ? { status: 'requested', created: false }
+            : deps.adapter.cancelForeign && conv?.id ? await deps.adapter.cancelForeign(String(conv.id), a.ref) : { status: 'error' };
+          if (r.status === 'requested' || r.status === 'already') {
+            push(fixed(r.status === 'requested' ? 'cancel_requested' : 'cancel_already', L, { ref: a.ref }));
+            if (r.status === 'requested' && 'request_id' in r && r.request_id) finish.cancel_request = { request_id: String(r.request_id), created: r.created === true };
+            cancelOffered = true;
+            lastAction = r.status === 'requested' ? 'طلب إلغاء لحجز ليس على رقم الضيف' : 'الحجز ملغى بالفعل';
+            break;
+          }
+          return decide({ state: dec.next, event: { type: 'cancel_result', ok: false }, draft, ctx });
         }
         case 'booking_status': {
           const b = (claim.bookings as Json[]).find((x) => x.ref === a.ref);

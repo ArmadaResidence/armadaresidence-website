@@ -5665,3 +5665,45 @@ Functions through `scripts/fn-release.mjs`: **booking-admin 32 → 33, wa-automa
 (the database change stays; a rollback of the functions alone leaves chat bookings stored by the new `hub_book_draft`).
 Smoke: the three JWT functions 401, hub-agent 403 without their token. Dashboard deployed (armadaresidence-admin run
 47665451753, verify green). Nothing sent to a guest; the copy rows (§4.10, §6, §7) await Ahmed's approval.
+
+## 2026-12-06 — The assistant cancels instantly; the cancellation texts approved (Ahmed, 6 Dec 2026 — brief in chat)
+
+Replaces A3 of «Cancellation permission, cancellation requests, assistant cancellations, instant chat bookings» (same day).
+
+**The rule.** The assistant cancels at once, as it books at once, because it acts on the guest's own request: any
+upcoming booking (confirmed or a request) whose phone is the guest's WhatsApp number, after «نعم، ألغِ الحجز», is cancelled
+through the normal path with reason guest_request «بطلب الضيف» — also after the free-cancellation deadline. No cancellation
+request in these cases.
+- **After the deadline:** cancelled and recorded as late (`reservations.cancel_late`): the chip «إلغاء متأخر» in the list,
+  «إلغاء متأخر — بعد موعد الإلغاء المجاني · لم يُذكر للضيف أي رسوم» in the details, counted in «من ألغى ولماذا». No fee is
+  mentioned to the guest.
+- **A payment recorded** (`payment_status` paid, or a verified «payment_received» template carrying the ref —
+  `internal.booking_paid`): cancelled; the guest's line adds «سيتواصل معك فريقنا بخصوص استرداد المبلغ.»;
+  `reservations.refund_pending_at` set → the dashboard alert in «الحجوزات» (holders of «إلغاء الحجوزات») and ONE email
+  «استرداد مبلغ حجز ملغى — {branch} — {ref}» to the holders of the branch (`refundAlertMail`; never the guest's name,
+  phone or the amount); «تم الاسترداد» (`staff_refund_done`, bookings + bookings_cancel edit) closes it and sets the
+  payment refunded.
+- **A cancellation request remains only** when the booking is not on the guest's number: a tap whose number differs, or a
+  reference typed in a conversation that is not on its number (machine T54 → `hub_cancel_foreign`: «وصل طلب إلغاء حجزك…»,
+  the booking's details never shown; a reference that does not exist → the team). The request keeps its conversation.
+  The request email lists only «طُلب الإلغاء على واتساب من رقم غير رقم الحجز.» (the past-deadline / not-confirmed reasons
+  removed).
+
+**Rejected requests — the finding.** Until this change a rejection sent the guest nothing (booking-admin `cancel-reject`
+only recorded it). Now a request the guest made in a conversation needs «رد للضيف (إلزامي)» (2–500 letters,
+`staff_cancel_request_decide(…, p_guest_reply)`, refused otherwise); booking-admin sends it in that conversation as the
+approver (`hub_cancel_reject_reply` → `sendSession` → `hub_send_finish`); outside the 24-hour window, sending off or a
+blocked number it is recorded as failed, so the conversation shows «تعذّر الإرسال» first in «بانتظار موظف» with the
+window banner — reception sends the follow-up template (`request_follow_up`). Staff requests keep a reason only.
+
+**Texts.** copy.md §4.10 approved by Ahmed, 6 Dec 2026 in chat, with his four changes (the done and request lines, «للأسف»
+/ "Sorry" on the no-availability lines, the extra-bed line); §6 approved with «تمت الموافقة» and the tab «منتهية»; §7 the
+request email approved without the removed reasons. Awaiting approval (the session's wording): the guest's refund line
+(§4.10), the late / refund / rejection-reply labels (§6), the refund email (§7).
+
+**Built:** migration `20261206300000_booking_cancel_instant` (generator `scripts/cancel-instant-migration.mjs`);
+functions booking-admin (the rejection reply), wa-automation (the paid / late outcome, the refund email), hub-agent (the
+request email of T54), hub-admin (the shared engine); dashboard «الحجوزات» (alert, chips, late row, refund card, the
+rejection reply, the labels) and «التقارير». Checks: `hub-cancel-check` (FAST, 109), `hub-booking-check`; SQL
+`supabase/tests/booking-cancel-control.sql` (A rewritten, F refunds, J the rejection reply); offline UI
+`admin/tests/cancel-control-check.mjs` (74).

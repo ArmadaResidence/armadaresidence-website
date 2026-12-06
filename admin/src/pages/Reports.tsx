@@ -372,8 +372,8 @@ function CancelControlSection({ s, first }: { s: Sect<m.CancelControl>; first: b
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Kpi k="cc-cancelled" title="الإلغاءات في الفترة" how="كل الحجوزات التي أُلغيت في الفترة (الطلبات والمؤكدة)، بلا حجوزات التجربة." value={<AnimatedNumber value={d.cancelled} first={first} />} />
-            <Kpi k="cc-requests" title="طلبات الإلغاء" how="طلبات الإلغاء التي أرسلها موظفون لا يملكون «إلغاء الحجوزات»، أو المساعد خارج مهلة الإلغاء المجاني." value={<span className="num-ar">موافقة {d.requests.approved} · رفض {d.requests.rejected} · معلّق {d.requests.pending}</span>} />
-            <Kpi k="cc-assistant" title="ألغاها المساعد" how="حجوزات ألغاها الضيف بنفسه في محادثة واتساب بعد تأكيد رقم الحجز والتواريخ، داخل مهلة الإلغاء المجاني." value={<AnimatedNumber value={d.by_via.assistant} first={first} />} />
+            <Kpi k="cc-requests" title="طلبات الإلغاء" how="طلبات الإلغاء التي أرسلها موظفون لا يملكون «إلغاء الحجوزات»، أو المساعد لحجز ليس على رقم الضيف." value={<span className="num-ar">موافقة {d.requests.approved} · رفض {d.requests.rejected} · معلّق {d.requests.pending}</span>} />
+            <Kpi k="cc-assistant" title="ألغاها المساعد" how="حجوزات ألغاها الضيف بنفسه في محادثة واتساب بعد تأكيد رقم الحجز والتواريخ بالزر، قبل موعد الإلغاء المجاني أو بعده." value={<AnimatedNumber value={d.by_via.assistant} first={first} />} />
             <Kpi k="cc-bot-bookings" title="حجوزات المساعد" how="حجوزات سجّلها المساعد في المحادثة: مؤكدة فورًا، أو حُوّلت للاستقبال لأنها لا تتأكد فورًا." value={<span className="num-ar">مؤكدة {d.assistant_bookings.confirmed} · حُوّلت {d.assistant_bookings.handed_off}</span>} />
           </div>
           <div className="grid lg:grid-cols-2 gap-4">
@@ -386,7 +386,7 @@ function CancelControlSection({ s, first }: { s: Sect<m.CancelControl>; first: b
               <DataTable caption="الإلغاءات حسب السبب" data={{ head: ['السبب', 'الإلغاءات'], rows: d.by_reason.map((r) => [reasonText(r.reason), r.n]) }} foot={[['الإجمالي', d.cancelled]]} />
             </section>
           </div>
-          <p className="text-xs text-ink-muted num-ar" data-cc-via>من اللوحة {d.by_via.dashboard} · بموافقة على طلب {d.by_via.approval} · المساعد {d.by_via.assistant} · قبل 6 ديسمبر 2026 {d.by_via.before}. طلبات المساعد {d.requests.assistant} من {d.requests.total}.</p>
+          <p className="text-xs text-ink-muted num-ar" data-cc-via>من اللوحة {d.by_via.dashboard} · بموافقة على طلب {d.by_via.approval} · المساعد {d.by_via.assistant} · قبل 6 ديسمبر 2026 {d.by_via.before}. إلغاء متأخر (بعد موعد الإلغاء المجاني) {d.late ?? 0} · بانتظار الاسترداد {d.refunds_pending ?? 0}. طلبات المساعد {d.requests.assistant} من {d.requests.total}.</p>
           {d.handoff_reasons.length > 0 && (
             <p className="text-xs text-ink-muted num-ar" data-cc-handoffs>أسباب تحويل حجوزات المساعد: {d.handoff_reasons.map((h) => `${m.BOOK_HANDOFF_LABELS[h.reason] ?? h.reason} ${h.n}`).join('، ')}.</p>
           )}
@@ -561,7 +561,7 @@ function buildSheets(x: { perf: m.Performance | null; beh: m.Behaviour | null; s
   ] });
   const cc = x.cc;
   if (cc) sheets.push({ name: 'من ألغى ولماذا', blocks: [
-    { title: head, rows: [['المؤشر', 'القيمة'], ['الإلغاءات في الفترة', cc.cancelled], ['من اللوحة', cc.by_via.dashboard], ['بموافقة على طلب', cc.by_via.approval], ['المساعد', cc.by_via.assistant],
+    { title: head, rows: [['المؤشر', 'القيمة'], ['الإلغاءات في الفترة', cc.cancelled], ['إلغاء متأخر (بعد موعد الإلغاء المجاني)', cc.late ?? 0], ['بانتظار الاسترداد', cc.refunds_pending ?? 0], ['من اللوحة', cc.by_via.dashboard], ['بموافقة على طلب', cc.by_via.approval], ['المساعد', cc.by_via.assistant],
       ['طلبات الإلغاء', cc.requests.total], ['وافق عليها', cc.requests.approved], ['رُفضت', cc.requests.rejected], ['معلّقة', cc.requests.pending], ['من المساعد', cc.requests.assistant],
       ['حجوزات المساعد المؤكدة', cc.assistant_bookings.confirmed], ['حجوزات المساعد المحوّلة للاستقبال', cc.assistant_bookings.handed_off]] },
     { title: 'حسب من ألغى', rows: [['المستخدم', 'الإلغاءات'], ...cc.by_user.map((u) => [u.who, u.n])] },

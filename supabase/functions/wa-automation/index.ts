@@ -72,7 +72,7 @@ import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
 import { fixed } from '../_shared/hub/copy.ts';
 import { cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
-import { notifyCancellation, notifyCancelRequest } from '../booking-request/notify.ts';
+import { notifyCancellation, notifyCancelRequest, notifyRefund } from '../booking-request/notify.ts';
 import { longDate } from '../booking-request/email.ts';
 import { branchName } from '../booking-request/whatsapp.ts';
 
@@ -647,9 +647,12 @@ async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, conv
   const L: Locale = replyLocale(m.text);
   let status = 'kept';
   let extra: Record<string, unknown> = {};
+  let paid = false;
   if (choice === 'yes') {
     const deadline = String((content as Record<string, unknown>).cancellation_deadline_time ?? '14:00');
-    const r = await rpc<{ status: string; id?: string; request_id?: string; created?: boolean; why?: string }>('hub_cancel_booking', { p_ref: ref, p_phone: m.from, p_deadline: deadline, p_test: test });
+    const r = await rpc<{ status: string; id?: string; request_id?: string; created?: boolean; why?: string; late?: boolean; paid?: boolean }>('hub_cancel_booking', {
+      p_ref: ref, p_phone: m.from, p_deadline: deadline, p_test: test, ...(conversation ? { p_conversation: conversation } : {}),
+    });
     if (!r.ok) {
       console.error('wa-automation: hub_cancel_booking failed', r.status, r.message.slice(0, 120));
       return { kind: 'cancel_confirm', ok: false };
@@ -658,12 +661,15 @@ async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, conv
     const env = { url: url(), key: serviceKey() };
     if (status === 'cancelled' && r.data.id) {
       const n = await notifyCancellation(content, r.data.id, env).catch(() => null);
-      extra = { whatsapp: n?.whatsapp?.status ?? 'failed', email: n?.emails?.guest ? 'sent' : null };
+      paid = r.data.paid === true;
+      // a payment recorded: the holders of «إلغاء الحجوزات» handle the refund (one email; the dashboard alert is the row's)
+      const refund = paid ? await notifyRefund(content, r.data.id, env).catch(() => false) : null;
+      extra = { whatsapp: n?.whatsapp?.status ?? 'failed', email: n?.emails?.guest ? 'sent' : null, late: r.data.late === true, paid, refund_emailed: refund };
     } else if (status === 'requested' && r.data.created && r.data.request_id) {
       extra = { emailed: await notifyCancelRequest(content, r.data.request_id, env).catch(() => false), why: r.data.why };
     }
   }
-  const line = cancelReply(status, ref, L);
+  const line = cancelReply(status, ref, L, { paid });
   const reply = line ? await sendFixed(m, `cancel_${status}`, textPayload(m.to!, m.from!, line), line, L, conversation, test) : null;
   console.log('wa-automation: cancel confirm', choice, status, test ? 'TEST' : '');
   return { kind: 'cancel_confirm', choice, status, reply, ...extra };

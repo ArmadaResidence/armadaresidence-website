@@ -3,9 +3,9 @@
 //   - the confirmation, ONE message per booking of the guest's own number (public.hub_cancel_candidates: a request or
 //     confirmed, check-out today or later; at most three), its two buttons `hubcx:yes:<ref>` / `hubcx:no:<ref>` — routed by id
 //     before anything else (webhook.ts route), never the opt-out matcher, never the model;
-//   - the reply after the tap, from what public.hub_cancel_booking answered: cancelled (within the free-cancellation deadline,
-//     the booking confirmed and the number the booking's) → «أُلغي حجزك…» after the official cancellation template;
-//     requested (past the deadline, a request, another number) → «وصل طلب إلغاء حجزك…» (reception approves); already → its line.
+//   - the reply after the tap, from what public.hub_cancel_booking answered: cancelled (the guest's own booking — also after
+//     the free-cancellation deadline, then recorded as late; a paid one with the refund sentence) → «أُلغي حجزك…» after the
+//     official cancellation template; requested (another number — Ahmed, 6 Dec 2026) → «وصل طلب إلغاء حجزك…»; already → its line.
 // The cancellation itself is the database's (the ONE core of the dashboard — inventory, status, history, audit as «المساعد»)
 // and the guest's email + WhatsApp template are notify.ts notifyCancellation — the dashboard's path.
 import { COPY, fixed } from './copy.ts';
@@ -46,8 +46,11 @@ export function cancelButtonTitles(L: Lang): [string, string] {
   return [x[0], x[1]];
 }
 
-/** the line after the tap, from public.hub_cancel_booking's status (null → nothing to say: not_found) */
-export function cancelReply(status: string, ref: string, L: Lang): string | null {
+/** the line after the tap, from public.hub_cancel_booking's status (null → nothing to say: not_found). A paid booking's
+ *  done line carries the refund sentence (copy.md §4.10) in the same message; a late one says nothing more (no fee). */
+export function cancelReply(status: string, ref: string, L: Lang, opts: { paid?: boolean } = {}): string | null {
   const key = status === 'cancelled' ? 'cancel_done' : status === 'requested' ? 'cancel_requested' : status === 'already' ? 'cancel_already' : status === 'kept' ? 'cancel_kept' : null;
-  return key ? fixed(key, L, { ref }) : null;
+  if (!key) return null;
+  const line = fixed(key, L, { ref });
+  return status === 'cancelled' && opts.paid ? `${line} ${fixed('cancel_refund', L)}` : line;
 }

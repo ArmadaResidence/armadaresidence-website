@@ -77,6 +77,8 @@ export type Action =
   /** 6 Dec 2026 (Ahmed): «أبي ألغي حجزي» on a branch number — the confirmation with «نعم، ألغِ الحجز» / «لا، أبقِ الحجز»
    *  for each booking of this number (cancel.ts); wa-automation acts on the tap (public.hub_cancel_booking) */
   | { type: 'cancel_offer'; refs: string[] }
+  /** 6 Dec 2026 (Ahmed): a reference the guest typed that is not on their number → a cancellation request, never the details */
+  | { type: 'cancel_foreign'; ref: string }
   | { type: 'handoff'; reason: string; notice: NoticeKey | null; priority?: 'high'; note: { intent: string; slots: Record<string, unknown>; stopped: string } }
   /** H6c (Ahmed, 15 Nov 2026): «بانتظار موظف» — a second thing the assistant cannot answer joins the SAME waiting hand-off:
    *  a short acknowledgement written by the model (never the fixed notice again), a note line, no new staff alert */
@@ -107,6 +109,8 @@ export type Event =
   | { type: 'tap'; button: TapButton; draft_id: string; version: number; room?: string; page?: number }
   | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'error'; others?: boolean; room?: string }
   | { type: 'answer_result'; ok: boolean; partial?: boolean }
+  /** 6 Dec 2026: a reference typed from another number could not become a request (not found, the guest's own past booking) */
+  | { type: 'cancel_result'; ok: boolean }
   | { type: 'guard_failed' }
   | { type: 'staff_take_over' }
   | { type: 'echo' }
@@ -501,6 +505,11 @@ function decideCore(input: DecideInput): Decision {
     t.push('T21');
     return out({ next: 'human', actions: [handoff('no_source', 'no_source', { intent: 'question', slots: {}, stopped: state })], reason: 'no_source' });
   }
+  if (ev.type === 'cancel_result') {
+    if (ev.ok) return out({ next: state === 'new' ? 'inquiry' : state, actions: [], failed: 'reset' });
+    t.push('T20');
+    return out({ next: 'human', actions: [handoff('booking_change', 'change_cancel', { intent: 'booking_cancel', slots: {}, stopped: state })], reason: 'booking_change', failed: 'reset' });
+  }
   if (ev.type === 'guard_failed') {
     t.push('T21');
     return out({ next: 'human', actions: [handoff('guard', 'handoff', { intent: 'question', slots: {}, stopped: state })], reason: 'guard' });
@@ -764,6 +773,11 @@ function decideCore(input: DecideInput): Decision {
     const today = ctx.today ?? '';
     const own = ctx.bookings.filter((b) => (b.status === 'confirmed' || b.status === 'request') && (!today || b.check_out >= today));
     const pick = u.booking_ref && own.some((b) => b.ref === u.booking_ref) ? own.filter((b) => b.ref === u.booking_ref) : own;
+    // a reference typed that is not on this number (Ahmed, 6 Dec 2026): a request for the holders — T54
+    if (u.booking_ref && /^AR-[0-9]{8}-[A-Z0-9]{4,8}$/.test(u.booking_ref) && !ctx.bookings.some((b) => b.ref === u.booking_ref)) {
+      t.push('T54');
+      return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'cancel_foreign', ref: u.booking_ref }], reason: 'cancel_foreign', failed: 'reset' });
+    }
     if (pick.length) {
       t.push('T53');
       return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'cancel_offer', refs: pick.slice(0, 3).map((b) => b.ref) }], reason: 'cancel_offer', failed: 'reset' });

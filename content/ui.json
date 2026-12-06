@@ -709,8 +709,17 @@
         "stay": "الإقامة: {room} — من {check_in} إلى {check_out}",
         "reason": "السبب: {reason}",
         "assistant": "المساعد",
-        "why": {"past_deadline": "طلب الضيف الإلغاء على واتساب بعد موعد الإلغاء المجاني.", "not_confirmed": "طلب الضيف على واتساب إلغاء حجز غير مؤكد بعد.", "phone_mismatch": "طُلب الإلغاء على واتساب من رقم غير رقم الحجز."},
+        "why": {"phone_mismatch": "طُلب الإلغاء على واتساب من رقم غير رقم الحجز."},
         "button": "مراجعة الطلب"
+      },
+      "refund_alert": {
+        "_note": "6 Dec 2026 (DECISIONS.md «The assistant cancels instantly»): the guest cancelled a booking with a payment recorded in the WhatsApp chat — ONE email to the holders of «إلغاء الحجوزات» in the booking's branch. The ref, the dates, the room, late or not; never the guest's name, phone or the amount. Awaiting Ahmed's approval (copy.md §7).",
+        "subject": "استرداد مبلغ حجز ملغى — {branch} — {ref}",
+        "lead": "ألغى الضيف الحجز {ref} في {branch} من محادثة واتساب، وعلى الحجز دفعة مسجّلة.",
+        "stay": "الإقامة: {room} — من {check_in} إلى {check_out}",
+        "late": "أُلغي بعد موعد الإلغاء المجاني.",
+        "action": "تواصل مع الضيف لاسترداد المبلغ حسب سياسة الإلغاء، ثم اضغط «تم الاسترداد» في تفاصيل الحجز.",
+        "button": "فتح الحجز"
       },
       "hub_waiting": {
         "_note": "Guest Hub H3 (13 Nov 2026, copy.md §7 row 1): a conversation waiting for staff past hub_escalate_min — once per waiting period, to the branch's reception recipients (the central ones when the branch has none). No guest words, no phone. States: copy.md §6.",

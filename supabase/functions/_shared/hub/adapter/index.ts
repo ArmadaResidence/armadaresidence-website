@@ -72,6 +72,9 @@ export interface InventoryAdapter {
   altDates?(branch: string, type: string, checkIn: string, nights: number): Promise<{ check_in: string; check_out: string }[]>;
   modify?(ref: string): Promise<AdapterResult>;
   cancel?(ref: string): Promise<AdapterResult>;
+  /** 6 Dec 2026 (Ahmed): a reference typed in the conversation that is not on the guest's number → a cancellation request
+   *  (public.hub_cancel_foreign: requested | already | own | not_found); never the booking's details */
+  cancelForeign?(conversation: string, ref: string): Promise<{ status: string; request_id?: string; created?: boolean }>;
 }
 
 /** the per-phone booking rule of booking-request (reused, never copied — spec §7.4): H8's book() applies it */
@@ -137,6 +140,14 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
         return { kind: 'error', error: String((e as Error)?.message ?? e).slice(0, 80) };
       }
       return bookResult(r);
+    },
+    async cancelForeign(conversation, ref) {
+      try {
+        const r = (await rpc('hub_cancel_foreign', { p_conversation: conversation, p_ref: ref })) as Json;
+        return { status: String(r?.status ?? 'not_found'), request_id: r?.request_id ? String(r.request_id) : undefined, created: r?.created === true };
+      } catch {
+        return { status: 'error' };
+      }
     },
     async altDates(branch, type, checkIn, nights) {
       try {

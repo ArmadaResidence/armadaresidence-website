@@ -93,11 +93,12 @@ const COPY_CASES = {
   '«ليس الآن»': 'result_not_now',
 };
 
-// copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — awaiting Ahmed's approval
+// copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — approved by Ahmed 6 Dec 2026 in chat (cancel_refund awaiting)
 const CANCEL_CASES = {
   'Cancel — the confirmation (one per booking)': 'cancel_confirm_q',
   'Cancel — done (after the official cancellation template)': 'cancel_done',
-  'Cancel — a request for reception (past the deadline, a request, another number)': 'cancel_requested',
+  'Cancel — a payment to refund (after the done line, in the same message) [awaiting approval — the session\'s wording, 6 Dec 2026]': 'cancel_refund',
+  "Cancel — a request (a reference not on the guest's number)": 'cancel_requested',
   'Cancel — kept': 'cancel_kept',
   'Cancel — already cancelled': 'cancel_already',
   'No availability — the nearest dates (`{options}`: one line per stay, «من {check_in} إلى {check_out}» / “{check_in} to {check_out}”, the dates as the cards write them)': 'no_avail_alts',

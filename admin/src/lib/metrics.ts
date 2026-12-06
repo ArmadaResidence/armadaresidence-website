@@ -131,6 +131,9 @@ export interface HubReport {
  *  why, the cancellation requests and what became of them, and the assistant's bookings — confirmed vs handed off */
 export interface CancelControl {
   cancelled: number;
+  /** 6 Dec 2026: cancelled by the guest after the free-cancellation deadline; paid bookings cancelled still waiting for a refund */
+  late?: number;
+  refunds_pending?: number;
   by_user: { who: string; n: number }[];
   by_reason: { reason: string; n: number }[];
   by_via: { dashboard: number; approval: number; assistant: number; before: number };

@@ -686,12 +686,16 @@
    }
   },
   "cancel_done": {
-   "ar": "أُلغي حجزك رقم {ref}، وأرسلنا لك تفاصيل الإلغاء.",
-   "en": "Booking {ref} is cancelled, and we’ve sent you the cancellation details."
+   "ar": "أُلغي حجزك رقم {ref}، وأرسلنا لك تفاصيل الإلغاء. يسعدنا استقبالك في وقت آخر.",
+   "en": "Booking {ref} is cancelled, and we’ve sent you the cancellation details. We’d be glad to welcome you another time."
+  },
+  "cancel_refund": {
+   "ar": "سيتواصل معك فريقنا بخصوص استرداد المبلغ.",
+   "en": "Our team will contact you about the refund."
   },
   "cancel_requested": {
-   "ar": "وصل طلب إلغاء حجزك رقم {ref} إلى فريق الاستقبال، وسيؤكده لك في هذه المحادثة.",
-   "en": "Your request to cancel booking {ref} has reached our reception team; they will confirm it with you in this chat."
+   "ar": "وصل طلب إلغاء حجزك رقم {ref} إلى فريقنا، وسنرد عليك في هذه المحادثة.",
+   "en": "Your request to cancel booking {ref} has reached our team; we’ll reply to you in this chat."
   },
   "cancel_kept": {
    "ar": "تم، حجزك رقم {ref} باقٍ كما هو.",
@@ -702,20 +706,20 @@
    "en": "Booking {ref} is already cancelled."
   },
   "no_avail_alts": {
-   "ar": "لا تتوفر غرفة في هذه التواريخ. أقرب التواريخ المتاحة لعدد الليالي نفسه:\n{options}\nاكتب لنا التواريخ التي تناسبك.",
-   "en": "There’s no room available for these dates. The nearest available dates for the same number of nights:\n{options}\nTell us which dates suit you."
+   "ar": "للأسف، لا تتوفر غرفة في هذه التواريخ. أقرب التواريخ المتاحة لعدد الليالي نفسه:\n{options}\nاكتب لنا التواريخ التي تناسبك.",
+   "en": "Sorry, there’s no room available for these dates. The nearest available dates for the same number of nights:\n{options}\nTell us which dates suit you."
   },
   "no_avail_named": {
    "ar": "لا يتوفر {room_name} في هذه التواريخ. هذه الغرف المتاحة للتواريخ نفسها:",
    "en": "The {room_name} isn’t available for these dates. These rooms are available for the same dates:"
   },
   "no_avail_none": {
-   "ar": "لا تتوفر غرفة في هذه التواريخ. أرسل لنا تواريخ أخرى لنتحقق منها.",
-   "en": "There’s no room available for these dates. Send us other dates and we’ll check them."
+   "ar": "للأسف، لا تتوفر غرفة في هذه التواريخ. أرسل لنا تواريخ أخرى لنتحقق منها.",
+   "en": "Sorry, there’s no room available for these dates. Send us other dates and we’ll check them."
   },
   "extra_bed_pending": {
-   "ar": "طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر ({fee} لليلة)، وهو خارج الإجمالي.",
-   "en": "Your extra bed is confirmed by our reception team subject to availability ({fee} a night), and is not in the total."
+   "ar": "طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر ({fee} لليلة)، ولم يُحسب ضمن الإجمالي.",
+   "en": "Your extra bed is confirmed by our reception team subject to availability ({fee} a night), and it is not included in the total."
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",

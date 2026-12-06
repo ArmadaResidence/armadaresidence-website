@@ -44,7 +44,7 @@ import { grade, type Item } from '../_shared/hub/grade.ts';
 import { runReplyJobs, runTeachJobs } from '../_shared/hub/learn-run.ts';
 import { drainStaff } from '../_shared/hub/staff-send.ts';
 import { openaiTranscribe } from '../_shared/hub/media.ts';
-import { chatBooking, notifyChatBooking } from '../booking-request/notify.ts';
+import { chatBooking, notifyChatBooking, notifyCancelRequest } from '../booking-request/notify.ts';
 import { gradeComment, labComment, type CommentExpect } from '../_shared/hub/comments.ts';
 import { runComment } from '../_shared/hub/comment-run.ts';
 
@@ -567,6 +567,13 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
     const n = await notifyChatBooking(content, bk, { url: url(), key: serviceKey() }).catch(() => ({ whatsapp: 'failed', emails: 0 }));
     console.log('hub-agent: chat booking', bk.status, bk.test ? 'qa' : bk.test_guest ? 'test-guest' : 'live', `whatsapp=${n.whatsapp}`, `emails=${n.emails}`);
   }
+  // 6 Dec 2026: a cancellation request made in the chat (a reference not on the guest's number) — the holders' one email
+  const cr = outcome.finish.cancel_request;
+  if (cr?.created && claim.turn.mode !== 'test') {
+    const ok = await notifyCancelRequest(content, cr.request_id, { url: url(), key: serviceKey() }).catch(() => false);
+    console.log('hub-agent: cancel request', ok ? 'emailed' : 'not emailed');
+  }
+  delete outcome.finish.cancel_request;
   // the booking's details stay out of the turn's record (hub_turn_finish never stores them)
   if (outcome.finish.booking) outcome.finish.booking = { status: outcome.finish.booking.status, ref: outcome.finish.booking.ref, data: {} };
   const fin = await rpc<Json>('hub_turn_finish', { p_turn: turnId, p: outcome.finish });

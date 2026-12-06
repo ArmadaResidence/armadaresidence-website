@@ -7,7 +7,7 @@
 //   - A number with «يُعامَل كضيف للتجربة» on (a test reservation): the template REALLY sent (its log row marked test), so
 //     Ahmed sees the real flow; no reception email (not reception's workload).
 // The routing rule is the website's (`route`, also used by index.ts). No log line carries the guest's name or phone.
-import { bookingCancelled, bookingNotification, cancelRequestMail, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from './email.ts';
+import { bookingCancelled, bookingNotification, cancelRequestMail, confirmedNotification, lowInventoryAlert, refundAlertMail, type Mail, type Quote } from './email.ts';
 import { sendWhatsApp, type WaResult } from './whatsapp-send.ts';
 import { guestReason } from './cancel-reasons.ts';
 import { EMAIL } from './rules.ts';
@@ -284,6 +284,31 @@ export async function notifyCancelRequest(content: Json, requestId: string, env:
     return ok;
   } catch (e) {
     console.error('cancel request email not sent', requestId, String(e).slice(0, 80));
+    return false;
+  }
+}
+
+/** 6 Dec 2026 (Ahmed): the guest cancelled a booking with a payment recorded in the WhatsApp chat — ONE email to the holders
+ *  of «إلغاء الحجوزات» in its branch (public.cancel_refund_approvers); the dashboard shows the alert until «تم الاسترداد».
+ *  Never throws; false when nothing went out. */
+export async function notifyRefund(content: Json, reservationId: string, env: NotifyEnv): Promise<boolean> {
+  try {
+    const res = await fetch(`${env.url}/rest/v1/rpc/cancel_refund_approvers`, {
+      method: 'POST', headers: { apikey: env.key, Authorization: `Bearer ${env.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: reservationId }),
+    });
+    if (!res.ok) return false;
+    const d = (await res.json()) as Json;
+    const b = d?.booking;
+    const to = unique(((d?.emails ?? []) as string[]).filter((e) => typeof e === 'string' && EMAIL.test(e)));
+    if (!b || !b.refund_pending) return false;
+    if (!to.length) {
+      console.error('refund alert not sent', b.ref, 'no holder');
+      return false;
+    }
+    const mail = refundAlertMail(content, { ref: b.ref, branch: b.branch, check_in: b.check_in, check_out: b.check_out, room: b.room_name_ar ?? '', late: b.late === true, test: b.is_test === true });
+    return await send('refund-alert', b.ref, to, [], [], mail, b.is_test === true);
+  } catch (e) {
+    console.error('refund alert not sent', reservationId, String(e).slice(0, 80));
     return false;
   }
 }

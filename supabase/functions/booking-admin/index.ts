@@ -36,7 +36,7 @@ import { EMAIL } from '../booking-request/rules.ts';
 import { eyabInvite } from '../_shared/eyab-invite.ts';
 import { bookingConfirmed, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from '../booking-request/email.ts';
 import { cors, preflight } from '../_shared/cors.ts';
-import { sendWhatsApp, type WaResult } from '../booking-request/whatsapp-send.ts';
+import { sendSession, sendWhatsApp, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { testEcho } from '../booking-request/test-echo.ts';
 import type { WaBooking, WaTemplate } from '../booking-request/whatsapp.ts';
 import { isCancelReason, reasonNotifies } from '../booking-request/cancel-reasons.ts';
@@ -64,6 +64,40 @@ function addressOf(from: string): string {
 const url = () => Deno.env.get('SUPABASE_URL') ?? '';
 const anonKey = () => Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const serviceKey = () => Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+/** PostgREST RPC with the service role (the hub's own sends — never a staff decision). */
+async function rpcService<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
+  try {
+    const key = serviceKey();
+    const res = await fetch(`${url()}/rest/v1/rpc/${fn}`, {
+      method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
+    });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 6 Dec 2026: the guest's reply after a rejected request — 'sent' | 'test' | 'flagged' (reception follows up) | 'failed' */
+async function rejectReply(requestId: string): Promise<string> {
+  const b = await rpcService<{ ok: boolean; message_id?: string; send?: boolean; error?: string; body?: string; context?: { from: string; to: string; provider?: string; window_expires_at: string | null; test?: boolean } }>(
+    'hub_cancel_reject_reply', { p_request: requestId });
+  if (!b?.ok || !b.message_id) return 'failed';
+  if (!b.send || !b.context || b.context.provider === 'meta') {
+    if (b.send) await rpcService('hub_send_finish', { p_message: b.message_id, p_status: 'failed', p_ycloud_id: null, p_error_code: 'no_recipient' });
+    console.log('booking-admin: rejection reply flagged for reception', b.error ?? 'meta');
+    return 'flagged';
+  }
+  let s: WaResult;
+  try {
+    s = await sendSession({ payload: textPayload(b.context.from, b.context.to, String(b.body ?? ''), b.message_id), windowExpiresAt: b.context.window_expires_at, test: b.context.test === true, log: null });
+  } catch {
+    s = { accepted: false, status: 'failed', messageId: null, errorCode: 'payload' };
+  }
+  const status = s.accepted ? s.status : 'failed';
+  await rpcService('hub_send_finish', { p_message: b.message_id, p_status: status, p_ycloud_id: s.messageId, p_error_code: s.errorCode, p_attempts: s.attempts ?? 1, p_error_detail: s.detail ?? null });
+  return s.accepted ? (status === 'test' ? 'test' : 'sent') : 'flagged';
+}
 
 /** PostgREST RPC as the signed-in user: RLS + can_branch apply exactly as in the dashboard. */
 async function rpcAsUser(jwt: string, fn: string, args: Record<string, unknown>): Promise<{ ok: boolean; status: number; body: unknown }> {
@@ -326,11 +360,18 @@ Deno.serve(async (req) => {
     return await cancelled(req, String(out.id ?? ''), out, String(body.test_notify ?? ''), out.reason_code);
   }
 
-  // «رفض» (a reason, 3–500 letters): the booking stays as it is; the requester sees the outcome in the dashboard
+  // «رفض» (a reason, 3–500 letters): the booking stays as it is; the requester sees the outcome in the dashboard. A request
+  // the GUEST made in a conversation (6 Dec 2026, Ahmed) also needs a short guest-facing reply: sent in that conversation,
+  // or — outside the 24-hour window, sending off, a blocked number — recorded as failed, so «المحادثات» shows «تعذّر
+  // الإرسال» and reception sends the follow-up template. The guest is never left without an answer.
   if (body.action === 'cancel-reject') {
-    const r = await rpcAsUser(jwt, 'staff_cancel_request_decide', { p_request: id, p_approve: false, p_reject_reason: String(body.note ?? '').trim() });
+    const r = await rpcAsUser(jwt, 'staff_cancel_request_decide', {
+      p_request: id, p_approve: false, p_reject_reason: String(body.note ?? '').trim(), p_guest_reply: String(body.guest_reply ?? '').trim() || null,
+    });
     if (!r.ok) return json(req, r.status === 401 || r.status === 403 ? 403 : 400, { ok: false, error: (r.body as { message?: string })?.message ?? 'reject failed' });
-    return json(req, 200, r.body);
+    const out = r.body as { ok: boolean; rejected?: boolean; guest_reply?: boolean; ref?: string };
+    if (!out.rejected || !out.guest_reply) return json(req, 200, out);
+    return json(req, 200, { ...out, reply: await rejectReply(id) });
   }
 
   if (body.action === 'whatsapp-resend') {

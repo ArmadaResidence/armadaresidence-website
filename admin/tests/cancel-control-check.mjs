@@ -53,9 +53,12 @@ const booking = (id, ref, o = {}) => ({
 });
 const FREE = booking('00000000-0000-4000-8000-0000000000d1', 'AR-20991231-QC01');
 const ASKED = booking('00000000-0000-4000-8000-0000000000d2', 'AR-20991231-QC02', { booking_source: 'assistant_whatsapp', pending_items: [{ kind: 'extra_bed', count: 1, fee_per_night: 50 }] });
+// 6 Dec 2026: a guest's paid booking the assistant cancelled after the deadline — late, a refund pending
+const PAID = booking('00000000-0000-4000-8000-0000000000d3', 'AR-20991231-QC03', { status: 'cancelled', cancelled_at: now, cancel_reason_code: 'guest_request', cancelled_via: 'assistant',
+  cancel_late: true, refund_pending_at: now, payment_status: 'paid', booking_source: 'assistant_whatsapp' });
 const REQ = {
   id: '00000000-0000-4000-8000-0000000000e2', reservation_id: ASKED.id, ref: ASKED.ref, branch: 'airport-road', source: 'assistant', reason_code: 'guest_request',
-  note: null, why: 'past_deadline', status: 'pending', requested_label: 'المساعد', mine: false, decided_label: null, decided_at: null, reject_reason: null,
+  note: null, why: 'phone_mismatch', status: 'pending', needs_reply: true, requested_label: 'المساعد', mine: false, decided_label: null, decided_at: null, reject_reason: null,
   created_at: now, is_test: false, guest_name: ASKED.guest_name, check_in: ASKED.check_in, check_out: ASKED.check_out, booking_status: 'confirmed', room_name_ar: 'غرفة الفحص',
 };
 const STAFF_USERS = [
@@ -89,6 +92,11 @@ async function context(browser, who, w, h) {
     if (/\/rpc\/my_staff$/.test(path)) return ok(meOf(who));
     if (/\/auth\/v1\/user/.test(path)) return ok(USER);
     if (/\/rpc\/staff_cancel_requests_pending$/.test(path)) return ok(1);
+    if (/\/rpc\/staff_refunds_pending$/.test(path)) return ok(who === 'reception' ? 0 : 1);
+    if (/\/rpc\/staff_refund_done$/.test(path)) {
+      calls.push({ fn: 'staff_refund_done', body: body() });
+      return ok({ ok: true, ref: PAID.ref });
+    }
     if (/\/rpc\/staff_cancel_requests$/.test(path)) {
       const st = body().p_status;
       calls.push({ fn: 'staff_cancel_requests', body: body() });
@@ -103,11 +111,11 @@ async function context(browser, who, w, h) {
       calls.push({ fn: 'booking-admin', body: b });
       if (b.action === 'cancel-request') return ok({ ok: true, created: true, request_id: 'x', ref: FREE.ref, emailed: true });
       if (b.action === 'cancel-approve') return ok({ ok: true, ref: ASKED.ref, guest_notified: true });
-      if (b.action === 'cancel-reject') return ok({ ok: true, rejected: true, ref: ASKED.ref });
+      if (b.action === 'cancel-reject') return ok({ ok: true, rejected: true, ref: ASKED.ref, guest_reply: true, reply: 'sent' });
       return ok({ ok: true, ref: FREE.ref, low: [] });
     }
     if (/\/functions\/v1\/admin-users$/.test(path)) return ok({ ok: true, users: STAFF_USERS });
-    if (/\/rest\/v1\/reservations$/.test(path) && r.request().method() === 'GET') return ok([FREE, ASKED]);
+    if (/\/rest\/v1\/reservations$/.test(path) && r.request().method() === 'GET') return ok([FREE, ASKED, PAID]);
     if (/\/rest\/v1\/room_types$/.test(path)) return ok([{ id: RT, branch: 'airport-road', slug: 'qa-room', name_ar: 'غرفة الفحص', name_en: 'QA room', bookable: true, active: true, sort: 1, base_rate: 300, capacity: 2, extra_beds_max: 1 }]);
     if (/\/rest\/v1\/branches$/.test(path)) return ok([{ slug: 'airport-road', name_ar: 'طريق المطار', name_en: 'Airport Road', sort: 1 }, { slug: 'shafa-road', name_ar: 'طريق الشفا', name_en: 'Shafa Road', sort: 2 }]);
     if (/\/rest\/v1\/rpc\//.test(path)) return ok(null);
@@ -146,6 +154,7 @@ for (const [w, h] of [[1280, 900], [375, 812]]) {
     check(((await bodyText(page)).includes('سرير إضافي بانتظار الاستقبال')), `${tag}: the pending extra bed chip`);
     await openBooking(page, FREE.ref);
     check((await page.locator('[data-action="cancel"]').count()) === 0, `${tag}: «إلغاء الحجز» shown without the permission`);
+    check((await page.locator('[data-refund-alert]').count()) === 0, `${tag}: the refund alert shown without the permission`);
     const ask = page.locator('[data-action="cancel-request"]');
     check((await ask.count()) === 1 && (await ask.textContent())?.trim() === 'طلب إلغاء', `${tag}: «طلب إلغاء» missing`);
     await ask.click();
@@ -209,12 +218,38 @@ for (const [w, h] of [[1280, 900], [375, 812]]) {
     await page.locator('#reject-why').fill('مت');
     check(await rgo.isDisabled(), `${tag}: «رفض الطلب» enabled with 2 letters`);
     await page.locator('#reject-why').fill('الضيف وصل');
-    check(await rgo.isEnabled(), `${tag}: «رفض الطلب» disabled with a reason`);
+    // the guest asked in a conversation: a reply for the guest is required (6 Dec 2026)
+    const reply = page.locator('[data-reject-reply]');
+    check((await reply.count()) === 1 && ((await page.locator('label[for="reject-reply"]').textContent()) ?? '').includes('رد للضيف (إلزامي)'), `${tag}: the «رد للضيف (إلزامي)» field`);
+    check(await rgo.isDisabled(), `${tag}: «رفض الطلب» enabled without a guest reply`);
+    await reply.fill('الحجز باقٍ، ونتطلع لاستقبالك.');
+    check(await rgo.isEnabled(), `${tag}: «رفض الطلب» disabled with a reason and a reply`);
+    await page.screenshot({ path: join(SHOTS, `reject-reply-${w}.png`) });
     await rgo.click();
     await page.waitForTimeout(1200);
     const rj = calls.find((x) => x.fn === 'booking-admin' && x.body.action === 'cancel-reject');
-    check(rj && rj.body.id === REQ.id && rj.body.note === 'الضيف وصل', `${tag}: cancel-reject sent as ${JSON.stringify(rj?.body)}`);
-    check((await bodyText(page)).includes(`رُفض طلب إلغاء الحجز ${ASKED.ref}`), `${tag}: no toast after the rejection`);
+    check(rj && rj.body.id === REQ.id && rj.body.note === 'الضيف وصل' && rj.body.guest_reply === 'الحجز باقٍ، ونتطلع لاستقبالك.', `${tag}: cancel-reject sent as ${JSON.stringify(rj?.body)}`);
+    check((await bodyText(page)).includes(`رُفض طلب إلغاء الحجز ${ASKED.ref}`) && (await bodyText(page)).includes('وصل ردك للضيف في المحادثة'), `${tag}: no toast after the rejection`);
+    const tabs = await page.locator('[data-req-tab]').allTextContents();
+    check(tabs.map((t) => t.trim()).join('|') === 'بانتظار الموافقة|طلباتي|منتهية', `${tag}: the request tabs ${tabs.join('|')}`);
+    // the refund: the alert, the row chips, the card and «تم الاسترداد»
+    await page.goto(`${BASE}/bookings`, { waitUntil: 'load' });
+    await page.locator(`[data-ref="${PAID.ref}"]`).first().waitFor({ timeout: 30000 });
+    check((await page.locator('[data-refund-alert]').count()) === 1 && ((await page.locator('[data-refund-alert]').textContent()) ?? '').includes('بانتظار الاسترداد'), `${tag}: the refund alert`);
+    check((await page.locator('[data-row-late]').count()) >= 1 && (await page.locator('[data-row-refund]').count()) >= 1, `${tag}: «إلغاء متأخر» / «استرداد مطلوب» on the row`);
+    await openBooking(page, PAID.ref);
+    check(((await page.locator('[data-cancel-late]').textContent()) ?? '').includes('لم يُذكر للضيف أي رسوم'), `${tag}: the late cancellation in the details`);
+    check((await page.locator('[data-refund-card]').count()) === 1, `${tag}: the refund card`);
+    await page.screenshot({ path: join(SHOTS, `refund-${w}.png`) });
+    await page.locator('[data-action="refund-done"]').click();
+    const rgo2 = page.locator('[data-action="confirm-go"]').filter({ hasText: 'تأكيد الاسترداد' });
+    await rgo2.waitFor({ timeout: 10000 });
+    await rgo2.click();
+    await page.waitForTimeout(1200);
+    const rd = calls.find((x) => x.fn === 'staff_refund_done');
+    check(rd && rd.body.p_id === PAID.id, `${tag}: staff_refund_done sent as ${JSON.stringify(rd?.body)}`);
+    check((await bodyText(page)).includes(`سُجّل الاسترداد للحجز ${PAID.ref}`), `${tag}: no toast after «تم الاسترداد»`);
+    if (await page.locator('[data-action="print"]').count()) await closeDrawer(page);
     // «المستخدمون»: management cannot change «إلغاء الحجوزات»
     await page.goto(`${BASE}/users`, { waitUntil: 'load' });
     await page.locator('[data-action="perms"]').first().waitFor({ timeout: 30000 });

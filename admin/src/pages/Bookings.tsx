@@ -35,7 +35,12 @@ export default function Bookings() {
   // «طلبات الإلغاء» (6 Dec 2026): ?cancel_requests=1 shows the requests above the list
   const [reqView, setReqView] = useState(params.get('cancel_requests') === '1');
   const [pendingCount, setPendingCount] = useState(0);
-  const loadPending = useCallback(() => { api.cancelRequestsPending().then((x) => setPendingCount(Number(x) || 0)).catch(() => setPendingCount(0)); }, []);
+  // 6 Dec 2026: the paid bookings the guest cancelled in the chat, waiting for a refund (the holders' alert)
+  const [refundCount, setRefundCount] = useState(0);
+  const loadPending = useCallback(() => {
+    api.cancelRequestsPending().then((x) => setPendingCount(Number(x) || 0)).catch(() => setPendingCount(0));
+    api.refundsPending().then((x) => setRefundCount(Number(x) || 0)).catch(() => setRefundCount(0));
+  }, []);
   useEffect(() => { loadPending(); }, [loadPending]);
   const [branch, setBranch] = useState(locked ?? params.get('branch') ?? '');
   const [status, setStatus] = useState<Status>((params.get('status') as Status) ?? '');
@@ -221,6 +226,9 @@ export default function Bookings() {
         {arriveOn && <button type="button" className="chip chip-request" onClick={() => setArriveOn('')} aria-label={`إزالة عامل التصفية: الوصول ${longDate(arriveOn)}`} data-filter-chip="arrive">الوصول: <span className="num-ar">{longDate(arriveOn)}</span> ×</button>}
         {departOn && <button type="button" className="chip chip-request" onClick={() => setDepartOn('')} aria-label={`إزالة عامل التصفية: المغادرة ${longDate(departOn)}`} data-filter-chip="depart">المغادرة: <span className="num-ar">{longDate(departOn)}</span> ×</button>}
       </div>
+      {refundCount > 0 && canCancel && (
+        <p className="card p-3 mb-4 border-bronze text-sm num-ar" role="status" data-refund-alert>حجوزات ألغاها الضيوف وعليها دفعة مسجّلة، بانتظار الاسترداد: <b>{refundCount}</b>. افتح الحجز، وتواصل مع الضيف حسب سياسة الإلغاء، ثم اضغط «تم الاسترداد».</p>
+      )}
       {reqView && <CancelRequests canDecide={canCancel} onOpen={(ref) => { setSearch(ref); setWanted(ref); }} onChanged={(msg, k) => { toast(msg, k); load(); loadPending(); }} />}
       <ErrorBox error={error} />
       {rows === null ? (
@@ -247,6 +255,8 @@ export default function Bookings() {
                     {r.status === 'request' && r.fallback_reason && <span className="chip chip-request">{REASON_LABELS[r.fallback_reason] ?? r.fallback_reason}</span>}
                     {r.extra_beds > 0 && <span className="chip chip-request num-ar">أسرّة إضافية: {r.extra_beds}</span>}
                     {r.status !== 'cancelled' && (r.pending_items ?? []).some((x) => x.kind === 'extra_bed') && <span className="chip chip-flag" data-row-pending>سرير إضافي بانتظار الاستقبال</span>}
+                    {r.status === 'cancelled' && r.cancel_late && <span className="chip chip-cancelled" data-row-late>إلغاء متأخر</span>}
+                    {r.refund_pending_at && <span className="chip chip-flag" data-row-refund>استرداد مطلوب</span>}
                     {r.booking_source && r.booking_source !== 'website' && <span className="chip chip-request" data-row-source={r.booking_source}>{bookingSourceLabel(r.booking_source)}</span>}
                   </span>
                 </span>
@@ -282,6 +292,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
   const [notesBusy, setNotesBusy] = useState(false);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   // «تسجيل أعمار الأطفال» (27 Nov 2026): a request with children + breakfast stored without the ages (reason needs_ages)
@@ -358,6 +369,19 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
       const out = await api.setChildrenAges(r!.id, ages.map(Number));
       setAgesOpen(false);
       onRefresh(`سُجّلت أعمار الأطفال للحجز ${out.ref}${out.total !== null ? ` — الإجمالي ${sar(out.total)}` : ''}`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function doRefund() {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await api.refundDone(r!.id);
+      setRefundOpen(false);
+      onChanged(out.already ? `سبق تسجيل الاسترداد للحجز ${r!.ref}.` : `سُجّل الاسترداد للحجز ${r!.ref}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -489,6 +513,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
             <dt className="text-ink-muted">ما وصل للضيف</dt>
             <dd data-cancel-guest>{guestReasonOf(r.cancel_reason_code).notify ? <><bdi>«{guestPhrase(r.cancel_reason_code, r.locale)}»</bdi> <span className="text-ink-muted">· بالبريد{r.email ? '' : ' (لا يوجد بريد)'} وواتساب</span></> : <span className="text-ink-muted">لم يُرسَل شيء للضيف (حجز تجريبي)</span>}</dd>
             {r.cancel_reason && (<><dt className="text-ink-muted">ملاحظة الإلغاء</dt><dd className="whitespace-pre-wrap" data-cancel-note>{r.cancel_reason} <span className="text-ink-muted">· داخلية</span></dd></>)}
+            {r.cancel_late && (<><dt className="text-ink-muted">موعد الإلغاء</dt><dd className="font-semibold" data-cancel-late>إلغاء متأخر — بعد موعد الإلغاء المجاني <span className="text-ink-muted font-normal">· لم يُذكر للضيف أي رسوم</span></dd></>)}
           </>
         )}
         {!r.cancel_reason_code && r.cancel_reason && (<><dt className="text-ink-muted">سبب الإلغاء</dt><dd>{r.cancel_reason}</dd></>)}
@@ -506,9 +531,20 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
           </ul>
         </div>
       )}
+      {r.refund_pending_at && (
+        <div className="card p-3 mb-5 border-bronze" data-refund-card>
+          <h3 className="font-bold text-sm mb-1">استرداد مطلوب</h3>
+          <p className="text-sm">ألغى الضيف هذا الحجز وعليه دفعة مسجّلة. تواصل مع الضيف لاسترداد المبلغ حسب سياسة الإلغاء، ثم اضغط «تم الاسترداد».</p>
+          {canCancel && <button type="button" className="btn btn-primary btn-sm mt-2" onClick={() => setRefundOpen(true)} disabled={busy} data-action="refund-done">تم الاسترداد</button>}
+        </div>
+      )}
+      <Confirm open={refundOpen} onClose={() => setRefundOpen(false)} title="تم الاسترداد" confirmLabel="تأكيد الاسترداد" onConfirm={doRefund} busy={busy}
+        body={`سجّل أن المبلغ أُعيد للضيف على الحجز ${r.ref}. يُغلق التنبيه وتصبح حالة الدفع «مُسترد».`}>
+        <ErrorBox error={error} />
+      </Confirm>
       {lastReq && (
         <div className={`card p-3 mb-5 ${lastReq.status === 'pending' ? 'border-bronze' : ''}`} data-cancel-request={lastReq.status}>
-          <h3 className="font-bold text-sm mb-1">{lastReq.status === 'pending' ? 'طلب إلغاء بانتظار الموافقة' : lastReq.status === 'approved' ? 'طلب الإلغاء: وُوفق عليه' : lastReq.status === 'rejected' ? 'طلب الإلغاء: رُفض' : 'طلب الإلغاء: أُغلق'}</h3>
+          <h3 className="font-bold text-sm mb-1">{lastReq.status === 'pending' ? 'طلب إلغاء بانتظار الموافقة' : lastReq.status === 'approved' ? 'طلب الإلغاء: تمت الموافقة' : lastReq.status === 'rejected' ? 'طلب الإلغاء: رُفض' : 'طلب الإلغاء: أُغلق'}</h3>
           <p className="text-sm num-ar">{cancelRequestWho(lastReq)} · {riyadhDateTimeLong(lastReq.created_at)} · السبب: {cancelReasonStaff(lastReq.reason_code)}</p>
           {lastReq.note && <p className="text-sm whitespace-pre-wrap mt-1">{lastReq.note} <span className="text-ink-muted">· داخلية</span></p>}
           {lastReq.why && <p className="text-xs text-ink-muted mt-1">{CANCEL_WHY[lastReq.why]}</p>}
@@ -703,13 +739,16 @@ const CANCEL_WHY: Record<string, string> = {
   phone_mismatch: 'طُلب على واتساب من رقم غير رقم الحجز.',
 };
 const CANCELLED_VIA: Record<string, string> = { dashboard: 'من اللوحة', approval: 'بموافقة على طلب إلغاء', assistant: 'ألغاه الضيف من محادثة واتساب' };
-const REQ_STATUS: Record<string, string> = { pending: 'بانتظار الموافقة', approved: 'وُوفق عليه', rejected: 'رُفض', closed: 'أُغلق' };
+const REQ_STATUS: Record<string, string> = { pending: 'بانتظار الموافقة', approved: 'تمت الموافقة', rejected: 'رُفض', closed: 'أُغلق' };
 const cancelRequestWho = (q: api.CancelRequest) => (q.source === 'assistant' ? 'المساعد (بطلب الضيف على واتساب)' : `طلبه ${q.requested_label}`);
 
 /** «موافقة» (the normal cancellation — the guest is told) or «رفض» (a reason, 3–500 letters) */
 function CancelDecision({ req, approve, onClose, onDone }: { req: api.CancelRequest; approve: boolean; onClose: () => void; onDone: (msg: string, kind?: 'ok' | 'error') => void }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
+  const [reply, setReply] = useState('');
+  const needsReply = !approve && req.needs_reply === true;
+  const replyOk = !needsReply || west(reply).trim().length >= 2;
   const [error, setError] = useState<string | null>(null);
   async function go() {
     setBusy(true);
@@ -725,8 +764,15 @@ function CancelDecision({ req, approve, onClose, onDone }: { req: api.CancelRequ
         setBusy(false);
         return setError('اكتب سبب الرفض (3 أحرف على الأقل).');
       }
-      const out = await api.rejectCancelRequest(req.id, west(why).trim());
-      return onDone(out.decided ? 'سبق البتّ في هذا الطلب.' : `رُفض طلب إلغاء الحجز ${req.ref} — الحجز باقٍ كما هو`);
+      if (!replyOk) {
+        setBusy(false);
+        return setError('اكتب ردًا قصيرًا يصل للضيف (حرفان على الأقل).');
+      }
+      const out = await api.rejectCancelRequest(req.id, west(why).trim(), needsReply ? west(reply).trim() : undefined);
+      if (out.decided) return onDone('سبق البتّ في هذا الطلب.');
+      const tail = !out.guest_reply ? '' : out.reply === 'sent' || out.reply === 'test' ? ' — وصل ردك للضيف في المحادثة'
+        : ' — لم يصل الرد للضيف الآن، والمحادثة ظاهرة للاستقبال في «المحادثات» ليرسل قالب المتابعة';
+      return onDone(`رُفض طلب إلغاء الحجز ${req.ref} — الحجز باقٍ كما هو${tail}`, out.guest_reply && out.reply !== 'sent' && out.reply !== 'test' ? 'error' : 'ok');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -748,10 +794,15 @@ function CancelDecision({ req, approve, onClose, onDone }: { req: api.CancelRequ
           <textarea id="reject-why" className="field min-h-16" maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setError(null); }} />
         </Field>
       )}
+      {needsReply && (
+        <Field label="رد للضيف (إلزامي)" id="reject-reply" hint="طلب الضيف الإلغاء في محادثة واتساب، فيصله هذا الرد هناك. إن انتهت نافذة الـ24 ساعة تظهر المحادثة للاستقبال في «المحادثات» ليرسل قالب المتابعة.">
+          <textarea id="reject-reply" className="field min-h-16" maxLength={500} value={reply} onChange={(e) => { setReply(e.target.value); setError(null); }} data-reject-reply />
+        </Field>
+      )}
       <ErrorBox error={error} />
       <div className="flex gap-2 justify-end mt-5">
         <CancelButton disabled={busy} />
-        <button type="button" className={`btn ${approve ? 'btn-danger' : 'btn-primary'}`} onClick={go} disabled={busy || (!approve && west(why).trim().length < 3)} data-action={approve ? 'cancel-approve-go' : 'cancel-reject-go'}>{busy && <Spinner />} {approve ? 'إلغاء الحجز' : 'رفض الطلب'}</button>
+        <button type="button" className={`btn ${approve ? 'btn-danger' : 'btn-primary'}`} onClick={go} disabled={busy || (!approve && (west(why).trim().length < 3 || !replyOk))} data-action={approve ? 'cancel-approve-go' : 'cancel-reject-go'}>{busy && <Spinner />} {approve ? 'إلغاء الحجز' : 'رفض الطلب'}</button>
       </div>
     </Modal>
   );
@@ -774,7 +825,7 @@ function CancelRequests({ canDecide, onOpen, onChanged }: { canDecide: boolean; 
         <h2 className="font-bold me-auto">طلبات الإلغاء</h2>
         {(['pending', 'mine', 'decided'] as const).map((t) => (
           <button key={t} type="button" className={`btn btn-sm ${tab === t ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={tab === t} onClick={() => setTab(t)} data-req-tab={t}>
-            {t === 'pending' ? 'بانتظار الموافقة' : t === 'mine' ? 'طلباتي' : 'تم البتّ فيها'}
+            {t === 'pending' ? 'بانتظار الموافقة' : t === 'mine' ? 'طلباتي' : 'منتهية'}
           </button>
         ))}
       </div>

@@ -183,7 +183,7 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   const a = adapter();
   const run = await runItem(CTX(), item(['x']), deps(a, model([U({ ...D, adults: 2, extra_beds: 1, breakfast: 'without' })])));
   const c = cardsOf(run.finishes[0]);
-  const withBed = c.filter((x) => /طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر \(50 ريالًا لليلة\)، وهو خارج الإجمالي\./.test(x.body));
+  const withBed = c.filter((x) => /طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر \(50 ريالًا لليلة\)، ولم يُحسب ضمن الإجمالي\./.test(x.body));
   check(c.length > 0 && c.every((x) => /تأكيد فوري/.test(x.body)), '2b an extra bed asked → instant cards (the bed never makes the stay a request)');
   check(a.calls.filter((x) => x[0] === 'quote').every((x) => x[1].extra_beds === 0), '2b … every quote is the room alone (extra_beds 0)');
   check(withBed.length > 0 && withBed.every((x) => ['balcony-room', 'one-bedroom-suite', 'two-bedroom-suite', 'two-bedroom-jacuzzi-suite'].includes(x.payload.room_card)), `2b … the pending line only on a type that takes an extra bed (${withBed.map((x) => x.payload.room_card)})`);
@@ -267,7 +267,7 @@ const live = (ctx, msg, st, draft) => {
   check(!/m²|م²/.test(cardBody(card, f, 'ar', fmt)) && cardBody(card, f, 'ar', fmt).split('\n').length === 5, 'card: no size and no beds → that line left out (H9 fix 3: the dates line kept; 6 Dec 2026: the «تأكيد فوري» line)');
   const bed = { ...card, pending_beds: 1 };
   const en = summaryBody(bed, f, 'en', fmt, 'Shafa Road');
-  check(!en.includes('Extra bed: 1 extra bed') && en.includes('Your booking is confirmed instantly') && en.includes('Your extra bed is confirmed by our reception team subject to availability (SAR 50 a night), and is not in the total.')
+  check(!en.includes('Extra bed: 1 extra bed') && en.includes('Your booking is confirmed instantly') && en.includes('Your extra bed is confirmed by our reception team subject to availability (SAR 50 a night), and it is not included in the total.')
     && en.includes(String(CONTENT.cancellation_line.en)) && en.includes('Payment on arrival at the hotel.'), 'summary (en): instant, the pending extra-bed line (6 Dec 2026), the cancellation sentence, payment on arrival');
   check(orderCards([{ ...card, room: 'b', fits: false, sort: 1 }, { ...card, room: 'a', fits: true, instant: false, sort: 2 }, { ...card, room: 'c', fits: true, sort: 3 }], 'b').map((x) => x.room).join() === 'b,c,a', 'order: the previous room, then the types that fit (instant first)');
   // the machine (spec T7–T14 with the skill on)
