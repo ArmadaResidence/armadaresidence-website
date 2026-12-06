@@ -156,21 +156,22 @@ select pg_temp._root();
 insert into _ids select 'rt', id from public.room_types where branch = 'airport-road' and not is_test and active order by sort, slug limit 1;
 update public.room_types set base_rate = 300, bookable = true where id = pg_temp._id('rt');
 delete from public.rate_overrides where room_type_id = pg_temp._id('rt');
+insert into _res select 'slug', to_jsonb(slug) from public.room_types where id = pg_temp._id('rt');
 select pg_temp._anon();
-select pg_temp._save('q2', public.quote_stay('airport-road', (select slug from public.room_types where id = pg_temp._id('rt')), date '2027-03-10', date '2027-03-12', 2, 1, '{8}', 0, 'half_board'));
+select pg_temp._save('q2', public.quote_stay('airport-road', (pg_temp._j('slug') #>> '{}'), date '2027-03-10', date '2027-03-12', 2, 1, '{8}', 0, 'half_board'));
 select pg_temp._check('Q3 quote_stay with a plan: room 600 + half board (2 × 85 + 42.50) × 2 = 425 → total 1025; breakfast with',
   (pg_temp._j('q2') -> 'quote' ->> 'room_total')::numeric = 600 and (pg_temp._j('q2') -> 'quote' ->> 'meals_total')::numeric = 425
   and (pg_temp._j('q2') -> 'quote' ->> 'total')::numeric = 1025 and pg_temp._j('q2') -> 'quote' ->> 'breakfast' = 'with'
   and pg_temp._j('q2') -> 'quote' ->> 'meal_plan' = 'half_board',
   pg_temp._j('q2')::text);
 select pg_temp._check('Q4 quote_stay still takes the former breakfast choice (with = breakfast plan)',
-  (public.quote_stay('airport-road', (select slug from public.room_types where id = pg_temp._id('rt')), date '2027-03-10', date '2027-03-11', 2, 0, null, 0, 'with') -> 'quote' ->> 'meal_plan') = 'bed_and_breakfast');
+  (public.quote_stay('airport-road', (pg_temp._j('slug') #>> '{}'), date '2027-03-10', date '2027-03-11', 2, 0, null, 0, 'with') -> 'quote' ->> 'meal_plan') = 'bed_and_breakfast');
 select pg_temp._check('Q5 an unknown plan is refused', (public.quote_stay('airport-road', 'x', date '2027-03-10', date '2027-03-11', 2, 0, null, 0, 'brunch') ->> 'error') = 'invalid');
 
 -- ══ B — bookings ══
 select pg_temp._root();
 create function pg_temp._book(p_ref text, p_extra jsonb) returns jsonb language sql as $$
-  select public.submit_booking(jsonb_build_object('ref', p_ref, 'branch', 'airport-road', 'room', (select slug from public.room_types where id = pg_temp._id('rt')),
+  select public.submit_booking(jsonb_build_object('ref', p_ref, 'branch', 'airport-road', 'room', (pg_temp._j('slug') #>> '{}'),
     'check_in', '2027-03-10', 'check_out', '2027-03-12', 'adults', '2', 'extra_beds', '0', 'name', 'QA meals', 'phone', '+966500000977', 'locale', 'ar') || p_extra)
 $$;
 select pg_temp._save('b1', pg_temp._book('AR-20991231-QM01', '{"meal_plan": "room_only"}'));
