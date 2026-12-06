@@ -766,7 +766,7 @@ function decideCore(input: DecideInput): Decision {
     const pick = u.booking_ref && own.some((b) => b.ref === u.booking_ref) ? own.filter((b) => b.ref === u.booking_ref) : own;
     if (pick.length) {
       t.push('T53');
-      return out({ next: state === 'new' ? 'inquiry' : state === 'human' ? 'inquiry' : state, actions: [{ type: 'cancel_offer', refs: pick.slice(0, 3).map((b) => b.ref) }], reason: 'cancel_offer', failed: 'reset' });
+      return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'cancel_offer', refs: pick.slice(0, 3).map((b) => b.ref) }], reason: 'cancel_offer', failed: 'reset' });
     }
   }
   if (has('booking_change') || has('booking_cancel')) {

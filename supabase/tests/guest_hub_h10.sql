@@ -106,7 +106,7 @@ select pg_temp._check('B3 … once only', (select count(*) = 1 from public.hub_h
 select pg_temp._check('B4 the extra rows are no hand-offs in «الآن» or the report data',
   (select count(*) from public.hub_handoffs where extra) >= 2 and not ((internal.hub_report_data(internal.riyadh_today())) #>> '{branches,airport-road,handed}')::int > 100);
 -- reception confirms: the alerts close
-update public.reservations set status = 'confirmed', confirmed_at = now() where id = pg_temp._id('r1');
+update public.reservations set status = 'confirmed', confirmation = 'staff', total = 300, confirmed_at = now() where id = pg_temp._id('r1');
 select pg_temp._check('B5 confirmed → its alerts closed, «التنبيهات» acknowledged',
   not exists (select 1 from public.hub_handoffs where reservation_id = pg_temp._id('r1') and closed_at is null)
   and not exists (select 1 from public.hub_alerts where kind = 'booking_request' and acknowledged_at is null and payload ->> 'reservation_id' = pg_temp._id('r1')::text));

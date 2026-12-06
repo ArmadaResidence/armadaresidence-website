@@ -226,7 +226,9 @@ insert into _ids select 'ch', c.id from public.hub_channels c where c.unit_id = 
 with g as (insert into public.guest_profiles (phone, is_test) values ('+15551000303', false) returning id) insert into _ids select 'g', id from g;
 with c as (insert into public.hub_conversations (unit_id, channel_id, guest_profile_id, state, window_expires_at, is_test)
            values (pg_temp._id('unit'), pg_temp._id('ch'), pg_temp._id('g'), 'awaiting_confirmation', now() + interval '20 hours', false) returning id) insert into _ids select 'c', id from c;
+-- one open draft per conversation (hub_drafts_one_open): an earlier one left open (not_instant, sold_out) is abandoned first
 create function pg_temp._draft(p_from integer, p_adults integer, p_beds integer) returns uuid language sql as $$
+  update public.hub_drafts set status = 'abandoned' where conversation_id = pg_temp._id('c') and status = 'open';
   insert into public.hub_drafts (conversation_id, kind, status, version, fields, quote, is_test)
   values (pg_temp._id('c'), 'stay', 'open', 2,
           jsonb_build_object('branch', 'airport-road', 'room_type', pg_temp._j('slug') #>> '{}', 'check_in', pg_temp._d(p_from), 'check_out', pg_temp._d(p_from + 2),
@@ -235,13 +237,21 @@ create function pg_temp._draft(p_from integer, p_adults integer, p_beds integer)
             'total', (public.quote_stay('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(p_from), pg_temp._d(p_from + 2), p_adults, 0, null, 0, 'without') -> 'quote' ->> 'total')::numeric)), false)
   returning id
 $$;
-insert into _ids values ('d1', pg_temp._draft(30, 2, 0)), ('d2', pg_temp._draft(34, 2, 1)), ('d3', pg_temp._draft(38, 3, 1));
+insert into _ids values ('d1', pg_temp._draft(30, 2, 0));
+select pg_temp._service();
+select pg_temp._save('k1', public.hub_book_draft(pg_temp._id('d1'), 2, 'AR-20991231-CB01'));
+select pg_temp._root();
+insert into _ids values ('d2', pg_temp._draft(34, 2, 1));
+select pg_temp._service();
+select pg_temp._save('k2', public.hub_book_draft(pg_temp._id('d2'), 2, 'AR-20991231-CB02'));
+select pg_temp._root();
+insert into _ids values ('d3', pg_temp._draft(38, 3, 1));
+select pg_temp._service();
+select pg_temp._save('k3', public.hub_book_draft(pg_temp._id('d3'), 2, 'AR-20991231-CB03'));
+select pg_temp._root();
 update public.inventory_days set rooms_to_sell = 0, booked = 2 where room_type_id = pg_temp._id('rt') and night = pg_temp._d(43);
 insert into _ids values ('d4', pg_temp._draft(42, 2, 0));
 select pg_temp._service();
-select pg_temp._save('k1', public.hub_book_draft(pg_temp._id('d1'), 2, 'AR-20991231-CB01'));
-select pg_temp._save('k2', public.hub_book_draft(pg_temp._id('d2'), 2, 'AR-20991231-CB02'));
-select pg_temp._save('k3', public.hub_book_draft(pg_temp._id('d3'), 2, 'AR-20991231-CB03'));
 select pg_temp._save('k4', public.hub_book_draft(pg_temp._id('d4'), 2, 'AR-20991231-CB04'));
 select pg_temp._save('alt', public.hub_alt_dates(pg_temp._id('rt'), pg_temp._d(42), 2));
 select pg_temp._save('alt2', public.hub_alt_dates_for((select branch from public.room_types where id = pg_temp._id('rt')), (select slug from public.room_types where id = pg_temp._id('rt')), pg_temp._d(42), 2));

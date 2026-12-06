@@ -141,7 +141,9 @@ select pg_temp._save('b5', public.hub_book_draft(pg_temp._id('d3'), 2, 'AR-20991
 select pg_temp._root();
 select pg_temp._check('D5 a quoted total that is no longer the price → price_changed, nothing stored',
   pg_temp._j('b5') ->> 'status' = 'price_changed' and not exists (select 1 from public.reservations where ref = 'AR-20991231-HB05'), pg_temp._j('b5')::text);
--- the last room taken in parallel (the site sold it) after an instant quote
+-- the last room taken in parallel (the site sold it) after an instant quote (d3 stays open after price_changed: abandoned
+-- first — one open draft per conversation)
+update public.hub_drafts set status = 'abandoned' where id = pg_temp._id('d3') and status = 'open';
 update public.inventory_days set rooms_to_sell = 0, booked = 1 where room_type_id = pg_temp._id('rt') and night = pg_temp._d(33);
 insert into _ids values ('d4', pg_temp._draft(pg_temp._id('c'), 32, (pg_temp._j('q') -> 'quote' ->> 'total')::numeric, true));
 select pg_temp._service();

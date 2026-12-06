@@ -54,11 +54,13 @@ with d as (insert into public.hub_drafts (conversation_id, kind, status, version
           jsonb_build_object('chosen', jsonb_build_object('room', pg_temp._j('slug') #>> '{}', 'total', 1, 'instant', true, 'extra_beds', 0)), false) returning id)
 insert into _ids select 'd1', id from d;
 
-select pg_temp._service();
-select pg_temp._save('b1', public.hub_book_draft(pg_temp._id('d1'), 2, 'AR-20991231-HY01'));
-select pg_temp._root();
+-- 6 Dec 2026: a chat booking is never stored as a request any more (DECISIONS.md 2026-12-06); the re-alerts stay for the
+-- chat requests stored before that day — the fixture is such a request and its «تأكيد طلب حجز» alert
+insert into public.reservations (ref, status, source, branch, room_type_id, check_in, check_out, adults, children, breakfast, guest_name, phone, locale, booking_source, fallback_reason, is_test)
+values ('AR-20991231-HY01', 'request', 'website', 'airport-road', pg_temp._id('rt'), pg_temp._d(20), pg_temp._d(22), 2, 0, 'without', 'QA Guest', '+15551100101', 'ar', 'assistant_whatsapp', 'chat_request', false);
 insert into _ids select 'r1', id from public.reservations where ref = 'AR-20991231-HY01';
-select pg_temp._check('A0 the fixture: a chat request', pg_temp._j('b1') ->> 'status' = 'request', pg_temp._j('b1')::text);
+select internal.hub_extra_alert(pg_temp._id('c'), 'booking_request', 'تأكيد طلب حجز', 'AR-20991231-HY01', false, pg_temp._id('r1'));
+select pg_temp._check('A0 the fixture: a chat request and its alert', exists (select 1 from public.hub_handoffs where reason = 'booking_request' and reservation_id = pg_temp._id('r1')));
 
 -- ══ A — the hourly re-alerts ══
 update public.hub_handoffs set created_at = now() - interval '16 minutes' where reason = 'booking_request' and reservation_id = pg_temp._id('r1');
@@ -79,7 +81,7 @@ select pg_temp._check('A4 at most 3 more', (select realerts = 3 from public.hub_
   and (select count(*) = 4 from public.hub_handoffs where reason = 'booking_request_late' and reservation_id = pg_temp._id('r1')));
 select pg_temp._check('A5 the daily report counts the request left more than 15 minutes',
   (internal.hub_report_data(internal.riyadh_today()) #>> '{branches,airport-road,requests_late}')::int = 1, (internal.hub_report_data(internal.riyadh_today()) #> '{branches,airport-road}')::text);
-update public.reservations set status = 'confirmed', confirmed_at = now() where id = pg_temp._id('r1');
+update public.reservations set status = 'confirmed', confirmation = 'staff', total = 300, confirmed_at = now() where id = pg_temp._id('r1');
 update public.hub_handoffs set realerts = 1, realert_at = now() - interval '2 hours' where reason = 'booking_request' and reservation_id = pg_temp._id('r1');
 select pg_temp._save('cron7', public.hub_team_cron(now()));
 select pg_temp._check('A6 confirmed: no more re-alerts', (select realerts = 1 from public.hub_handoffs where reason = 'booking_request' and reservation_id = pg_temp._id('r1')));
