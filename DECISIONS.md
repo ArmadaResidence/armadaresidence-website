@@ -5707,3 +5707,13 @@ request email of T54), hub-admin (the shared engine); dashboard «الحجوزا
 rejection reply, the labels) and «التقارير». Checks: `hub-cancel-check` (FAST, 109), `hub-booking-check`; SQL
 `supabase/tests/booking-cancel-control.sql` (A rewritten, F refunds, J the rejection reply); offline UI
 `admin/tests/cancel-control-check.mjs` (74).
+
+**Released (6 Dec 2026):** main `8b91619` (feature `fc63c26`, the Deno body type `8b91619`); server checks green on the
+branch (SQL `booking-cancel-control.sql` 56/56). Migration `20261206300000_booking_cancel_instant` applied (`db push
+--linked`; the dry run listed only it). Functions through `scripts/fn-release.mjs`: **booking-admin 33 → 34,
+wa-automation 46 → 47, hub-agent 61 → 62, hub-admin 59 → 60 — rollback = `node scripts/fn-release.mjs --rollback fb6de3f
+booking-admin wa-automation hub-agent hub-admin`** (the database change stays: the old functions call
+`staff_cancel_request_decide` with three arguments — still valid — and `hub_cancel_booking` without the conversation,
+which then cancels late bookings instead of requesting them). Smoke: booking-admin, hub-admin, wa-automation 401,
+hub-agent 403 without their token. Dashboard deployed (armadaresidence-admin run 47671122756, verify green). Nothing sent
+to a guest.
