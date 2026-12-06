@@ -5797,6 +5797,38 @@ to a guest.
   needed the step form: `mobile-forms-check` (never the honeypot) and the meals step stubbed in `booking-whatsapp-check` /
   `datepicker-check`. Dashboard deployed (`armadaresidence-admin` run, build + deploy + CORS verify green); the
   dashboard e2e (`admin/tests/dashboard-check.mjs`) needs a paid preview branch and was not run.
-- Awaiting Ahmed's approval (written by the session): the new booking-form strings in `ui.json` (step labels, plan card
-  texts, the ages hint), the dashboard labels, and any /policies/ or /faq/ sentence for lunch and dinner (none added — the
-  pages state breakfast only until a text is approved).
+- ~~Awaiting Ahmed's approval~~ — approved by Ahmed, 7 Dec 2026 in chat, with changes (entry «2026-12-07 — Meal plans:
+  the texts approved and published» below).
+
+## 2026-12-07 — Meal plans: the texts approved and published
+
+Ahmed, 7 Dec 2026 in chat: every new text of the meal-plans session (the booking form's steps, plan cards, the ages hint,
+the errors, the success-page breakdown; the dashboard card «الوجبات والخطط» and the booking details; the email and print
+lines) **approved as written**, with these changes:
+
+- the line under the room price: «عدد البالغين المشمولين في سعر الغرفة: {n}» / "Adults included in the room price: {n}"
+  (`ui.json → form.room_guests_hint`; `{n}` a bare number — it replaces «سعر الغرفة يشمل {n}.» / "The room price includes {n}.");
+- the ages hint: «… إذا لم تكن بحاجة إلى وجبات، اختر «بدون وجبات».» (was «إذا لم تحتج وجبات»);
+- **every age shown in Arabic agrees with its number: «سنوات» for 3 to 10, «سنة» otherwise** — on the site and in the
+  dashboard. The dashboard's tiers line used a fixed «سنة» («حتى 6 سنة») and now counts with `countWord(n, YEAR)`
+  («حتى 6 سنوات مجانًا · حتى 12 سنة 50%»); on the site the age options already agreed (`ui.json → quote.age_years`), and
+  `content.ts → withFees` now gives the unit typed after `{breakfast_free_age}` / `{breakfast_child_age}` by the number
+  (`yearsWord`), so a changed tier can never read «حتى 6 سنة»; the assistant's lines already agreed (`booking.ts → ageText`);
+- each server refusal in «الوجبات والخطط» is a short Arabic line in its context (`admin/src/lib/meal-errors.ts`, checked by
+  `admin-format-check`) instead of the generic error: meal_price_past (save) «لا يمكن تغيير سعر سارٍ أو بدء سعر بتاريخ مضى.
+  اختر تاريخ بدء لاحقًا.», (delete) «لا يمكن حذف سعر سارٍ أو سابق. أضف سعرًا جديدًا بتاريخ لاحق بدلًا منه.»; meal_price_key
+  «لا يتغير فرع السعر أو وجبته أو تاريخ بدئه. احذفه وأضف سعرًا جديدًا.»; price «السعر من 0 إلى 9999.99 ريال، بخانتين عشريتين
+  على الأكثر.»; meal «اختر وجبة: الإفطار أو الغداء أو العشاء.»; not_found «هذا السعر لم يعد موجودًا. حدّث الصفحة.» / «هذه الخطة
+  لم تعد موجودة. حدّث الصفحة.»; names «اسم الخطة من 2 إلى 40 حرفًا بالعربية وبالإنجليزية، بالأرقام الغربية.»; discount «الخصم
+  نسبة أكبر من 0 وأقل من 100، أو اتركه فارغًا.»; sort «الترتيب رقم من 0 إلى 99.»; branches «حدّد لكل فرع هل تعمل الخطة فيه.»;
+  room_only_always ««الغرفة فقط» تبقى متاحة في كل الفروع ولا تُوقف.»; meal_plan_fixed «وجبات الخطة ثابتة ولا تتغير.»; the
+  tiers setting «الشرائح بأعمار تصاعدية من 0 إلى 17، ونسبة كل شريحة من 0 إلى 100.»; a permission refusal keeps the shared
+  «لا صلاحية…» line. These lines are the session's wording — awaiting Ahmed's approval.
+
+The FAQ question «هل تتوفر وجبات غداء وعشاء؟» / "Do you offer lunch and dinner?" and the /policies/ payment sentence «أسعار
+خطط الوجبات للشخص في اليوم، وتُضاف إلى إجمالي الحجز.» / "Meal plan prices are per person per day and are added to the
+booking total." — Ahmed's own wording of 6 Dec 2026 — **approved by Ahmed, 7 Dec 2026 in chat, and published**: migration
+`20261207200000_meal_texts_publish` does for these two rows exactly what «نشر» does (the question unhidden, its live
+snapshot; the policy draft live with its revision; one site job each), audited as «أحمد — اعتماد 7 ديسمبر 2026». They were
+the only pending FAQ item and content field that day. Applied after a dry run listing only it.
+

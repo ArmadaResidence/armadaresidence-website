@@ -10,10 +10,11 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useSession } from '../lib/session';
-import { BRANCH_NAMES, sar, riyadhToday } from '../lib/format';
+import { BRANCH_NAMES, sar, riyadhToday, countWord, YEAR } from '../lib/format';
 import { DirtyScope, ErrorBox, Field, Loading, NumberField, Spinner, useToast } from './ui';
 import DateField from './DateField';
 import LabelPair from './LabelPair';
+import { mealError } from '../lib/meal-errors';
 
 type Meal = 'breakfast' | 'lunch' | 'dinner';
 const MEALS: { key: Meal; label: string }[] = [
@@ -110,7 +111,7 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
       setPrice(null);
       await after();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      toast(mealError(e, 'price'), 'error');
     } finally {
       setBusy(null);
     }
@@ -125,7 +126,7 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
       });
       await after();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      toast(mealError(e, 'delete'), 'error');
     } finally {
       setBusy(null);
     }
@@ -140,7 +141,7 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
       });
       await after();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      toast(mealError(e, 'tiers'), 'error');
     } finally {
       setBusy(null);
     }
@@ -156,7 +157,7 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
       });
       await after();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      toast(mealError(e, 'plan'), 'error');
     } finally {
       setBusy(null);
     }
@@ -250,7 +251,7 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
         {editable && tiers.length < 5 && (
           <button type="button" className="btn btn-ghost btn-sm justify-self-start" onClick={() => setTiers([...tiers, { max_age: Math.min(17, (tiers.at(-1)?.max_age ?? 0) + 1), pct: 50 }])}>+ شريحة</button>
         )}
-        <p className="text-xs text-ink-muted num-ar">الحالي: {tiers.map((t) => `حتى ${t.max_age} سنة ${t.pct === 0 ? 'مجانًا' : `${t.pct}%`}`).join(' · ')}، وفوق ذلك سعر البالغ.</p>
+        <p className="text-xs text-ink-muted num-ar">الحالي: {tiers.map((t) => `حتى ${countWord(t.max_age, YEAR)} ${t.pct === 0 ? 'مجانًا' : `${t.pct}%`}`).join(' · ')}، وفوق ذلك سعر البالغ.</p>
         {editable && <button type="button" className="btn btn-primary justify-self-start" onClick={saveTiers} disabled={busy === 'tiers'} data-action="save-meal-tiers">{busy === 'tiers' && <Spinner />} حفظ الشرائح</button>}
       </DirtyScope>
 

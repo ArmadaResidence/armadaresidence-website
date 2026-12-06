@@ -7,6 +7,7 @@
 import { countWord, nightsWord, roomsWord, rowsWord, bookingsWord, roomsLeft, roomsBooked, adultsWord, childrenWord, DAY, ROOM_TYPE } from '../admin/src/lib/format.ts';
 import { daysWord, durationText, hoursWord, inventoryAlertText, measureWord, NIGHT, sinceHours } from '../admin/src/lib/format.ts';
 import { arabicAuth, arabicError, CONNECTION, GENERIC } from '../admin/src/lib/errors.ts';
+import { MEAL_ERRORS, mealError } from '../admin/src/lib/meal-errors.ts';
 import { attemptsWord, changesWord, codesWord, devicesWord, minutesWord, secondsWord, YEAR } from '../admin/src/lib/format.ts';
 import { BACKUP_TEXT, CODE_TEXT, SECURITY_TEXT } from '../admin/src/lib/secondStep.ts';
 import { deviceLabel, maskEmail } from '../admin/src/lib/device.ts';
@@ -301,6 +302,21 @@ for (const m of [CONNECTION, GENERIC]) {
   const w = brightWarning(0.91, 'hero');
   E('the warning: Arabic, Western digits, the value and the aim, what to do', /[؀-ۿ]/.test(w) && !/[٠-٩]/.test(w) && w.includes('91%') && w.includes('60%') && w.includes('نقطة التركيز') && w.includes('خلف نص الواجهة'), w);
   E('the warning names the card and the phone card', brightWarning(0.7, 'card').includes('«فرعانا»') && brightWarning(0.7, 'card-phone').includes('على الجوال'));
+})();
+
+// «الوجبات والخطط»: every server refusal of the card has a short Arabic line in its context (Ahmed, 7 Dec 2026)
+(() => {
+  const E = (label, ok, detail = '') => { checks++; if (!ok) fails.push(`${label}${detail ? ` — ${detail}` : ''}`); };
+  const raw = (m) => Object.assign(new Error('خطأ عام'), { raw: m });
+  const codes = ['meal_price_past', 'meal_price_key', 'price', 'meal', 'not_found', 'names', 'discount', 'sort', 'branches', 'room_only_always', 'meal_plan_fixed'];
+  for (const c of codes) E(`meal error ${c}: an entry`, c in MEAL_ERRORS);
+  for (const [k, v] of Object.entries(MEAL_ERRORS)) for (const line of Object.values(v)) {
+    E(`meal error ${k}: Arabic, Western digits, no code`, /[؀-ۿ]/.test(line) && !/[٠-٩]/.test(line) && !/[a-z_]{4,}/.test(line), line);
+  }
+  E('meal error: a past date on save vs on delete', mealError(raw('meal_price_past'), 'price').includes('تاريخ بدء لاحقًا') && mealError(raw('meal_price_past'), 'delete').includes('لا يمكن حذف'));
+  E('meal error: not_found names the price or the plan', mealError(raw('not_found'), 'delete').includes('السعر') && mealError(raw('not_found'), 'plan').includes('الخطة'));
+  E('meal error: the tiers setting by its prefix', mealError(raw('settings.meal_child_tiers: ascending whole max_age (0–17) and pct 0–100'), 'tiers').includes('من 0 إلى 17'));
+  E('meal error: an unknown refusal keeps the shared message', mealError(raw('not allowed'), 'price') === 'خطأ عام');
 })();
 
 if (fails.length) {

@@ -1301,7 +1301,7 @@ try {
       check((await tiersText()).includes('حتى 12 سنة 40%'), 'meals settings: the tiers saved (12 → 40 %)', await tiersText());
       await undo();
       await page.waitForFunction(() => document.querySelector('[data-scope="meal-tiers"] p.num-ar')?.textContent?.includes('حتى 12 سنة 50%'), null, { timeout: 15000 }).catch(() => {});
-      check((await tiersText()).includes('حتى 6 سنة مجانًا') && (await tiersText()).includes('حتى 12 سنة 50%'), 'meals settings: «تراجع» restored the tiers', await tiersText());
+      check((await tiersText()).includes('حتى 6 سنوات مجانًا') && (await tiersText()).includes('حتى 12 سنة 50%'), 'meals settings: «تراجع» restored the tiers', await tiersText());
       // a plan's discount: half board 10 %, saved (read back after a reload), «تراجع» clears it
       await page.fill('#mpl-disc-half_board', '10');
       await page.click('[data-action="save-meal-plan-half_board"]');

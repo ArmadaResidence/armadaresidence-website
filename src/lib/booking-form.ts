@@ -522,7 +522,7 @@ function initForm(form: HTMLFormElement) {
     childrenWrap.classList.toggle('hidden', meals !== 'with');
     childrenIn.disabled = meals !== 'with';
     if (meals !== 'with') childrenIn.value = '0';
-    roomGuests.textContent = meals ? S.roomGuests.replace('{n}', plural(P.adults, includedGuests())) : '';
+    roomGuests.textContent = meals ? S.roomGuests.replace('{n}', String(includedGuests())) : '';
     roomGuests.classList.toggle('hidden', !meals);
     setStep(contactSet, !!meals);
     lastMeals = meals;

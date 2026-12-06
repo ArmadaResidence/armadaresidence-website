@@ -301,10 +301,15 @@ export function breakfastChildren(f: Fees = fees): { free_age: number; child_age
 /** a fee in the page language through the riyal formatter (rules.ts → sarText): «50 ريالًا» / "SAR 50" */
 export const feeText = (locale: Locale, amount: number): string => sarText(amount, locale);
 /** a guest text with its placeholders filled: the fees {extra_bed}, {breakfast}, then the facts of withFacts */
+/** «سنوات» for 3 to 10, «سنة» otherwise (Ahmed, 7 Dec 2026): an age typed before its unit agrees with the number */
+export const yearsWord = (n: number): string => (n >= 3 && n <= 10 ? 'سنوات' : 'سنة');
 export const withFees = (locale: Locale, text: string): string =>
   withFacts(locale, (() => {
     const k = breakfastChildren();
-    return text.replace(/\{extra_bed\}/g, feeText(locale, fees.extra_bed_per_night)).replace(/\{breakfast\}/g, feeText(locale, fees.breakfast_adult))
+    return text.replace(/\{(breakfast_free_age|breakfast_child_age)\} (?:سنوات|سنة)/g, (_m, ph: string) => {
+      const n = ph === 'breakfast_free_age' ? k.free_age : k.child_age;
+      return `${n} ${yearsWord(n)}`;
+    }).replace(/\{extra_bed\}/g, feeText(locale, fees.extra_bed_per_night)).replace(/\{breakfast\}/g, feeText(locale, fees.breakfast_adult))
       .replace(/\{breakfast_free_age\}/g, String(k.free_age)).replace(/\{breakfast_child_age\}/g, String(k.child_age)).replace(/\{breakfast_child\}/g, feeText(locale, k.child_price));
   })());
 export const policies = withTexts('policies.json', policiesJson);
