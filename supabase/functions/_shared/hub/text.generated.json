@@ -616,24 +616,40 @@
    "en": "Our occasion packages are still available if you’d like one. Pick a package and tell us the date of your occasion, and we’ll arrange the rest."
   },
   "bf_offer": {
-   "ar": "الأسعار أعلاه للإقامة بدون إفطار. الإفطار {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. هل تريد إضافته؟",
-   "en": "The prices above are for your stay without breakfast. Breakfast is {adult} per adult per day{children}, VAT included. Would you like to add it?"
+   "ar": "الأسعار أعلاه للإقامة بدون إفطار.\nسعر الإفطار في اليوم، شامل الضريبة:\n{breakfast_list}\nهل تريد إضافة الإفطار؟",
+   "en": "The prices above are for your stay without breakfast.\nBreakfast per day, VAT included:\n{breakfast_list}\nWould you like to add breakfast?"
   },
   "bf_included": {
-   "ar": "الأسعار أعلاه شاملة الإفطار: {adult} للشخص البالغ في اليوم{children}.",
-   "en": "The prices above include breakfast: {adult} per adult per day{children}."
+   "ar": "الأسعار أعلاه شاملة الإفطار.",
+   "en": "The prices above include breakfast."
   },
   "bf_ask": {
-   "ar": "الإفطار {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. هل تريد إقامتك مع الإفطار أو بدونه؟",
-   "en": "Breakfast is {adult} per adult per day{children}, VAT included. Would you like your stay with breakfast or without?"
+   "ar": "سعر الإفطار في اليوم، شامل الضريبة:\n{breakfast_list}\nهل تريد إقامتك مع الإفطار أو بدونه؟",
+   "en": "Breakfast per day, VAT included:\n{breakfast_list}\nWould you like your stay with breakfast or without?"
   },
   "bf_ages": {
-   "ar": "الإفطار {adult} للشخص البالغ في اليوم{children}. كم عمر كل طفل؟ نحتاج الأعمار لحساب إجمالي الإفطار.",
-   "en": "Breakfast is {adult} per adult per day{children}. How old is each child? We need the ages to work out the breakfast total."
+   "ar": "كم عمر كل طفل؟ نحتاج الأعمار لحساب سعر الإفطار للأطفال.",
+   "en": "How old is each child? We need the ages to work out the children's breakfast."
   },
   "bf_fact": {
    "ar": "يُقدَّم بوفيه الإفطار يوميًا في مطعم كل فرع، وسعره {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. السعر نفسه لنزلاء الفندق ولغير النزلاء.",
    "en": "The breakfast buffet is served daily in each property's restaurant, at {adult} per adult per day{children}, VAT included. The price is the same for hotel guests and for visitors."
+  },
+  "bf_list_adult": {
+   "ar": "• البالغ: {adult}",
+   "en": "• Adult: {adult}"
+  },
+  "bf_list_free": {
+   "ar": "• الأطفال حتى {age}: مجانًا",
+   "en": "• Children up to {age}: free"
+  },
+  "bf_list_paid": {
+   "ar": "• الأطفال حتى {age}: {price}",
+   "en": "• Children up to {age}: {price}"
+  },
+  "bf_list_over": {
+   "ar": "• فوق {age}: سعر البالغ",
+   "en": "• Above {age}: adult price"
   },
   "bf_child_free": {
    "ar": "، ومجاني للأطفال حتى {age}",

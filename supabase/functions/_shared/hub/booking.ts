@@ -125,9 +125,20 @@ export function childTerms(b: BreakfastFees, L: Lang, sarText: (n: number, L: La
   if (last) out += fill(COPY.bf_child_over[L], { age: ageText(last.max_age, L) });
   return out;
 }
+/** the breakfast prices as a list, one line per tier (Ahmed, 6 Dec 2026): the adult, each child tier in order (free when
+ * its price is 0), then the adult price above the last tier — every amount and age from the Settings */
+export function breakfastList(b: BreakfastFees, L: Lang, sarText: (n: number, L: Lang) => string): string {
+  const out = [fill(COPY.bf_list_adult[L], { adult: sarText(b.adult, L) })];
+  for (const t of b.tiers) {
+    out.push(t.price === 0 ? fill(COPY.bf_list_free[L], { age: ageText(t.max_age, L) }) : fill(COPY.bf_list_paid[L], { price: sarText(t.price, L), age: ageText(t.max_age, L) }));
+  }
+  const last = b.tiers[b.tiers.length - 1];
+  if (last) out.push(fill(COPY.bf_list_over[L], { age: ageText(last.max_age, L) }));
+  return out.join('\n');
+}
 /** one of the price flow's breakfast lines (copy.md §4.9), filled from the Settings */
 export function breakfastLine(key: 'bf_offer' | 'bf_included' | 'bf_ask' | 'bf_ages' | 'bf_fact', b: BreakfastFees, L: Lang, sarText: (n: number, L: Lang) => string): string {
-  return fill(COPY[key][L], { adult: sarText(b.adult, L), children: childTerms(b, L, sarText) });
+  return fill(COPY[key][L], { adult: sarText(b.adult, L), children: childTerms(b, L, sarText), breakfast_list: breakfastList(b, L, sarText) });
 }
 /** the two breakfast buttons (ids routed by machine.ts: hubb:with / hubb:without) */
 export const breakfastButtons = (L: Lang): { id: string; title: string }[] =>

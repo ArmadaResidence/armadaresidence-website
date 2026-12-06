@@ -119,7 +119,7 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   const more = f[1]?.messages.find((x) => (x.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:more:')));
   check(!!more && more.body === 'لدينا غرف أخرى تناسب إقامتك.' && more.payload.buttons[0].title === 'غرف أخرى', '1 more types fit → the line with «غرف أخرى»');
   const bfMsg = f[1]?.messages[f[1].messages.length - 1];
-  check(!!bfMsg && /الإفطار 20 ريالًا للشخص البالغ في اليوم/.test(bfMsg.body) && /ومجاني للأطفال حتى 6 سنوات/.test(bfMsg.body) && /و10 ريالات للطفل حتى 12 سنة/.test(bfMsg.body)
+  check(!!bfMsg && /• البالغ: 20 ريالًا/.test(bfMsg.body) && /• الأطفال حتى 6 سنوات: مجانًا/.test(bfMsg.body) && /• الأطفال حتى 12 سنة: 10 ريالات/.test(bfMsg.body)
     && (bfMsg.payload?.buttons ?? []).map((b) => b.id).join('|') === 'hubb:with|hubb:without', `1 the same reply ends with the breakfast prices from Settings and «مع الإفطار» / «بدون إفطار» (${bfMsg?.body})`);
   const c2 = cardsOf(f[2] ?? { messages: [] });
   check(c2.length === 3 && !c2.some((x) => c1.some((y) => y.payload.room_card === x.payload.room_card)), `1 «غرف أخرى» → the next three, none shown before (${c2.length})`);
@@ -154,7 +154,7 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   const run = await runItem(CTX(), item(['x', 'y', 'z']), deps(adapter(), model([U({ ...D, adults: 2, children: 1 }), U({ intents: ['stay_booking'], breakfast: 'with' }), U({ intents: ['other'], child_ages: [8] })])));
   const f = run.finishes;
   check(f[0]?.state === 'quoted' && cardsOf(f[0]).length > 0 && cardsOf(f[0]).every((x) => /بدون إفطار/.test(x.body)), '2 a child → the room-only cards first (the price flow)');
-  check(f[1]?.state === 'quoted' && f[1].decision.actions.includes('ask') && /كم عمر كل طفل/.test(f[1].messages.map((x) => x.body).join(' ')), '2 a child and breakfast chosen → the age asked, with the breakfast prices');
+  check(f[1]?.state === 'quoted' && f[1].decision.actions.includes('ask') && /كم عمر كل طفل/.test(f[1].messages.map((x) => x.body).join(' ')), '2 a child and breakfast chosen → the age asked (the prices were listed with the cards)');
   check(f[2]?.state === 'quoted' && cardsOf(f[2]).every((x) => /مع الإفطار/.test(x.body)), '2 the age given → the cards, with breakfast');
   const run2 = await runItem(CTX(), item(['x', 'y']), deps(adapter(), model([U({ ...D, adults: 2, children: 1 }), U({ intents: ['stay_booking'], breakfast: 'without' })])));
   check(run2.finishes[1]?.state === 'quoted', '2 a child without breakfast → no age asked, the cards');

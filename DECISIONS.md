@@ -5584,3 +5584,14 @@ function body holds `typed_booking`); the pg_cron `hub-inbox` run of 12:32 UTC (
 The typed-request check in test mode: `hub-price-flow-check` 43/43 offline (case A: the details, the prefilled link) and
 `supabase/tests/guest_hub_price_flow.sql` 11/11 on the local database in CI (server-checks run 47646711556) — never against
 production data (the rule of 3 Dec 2026). The 30-minute hand-off of typed requests to reception is live from now.
+
+**Copy §4.9 approved (Ahmed, 6 Dec 2026 in chat, with his changes):** the breakfast prices are a list, one line per tier —
+«• البالغ: {adult}», «• الأطفال حتى {age}: مجانًا» (a tier priced 0), «• الأطفال حتى {age}: {price}», «• فوق {age}: سعر
+البالغ» / "• Adult: …", "• Children up to {age}: free", "• Children up to {age}: {price}", "• Above {age}: adult price" — in
+`{breakfast_list}` (`booking.ts → breakfastList`, every amount and age from Settings `breakfast.adult` / `child_tiers`, never
+typed). Line 1 (`bf_offer`, after the room-only prices) and line 3 (`bf_ask`) carry the list on their own lines; line 2
+(`bf_included`) is «الأسعار أعلاه شاملة الإفطار.» with no prices; line 4 (`bf_ages`) asks the ages with no prices; lines 5
+(`bf_fact`), 9 and 10 as written — line 5 keeps the inline child terms (`childTerms`), the only line that uses them (a source
+card for the model, never sent as written). `<br>` in a copy.md §4.9 cell is a line break in the message
+(`hub-text-lib.mjs`). Engine mark e29; `hub-price-flow-check` asserts the four lines word for word and the list for other
+Settings.

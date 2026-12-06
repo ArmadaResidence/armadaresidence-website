@@ -16,7 +16,7 @@
 //   H. other Settings → other amounts (no amount typed in the code).
 //   node scripts/hub-price-flow-check.mjs
 import { runItem } from '../supabase/functions/_shared/hub/eval.ts';
-import { breakfastFees, breakfastLine, childTerms, prefilledUrl } from '../supabase/functions/_shared/hub/booking.ts';
+import { breakfastFees, breakfastLine, breakfastList, childTerms, prefilledUrl } from '../supabase/functions/_shared/hub/booking.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
@@ -85,8 +85,23 @@ const OFFER = breakfastLine('bf_offer', bf, 'ar', sarText);
 
 // the lines built from the Settings
 check(childTerms(bf, 'ar', sarText) === '، ومجاني للأطفال حتى 6 سنوات، و10 ريالات للطفل حتى 12 سنة، ومن هم فوق 12 سنة بسعر البالغ', `lines: the children's tiers in order (${childTerms(bf, 'ar', sarText)})`);
-check(OFFER.startsWith('الأسعار أعلاه للإقامة بدون إفطار. الإفطار 20 ريالًا للشخص البالغ في اليوم'), `lines: the offer line (${OFFER})`);
-check(/^The prices above are for your stay without breakfast\. Breakfast is SAR 20 per adult per day, free for children up to 6 years, SAR 10 per child up to 12 years, and the adult price above 12 years, VAT included\./.test(breakfastLine('bf_offer', bf, 'en', sarText)), `lines: English (${breakfastLine('bf_offer', bf, 'en', sarText)})`);
+// copy.md §4.9 as Ahmed approved it (6 Dec 2026 in chat): the prices as a list, one line per tier, every amount and age from the Settings
+const NL = String.fromCharCode(10);
+const LIST_AR = ['• البالغ: 20 ريالًا', '• الأطفال حتى 6 سنوات: مجانًا', '• الأطفال حتى 12 سنة: 10 ريالات', '• فوق 12 سنة: سعر البالغ'].join(NL);
+const LIST_EN = ['• Adult: SAR 20', '• Children up to 6 years: free', '• Children up to 12 years: SAR 10', '• Above 12 years: adult price'].join(NL);
+check(breakfastList(bf, 'ar', sarText) === LIST_AR, `lines: the Arabic list, one line per tier (${breakfastList(bf, 'ar', sarText)})`);
+check(breakfastList(bf, 'en', sarText) === LIST_EN, `lines: the English list (${breakfastList(bf, 'en', sarText)})`);
+check(OFFER === ['الأسعار أعلاه للإقامة بدون إفطار.', 'سعر الإفطار في اليوم، شامل الضريبة:', LIST_AR, 'هل تريد إضافة الإفطار؟'].join(NL), `lines: line 1 (bf_offer) word for word (${OFFER})`);
+check(breakfastLine('bf_offer', bf, 'en', sarText) === ['The prices above are for your stay without breakfast.', 'Breakfast per day, VAT included:', LIST_EN, 'Would you like to add breakfast?'].join(NL), `lines: line 1 in English (${breakfastLine('bf_offer', bf, 'en', sarText)})`);
+check(breakfastLine('bf_included', bf, 'ar', sarText) === 'الأسعار أعلاه شاملة الإفطار.' && breakfastLine('bf_included', bf, 'en', sarText) === 'The prices above include breakfast.', 'lines: line 2 (bf_included) carries no price');
+check(breakfastLine('bf_ask', bf, 'ar', sarText) === ['سعر الإفطار في اليوم، شامل الضريبة:', LIST_AR, 'هل تريد إقامتك مع الإفطار أو بدونه؟'].join(NL)
+  && breakfastLine('bf_ask', bf, 'en', sarText) === ['Breakfast per day, VAT included:', LIST_EN, 'Would you like your stay with breakfast or without?'].join(NL), 'lines: line 3 (bf_ask) with the list');
+check(breakfastLine('bf_ages', bf, 'ar', sarText) === 'كم عمر كل طفل؟ نحتاج الأعمار لحساب سعر الإفطار للأطفال.' && breakfastLine('bf_ages', bf, 'en', sarText) === "How old is each child? We need the ages to work out the children's breakfast.", 'lines: line 4 (bf_ages) carries no price');
+{
+  const one = breakfastList({ adult: 25, tiers: [{ max_age: 4, price: 5 }] }, 'ar', sarText);
+  check(one === ['• البالغ: 25 ريالًا', '• الأطفال حتى 4 سنوات: 5 ريالات', '• فوق 4 سنوات: سعر البالغ'].join(NL), `lines: other Settings → other lines, a paid first tier (${one})`);
+  check(breakfastList({ adult: 25, tiers: [] }, 'ar', sarText) === '• البالغ: 25 ريالًا', 'lines: no child tier → the adult line only');
+}
 check(breakfastFees(null) === null && breakfastFees({ breakfast: { adult: 0 } }) === null, 'lines: no Settings → no breakfast line (never a typed price)');
 check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road', room_type: 'king-room', check_in: '2026-12-20', check_out: '2026-12-21' })
   === 'https://armadaresidence.com/booking/?branch=shafa-road&room=king-room&check_in=2026-12-20&check_out=2026-12-21', 'lines: the prefilled link');
@@ -121,7 +136,8 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
   check(!run.outcome.error, `B no error (${run.outcome.error})`);
   check(cards(f[0]).length === 3 && a.calls.filter((s) => s.room_type).slice(0, 3).every((s) => s.breakfast === 'without' && s.child_ages === null), 'B the room alone first (no ages asked of quote_stay)');
   const ask = msgs(f[1]).find((x) => x.body?.includes('كم عمر كل طفل'));
-  check(!!ask && ask.body.includes('الإفطار 20 ريالًا للشخص البالغ') && ask.body.includes('ومجاني للأطفال حتى 6 سنوات'), `B breakfast chosen → the ages asked once, with the prices (${bodies(f[1])})`);
+  check(!!ask && ask.body.includes('نحتاج الأعمار لحساب سعر الإفطار للأطفال') && !ask.body.includes('ريال'), `B breakfast chosen → the ages asked once, line 4 without prices (the list was in line 1) (${bodies(f[1])})`);
+  check(bodies(f[0]).includes('• الأطفال حتى 6 سنوات: مجانًا') && bodies(f[0]).includes('• الأطفال حتى 12 سنة: 10 ريالات'), "B … the children's prices were listed with the room-only prices");
   const q = a.calls.filter((s) => s.room_type && s.breakfast === 'with');
   check(q.length >= 3 && q.every((s) => JSON.stringify(s.child_ages) === '[3,9,14]' && s.adults === 2 && s.children === 3), `B then quoted with breakfast and the ages (${JSON.stringify(q[0])})`);
   const king = cards(f[2]).find((x) => x.payload.room_card === 'king-room');
@@ -137,7 +153,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
   const f = run.finishes;
   const king = cards(f[1]).find((x) => x.payload.room_card === 'king-room');
   check(!!king && total(king) === '250' && /مع الإفطار/.test(king.body), `C breakfast chosen → King 210 + 2 × 20 = 250, «مع الإفطار» (${king && total(king)} ${bodies(f[1])})`);
-  check(bodies(f[1]).includes('الأسعار أعلاه شاملة الإفطار') && !bodies(f[1]).includes('هل تريد إضافته'), 'C … the breakfast line says the prices include it, no second question');
+  check(bodies(f[1]).includes('الأسعار أعلاه شاملة الإفطار') && !bodies(f[1]).includes('هل تريد إضافة الإفطار'), 'C … the breakfast line says the prices include it, no second question');
   check(f[1]?.state !== 'human', 'C no hand-off');
 }
 
@@ -147,7 +163,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
   const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين', '[button:hubb:without]']), deps(a, model([U({ ...D, adults: 2, children: 0 }), U({ breakfast: 'without' })])));
   const f = run.finishes;
   check(!run.outcome.error && !a.calls.some((s) => s.breakfast === 'with'), `D declined → never quoted with breakfast (${run.outcome.error})`);
-  check(f[1]?.state !== 'human' && !bodies(f[1]).includes('هل تريد إضافته'), `D no hand-off, the breakfast question not asked again (${f[1]?.state} ${f[1]?.reason})`);
+  check(f[1]?.state !== 'human' && !bodies(f[1]).includes('هل تريد إضافة الإفطار'), `D no hand-off, the breakfast question not asked again (${f[1]?.state} ${f[1]?.reason})`);
   check(f[1]?.draft_patch?.fields?.breakfast === 'without' || JSON.stringify(f[1]).includes('"breakfast":"without"'), 'D the choice is kept on the draft');
 }
 
@@ -221,9 +237,9 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
   const a = adapter(fees);
   const run = await runItem(ctxOf(fees), item(['من 20/12/2026 إلى 21/12/2026 شخصين']), deps(a, model([U({ ...D, adults: 2, children: 0 })])));
   const b = bodies(run.finishes.at(-1));
-  check(b.includes('الإفطار 35 ريالًا للشخص البالغ') && b.includes('حتى 4 سنوات') && b.includes('15 ريالًا للطفل حتى 10 سنوات') && !b.includes('20 ريالًا للشخص'), `H the Settings' amounts, never typed ones (${b})`);
+  check(b.includes('• البالغ: 35 ريالًا') && b.includes('• الأطفال حتى 4 سنوات: مجانًا') && b.includes('• الأطفال حتى 10 سنوات: 15 ريالًا') && b.includes('• فوق 10 سنوات: سعر البالغ') && !b.includes('20 ريالًا'), `H the Settings' amounts, never typed ones (${b})`);
   const runNo = await runItem(ctxOf(null), item(['من 20/12/2026 إلى 21/12/2026 شخصين']), deps(adapter(), model([U({ ...D, adults: 2, children: 0 })])));
-  check(!/ريالًا للشخص البالغ/.test(bodies(runNo.finishes.at(-1))), 'H no breakfast Settings → no breakfast price at all');
+  check(!/• البالغ|سعر الإفطار في اليوم/.test(bodies(runNo.finishes.at(-1))), 'H no breakfast Settings → no breakfast price at all');
 }
 
 if (fails.length) {

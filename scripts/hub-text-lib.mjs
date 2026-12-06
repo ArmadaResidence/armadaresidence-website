@@ -198,9 +198,13 @@ const PRICE_FLOW_CASES = {
   'Breakfast — the room picked, breakfast not chosen (buttons «مع الإفطار» · «بدون إفطار»)': 'bf_ask',
   "Breakfast — the children's ages (asked once)": 'bf_ages',
   'Breakfast — the fact for a breakfast question (hotel guests and visitors)': 'bf_fact',
-  'Breakfast — children free up to an age': 'bf_child_free',
-  "Breakfast — a child's price up to an age": 'bf_child_paid',
-  'Breakfast — above the last child tier': 'bf_child_over',
+  'Breakfast list — the adult': 'bf_list_adult',
+  'Breakfast list — children free up to an age': 'bf_list_free',
+  "Breakfast list — a child's price up to an age": 'bf_list_paid',
+  'Breakfast list — above the last child tier': 'bf_list_over',
+  'Breakfast — children free up to an age (line 5 only)': 'bf_child_free',
+  "Breakfast — a child's price up to an age (line 5 only)": 'bf_child_paid',
+  'Breakfast — above the last child tier (line 5 only)': 'bf_child_over',
   'Typed booking request — the details confirmed (the first line of the breakfast message)': 'typed_details',
   'Typed booking request — the website link (the last line of the breakfast message)': 'typed_link',
 };
@@ -374,7 +378,8 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       const ar = allQuoted(r[1], '«', '»');
       const en = allQuoted(r[2], '“', '”');
       if (!ar.length || !en.length) throw new Error(`copy.md §4.9: ${r[0]} has no quoted text`);
-      out[key] = { ar: ar[0], en: en[0] };
+      // `<br>` in a cell is a line break in the message (Ahmed's list format, 6 Dec 2026)
+      out[key] = { ar: ar[0].replace(/<br>/g, String.fromCharCode(10)), en: en[0].replace(/<br>/g, String.fromCharCode(10)) };
     }
     for (const k of Object.values(PRICE_FLOW_CASES)) if (!out[k]) throw new Error(`copy.md §4.9: the line ${k} is missing`);
   }
