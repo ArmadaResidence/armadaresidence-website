@@ -7,6 +7,7 @@
  * Everything that does I/O is injected (Deps), so scripts/hub-machine-check.mjs and the fixture replay run it offline.
  * Nothing here logs a guest's words or the understanding.
  */
+import { cancelConfirmations } from './cancel.ts';
 import { decide, handoffNote, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
 import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
@@ -538,19 +539,25 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const memberCodes: string[] = claim.guest?.member === true && Array.isArray(claim.member_codes) ? claim.member_codes.filter((x: unknown) => typeof x === 'string') : [];
   /** every bookable type that can take the party (or the named one), quoted for the stay through the adapter — the
    *  members' code only for a member with recorded consent, kept only when it applies and lowers the total */
+  // 6 Dec 2026 (Ahmed): what the last quote could not confirm instantly — the reasons and the types (sold_out / closed /
+  // no_rate = no room: the nearest dates; anything else: reception). The assistant never shows or stores a request.
+  let quoteMiss: { reasons: string[]; rooms: string[]; named: { room: string; reason: string } | null } = { reasons: [], rooms: [], named: null };
   const quoteCards = async (f: Record<string, unknown>, exclude: string[]): Promise<QuoteCard[]> => {
     const branch = String(f.branch ?? unit.branch);
     const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key));
     const adults = Math.max(1, Number(f.adults ?? 1));
     const asked = Math.max(0, Number(f.extra_beds ?? 0));
     const picked = f.room_type && f.room_type !== 'any' ? String(f.room_type) : null;
-    // H10 (Ahmed, 18 Nov 2026 — the decision of 23 Oct 2026): the cards are filtered by the ADULTS only (the type's beds and
-    // its one extra bed); children are never counted; the type the guest names is always honoured and comes first
+    // H10 (Ahmed, 18 Nov 2026 — the decision of 23 Oct 2026): the cards are filtered by the ADULTS only; children are never
+    // counted; the type the guest names comes first. 6 Dec 2026 (Ahmed): only the types whose own beds take the adults — the
+    // extra bed is never needed for the stay to be valid; one the guest asks for is a pending item reception confirms
+    // (never quoted, never in the booking), so the website's instant rules decide
     const people = partySize(f);
     const one = async (pickedOnly: boolean): Promise<QuoteCard[]> => {
-      const cand = rooms.filter((r) => people <= r.capacity + r.extra_beds_max && (!pickedOnly || r.key === picked));
+      const cand = rooms.filter((r) => people <= r.capacity && (!pickedOnly || r.key === picked));
       const out = await Promise.all(cand.map(async (r): Promise<QuoteCard | null> => {
-        const beds = Math.min(r.extra_beds_max, Math.max(adults - r.capacity, asked, 0));
+        const beds = 0;
+        const pending = Math.min(r.extra_beds_max, asked);
         const stay: Stay = { branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults, children: Number(f.children ?? 0),
           // the price flow (Ahmed, 6 Dec 2026): breakfast only once chosen with every child's age known; else the room alone
           child_ages: breakfastEff(f) === 'with' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: breakfastEff(f) };
@@ -566,13 +573,22 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         if (q.kind !== 'quote') return null;
         return { room: r.key, name_ar: r.name_ar, name_en: r.name_en, size_m2: r.size_m2, bed_ar: r.bed_ar, bed_en: r.bed_en, capacity: r.capacity, extra_beds: beds,
           total: q.total, base_total: q.base_total, instant: q.instant, reason: q.reason, offer: (L === 'en' ? q.offer_en : q.offer) ?? null, promo_code: code,
-          fits: adults <= r.capacity, sort: r.sort };
+          fits: adults <= r.capacity, sort: r.sort, ...(pending > 0 ? { pending_beds: pending } : {}) };
       }));
       return out.filter((x): x is QuoteCard => !!x);
     };
-    let cards = picked ? await one(true) : [];
+    // only what the website confirms instantly is shown; the rest is remembered (quoteMiss) for the reply
+    const miss: QuoteCard[] = [];
+    const instantOnly = (cs: QuoteCard[]) => {
+      for (const c of cs) if (!c.instant && !miss.some((m) => m.room === c.room)) miss.push(c);
+      return cs.filter((c) => c.instant);
+    };
+    let cards = picked ? instantOnly(await one(true)) : [];
     // a named type that cannot take this stay: every type that can
-    if (!cards.length) cards = await one(false);
+    if (!cards.length) cards = instantOnly(await one(false));
+    const namedMiss = picked ? miss.find((c) => c.room === picked) : undefined;
+    quoteMiss = { reasons: miss.map((c) => String(c.reason ?? 'request')), rooms: [...miss.filter((c) => c.room === picked), ...miss.filter((c) => c.room !== picked)].map((c) => c.room),
+      named: namedMiss ? { room: L === 'en' ? namedMiss.name_en : namedMiss.name_ar, reason: String(namedMiss.reason ?? 'request') } : null };
     // D1 (Ahmed, 18 Nov 2026): only the types the engine shows available; none available → every quoted one, as a request;
     // the type the guest named is kept whatever the dashboard inventory says (reception confirms the request)
     if (CHAT_REQUEST_ONLY) {
@@ -586,6 +602,38 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     return orderCards(cards, lastRoom && lastRoom.branch === branch ? String(lastRoom.room ?? '') : null);
   };
   const t2 = (x: string) => d.transitions.push(x);
+  // 6 Dec 2026 (Ahmed): nothing the website would confirm instantly for this stay. No room on a night (sold out, closed, no
+  // rate) → «لا تتوفر غرفة…» with the nearest dates for the same nights from the live inventory (hub_alt_dates_for), never a
+  // request (T51); any other reason (the branch's instant switch, the same-day cutoff, the longest stay …) → reception (T52).
+  // false = nothing was quoted at all (the caller keeps its own fallback)
+  const AVAIL_MISS = ['sold_out', 'closed', 'no_rate', 'not_bookable'];
+  const noInstant = async (f: Record<string, unknown>): Promise<boolean> => {
+    if (!quoteMiss.reasons.length) return false;
+    if (quoteMiss.reasons.every((x) => AVAIL_MISS.includes(x))) {
+      t2('T51');
+      const branch = String(f.branch ?? unit.branch);
+      const nights = nightsBetweenIso(String(f.check_in), String(f.check_out));
+      const seen = new Map<string, { check_in: string; check_out: string }>();
+      for (const room of quoteMiss.rooms.slice(0, 3)) {
+        const alts = deps.adapter.altDates ? await deps.adapter.altDates(branch, room, String(f.check_in), nights).catch(() => []) : [];
+        for (const x of alts) if (!seen.has(x.check_in)) seen.set(x.check_in, x);
+      }
+      const ci = Date.parse(String(f.check_in));
+      const opts = [...seen.values()].sort((a, b) => Math.abs(Date.parse(a.check_in) - ci) - Math.abs(Date.parse(b.check_in) - ci) || a.check_in.localeCompare(b.check_in)).slice(0, 3);
+      const options = opts.map((x) => (L === 'en' ? `${stayDate(x.check_in, L)} to ${stayDate(x.check_out, L)}` : `من ${stayDate(x.check_in, L)} إلى ${stayDate(x.check_out, L)}`)).join('\n');
+      push(opts.length ? fixed('no_avail_alts', L, { options }) : fixed('no_avail_none', L));
+      overrideNext = 'collecting';
+      noCardsLink = true;
+      lastAction = opts.length ? 'لا غرفة متاحة — عُرضت أقرب التواريخ' : 'لا غرفة متاحة في هذه التواريخ';
+      return true;
+    }
+    t2('T52');
+    doHandoff({ type: 'handoff', reason: 'not_instant', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
+    noQuote = true;
+    noQuoteReason = 'not_instant';
+    lastAction = 'الإقامة لا تُؤكَّد فورًا — حُوّلت للاستقبال';
+    return true;
+  };
   // H8: what the guest already gave for the stay (or the group / hall request) — a question about the rest may repeat it
   // («من 20 إلى 22 ديسمبر لشخصين — هل تريدها مع الإفطار؟») without the guard refusing the guest's own numbers
   const stayKnown = (dec: Decision): Record<string, unknown> | null => {
@@ -645,6 +693,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   };
 
   let noCardsLink = false;
+  // 6 Dec 2026: the cancellation confirmation is a fixed flow of ours (the tap acts in code), sent whatever the licence of
+  // booking_change (a topic held «للفريق دائمًا» for the model's words)
+  let cancelOffered = false;
   // the cards of this turn really went (the price flow's breakfast message follows only them)
   let cardsSent = false;
   // 6 Dec 2026 (Ahmed — replaces the block of 30 Nov 2026, which left a guest with nothing when a hand-off notice was already
@@ -711,6 +762,17 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             push(fixed(a.key, L), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L) } });
           } else push(fixed(a.key, L, a.vars ?? {}), { notice: NOTICE_KEYS.has(a.key) });
           lastAction = 'أُرسل رد ثابت';
+          break;
+        }
+        case 'cancel_offer': {
+          // 6 Dec 2026 (Ahmed): one confirmation per booking of this number (copy.md §4.10) — the tap is wa-automation's
+          const cands = ((claim.bookings ?? []) as Json[]).filter((b) => a.refs.includes(String(b.ref)))
+            .map((b) => ({ ref: String(b.ref), branch: String(b.branch), status: String(b.status), check_in: String(b.check_in), check_out: String(b.check_out) }));
+          for (const c of cancelConfirmations(cands, L, (slug, l) => branchLabel(deps.content, slug, l), (iso, l) => deps.longDate(iso, l))) {
+            push(c.body, { kind: 'interactive', payload: { buttons: c.buttons, cancel_confirm: c.ref } });
+          }
+          cancelOffered = cands.length > 0;
+          lastAction = 'سُئل الضيف عن تأكيد الإلغاء';
           break;
         }
         case 'booking_status': {
@@ -1002,7 +1064,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               // H10: no single type takes this many ADULTS (its beds and its one extra bed) — more than one unit is a request
               // reception arranges (the 2–4 rooms hand-off of copy.md §5); children are never counted
               const types = (await deps.adapter.roomTypes(String(f.branch ?? unit.branch)).catch(() => [])).filter((r) => r.bookable);
-              if (types.length && types.every((r) => partySize(f) > r.capacity + r.extra_beds_max)) {
+              if (types.length && types.every((r) => partySize(f) > r.capacity)) {
                 t2('T45');
                 doHandoff({ type: 'handoff', reason: 'multi_room', notice: 'multi_room', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
                 noQuote = true;
@@ -1010,6 +1072,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 lastAction = 'الضيوف أكثر من سعة وحدة واحدة';
                 break;
               }
+              if (await noInstant(f)) break;
               const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
               push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
               noCardsLink = true;
@@ -1017,6 +1080,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               lastAction = 'تعذّر حساب السعر — أُرسل رابط الحجز';
               break;
             }
+            // 6 Dec 2026: the type the guest named has no room for these dates — said so, then the types that do (copy.md §4.10)
+            if (quoteMiss.named && AVAIL_MISS.includes(quoteMiss.named.reason)) push(fixed('no_avail_named', L, { room_name: quoteMiss.named.room }));
             draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards, chosen: null };
             quoteChanged = true;
             lastAction = 'أُرسلت بطاقات الغرف';
@@ -1151,6 +1216,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               push(fixed('result_sold_out', L));
             }
             const others = requoted && draftQuote?.cards.length ? draftQuote.cards : await quoteCards({ ...f, room_type: 'any' }, [room]);
+            if (!others.length && (await noInstant(f))) break;
             if (!others.length) {
               const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
               push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
@@ -1189,8 +1255,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (claim.turn.mode === 'test') {
             const ch = draftQuote?.chosen;
             r = !draft || draft.id !== a.draft_id ? { kind: 'stale' } : !ch ? { kind: 'incomplete' }
-              // D1: a chat booking is always a request (the database stores it so: hub_book_draft → app.hub_chat_request)
-              : ch.instant && !CHAT_REQUEST_ONLY ? { kind: 'confirmed', ref: makeRef(), total: ch.total } : { kind: 'request', ref: makeRef(), total: ch.total, reason: CHAT_REQUEST_ONLY ? 'chat_request' : ch.reason ?? 'request' };
+              // 6 Dec 2026: confirmed whenever the website would confirm it; otherwise nothing is stored (hub_book_draft)
+              : ch.instant ? { kind: 'confirmed', ref: makeRef(), total: ch.total } : { kind: 'not_instant', reason: ch.reason ?? 'request' };
           } else {
             r = await deps.adapter.book({ id: a.draft_id, version: a.version, ref: makeRef() }).catch((): AdapterResult => ({ kind: 'error', error: 'book' }));
           }
@@ -1200,7 +1266,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           }
           lastAction = r.kind === 'confirmed' || r.kind === 'request' ? 'تم الحجز' : 'تعذّر الحجز';
           const result = r.kind === 'confirmed' || r.kind === 'request' || r.kind === 'already' || r.kind === 'price_changed' || r.kind === 'sold_out' || r.kind === 'not_bookable'
-            || r.kind === 'stale' || r.kind === 'incomplete' || r.kind === 'limit' ? r.kind : 'error';
+            || r.kind === 'stale' || r.kind === 'incomplete' || r.kind === 'limit' || r.kind === 'not_instant' ? r.kind : 'error';
           return decide({ state: dec.next, event: { type: 'book_result', result, room: String(fieldsOf(dec).room_type ?? '') || undefined }, draft, ctx });
         }
         case 'handoff':
@@ -1490,7 +1556,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // «يرد تلقائيًا» (H6 pass 5, Ahmed 15 Nov 2026): every reply goes at once — no drafts in a licensed unit. A topic held
   // «للفريق دائمًا» (blocked) never reaches here: decide hands it off (its notice goes); «بموافقة الفريق» is the unit's own
   // mode, where the database holds every reply for one tap (hub_turn_finish)
-  const licensed = replyLicence(finish.topics, claim.licences ?? {}) !== 'blocked' || final.next === 'human';
+  const licensed = replyLicence(finish.topics, claim.licences ?? {}) !== 'blocked' || final.next === 'human' || cancelOffered;
   finish.messages = answers.map((m) => ({ ...m, licensed: claim.turn.mode === 'live' && licensed }));
   finish.state = final.next;
   finish.reason = final.reason;

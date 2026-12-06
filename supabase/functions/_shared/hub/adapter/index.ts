@@ -51,6 +51,9 @@ export type AdapterResult =
   | { kind: 'incomplete' }
   | { kind: 'limit' }
   | { kind: 'sold_out' }
+  /** 6 Dec 2026 (Ahmed): the stay is valid but the website would not confirm it instantly (its reason) — the assistant
+   *  never stores a request: reception takes it (hand-off) */
+  | { kind: 'not_instant'; reason: string }
   | { kind: 'not_bookable'; reason: string }
   | { kind: 'error'; error: string };
 
@@ -64,6 +67,9 @@ export interface InventoryAdapter {
   fromPrices?(branch: string, days: number): Promise<{ key: string; price: number }[]>;
   quote(stay: Stay): Promise<AdapterResult>;
   book(draft: { id: string; version: number; ref: string }): Promise<AdapterResult>;
+  /** 6 Dec 2026: the nearest arrival dates (same nights, at most 3) with a room of that type open and priced —
+   *  public.hub_alt_dates_for; [] when none or the read fails */
+  altDates?(branch: string, type: string, checkIn: string, nights: number): Promise<{ check_in: string; check_out: string }[]>;
   modify?(ref: string): Promise<AdapterResult>;
   cancel?(ref: string): Promise<AdapterResult>;
 }
@@ -132,6 +138,14 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
       }
       return bookResult(r);
     },
+    async altDates(branch, type, checkIn, nights) {
+      try {
+        const rows = (await rpc('hub_alt_dates_for', { p_branch: branch, p_room: type, p_check_in: checkIn, p_nights: nights })) as Json[];
+        return (Array.isArray(rows) ? rows : []).filter((x) => x && x.check_in && x.check_out).map((x) => ({ check_in: String(x.check_in), check_out: String(x.check_out) }));
+      } catch {
+        return [];
+      }
+    },
   };
 }
 
@@ -148,6 +162,8 @@ export function bookResult(r: Json): AdapterResult {
       return { kind: 'price_changed', new_total: Number(r.new_total) };
     case 'sold_out':
       return { kind: 'sold_out' };
+    case 'not_instant':
+      return { kind: 'not_instant', reason: String(r.reason ?? 'request').slice(0, 40) };
     case 'not_bookable':
       return { kind: 'not_bookable', reason: String(r.reason ?? 'not_bookable') };
     case 'stale':

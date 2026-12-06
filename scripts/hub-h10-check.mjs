@@ -1,8 +1,8 @@
 // Guest Hub H10 (18 Nov 2026, Ahmed — DECISIONS.md 2026-11-18 «Guest Hub H10»). OFFLINE and fast (FAST_CHECKS): the REAL
 // engine (engine.ts → machine.ts → booking.ts → context.ts → guard.ts) with the model and the inventory stubbed — nothing is
 // stored, nothing sent, no model is called — and the migration against its generator.
-//   1 D1: a chat booking is a request — no badge on the cards, the request footer and «إرسال طلب الحجز», «وصل طلب حجزك…»;
-//     only the types the engine shows available (all as requests when none is)
+//   1 D1 replaced (Ahmed, 6 Dec 2026): a chat booking is confirmed whenever the website would confirm it — «تأكيد فوري» on
+//     the cards, the instant line and «تأكيد الحجز»; only the instant types shown; none → the nearest dates, never a request
 //   2 the context: the templates sent are rendered (the cancellation with its reason), the bookings with their status; no
 //     appointment line without a confirmed booking ahead; thanks after a cancellation; «لماذا أُلغي؟» → the reason + the
 //     alternatives; the alternatives offer's two buttons
@@ -98,19 +98,19 @@ const cancelled = { ref: 'AR-20261118-AB12', status: 'cancelled', branch: 'airpo
 const fmt = { sarText, longDate: (x, L) => longDate(CONTENT, x, L), content: CONTENT, limits: { max_nights: 90 } };
 
 // ── 1. D1 ──
-check(CHAT_REQUEST_ONLY === true, '1 D1: chat bookings are requests (booking.ts CHAT_REQUEST_ONLY)');
+check(CHAT_REQUEST_ONLY === false, '1 6 Dec 2026: chat bookings are instant (booking.ts CHAT_REQUEST_ONLY false — D1 replaced)');
 {
   const card = { room: 'king-room', name_ar: 'غرفة كينج', name_en: 'King', size_m2: 40, bed_ar: 'سرير', bed_en: 'bed', capacity: 2, extra_beds: 0, total: 400, base_total: null, instant: true, reason: null, offer: null, promo_code: null, fits: true, sort: 1 };
   const f = { branch: 'airport-road', check_in: iso(10), check_out: iso(12), adults: 2, breakfast: 'without', guest_name: 'سالم علي' };
   const cb = cardBody(card, f, 'ar', fmt);
-  check(!/تأكيد فوري|طلب حجز —/.test(cb) && !/\n$/.test(cb), '1 a card carries no badge (never «تأكيد فوري»)');
+  check(/تأكيد فوري/.test(cb) && !/طلب حجز —/.test(cb) && !/\n$/.test(cb), '1 a card carries «تأكيد فوري» (6 Dec 2026)');
   const sm = summaryBody(card, f, 'ar', fmt, 'أرمادا ريزيدنس – طريق المطار');
-  check(sm.includes('سيصل طلبك إلى فريق الاستقبال ليؤكده لك هنا في أقرب وقت.') && !sm.includes('يتأكد حجزك فورًا'), '1 the summary footer (Ahmed\'s words)');
-  check(summaryButtons('d', 2, 'ar')[0].title === 'إرسال طلب الحجز' && summaryButtons('d', 2, 'en')[0].title.length <= 20, '1 the button «إرسال طلب الحجز» (≤ 20 characters in both languages)');
+  check(!sm.includes('سيصل طلبك إلى فريق الاستقبال') && sm.includes('يتأكد حجزك فورًا'), '1 the summary: the instant line, never the request footer (6 Dec 2026)');
+  check(summaryButtons('d', 2, 'ar')[0].title === 'تأكيد الحجز' && summaryButtons('d', 2, 'en')[0].title.length <= 20, '1 the button «تأكيد الحجز» (≤ 20 characters in both languages)');
   check(fixed('result_chat_request', 'ar', { ref: 'AR-1' }) === 'وصل طلب حجزك رقم AR-1، وسيؤكده لك فريق الاستقبال هنا في أقرب وقت.', '1 the sent line, word for word');
   check(!shownAvailable({ instant: false, reason: 'sold_out' }) && shownAvailable({ instant: false, reason: 'extra_beds' }) && shownAvailable({ instant: true, reason: null }), '1 shownAvailable: sold out / closed / no rate are not available');
-  const d = decide({ state: 'awaiting_confirmation', event: { type: 'book_result', result: 'request' }, draft: { id: 'd', kind: 'stay', version: 2, fields: f }, ctx: { skills: ['room_booking'], bookings: [] } });
-  check(d.actions[0]?.key === 'result_chat_request', '1 a booked request → «وصل طلب حجزك رقم…»');
+  const d = decide({ state: 'awaiting_confirmation', event: { type: 'book_result', result: 'not_instant' }, draft: { id: 'd', kind: 'stay', version: 2, fields: f }, ctx: { skills: ['room_booking'], bookings: [] } });
+  check(d.next === 'human' && d.reason === 'not_instant' && d.transitions.includes('T52'), '1 the website would no longer confirm it at the tap → reception (T52), nothing stored');
 }
 {
   const u = U({ kind: 'booking', intents: ['stay_booking'], topics: ['booking_new'], arrival_text: '10 ديسمبر', departure_text: '12 ديسمبر', adults: 2, breakfast: 'without' });
@@ -119,9 +119,9 @@ check(CHAT_REQUEST_ONLY === true, '1 D1: chat bookings are requests (booking.ts 
   const cards = out.finish.messages.filter((m) => m.payload?.room_card);
   check(cards.length > 0 && !cards.some((m) => m.payload.room_card === 'twin-room'), `1 only the types the engine shows available (the sold-out one left out: ${cards.map((m) => m.payload.room_card)})`);
   check(!out.finish.messages.some((m) => (m.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:request:'))), '1 never «سجّل طلب حجز» (every chat booking is a request)');
-  check(!bodies(out).includes('تأكيد فوري'), '1 no «تأكيد فوري» anywhere');
+  check(cards.every((m) => /تأكيد فوري/.test(m.body)), '1 every card says «تأكيد فوري»');
   const all = await run('أبغى أحجز من 10 إلى 12 ديسمبر لشخصين بدون إفطار', { state: 'inquiry' }, u, adapter({ sold: ROOMS.map((r) => r.key) }));
-  check(all.finish.messages.some((m) => m.payload?.room_card), '1 none available → the cards still go, as requests');
+  check(!all.finish.messages.some((m) => m.payload?.room_card) && bodies(all).includes('لا تتوفر غرفة في هذه التواريخ') && all.finish.state !== 'human', '1 none available → said so with other dates, never cards or a request (6 Dec 2026)');
 }
 
 // ── 2. the context ──
@@ -192,10 +192,11 @@ check(CHAT_REQUEST_ONLY === true, '1 D1: chat bookings are requests (booking.ts 
   const r1 = named.finish.messages.filter((m) => m.payload?.room_card).map((m) => m.payload.room_card);
   check(r1[0] === 'two-bedroom-suite', `4 bd27baf4: the type the guest names (a two-bedroom suite) comes first (${r1})`);
   const soldNamed = await run('x', {}, U({ ...st, adults: 2, room_type: 'two-bedroom-suite' }), adapter({ sold: ['two-bedroom-suite'] }));
-  check(soldNamed.finish.messages.find((m) => m.payload?.room_card)?.payload.room_card === 'two-bedroom-suite', '4 … honoured even when the dashboard inventory shows it full (a request reception confirms)');
+  const sn = soldNamed.finish.messages.filter((m) => m.payload?.room_card).map((m) => m.payload.room_card);
+  check(!sn.includes('two-bedroom-suite') && sn.length > 0 && bodies(soldNamed).includes('لا يتوفر غرفة 4 في هذه التواريخ'), `4 6 Dec 2026: the named type full → said so, then the types available (never a request) — ${sn}`);
   const o3 = await run('x', {}, U({ ...st, adults: 3, children: 4 }));
   const rooms = o3.finish.messages.filter((m) => m.payload?.room_card).map((m) => m.payload.room_card);
-  check(rooms.length && !rooms.includes('twin-room') && !rooms.includes('king-room') && rooms.includes('one-bedroom-suite'), `4 three adults → only the types whose beds and one extra bed take them (${rooms})`);
+  check(rooms.join() === 'two-bedroom-suite', `4 three adults → only the types whose own beds take them (6 Dec 2026: never an extra bed for the adults) — ${rooms}`);
   const o6 = await run('x', {}, U({ ...st, adults: 6, children: 0 }));
   check(o6.finish.state === 'human' && o6.finish.reason === 'multi_room' && o6.finish.decision.transitions.includes('T45'), `4 six adults → no single type takes them: reception (T45) — ${o6.finish.reason}`);
 }

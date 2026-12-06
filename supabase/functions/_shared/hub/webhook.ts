@@ -20,6 +20,7 @@
  */
 import { isOptOut, normalizeReply } from '../../wa-automation/templates.ts';
 import { isDataDelete } from './meta.ts';
+import { cancelTap } from './cancel.ts';
 
 export const EVENT_INBOUND = 'whatsapp.inbound_message.received';
 export const EVENT_STATUS = 'whatsapp.message.updated';
@@ -186,6 +187,8 @@ export type Route =
   | { kind: 'cancel_answer'; choice: 'offers' | 'booking'; typed: false }
   /** the button titles written out — counted only while the question waits */
   | { kind: 'cancel_answer'; choice: 'offers' | 'booking'; typed: true }
+  /** 6 Dec 2026: «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» under the cancellation confirmation (cancel.ts) — by id only */
+  | { kind: 'cancel_confirm'; choice: 'yes' | 'no'; ref: string }
   /** another hub button: never the opt-out matcher (nothing in H2 sends one) */
   | { kind: 'hub_button' }
   /** H9: a quick reply of the departure check (stay_checkout_check) — by its payload, or its title for a template reply */
@@ -219,6 +222,8 @@ export function route(m: Inbound, club: Json): Route {
   if (m.buttonId && m.buttonSource === 'interactive') {
     if (m.buttonId === CANCEL_BUTTON_IDS.offers) return { kind: 'cancel_answer', choice: 'offers', typed: false };
     if (m.buttonId === CANCEL_BUTTON_IDS.booking) return { kind: 'cancel_answer', choice: 'booking', typed: false };
+    const cx = cancelTap(m.buttonId);
+    if (cx) return { kind: 'cancel_confirm', choice: cx.choice, ref: cx.ref };
     if (m.buttonId.startsWith(HUB_BUTTON_PREFIX)) return { kind: 'hub_button' };
   }
   // S6 (25 Nov 2026): a data deletion request — before the opt-out words (it is never one of them)

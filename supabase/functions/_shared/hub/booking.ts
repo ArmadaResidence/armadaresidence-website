@@ -13,11 +13,12 @@ type Json = any;
 
 export const CARDS_PER_PAGE = 3;
 
-/** D1 (Ahmed, 18 Nov 2026 — DECISIONS.md «Guest Hub H10»): until the dashboard inventory matches real occupancy (Nazeel or a
- *  reliable inventory), every booking made in the chat is a booking REQUEST that reception confirms — the cards carry no
- *  badge (never «تأكيد فوري»), the summary's footer is copy.md §4.4's and its first button «إرسال طلب الحجز»; the database
- *  stores it as a request (hub_book_draft → app.hub_chat_request). The website flow is unchanged. */
-export const CHAT_REQUEST_ONLY = true;
+/** D1 (Ahmed, 18 Nov 2026 — DECISIONS.md «Guest Hub H10») made every chat booking a REQUEST. Replaced 6 Dec 2026 (Ahmed —
+ *  DECISIONS.md 2026-12-06 «… instant chat bookings»): the assistant books through the website's instant path and NEVER
+ *  stores a request — it shows only the types the website confirms instantly; an extra bed is a pending item for reception
+ *  (the room confirmed without it, only when the adults fit the room's beds); no room → the nearest dates (no request);
+ *  any other reason the website would not confirm → reception (a hand-off). hub_book_draft rolls back any request. */
+export const CHAT_REQUEST_ONLY = false;
 
 /** a card the engine shows available (never a type sold out or closed for these nights) */
 export const shownAvailable = (c: Pick<QuoteCard, 'instant' | 'reason'>): boolean => c.instant || !['sold_out', 'closed', 'no_rate'].includes(String(c.reason ?? ''));
@@ -42,6 +43,8 @@ export interface QuoteCard {
   promo_code: string | null;
   /** adults ≤ capacity: no extra bed needed */
   fits: boolean;
+  /** 6 Dec 2026: the extra beds the guest asked for — never in the quote or the booking; a pending item reception confirms */
+  pending_beds?: number;
   sort: number;
 }
 /** what the draft keeps (hub_drafts.quote): the cards of the last quote, and the summary's chosen room */
@@ -243,6 +246,8 @@ export function cardBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt:
     if (line.trim() === '{badge}' && !out[out.length - 1]) out.pop();
     if (line.includes('{total}') && c.offer) out.push(c.offer);
   }
+  const pending = pendingBedLine(c, L, fmt);
+  if (pending) out.push(pending);
   return out.join('\n');
 }
 
@@ -260,6 +265,7 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
     offer_name: c.offer ?? '', instant_line: instant, cancellation_sentence: String(fmt.content?.cancellation_line?.[L] ?? ''),
   };
   const out: string[] = [];
+  const pending = pendingBedLine(c, L, fmt);
   for (const raw of String(COPY.summary[L]).split('\n')) {
     const opt = /^\[(.*)\]$/.exec(raw);
     if (opt) {
@@ -269,8 +275,18 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
       continue;
     }
     out.push(fill(raw, vars));
+    if (pending && raw.includes('{instant_line}')) out.push(pending);
   }
+  if (pending && !out.includes(pending)) out.push(pending);
   return out.join('\n');
+}
+
+/** 6 Dec 2026 (copy.md §4.10): the extra bed the guest asked for — confirmed by reception, outside the total; the fee from
+ *  the dashboard Settings (content.extra_bed_fee, a number — never typed) */
+export function pendingBedLine(c: Pick<QuoteCard, 'pending_beds'>, L: Lang, fmt: Pick<Fmt, 'sarText' | 'content'>): string {
+  if (!c.pending_beds || c.pending_beds <= 0) return '';
+  const fee = Number(fmt.content?.extra_bed_fee ?? 0);
+  return fee > 0 ? fill(COPY.extra_bed_pending[L], { fee: fmt.sarText(fee, L) }) : '';
 }
 
 // ── the hub's booking buttons: ids [a-z0-9:_-], routed by id (never the opt-out matcher) ──

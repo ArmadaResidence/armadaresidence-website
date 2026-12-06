@@ -93,6 +93,19 @@ const COPY_CASES = {
   '«ليس الآن»': 'result_not_now',
 };
 
+// copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — awaiting Ahmed's approval
+const CANCEL_CASES = {
+  'Cancel — the confirmation (one per booking)': 'cancel_confirm_q',
+  'Cancel — done (after the official cancellation template)': 'cancel_done',
+  'Cancel — a request for reception (past the deadline, a request, another number)': 'cancel_requested',
+  'Cancel — kept': 'cancel_kept',
+  'Cancel — already cancelled': 'cancel_already',
+  'No availability — the nearest dates (`{options}`: one line per stay, «من {check_in} إلى {check_out}» / “{check_in} to {check_out}”, the dates as the cards write them)': 'no_avail_alts',
+  'No availability — the type the guest named (the cards of the types that are available follow)': 'no_avail_named',
+  'No availability — no nearby dates': 'no_avail_none',
+  'Extra bed — a pending item (under the summary and the result line)': 'extra_bed_pending',
+};
+
 // copy.md §2.3 (H9 fix 3, 17 Nov 2026)
 const DATE_CASES = {
   "Confirm an arrival only (a day that has passed this month → next month's; «أول الشهر»)": 'dates_confirm_arrival',
@@ -382,6 +395,20 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0].replace(/<br>/g, String.fromCharCode(10)), en: en[0].replace(/<br>/g, String.fromCharCode(10)) };
     }
     for (const k of Object.values(PRICE_FLOW_CASES)) if (!out[k]) throw new Error(`copy.md §4.9: the line ${k} is missing`);
+  }
+  {
+    const s410 = md.slice(md.indexOf('**4.10 Cancelling in the chat'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s410)) {
+      const key = CANCEL_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.10: ${r[0]} has no quoted text`);
+      const nl = (x) => x.replace(/<br>/g, String.fromCharCode(10));
+      out[key] = { ar: nl(ar[0]), en: nl(en[0]) };
+      if (ar.length > 1) out[key].extra = { ar: ar.slice(1), en: en.slice(1) };
+    }
+    for (const k of Object.values(CANCEL_CASES)) if (!out[k]) throw new Error(`copy.md §4.10: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

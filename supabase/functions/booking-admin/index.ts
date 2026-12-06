@@ -18,6 +18,8 @@
 //   request or a confirmed booking alike; a repeated cancel (already) sends nothing.
 //   reinstate (20 Nov 2026) → public.admin_reinstate_reservation AS THE CALLER (the system admin, or the service role
 //   for an approved fix): a booking cancelled by mistake back to confirmed, then exactly the confirm notifications.
+//   cancel-request / cancel-approve / cancel-reject (6 Dec 2026): «طلب إلغاء» by a user without «إلغاء الحجوزات», the
+//   holders' email; approval = the same cancellation and notifications (notify.ts notifyCancellation); a rejection needs a reason.
 //   whatsapp-resend → public.staff_whatsapp_resend AS THE USER (bookings:edit + branch scope; only a template whose
 //   last attempt failed) claims a new attempt, then this function sends it. Test bookings: built and logged, not sent.
 // A notification that cannot go out after the status changed (the reservation read fails, a confirmed booking has no
@@ -32,12 +34,13 @@
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { EMAIL } from '../booking-request/rules.ts';
 import { eyabInvite } from '../_shared/eyab-invite.ts';
-import { bookingCancelled, bookingConfirmed, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from '../booking-request/email.ts';
+import { bookingConfirmed, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from '../booking-request/email.ts';
 import { cors, preflight } from '../_shared/cors.ts';
 import { sendWhatsApp, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { testEcho } from '../booking-request/test-echo.ts';
 import type { WaBooking, WaTemplate } from '../booking-request/whatsapp.ts';
-import { guestReason, isCancelReason, reasonNotifies } from '../booking-request/cancel-reasons.ts';
+import { isCancelReason, reasonNotifies } from '../booking-request/cancel-reasons.ts';
+import { notifyCancellation, notifyCancelRequest } from '../booking-request/notify.ts';
 
 const TEST_SINK = 'delivered@resend.dev';
 const FROM_RECEPTION = Deno.env.get('BOOKING_FROM_RECEPTION') ?? 'Armada Residence Bookings <no-reply@armadaresidence.com>';
@@ -241,6 +244,23 @@ async function notifyConfirmed(req: Request, id: string, out: { ref?: string; lo
   return json(req, 200, { ...extra, ok: true, ref: res.ref, low: out.low ?? [], emails: { notification: n, guest: g, low_inventory: l }, notify_failed: missed.length > 0, whatsapp: waOut(wa), ...echo });
 }
 
+interface CancelOut { ok: boolean; id?: string; ref?: string; was?: string; already?: boolean; is_test?: boolean; reason_code?: string }
+
+/** after the database cancelled a booking (a direct cancellation or an approved request): the guest's email and WhatsApp
+ *  through the ONE shared path (../booking-request/notify.ts notifyCancellation — the assistant uses it too) */
+async function cancelled(req: Request, id: string, out: CancelOut, testNotify: string, reasonCode?: string): Promise<Response> {
+  if (out.already) return json(req, 200, { ...out, emails: null, notify_failed: false });
+  // «حجز تجريبي»: the status changes, the guest is told nothing
+  if (!reasonNotifies(content, out.reason_code ?? reasonCode)) {
+    console.log('cancel: guest not notified (reason test_booking)', out.ref);
+    return json(req, 200, { ...out, emails: null, notify_failed: false, guest_notified: false, whatsapp: null });
+  }
+  const force = out.is_test === true ? testNotify : '';
+  const n = await notifyCancellation(content, id, { url: url(), key: serviceKey() }, force);
+  if (!n.ok) return json(req, 200, { ...out, emails: null, notify_failed: true });
+  return json(req, 200, { ...out, emails: n.emails, notify_failed: n.notify_failed, guest_notified: true, whatsapp: n.whatsapp });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return json(req, 405, { ok: false, error: 'method not allowed' });
@@ -278,37 +298,39 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === 'cancel') {
-    // the reason is required (the database refuses without one too); the note is optional and internal
+    // the reason is required (the database refuses without one too); the note is optional and internal. Since 6 Dec 2026
+    // the database also needs «إلغاء الحجوزات» (bookings_cancel: edit) — without it the dashboard sends «طلب إلغاء» instead
     if (!isCancelReason(body.reason_code)) return json(req, 400, { ok: false, error: 'a reason must be picked' });
     const r = await rpcAsUser(jwt, 'staff_cancel_reservation', { p_id: id, p_reason_code: body.reason_code, p_note: String(body.note ?? '').trim() || null });
     if (!r.ok) return json(req, r.status === 401 || r.status === 403 ? 403 : 400, { ok: false, error: (r.body as { message?: string })?.message ?? 'cancel failed' });
-    const out = r.body as { ok: boolean; ref: string; was?: string; already?: boolean; is_test?: boolean; reason_code?: string };
-    if (out.already) return json(req, 200, { ...out, emails: null, notify_failed: false });
-    // «حجز تجريبي»: the status changes, the guest is told nothing
-    if (!reasonNotifies(content, out.reason_code ?? body.reason_code)) {
-      console.log('cancel: guest not notified (reason test_booking)', out.ref);
-      return json(req, 200, { ...out, emails: null, notify_failed: false, guest_notified: false, whatsapp: null });
-    }
-    const force = out.is_test === true ? String(body.test_notify ?? '') : '';
-    const res = force === 'fail-read' ? null : await loadReservation(id);
-    if (!res) {
-      console.error('cancel: notifications not sent', out.ref, 'reservation read failed');
-      return json(req, 200, { ...out, emails: null, notify_failed: true });
-    }
-    // the guest «إلغاء الحجز» when the booking has an email (the dashboard shows the change to the staff)
-    let g: string | null = null;
-    if (res.email) {
-      const cancelReason = { ar: guestReason(content, res.cancel_reason_code, 'ar'), en: guestReason(content, res.cancel_reason_code, 'en') };
-      const bm = { ref: res.ref, locale: res.locale, branch: res.branch, room: res.room_slug ?? '', roomName: res.roomName, check_in: res.check_in, check_out: res.check_out, nights: res.nights, adults: res.adults, children: res.children, extraBeds: res.extra_beds, extraBedFee: Number(res.extra_bed_fee_per_night ?? content.extra_bed_fee), needsCoordination: res.needs_coordination, capacity: res.capacity_at_request ?? 0, breakfast: res.breakfast, name: res.guest_name, phone: res.phone, email: res.email, notes: res.notes ?? '', receivedAt: riyadhNow(), cancelReason };
-      const rows = await loadRecipients(res.ref);
-      const { primary } = route(rows, res.branch);
-      g = await sendEmail('guest-cancelled', res.ref, { from: FROM_GUEST, to: [res.email], replyTo: primary.length ? primary : [addressOf(FROM_GUEST)] }, bookingCancelled(content, bm), res.is_test, force === 'fail-send');
-      if (!g) console.error('cancel: notifications not sent', res.ref, 'guest');
-    }
-    // after the emails: the guest's WhatsApp «booking_cancelled» — booking_cancelled_v2 with the reason, the v1 one when
-    // v2 is refused (one per ref; a failure is logged, never blocks). test_notify 'fail-wa-v2' (test bookings) refuses v2 only.
-    const wa = await sendWhatsApp(content, { template: 'booking_cancelled', booking: waBooking(res), reservationId: res.id, test: res.is_test, simulateFail: force === 'fail-wa' ? true : force === 'fail-wa-v2' ? 'primary' : false });
-    return json(req, 200, { ...out, emails: res.email ? { guest: g } : null, notify_failed: Boolean(res.email) && !g, guest_notified: true, whatsapp: waOut(wa) });
+    return await cancelled(req, id, r.body as CancelOut, String(body.test_notify ?? ''), body.reason_code);
+  }
+
+  // «طلب إلغاء» (6 Dec 2026): a user without «إلغاء الحجوزات» asks; the booking is untouched. ONE email to the holders in the
+  // booking's branch (public.cancel_request_approvers — never the guest's name or phone)
+  if (body.action === 'cancel-request') {
+    if (!isCancelReason(body.reason_code)) return json(req, 400, { ok: false, error: 'a reason must be picked' });
+    const r = await rpcAsUser(jwt, 'staff_cancel_request', { p_id: id, p_reason_code: body.reason_code, p_note: String(body.note ?? '').trim() || null });
+    if (!r.ok) return json(req, r.status === 401 || r.status === 403 ? 403 : 400, { ok: false, error: (r.body as { message?: string })?.message ?? 'request failed' });
+    const out = r.body as { ok: boolean; created?: boolean; request_id?: string; ref?: string };
+    const emailed = out.created && out.request_id ? await notifyCancelRequest(content, out.request_id, { url: url(), key: serviceKey() }) : false;
+    return json(req, 200, { ...out, emailed });
+  }
+
+  // «موافقة» on a request (id = the request): the normal cancellation in the database, then the same guest notifications
+  if (body.action === 'cancel-approve') {
+    const r = await rpcAsUser(jwt, 'staff_cancel_request_decide', { p_request: id, p_approve: true, p_reject_reason: null });
+    if (!r.ok) return json(req, r.status === 401 || r.status === 403 ? 403 : 400, { ok: false, error: (r.body as { message?: string })?.message ?? 'approve failed' });
+    const out = r.body as CancelOut & { decided?: boolean; status?: string };
+    if (out.decided) return json(req, 200, { ...out, emails: null, notify_failed: false });
+    return await cancelled(req, String(out.id ?? ''), out, String(body.test_notify ?? ''), out.reason_code);
+  }
+
+  // «رفض» (a reason, 3–500 letters): the booking stays as it is; the requester sees the outcome in the dashboard
+  if (body.action === 'cancel-reject') {
+    const r = await rpcAsUser(jwt, 'staff_cancel_request_decide', { p_request: id, p_approve: false, p_reject_reason: String(body.note ?? '').trim() });
+    if (!r.ok) return json(req, r.status === 401 || r.status === 403 ? 403 : 400, { ok: false, error: (r.body as { message?: string })?.message ?? 'reject failed' });
+    return json(req, 200, r.body);
   }
 
   if (body.action === 'whatsapp-resend') {

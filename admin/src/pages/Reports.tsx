@@ -20,6 +20,7 @@ import { workbook, type Sheet } from '../lib/xlsx';
 import { useSession } from '../lib/session';
 import { BRANCH_NAMES, DAY, NIGHT, bookingSourceLabel, dateRange, longDate, measureWord, nightsWord, riyadhDateTimeLong, riyadhToday, sar, shortDate } from '../lib/format';
 import { BranchSelect, ErrorBox, Field } from '../components/ui';
+import { cancelReasonStaff } from '../lib/cancel-reasons';
 import DateField from '../components/DateField';
 import { AnimatedNumber, Bars, ChartCard, DataTable, HBars, HowTip, Legend, Lines, useFirstLoad } from '../components/charts';
 import { Icon } from '../components/icons';
@@ -66,6 +67,7 @@ export default function Reports() {
   const [can, setCan] = useState<Sect<m.Cancellations>>(empty);
   const [cp, setCp] = useState<Sect<m.ClubPartners>>(empty);
   const [hub, setHub] = useState<Sect<m.HubReport>>(empty);
+  const [cc, setCc] = useState<Sect<m.CancelControl>>(empty);
   const scrolled = useRef(false);
   const first = useFirstLoad(!!perf.data);
   // the time on the printout: the moment of printing (set synchronously before the print layout)
@@ -90,6 +92,7 @@ export default function Reports() {
       run(m.reportCancellations(branch, period), setCan),
       run(m.reportClubPartners(branch, period), setCp),
       run(m.reportHub(branch, period), setHub),
+      run(m.reportCancelControl(branch, period), setCc),
     ]);
   }, [branch, period, cmp]);
   useEffect(() => void load(), [load]);
@@ -104,7 +107,7 @@ export default function Reports() {
   const cmpText = cmp ? dateRange(cmp.from, cmp.to) : null;
 
   function exportXlsx() {
-    const sheets = buildSheets({ perf: perf.data, beh: beh.data, src: src.data, bsrc: bsrc.data, adr: adr.data, can: can.data, cp: cp.data, hub: hub.data, money, scope, periodText, cmpText });
+    const sheets = buildSheets({ perf: perf.data, beh: beh.data, src: src.data, bsrc: bsrc.data, adr: adr.data, can: can.data, cp: cp.data, hub: hub.data, cc: cc.data, money, scope, periodText, cmpText });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(workbook(sheets));
     a.download = `armada-reports-${period.from}-${period.to}.xlsx`;
@@ -164,6 +167,7 @@ export default function Reports() {
       <BehaviourSection s={beh} first={first} />
       <SourcesSection s={src} bs={bsrc} ad={adr} money={money} first={first} />
       <CancelSection s={can} first={first} />
+      <CancelControlSection s={cc} first={first} />
       <ClubSection s={cp} first={first} />
       <HubSection s={hub} money={money} first={first} />
       <CommentsSection from={period.from} to={period.to} />
@@ -356,6 +360,42 @@ function CancelSection({ s, first }: { s: Sect<m.Cancellations>; first: boolean 
   );
 }
 
+// ───────────────────────── الإلغاء وطلبات الإلغاء (6 Dec 2026) ─────────────────────────
+const reasonText = (code: string) => (code === 'none' ? 'بلا سبب مسجّل' : cancelReasonStaff(code) ?? code);
+function CancelControlSection({ s, first }: { s: Sect<m.CancelControl>; first: boolean }) {
+  const d = s.data;
+  return (
+    <section id="cancel-control" aria-labelledby="cancel-control-h" className="grid gap-3 report-section" data-section="cancel-control">
+      <SectionHead id="cancel-control" title="من ألغى ولماذا" />
+      <ErrorBox error={s.error} />
+      {d && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Kpi k="cc-cancelled" title="الإلغاءات في الفترة" how="كل الحجوزات التي أُلغيت في الفترة (الطلبات والمؤكدة)، بلا حجوزات التجربة." value={<AnimatedNumber value={d.cancelled} first={first} />} />
+            <Kpi k="cc-requests" title="طلبات الإلغاء" how="طلبات الإلغاء التي أرسلها موظفون لا يملكون «إلغاء الحجوزات»، أو المساعد خارج مهلة الإلغاء المجاني." value={<span className="num-ar">موافقة {d.requests.approved} · رفض {d.requests.rejected} · معلّق {d.requests.pending}</span>} />
+            <Kpi k="cc-assistant" title="ألغاها المساعد" how="حجوزات ألغاها الضيف بنفسه في محادثة واتساب بعد تأكيد رقم الحجز والتواريخ، داخل مهلة الإلغاء المجاني." value={<AnimatedNumber value={d.by_via.assistant} first={first} />} />
+            <Kpi k="cc-bot-bookings" title="حجوزات المساعد" how="حجوزات سجّلها المساعد في المحادثة: مؤكدة فورًا، أو حُوّلت للاستقبال لأنها لا تتأكد فورًا." value={<span className="num-ar">مؤكدة {d.assistant_bookings.confirmed} · حُوّلت {d.assistant_bookings.handed_off}</span>} />
+          </div>
+          <div className="grid lg:grid-cols-2 gap-4">
+            <section className="card p-4" aria-labelledby="cc-user-h" data-cc-users>
+              <h3 id="cc-user-h" className="font-bold mb-3">حسب من ألغى</h3>
+              <DataTable caption="الإلغاءات حسب المستخدم" data={{ head: ['المستخدم', 'الإلغاءات'], rows: d.by_user.map((u) => [u.who, u.n]) }} foot={[['الإجمالي', d.cancelled]]} />
+            </section>
+            <section className="card p-4" aria-labelledby="cc-reason-h" data-cc-reasons>
+              <h3 id="cc-reason-h" className="font-bold mb-3">حسب السبب</h3>
+              <DataTable caption="الإلغاءات حسب السبب" data={{ head: ['السبب', 'الإلغاءات'], rows: d.by_reason.map((r) => [reasonText(r.reason), r.n]) }} foot={[['الإجمالي', d.cancelled]]} />
+            </section>
+          </div>
+          <p className="text-xs text-ink-muted num-ar" data-cc-via>من اللوحة {d.by_via.dashboard} · بموافقة على طلب {d.by_via.approval} · المساعد {d.by_via.assistant} · قبل 6 ديسمبر 2026 {d.by_via.before}. طلبات المساعد {d.requests.assistant} من {d.requests.total}.</p>
+          {d.handoff_reasons.length > 0 && (
+            <p className="text-xs text-ink-muted num-ar" data-cc-handoffs>أسباب تحويل حجوزات المساعد: {d.handoff_reasons.map((h) => `${m.BOOK_HANDOFF_LABELS[h.reason] ?? h.reason} ${h.n}`).join('، ')}.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 // ───────────────────────── إياب والشركاء ─────────────────────────
 function ClubSection({ s, first }: { s: Sect<m.ClubPartners>; first: boolean }) {
   const d = s.data;
@@ -476,7 +516,7 @@ function HubSection({ s, money, first }: { s: Sect<m.HubReport>; money: boolean;
 }
 
 // ───────────────────────── Excel ─────────────────────────
-function buildSheets(x: { perf: m.Performance | null; beh: m.Behaviour | null; src: m.SourcesReport | null; bsrc: m.BookingSourcesReport | null; adr: m.AdReferralsReport | null; can: m.Cancellations | null; cp: m.ClubPartners | null; hub: m.HubReport | null; money: boolean; scope: string; periodText: string; cmpText: string | null }): Sheet[] {
+function buildSheets(x: { perf: m.Performance | null; beh: m.Behaviour | null; src: m.SourcesReport | null; bsrc: m.BookingSourcesReport | null; adr: m.AdReferralsReport | null; can: m.Cancellations | null; cp: m.ClubPartners | null; hub: m.HubReport | null; cc?: m.CancelControl | null; money: boolean; scope: string; periodText: string; cmpText: string | null }): Sheet[] {
   const head = `${x.scope} · ${x.periodText}${x.cmpText ? ` · المقارنة: ${x.cmpText}` : ''} · كل الأرقام من الحجوزات المسجّلة في اللوحة`;
   const sheets: Sheet[] = [];
   const p = x.perf;
@@ -518,6 +558,14 @@ function buildSheets(x: { perf: m.Performance | null; beh: m.Behaviour | null; s
     { title: head, rows: [['المؤشر', 'القيمة'], ['نسبة الإلغاء (٪)', num(c.rate)], ['أُلغيت بعد التأكيد', c.cancelled], ['تأكدت', c.confirmed], ['طلبات أُلغيت قبل تأكيدها', c.declined],
       ['وقت الرد المعتاد (دقيقة)', num(c.reply_median_minutes)], ['طلبات رُدّ عليها', c.reply_count], ['أول تواصل مع الشركاء — الوسيط (دقيقة)', num(c.partners_median_minutes)]] },
     { title: 'الإلغاء حسب المدة قبل الوصول', rows: [['المدة', 'الإلغاءات'], ...m.CANCEL_BUCKETS.map((k) => [k.label, c.buckets[k.key]])] },
+  ] });
+  const cc = x.cc;
+  if (cc) sheets.push({ name: 'من ألغى ولماذا', blocks: [
+    { title: head, rows: [['المؤشر', 'القيمة'], ['الإلغاءات في الفترة', cc.cancelled], ['من اللوحة', cc.by_via.dashboard], ['بموافقة على طلب', cc.by_via.approval], ['المساعد', cc.by_via.assistant],
+      ['طلبات الإلغاء', cc.requests.total], ['وافق عليها', cc.requests.approved], ['رُفضت', cc.requests.rejected], ['معلّقة', cc.requests.pending], ['من المساعد', cc.requests.assistant],
+      ['حجوزات المساعد المؤكدة', cc.assistant_bookings.confirmed], ['حجوزات المساعد المحوّلة للاستقبال', cc.assistant_bookings.handed_off]] },
+    { title: 'حسب من ألغى', rows: [['المستخدم', 'الإلغاءات'], ...cc.by_user.map((u) => [u.who, u.n])] },
+    { title: 'حسب السبب', rows: [['السبب', 'الإلغاءات'], ...cc.by_reason.map((r) => [reasonText(r.reason), r.n])] },
   ] });
   const cp = x.cp;
   if (cp) sheets.push({ name: 'إياب والشركاء', blocks: [

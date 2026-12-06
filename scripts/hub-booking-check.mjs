@@ -6,8 +6,9 @@
 //      sentence exactly, «الدفع عند الوصول», instant / request with the booking form's reason), «تأكيد الحجز» → booked;
 //   2. the children's ages only with breakfast; a returning guest's previous room first; a type without a published cover
 //      goes without an image and is listed; the «إياب» members' code only for a member with recorded consent;
-//   3. the fallbacks: «الحجز الفوري» off → the booking link (copy.md §4.0); nothing quotable → the link; nothing instant →
-//      «سجّل طلب حجز» / «تواريخ أخرى»;
+//   3. the fallbacks: «الحجز الفوري» off → the booking link (copy.md §4.0); nothing quotable → the link; 6 Dec 2026 (Ahmed):
+//      nothing instant because no room → the nearest dates (no request); for any other reason → reception (T52);
+//   2b. 6 Dec 2026: an extra bed asked → the room alone quoted and booked instantly, the bed a pending line (copy.md §4.10);
 //   4. group D (a live turn, the adapter's book stubbed): a confirm tap on the current version books ONCE; a second tap
 //      answers the same reference and nothing else; an older version re-summarises; price changed → the old and new totals
 //      and a new summary; the last room taken by the site → sold out → the other types;
@@ -51,9 +52,13 @@ function adapter(opts = {}) {
       const nights = Math.round((Date.parse(s.check_out) - Date.parse(s.check_in)) / 86400000);
       let total = (300 + i * 50) * nights + (s.breakfast === 'with' ? 25 * s.adults * nights : 0) + s.extra_beds * 50 * nights;
       if (s.promo_code === 'EYAB10') return { kind: 'quote', total: total * 0.9, base_total: total, instant: s.extra_beds === 0, reason: s.extra_beds ? 'extra_beds' : null, nights: [], offer: 'عرض إياب', offer_en: 'Eyab offer', promo: 'applied' };
-      if (opts.allRequest) return { kind: 'quote', total, base_total: null, instant: false, reason: 'closed', nights: [], offer: null, promo: null };
+      if (opts.allRequest) return { kind: 'quote', total, base_total: null, instant: false, reason: opts.reason ?? 'closed', nights: [], offer: null, promo: null };
       if (opts.raise) total += opts.raise;
       return { kind: 'quote', total, base_total: null, instant: s.extra_beds === 0, reason: s.extra_beds ? 'extra_beds' : null, nights: [], offer: null, promo: null };
+    },
+    altDates: async (b, room, ci, nights) => {
+      calls.push(['alt', { b, room, ci, nights }]);
+      return opts.alts ? [{ check_in: '2026-12-12', check_out: '2026-12-14' }] : [];
     },
     book: async (d) => {
       calls.push(['book', d]);
@@ -115,7 +120,7 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   check(f[1]?.state === 'quoted' && c1.length === 3, `1 the dates and two adults → exactly three photo cards, breakfast never asked first (${c1.length})`);
   check(c1.every((x) => x.kind === 'interactive' && /^https:\/\/armadaresidence\.com\/.+\.og\.jpg$/.test(x.payload.header_image ?? '')), '1 every card carries its published cover as the image header');
   check(c1.every((x) => (x.payload.buttons ?? []).length === 1 && /^hub:book:[a-z0-9-]+:[a-z0-9-]+:\d+$/.test(x.payload.buttons[0].id) && x.payload.buttons[0].title === 'احجز'), '1 each card has ONE «احجز» button (hub:book:<draft>:<type>:<version>)');
-  check(c1.every((x) => /الإجمالي: .+ شامل الضريبة/.test(x.body) && !/تأكيد فوري/.test(x.body) && /م²/.test(x.body) && /بدون إفطار/.test(x.body) && /ليلتان/.test(x.body)), '1 a card: the name, size and beds, the room price without breakfast and nights, the total, no badge (D1, 18 Nov 2026)');
+  check(c1.every((x) => /الإجمالي: .+ شامل الضريبة/.test(x.body) && /تأكيد فوري/.test(x.body) && /م²/.test(x.body) && /بدون إفطار/.test(x.body) && /ليلتان/.test(x.body)), '1 a card: the name, size and beds, the room price without breakfast and nights, the total, «تأكيد فوري» (6 Dec 2026: instant chat bookings)');
   const more = f[1]?.messages.find((x) => (x.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:more:')));
   check(!!more && more.body === 'لدينا غرف أخرى تناسب إقامتك.' && more.payload.buttons[0].title === 'غرف أخرى', '1 more types fit → the line with «غرف أخرى»');
   const bfMsg = f[1]?.messages[f[1].messages.length - 1];
@@ -132,11 +137,11 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   check(f[5]?.state === 'awaiting_confirmation' && !!sum, '1 the name → the summary, «بانتظار تأكيد الضيف»');
   const cancel = String(CONTENT.cancellation_line.ar);
   check(!!sum && sum.body.includes(cancel) && sum.body.includes('الدفع عند الوصول إلى الفندق.') && sum.body.includes('الاسم: محمد أحمد') && sum.body.includes('الإفطار: بدون إفطار')
-    && sum.body.includes('الضيوف: بالغان') && sum.body.includes('سيصل طلبك إلى فريق الاستقبال ليؤكده لك هنا في أقرب وقت.') && !sum.body.includes('يتأكد حجزك فورًا') && !sum.body.includes('السرير الإضافي'), '1 the summary: the cancellation sentence exactly, «الدفع عند الوصول», the name, breakfast, guests, the chat-request footer (D1), no extra-bed line');
-  check(!!sum && sum.payload.buttons.map((b) => b.title).join('|') === 'إرسال طلب الحجز|تعديل|ليس الآن', '1 the summary\'s three buttons («إرسال طلب الحجز», D1)');
+    && sum.body.includes('الضيوف: بالغان') && sum.body.includes('يتأكد حجزك فورًا') && !sum.body.includes('سيصل طلبك') && !sum.body.includes('السرير الإضافي'), '1 the summary: the cancellation sentence exactly, «الدفع عند الوصول», the name, breakfast, guests, the instant line (6 Dec 2026), no extra-bed line');
+  check(!!sum && sum.payload.buttons.map((b) => b.title).join('|') === 'تأكيد الحجز|تعديل|ليس الآن', '1 the summary\'s three buttons («تأكيد الحجز», 6 Dec 2026)');
   const v = sum ? Number(sum.payload.buttons[0].id.split(':')[3]) : 0;
   check(v >= 2, `1 the summary carries the draft's current version (${v})`);
-  check(f[6]?.state === 'booked' && /AR-\d{8}-/.test(f[6].messages.map((x) => x.body).join(' ')) && f[6].messages.some((x) => x.body.startsWith('وصل طلب حجزك رقم') && x.body.includes('وسيؤكده لك فريق الاستقبال هنا في أقرب وقت.')), '1 «إرسال طلب الحجز» → booked as a request (D1), the result line with the reference');
+  check(f[6]?.state === 'booked' && /AR-\d{8}-/.test(f[6].messages.map((x) => x.body).join(' ')) && f[6].messages.some((x) => x.body.startsWith('تم تأكيد حجزك رقم')), '1 «تأكيد الحجز» → booked instantly (6 Dec 2026), the result line with the reference');
   check(!a.calls.some((c) => c[0] === 'book'), '1 the test lab never books (the step is simulated)');
   check(f[6] && !f[6].booking, '1 … and hands nothing to the notifications');
 }
@@ -146,8 +151,8 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   const a = adapter();
   const run = await runItem(CTX(), item(['x', 'y'], {}), deps(a, model([U({ ...D, adults: 3, breakfast: 'without' }), U()])));
   const c = cardsOf(run.finishes[0]);
-  check(c[0]?.payload.room_card === 'two-bedroom-suite' && c[1]?.payload.room_card === 'two-bedroom-jacuzzi-suite', `2 three adults → the types that fit first (${c.map((x) => x.payload.room_card)})`);
-  check(c.length === 3 && /سرير إضافي واحد/.test(c[2].body) && !/طلب حجز —|تأكيد فوري/.test(c[2].body), '2 a type that needs an extra bed: its card says so, no badge (D1)');
+  check(c[0]?.payload.room_card === 'two-bedroom-suite' && c[1]?.payload.room_card === 'two-bedroom-jacuzzi-suite', `2 three adults → the types whose beds take them (${c.map((x) => x.payload.room_card)})`);
+  check(c.length === 2 && !c.some((x) => /سرير إضافي/.test(x.body)), '2 6 Dec 2026: never a type that needs an extra bed for the adults (the nearest valid types only)');
   check(!c.some((x) => ['king-room', 'jacuzzi-studio', 'accessible-room'].includes(x.payload.room_card)), '2 a type that cannot take the party (no extra bed) is never offered');
 }
 {
@@ -173,6 +178,17 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   check(!b.calls.some((x) => x[0] === 'quote' && x[1].promo_code), '2 not a member → the members\' code never tried');
 }
 
+// ── 2b. 6 Dec 2026: an extra bed the guest asks for — the room alone quoted (instant), the bed a pending line ──
+{
+  const a = adapter();
+  const run = await runItem(CTX(), item(['x']), deps(a, model([U({ ...D, adults: 2, extra_beds: 1, breakfast: 'without' })])));
+  const c = cardsOf(run.finishes[0]);
+  const withBed = c.filter((x) => /طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر \(50 ريالًا لليلة\)، وهو خارج الإجمالي\./.test(x.body));
+  check(c.length > 0 && c.every((x) => /تأكيد فوري/.test(x.body)), '2b an extra bed asked → instant cards (the bed never makes the stay a request)');
+  check(a.calls.filter((x) => x[0] === 'quote').every((x) => x[1].extra_beds === 0), '2b … every quote is the room alone (extra_beds 0)');
+  check(withBed.length > 0 && withBed.every((x) => ['balcony-room', 'one-bedroom-suite', 'two-bedroom-suite', 'two-bedroom-jacuzzi-suite'].includes(x.payload.room_card)), `2b … the pending line only on a type that takes an extra bed (${withBed.map((x) => x.payload.room_card)})`);
+}
+
 // ── 3. the fallbacks ──
 {
   const run = await runItem(CTX({ instant_booking: false }), item(['x']), deps(adapter(), model([U({ ...D, adults: 2, breakfast: 'without' })])));
@@ -180,9 +196,15 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
   check(/armadaresidence\.com\/booking\//.test(t) && !cardsOf(run.finishes[0]).length, '3 «الحجز الفوري» off → the website\'s booking link (copy.md §4.0), no cards');
   const r2 = await runItem(CTX(), item(['x']), deps(adapter({ none: true }), model([U({ ...D, adults: 2, breakfast: 'without' })])));
   check(/armadaresidence\.com\/booking\//.test(r2.finishes[0].messages.map((x) => x.body).join('\n')) && r2.finishes[0].state === 'collecting', '3 nothing can be quoted → the link with «التحدث مع موظف»');
-  const r3 = await runItem(CTX(), item(['x', '[tap:request]']), deps(adapter({ allRequest: true }), model([U({ ...D, adults: 2, breakfast: 'without' })])));
-  const ids = buttonsOf(r3.finishes[0]);
-  check(!ids.some((x) => x.startsWith('hub:request:')) && cardsOf(r3.finishes[0]).length === 3, '3 D1: no type instant → the cards at once (every chat booking is a request), never «سجّل طلب حجز»');
+  const a3 = adapter({ allRequest: true, alts: true });
+  const r3 = await runItem(CTX(), item(['x']), deps(a3, model([U({ ...D, adults: 2, breakfast: 'without' })])));
+  const t3 = r3.finishes[0].messages.map((x) => x.body).join('\n');
+  check(!cardsOf(r3.finishes[0]).length && !buttonsOf(r3.finishes[0]).some((x) => x.startsWith('hub:request:')) && t3.includes('لا تتوفر غرفة في هذه التواريخ. أقرب التواريخ المتاحة')
+    && /12 ديسمبر/.test(t3) && r3.finishes[0].state !== 'human' && a3.calls.some((x) => x[0] === 'alt') && r3.finishes[0].decision.transitions.includes('T51'), `3 6 Dec 2026: no room (closed) → the nearest dates, never a request, never cards (${t3.slice(0, 80)})`);
+  const r3b = await runItem(CTX(), item(['x']), deps(adapter({ allRequest: true }), model([U({ ...D, adults: 2, breakfast: 'without' })])));
+  check(r3b.finishes[0].messages.map((x) => x.body).join('\n').includes('لا تتوفر غرفة في هذه التواريخ. أرسل لنا تواريخ أخرى'), '3 … no nearby dates → «أرسل لنا تواريخ أخرى»');
+  const r3c = await runItem(CTX(), item(['x']), deps(adapter({ allRequest: true, reason: 'too_long' }), model([U({ ...D, adults: 2, breakfast: 'without' })])));
+  check(r3c.finishes[0].state === 'human' && r3c.finishes[0].decision.transitions.includes('T52') && !cardsOf(r3c.finishes[0]).length, '3 … any other reason the website would not confirm → reception (T52), never a silent request');
 }
 
 // ── 4. group D: the live booking (the adapter's book stubbed) ──
@@ -242,10 +264,11 @@ const live = (ctx, msg, st, draft) => {
   const card = { room: 'x', name_ar: 'غرفة', name_en: 'Room', size_m2: null, bed_ar: null, bed_en: null, capacity: 2, extra_beds: 0, total: 400, base_total: null, instant: true, reason: null, offer: null, promo_code: null, fits: true, sort: 1 };
   const fmt = { sarText, longDate: (i, L) => longDate(CONTENT, i, L), content: CONTENT, limits: { max_nights: 90, same_day_cutoff: '23:45' } };
   const f = { ...D, adults: 2, breakfast: 'without', guest_name: 'Sara Ali', branch: 'shafa-road' };
-  check(!/m²|م²/.test(cardBody(card, f, 'ar', fmt)) && cardBody(card, f, 'ar', fmt).split('\n').length === 4, 'card: no size and no beds → that line left out (H9 fix 3: the dates line kept; D1: no badge line)');
-  const req = { ...card, instant: false, reason: 'too_long', extra_beds: 1 };
-  const en = summaryBody(req, f, 'en', fmt, 'Shafa Road');
-  check(en.includes('Extra bed: 1 extra bed') && en.includes('Your booking request will reach our reception team, who will confirm it with you here as soon as possible.') && en.includes(String(CONTENT.cancellation_line.en)) && en.includes('Payment on arrival at the hotel.'), 'summary (en): the extra-bed line, the chat-request footer (D1), the cancellation sentence, payment on arrival');
+  check(!/m²|م²/.test(cardBody(card, f, 'ar', fmt)) && cardBody(card, f, 'ar', fmt).split('\n').length === 5, 'card: no size and no beds → that line left out (H9 fix 3: the dates line kept; 6 Dec 2026: the «تأكيد فوري» line)');
+  const bed = { ...card, pending_beds: 1 };
+  const en = summaryBody(bed, f, 'en', fmt, 'Shafa Road');
+  check(!en.includes('Extra bed: 1 extra bed') && en.includes('Your booking is confirmed instantly') && en.includes('Your extra bed is confirmed by our reception team subject to availability (SAR 50 a night), and is not in the total.')
+    && en.includes(String(CONTENT.cancellation_line.en)) && en.includes('Payment on arrival at the hotel.'), 'summary (en): instant, the pending extra-bed line (6 Dec 2026), the cancellation sentence, payment on arrival');
   check(orderCards([{ ...card, room: 'b', fits: false, sort: 1 }, { ...card, room: 'a', fits: true, instant: false, sort: 2 }, { ...card, room: 'c', fits: true, sort: 3 }], 'b').map((x) => x.room).join() === 'b,c,a', 'order: the previous room, then the types that fit (instant first)');
   // the machine (spec T7–T14 with the skill on)
   const ctx = { unit_kind: 'branch', unit_branch: 'shafa-road', skills: ['room_booking'], show_prices: true, instant_booking: true, window_open: true, failed_understandings: 0, failed_max: 2, out_of_scope: 0, out_of_scope_max: 3, group_min_rooms: 5, licences: {}, always_handoff: [], bookings: [], first_reply: false };

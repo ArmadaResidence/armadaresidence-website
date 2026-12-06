@@ -11,3 +11,6 @@ await import('../admin/tests/deploy-bar-check.mjs');
 // 27 Nov 2026: «تسجيل أعمار الأطفال» in the booking details (admin/tests/children-ages-check.mjs — a request with children,
 // breakfast and no ages; the dialog, staff_set_children_ages, the confirm's new needs_ages text). Offline as well.
 await import('../admin/tests/children-ages-check.mjs');
+// 6 Dec 2026: cancellation control — «طلب إلغاء» without «إلغاء الحجوزات», «موافقة» / «رفض» for its holders, the permission
+// locked for anyone but the system admin (admin/tests/cancel-control-check.mjs). Offline as well.
+await import('../admin/tests/cancel-control-check.mjs');

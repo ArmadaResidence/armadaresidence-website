@@ -129,6 +129,11 @@ export interface Reservation {
   cancel_reason: string | null;
   /** the reason staff picked (9 Nov 2026, lib/cancel-reasons.ts); null before */
   cancel_reason_code: string | null;
+  /** how it was cancelled (6 Dec 2026): dashboard (a holder of «إلغاء الحجوزات»), approval (a request approved), assistant
+   *  (the guest in the WhatsApp chat); null before */
+  cancelled_via?: 'dashboard' | 'approval' | 'assistant' | null;
+  /** 6 Dec 2026: what reception still confirms on a chat booking (an extra bed the guest asked for — never in the total) */
+  pending_items?: { kind: 'extra_bed'; count: number; fee_per_night?: number | null }[];
   internal_notes: string | null;
   /** the visit's first-touch source (3 Nov 2026): utm values, click-id presence, referrer domain, landing path — no personal data */
   visit?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_content?: string; gclid?: boolean; gbraid?: boolean; wbraid?: boolean; ads_consent?: boolean; fbclid?: boolean; ttclid?: boolean; sccid?: boolean; referrer?: string; landing?: string } | null;
@@ -440,6 +445,47 @@ export const confirmReservation = (id: string, roomTypeId: string | null) => edg
 export const resendWhatsApp = (id: string, template: string) => edge<{ ok: boolean; reason?: string; whatsapp?: { accepted: boolean; status: string; error_code: string | null } }>('booking-admin', { action: 'whatsapp-resend', id, template });
 /** 9 Nov 2026: a picked reason (required) + an optional internal note (never sent to the guest) */
 export const cancelReservation = (id: string, reasonCode: string, note: string) => edge<{ ok: boolean; already?: boolean; emails?: Record<string, string | null> | null; notify_failed?: boolean; guest_notified?: boolean; whatsapp?: { accepted: boolean; status: string; error_code: string | null; fallback?: boolean } | null }>('booking-admin', { action: 'cancel', id, reason_code: reasonCode, note });
+
+/** «طلب إلغاء» (Ahmed, 6 Dec 2026 — DECISIONS.md 2026-12-06): a user without «إلغاء الحجوزات» asks; the booking stays as
+ *  it is until a holder approves. ONE email goes to the holders in the booking's branch (booking-admin). */
+export const cancelRequest = (id: string, reasonCode: string, note: string) =>
+  edge<{ ok: boolean; created?: boolean; pending?: boolean; already_cancelled?: boolean; request_id?: string; ref?: string; emailed?: boolean }>('booking-admin', { action: 'cancel-request', id, reason_code: reasonCode, note });
+/** «موافقة»: the normal cancellation (inventory, the guest's email and WhatsApp), as the approver */
+export const approveCancelRequest = (requestId: string) =>
+  edge<{ ok: boolean; decided?: boolean; status?: string; ref?: string; notify_failed?: boolean; guest_notified?: boolean; was?: string }>('booking-admin', { action: 'cancel-approve', id: requestId });
+/** «رفض»: a reason (3–500 letters); the booking stays as it is */
+export const rejectCancelRequest = (requestId: string, reason: string) =>
+  edge<{ ok: boolean; decided?: boolean; rejected?: boolean; ref?: string }>('booking-admin', { action: 'cancel-reject', id: requestId, note: reason });
+export interface CancelRequest {
+  id: string;
+  reservation_id: string;
+  ref: string;
+  branch: string;
+  source: 'staff' | 'assistant';
+  reason_code: string;
+  note: string | null;
+  why: 'past_deadline' | 'not_confirmed' | 'phone_mismatch' | null;
+  status: 'pending' | 'approved' | 'rejected' | 'closed';
+  requested_label: string;
+  mine: boolean;
+  decided_label: string | null;
+  decided_at: string | null;
+  reject_reason: string | null;
+  created_at: string;
+  is_test: boolean;
+  guest_name: string;
+  check_in: string;
+  check_out: string;
+  booking_status: string;
+  room_name_ar: string | null;
+}
+export const cancelRequests = (status: 'pending' | 'decided' | 'mine' | 'all' = 'pending') => rpc<CancelRequest[]>('staff_cancel_requests', { p_status: status, p_limit: 200 });
+export const cancelRequestsPending = () => rpc<number>('staff_cancel_requests_pending');
+/** the requests of one booking (the latest first; RLS: bookings view + branch) */
+export async function cancelRequestsOf(reservationId: string): Promise<CancelRequest[]> {
+  const all = await cancelRequests('all');
+  return (all ?? []).filter((q) => q.reservation_id === reservationId);
+}
 
 /** «تسجيل أعمار الأطفال» (27 Nov 2026): a request with children + breakfast stored without the ages (reason needs_ages).
  *  public.staff_set_children_ages stores one age per child and re-prices the stay like the confirm; never undoable. */

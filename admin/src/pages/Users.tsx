@@ -16,6 +16,10 @@ import { SECURITY_TEXT as SEC } from '../lib/secondStep';
 const LEVELS: { value: Level; label: string }[] = [{ value: 'none', label: 'لا شيء' }, { value: 'view', label: 'عرض' }, { value: 'edit', label: 'تعديل' }, { value: 'publish', label: 'نشر' }];
 /** the highest level a section offers (sections.max_level; view-only sections: view) */
 const top = (s: Section): Level => (s.editable ? s.max_level ?? 'edit' : 'view');
+/** «إلغاء الحجوزات» (Ahmed, 6 Dec 2026 — DECISIONS.md 2026-12-06): on / off only, and only the system admin (staff role admin)
+ *  changes it — the database refuses anyone else on every path (a trigger on staff_permissions) */
+const CANCEL_SECTION = 'bookings_cancel';
+const CANCEL_LEVELS: { value: Level; label: string }[] = [{ value: 'none', label: 'غير مسموح' }, { value: 'edit', label: 'مسموح' }];
 const ROLES: Role[] = ['admin', 'management', 'sales', 'reception'];
 
 export default function Users() {
@@ -124,7 +128,7 @@ export default function Users() {
                   </div>
                 </div>
                 {isOpen && u.role && (
-                  <PermissionMatrix user={u} sections={sections} branches={branches} editable={editable} busy={busy === u.user_id} isLastAdmin={isLastAdmin} onSave={(label, e) => savePerms(u, label, e)} />
+                  <PermissionMatrix user={u} sections={sections} branches={branches} editable={editable} sysAdmin={me?.role === 'admin'} busy={busy === u.user_id} isLastAdmin={isLastAdmin} onSave={(label, e) => savePerms(u, label, e)} />
                 )}
               </li>
             );
@@ -147,7 +151,9 @@ export default function Users() {
   );
 }
 
-function PermissionMatrix({ user, sections, branches, editable, busy, isLastAdmin, onSave }: { user: StaffUser; sections: Section[]; branches: api.Branch[]; editable: boolean; busy: boolean; isLastAdmin: boolean; onSave: (label: string, e: api.PermissionEdit) => void }) {
+function PermissionMatrix({ user, sections, branches, editable, sysAdmin, busy, isLastAdmin, onSave }: { user: StaffUser; sections: Section[]; branches: api.Branch[]; editable: boolean; sysAdmin: boolean; busy: boolean; isLastAdmin: boolean; onSave: (label: string, e: api.PermissionEdit) => void }) {
+  // «إلغاء الحجوزات» stays as stored for anyone but the system admin (the database refuses the change anyway)
+  const topOf = (s: Section): Level => (s.key === CANCEL_SECTION && !sysAdmin ? ((user.permissions[s.key] ?? 'none') as Level) : s.key === CANCEL_SECTION ? 'edit' : top(s));
   const [matrix, setMatrix] = useState<Record<string, Level>>({ ...user.permissions });
   const [role, setRole] = useState<Role>(user.role ?? 'reception');
   const [branch, setBranch] = useState<string>(user.branch ?? '');
@@ -162,7 +168,7 @@ function PermissionMatrix({ user, sections, branches, editable, busy, isLastAdmi
   }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = sections.some((s) => (matrix[s.key] ?? 'none') !== (user.permissions[s.key] ?? 'none'));
   const branchDirty = (branch || null) !== (user.branch ?? null);
-  const full = sections.every((s) => (matrix[s.key] ?? 'none') === top(s));
+  const full = sections.every((s) => (matrix[s.key] ?? 'none') === topOf(s));
   const usersLocked = isLastAdmin; // the last admin keeps users = edit
 
   return (
@@ -172,7 +178,7 @@ function PermissionMatrix({ user, sections, branches, editable, busy, isLastAdmi
           <h3 className="font-bold text-sm">الصلاحيات حسب القسم</h3>
           {editable && (
             <div className="flex gap-1">
-              <button type="button" className="btn btn-ghost btn-sm" disabled={full} onClick={() => setMatrix(Object.fromEntries(sections.map((s) => [s.key, top(s)])) as Record<string, Level>)} data-action="grant-full">منح صلاحية كاملة</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={full} onClick={() => setMatrix(Object.fromEntries(sections.map((s) => [s.key, topOf(s)])) as Record<string, Level>)} data-action="grant-full">منح صلاحية كاملة</button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={!full} onClick={() => setConfirmPreset(true)} data-action="revoke-full">إلغاء الصلاحية الكاملة</button>
             </div>
           )}
@@ -180,12 +186,14 @@ function PermissionMatrix({ user, sections, branches, editable, busy, isLastAdmi
         <div className="matrix">
           {sections.map((s) => {
             const lvl = matrix[s.key] ?? 'none';
-            const opts = LEVELS.filter((l) => api.levelRank(l.value) <= api.levelRank(top(s)));
-            const lock = s.key === 'users' && usersLocked;
+            const isCancel = s.key === CANCEL_SECTION;
+            const opts = isCancel ? CANCEL_LEVELS : LEVELS.filter((l) => api.levelRank(l.value) <= api.levelRank(top(s)));
+            const lock = (s.key === 'users' && usersLocked) || (isCancel && !sysAdmin);
             return (
-              <div key={s.key} className="matrix-row" data-section={s.key}>
-                <span className="text-sm">{s.label_ar}{lock && <span className="block text-xs text-ink-muted">آخر مدير نظام فعّال — لا يُنزَّل</span>}</span>
-                <Segmented value={lvl} options={opts} label={s.label_ar} disabled={!editable || lock} onChange={(v) => setMatrix({ ...matrix, [s.key]: v })} />
+              <div key={s.key} className="matrix-row" data-section={s.key} data-tour={isCancel ? 'perm-cancel' : undefined}>
+                <span className="text-sm">{s.label_ar}{s.key === 'users' && usersLocked && <span className="block text-xs text-ink-muted">آخر مدير نظام فعّال — لا يُنزَّل</span>}
+                  {isCancel && <span className="block text-xs text-ink-muted">{sysAdmin ? 'من لا يملكها يرسل «طلب إلغاء» ليوافق عليه من يملكها.' : 'يغيّرها مدير النظام فقط.'}</span>}</span>
+                <Segmented value={isCancel && lvl !== 'edit' ? 'none' : lvl} options={opts} label={s.label_ar} disabled={!editable || lock} onChange={(v) => setMatrix({ ...matrix, [s.key]: v })} />
               </div>
             );
           })}

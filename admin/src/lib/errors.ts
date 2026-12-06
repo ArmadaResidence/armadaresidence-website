@@ -323,6 +323,10 @@ const KNOWN: [RegExp, string][] = [
 /** Arabic message for a database or function refusal; `what` (the call) goes to the console only. */
 export function arabicError(e: Raw, what: string): string {
   const m = e?.message ?? '';
+  // «إلغاء الحجوزات» (6 Dec 2026): named before the general refusal
+  if (/cancel_permission_system_admin/.test(m)) return 'صلاحية «إلغاء الحجوزات» يغيّرها مدير النظام فقط.';
+  if (/\bcancel_permission\b/.test(m)) return 'لا تملك صلاحية إلغاء الحجوزات. استخدم «طلب إلغاء» ليوافق عليه من يملكها.';
+  if (/a reason must be given/i.test(m)) return 'اكتب سبب الرفض (3 أحرف على الأقل).';
   if (e?.code === '42501' || /not allowed|permission denied|users:edit only/i.test(m)) return 'لا صلاحية لهذا الإجراء.';
   if (e?.code === 'PGRST301' || /jwt expired|^sign in$/i.test(m)) return SESSION_ENDED;
   const changed = m.match(/^changed:(\d+)/);

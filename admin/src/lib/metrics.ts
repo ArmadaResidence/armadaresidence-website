@@ -127,6 +127,24 @@ export interface HubReport {
   /** S2e (Ahmed's §6): the conversations per channel */
   by_channel?: { whatsapp: number; instagram: number; messenger: number };
 }
+/** «الإلغاء وطلبات الإلغاء» (Ahmed, 6 Dec 2026 — public.report_cancel_control): who cancelled (the assistant included) and
+ *  why, the cancellation requests and what became of them, and the assistant's bookings — confirmed vs handed off */
+export interface CancelControl {
+  cancelled: number;
+  by_user: { who: string; n: number }[];
+  by_reason: { reason: string; n: number }[];
+  by_via: { dashboard: number; approval: number; assistant: number; before: number };
+  requests: { total: number; pending: number; approved: number; rejected: number; closed: number; assistant: number };
+  assistant_bookings: { confirmed: number; request: number; handed_off: number };
+  handoff_reasons: { reason: string; n: number }[];
+}
+export const reportCancelControl = (branch: string, p: Period) => rpc<CancelControl>('report_cancel_control', { p_branch: b(branch), p_from: p.from, p_to: p.to });
+/** the assistant's hand-off reasons when it could not book (6 Dec 2026) */
+export const BOOK_HANDOFF_LABELS: Record<string, string> = {
+  not_instant: 'لا يتأكد فورًا', multi_room: 'أكثر من غرفة', no_quote: 'لا سعر للتواريخ', room_off: 'نوع غير معروض',
+  book_error: 'خطأ أثناء الحجز', booking_limit: 'حد الحجوزات للرقم',
+};
+
 /** «الآن» (Guest Hub H8 — public.hub_now): counts and times only; the page casts it to its NowData */
 export const hubNow = (branch: string) => rpc<unknown>('hub_now', { p_branch: b(branch) });
 export const reportHub = (branch: string, p: Period) => rpc<HubReport>('report_hub', { p_branch: b(branch), p_from: p.from, p_to: p.to });

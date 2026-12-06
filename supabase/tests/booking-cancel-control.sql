@@ -244,6 +244,7 @@ select pg_temp._save('k2', public.hub_book_draft(pg_temp._id('d2'), 2, 'AR-20991
 select pg_temp._save('k3', public.hub_book_draft(pg_temp._id('d3'), 2, 'AR-20991231-CB03'));
 select pg_temp._save('k4', public.hub_book_draft(pg_temp._id('d4'), 2, 'AR-20991231-CB04'));
 select pg_temp._save('alt', public.hub_alt_dates(pg_temp._id('rt'), pg_temp._d(42), 2));
+select pg_temp._save('alt2', public.hub_alt_dates_for((select branch from public.room_types where id = pg_temp._id('rt')), (select slug from public.room_types where id = pg_temp._id('rt')), pg_temp._d(42), 2));
 select pg_temp._root();
 select pg_temp._check('B1 an instant stay: confirmed (instant, assistant_whatsapp), one room taken each night',
   pg_temp._j('k1') ->> 'status' = 'confirmed' and exists (select 1 from public.reservations where ref = 'AR-20991231-CB01' and status = 'confirmed' and confirmation = 'instant' and booking_source = 'assistant_whatsapp')
@@ -256,6 +257,7 @@ select pg_temp._check('B4 no room on a night: sold_out, nothing stored (never a 
   and not exists (select 1 from public.reservations where ref = 'AR-20991231-CB04') and pg_temp._inv(42, 44) = '2/0 0/2', pg_temp._j('k4')::text);
 select pg_temp._check('B5 the alternatives: the nearest open dates for the same nights, none with the full night', jsonb_array_length(pg_temp._j('alt')) = 3
   and not exists (select 1 from jsonb_array_elements(pg_temp._j('alt')) a where (a ->> 'check_in')::date <= pg_temp._d(43) and (a ->> 'check_out')::date > pg_temp._d(43)), pg_temp._j('alt')::text);
+select pg_temp._check('B5b hub_alt_dates_for (branch + slug): the same answer', pg_temp._j('alt2') = pg_temp._j('alt'), pg_temp._j('alt2')::text);
 select pg_temp._check('B6 the H10 D1 setting is gone: no chat booking stored as chat_request', not exists (select 1 from public.reservations where ref like 'AR-20991231-CB%' and fallback_reason = 'chat_request'));
 
 -- ══ R ══

@@ -7,8 +7,9 @@
 //   - A number with «يُعامَل كضيف للتجربة» on (a test reservation): the template REALLY sent (its log row marked test), so
 //     Ahmed sees the real flow; no reception email (not reception's workload).
 // The routing rule is the website's (`route`, also used by index.ts). No log line carries the guest's name or phone.
-import { bookingNotification, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from './email.ts';
-import { sendWhatsApp } from './whatsapp-send.ts';
+import { bookingCancelled, bookingNotification, cancelRequestMail, confirmedNotification, lowInventoryAlert, type Mail, type Quote } from './email.ts';
+import { sendWhatsApp, type WaResult } from './whatsapp-send.ts';
+import { guestReason } from './cancel-reasons.ts';
 import { EMAIL } from './rules.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -169,4 +170,120 @@ export async function notifyChatBooking(content: Json, b: ChatBooking, env: Noti
   if (await send('notification', b.ref, to, cc, [], notification, b.test)) emails++;
   if (low && (await send('low-inventory', b.ref, central.length ? central : to, [], [], low, b.test))) emails++;
   return { whatsapp, emails };
+}
+
+// ══ 6 Dec 2026 (DECISIONS.md «Cancellation permission, cancellation requests, assistant cancellations, instant chat bookings»):
+// the ONE guest notification of a cancellation — the dashboard's direct cancel, an approved «طلب إلغاء» (booking-admin) and the
+// assistant's cancellation (wa-automation) all call it after the database cancelled the booking: the guest «إلغاء الحجز» email
+// (when the booking has an email; Reply-To the branch's recipients) with the reason's guest phrase, then booking_cancelled
+// (booking_cancelled_v2 with the reason, v1 when v2 is refused) from the branch's own number. The reason test_booking sends
+// nothing (the caller checks reasonNotifies). `force` (test bookings only): 'fail-read' | 'fail-send' | 'fail-wa' | 'fail-wa-v2'.
+const FROM_GUEST = Deno.env.get('BOOKING_FROM_GUEST') ?? 'أرمادا ريزيدنس | Armada Residence <reservation@armadaresidence.com>';
+const addressOf = (from: string) => ((/<([^>]+)>/.exec(from)?.[1]) ?? from).trim().toLowerCase();
+
+export interface CancelledNotice {
+  ok: boolean;
+  ref?: string;
+  emails: { guest: string | null } | null;
+  notify_failed: boolean;
+  whatsapp: { accepted: boolean; status: string; error_code: string | null; fallback: boolean } | null;
+}
+
+async function readCancelled(id: string, env: NotifyEnv): Promise<Json | null> {
+  const sel = 'id,ref,status,branch,check_in,check_out,nights,adults,children,extra_beds,extra_bed_fee_per_night,needs_coordination,capacity_at_request,breakfast,guest_name,phone,email,notes,locale,pricing,is_test,cancel_reason_code,room_name_ar,room_name_en,room_types(slug)';
+  try {
+    const res = await fetch(`${env.url}/rest/v1/reservations?id=eq.${encodeURIComponent(id)}&select=${encodeURIComponent(sel)}`, { headers: { apikey: env.key, Authorization: `Bearer ${env.key}` } });
+    if (!res.ok) return null;
+    return ((await res.json()) as Json[])[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function notifyCancellation(content: Json, id: string, env: NotifyEnv, force = ''): Promise<CancelledNotice> {
+  const r = force === 'fail-read' ? null : await readCancelled(id, env);
+  if (!r) {
+    console.error('cancel: notifications not sent', id, 'reservation read failed');
+    return { ok: false, emails: null, notify_failed: true, whatsapp: null };
+  }
+  const roomName = { ar: r.room_name_ar ?? null, en: r.room_name_en ?? null };
+  const room = (r.room_types as { slug?: string } | null)?.slug ?? '';
+  let g: string | null = null;
+  if (r.email) {
+    const cancelReason = { ar: guestReason(content, r.cancel_reason_code, 'ar'), en: guestReason(content, r.cancel_reason_code, 'en') };
+    const bm = { ref: r.ref, locale: r.locale, branch: r.branch, room, roomName, check_in: r.check_in, check_out: r.check_out, nights: r.nights, adults: r.adults, children: r.children,
+      extraBeds: r.extra_beds, extraBedFee: Number(r.extra_bed_fee_per_night ?? content.extra_bed_fee), needsCoordination: r.needs_coordination, capacity: r.capacity_at_request ?? 0,
+      breakfast: r.breakfast, name: r.guest_name, phone: r.phone, email: r.email, notes: r.notes ?? '', receivedAt: riyadhStamp(), cancelReason };
+    const { primary } = route(await recipients(env), r.branch, false);
+    g = await sendGuest(r.ref, r.email, primary.length ? primary : [addressOf(FROM_GUEST)], bookingCancelled(content, bm), r.is_test === true, force === 'fail-send');
+    if (!g) console.error('cancel: notifications not sent', r.ref, 'guest');
+  }
+  let wa: WaResult;
+  try {
+    wa = await sendWhatsApp(content, {
+      template: 'booking_cancelled', reservationId: r.id, test: r.is_test === true,
+      booking: { ref: r.ref, locale: r.locale, branch: r.branch, room, roomName, check_in: r.check_in, check_out: r.check_out, name: r.guest_name, phone: r.phone, quote: r.pricing, cancelReason: r.cancel_reason_code },
+      simulateFail: force === 'fail-wa' ? true : force === 'fail-wa-v2' ? 'primary' : false,
+    });
+  } catch {
+    wa = { accepted: false, status: 'failed', messageId: null, errorCode: 'exception' };
+  }
+  return { ok: true, ref: r.ref, emails: r.email ? { guest: g } : null, notify_failed: Boolean(r.email) && !g,
+    whatsapp: { accepted: wa.accepted, status: wa.status, error_code: wa.errorCode, fallback: Boolean(wa.fallback) } };
+}
+
+async function sendGuest(ref: string, to: string, replyTo: string[], mail: Mail, test: boolean, forceFail: boolean): Promise<string | null> {
+  const key = Deno.env.get('RESEND_API_KEY');
+  if (forceFail || !key) {
+    console.error('email guest-cancelled not sent', ref, forceFail ? 'forced failure (test booking)' : 'RESEND_API_KEY missing');
+    return null;
+  }
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM_GUEST, to: test ? [TEST_SINK] : [to], reply_to: replyTo, subject: test ? `[TEST] ${mail.subject}` : mail.subject, html: mail.html, text: mail.text }),
+    });
+    if (!res.ok) {
+      console.error('email guest-cancelled not sent', ref, 'resend', res.status);
+      return null;
+    }
+    const body = (await res.json().catch(() => ({}))) as { id?: string };
+    console.log('email guest-cancelled sent', ref, `id=${body.id ?? ''}`, 'to=[guest]', test ? 'TEST' : '');
+    return body.id ?? 'sent';
+  } catch (e) {
+    console.error('email guest-cancelled not sent', ref, String(e).slice(0, 80));
+    return null;
+  }
+}
+
+/** «طلب إلغاء» (6 Dec 2026): ONE email to the users who hold «إلغاء الحجوزات» in the booking's branch
+ *  (public.cancel_request_approvers) — the ref, the dates, who asked and the reason; never the guest's name or phone.
+ *  Test requests go to Resend's sink. Returns whether it was accepted. */
+export async function notifyCancelRequest(content: Json, requestId: string, env: NotifyEnv): Promise<boolean> {
+  try {
+    const res = await fetch(`${env.url}/rest/v1/rpc/cancel_request_approvers`, {
+      method: 'POST', headers: { apikey: env.key, Authorization: `Bearer ${env.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_request: requestId }),
+    });
+    if (!res.ok) return false;
+    const d = (await res.json()) as Json;
+    const to = unique(((d?.emails ?? []) as string[]).filter((e) => typeof e === 'string' && EMAIL.test(e)));
+    const q = d?.request;
+    const b = d?.booking;
+    if (!q || !b || q.status !== 'pending') return false;
+    const mail = cancelRequestMail(content, {
+      ref: b.ref, branch: b.branch, check_in: b.check_in, check_out: b.check_out, room: b.room_name_ar ?? '', requested_by: q.requested_label, source: q.source,
+      reason_code: q.reason_code, why: q.why ?? null, test: q.is_test === true,
+    });
+    if (!to.length) {
+      console.error('cancel request email not sent', b.ref, 'no approver');
+      return false;
+    }
+    const ok = await send('cancel-request', b.ref, to, [], [], mail, q.is_test === true);
+    if (ok) await fetch(`${env.url}/rest/v1/rpc/cancel_request_emailed`, { method: 'POST', headers: { apikey: env.key, Authorization: `Bearer ${env.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_request: requestId }) }).catch(() => null);
+    return ok;
+  } catch (e) {
+    console.error('cancel request email not sent', requestId, String(e).slice(0, 80));
+    return false;
+  }
 }

@@ -6,6 +6,10 @@
 // Task 5 (28 Oct 2026): the drawer lists each WhatsApp message sent to the guest («أُرسلت» / «تعذّر الإرسال» + the
 // reason in Arabic) with «إعادة الإرسال» on a failed one (bookings: edit; the RPC checks the branch scope again), and
 // «طباعة» prints one A4 sheet of the stored booking with the two signature blocks (PrintSheet, print-only CSS).
+// 6 Dec 2026 (Ahmed — DECISIONS.md 2026-12-06): «إلغاء الحجز» only with «إلغاء الحجوزات» (bookings_cancel: edit — the
+// server checks it); without it the same dialog sends «طلب إلغاء» (the booking stays as it is). A pending request shows on
+// the booking and in «طلبات الإلغاء» (?cancel_requests=1) with «موافقة» / «رفض» for the holders; the requester sees the
+// outcome there and on the booking. A chat booking's extra bed shows as «بانتظار الاستقبال».
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
@@ -27,6 +31,12 @@ export default function Bookings() {
   const [params, setParams] = useSearchParams();
   const locked = me?.branch ?? null;
   const editable = api.canEdit(me, 'bookings');
+  const canCancel = editable && api.canEdit(me, 'bookings_cancel');
+  // «طلبات الإلغاء» (6 Dec 2026): ?cancel_requests=1 shows the requests above the list
+  const [reqView, setReqView] = useState(params.get('cancel_requests') === '1');
+  const [pendingCount, setPendingCount] = useState(0);
+  const loadPending = useCallback(() => { api.cancelRequestsPending().then((x) => setPendingCount(Number(x) || 0)).catch(() => setPendingCount(0)); }, []);
+  useEffect(() => { loadPending(); }, [loadPending]);
   const [branch, setBranch] = useState(locked ?? params.get('branch') ?? '');
   const [status, setStatus] = useState<Status>((params.get('status') as Status) ?? '');
   const [coord, setCoord] = useState(params.get('coord') === '1');
@@ -101,17 +111,19 @@ export default function Bookings() {
     if (arriveOn) p.set('arrive', arriveOn);
     if (departOn) p.set('depart', departOn);
     if (bookingSource) p.set('src', bookingSource);
+    if (reqView) p.set('cancel_requests', '1');
     setParams(p, { replace: true });
-  }, [load, branch, status, coord, kind, arriveOn, departOn, bookingSource, locked, setParams]);
+  }, [load, branch, status, coord, kind, arriveOn, departOn, bookingSource, locked, setParams, reqView]);
 
   // realtime: a new or changed booking refreshes the list (RLS filters what each user receives)
   useEffect(() => {
     const ch = supabase
       .channel('reservations-list')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_cancel_requests' }, () => loadPending())
       .subscribe();
     return () => void supabase.removeChannel(ch);
-  }, [load]);
+  }, [load, loadPending]);
 
   const rtName = useCallback((id: string | null) => (id ? roomTypes.find((r) => r.id === id)?.name_ar ?? '—' : 'أي غرفة متاحة'), [roomTypes]);
 
@@ -159,6 +171,9 @@ export default function Bookings() {
     <div>
       <div className="flex flex-wrap items-end gap-3 mb-4">
         <h1 className="text-2xl font-bold me-auto">الحجوزات</h1>
+        <button type="button" className={`btn btn-sm ${reqView ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={reqView} onClick={() => setReqView((v) => !v)} data-action="cancel-requests" data-tour="cancel-requests">
+          طلبات الإلغاء{pendingCount > 0 && <span className="chip chip-flag ms-1 num-ar" data-cancel-pending>{pendingCount}</span>}
+        </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={exportCsv} disabled={!rows?.length}>تصدير Excel (CSV)</button>
       </div>
       <div className="card p-3 sm:p-4 mb-4 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3" data-tour="booking-filters">
@@ -206,6 +221,7 @@ export default function Bookings() {
         {arriveOn && <button type="button" className="chip chip-request" onClick={() => setArriveOn('')} aria-label={`إزالة عامل التصفية: الوصول ${longDate(arriveOn)}`} data-filter-chip="arrive">الوصول: <span className="num-ar">{longDate(arriveOn)}</span> ×</button>}
         {departOn && <button type="button" className="chip chip-request" onClick={() => setDepartOn('')} aria-label={`إزالة عامل التصفية: المغادرة ${longDate(departOn)}`} data-filter-chip="depart">المغادرة: <span className="num-ar">{longDate(departOn)}</span> ×</button>}
       </div>
+      {reqView && <CancelRequests canDecide={canCancel} onOpen={(ref) => { setSearch(ref); setWanted(ref); }} onChanged={(msg, k) => { toast(msg, k); load(); loadPending(); }} />}
       <ErrorBox error={error} />
       {rows === null ? (
         <Loading />
@@ -230,6 +246,7 @@ export default function Bookings() {
                     {r.confirmation === 'instant' && <span className="chip chip-request">تأكيد فوري</span>}
                     {r.status === 'request' && r.fallback_reason && <span className="chip chip-request">{REASON_LABELS[r.fallback_reason] ?? r.fallback_reason}</span>}
                     {r.extra_beds > 0 && <span className="chip chip-request num-ar">أسرّة إضافية: {r.extra_beds}</span>}
+                    {r.status !== 'cancelled' && (r.pending_items ?? []).some((x) => x.kind === 'extra_bed') && <span className="chip chip-flag" data-row-pending>سرير إضافي بانتظار الاستقبال</span>}
                     {r.booking_source && r.booking_source !== 'website' && <span className="chip chip-request" data-row-source={r.booking_source}>{bookingSourceLabel(r.booking_source)}</span>}
                   </span>
                 </span>
@@ -243,7 +260,7 @@ export default function Bookings() {
         </ul>
       )}
       {/* keyed by the booking: every open starts from the saved values (decision B — reopening shows the saved values) */}
-      <Details key={open?.id ?? 'none'} r={open} roomTypes={roomTypes} editable={editable} onClose={() => setOpen(null)} onChanged={(msg, kind) => { toast(msg, kind); load(); setOpen(null); }}
+      <Details key={open?.id ?? 'none'} r={open} roomTypes={roomTypes} editable={editable} canCancel={canCancel} onClose={() => setOpen(null)} onChanged={(msg, kind) => { toast(msg, kind); load(); loadPending(); setOpen(null); }}
         onRefresh={async (msg) => {
           // the details stay open on the same booking, read again (its ages, the new price, no more «تسجيل أعمار الأطفال»)
           toast(msg);
@@ -256,7 +273,7 @@ export default function Bookings() {
   );
 }
 
-function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r: Reservation | null; roomTypes: RoomType[]; editable: boolean; onClose: () => void; onChanged: (msg: string, kind?: 'ok' | 'error') => void; onRefresh: (msg: string) => void }) {
+function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefresh }: { r: Reservation | null; roomTypes: RoomType[]; editable: boolean; canCancel: boolean; onClose: () => void; onChanged: (msg: string, kind?: 'ok' | 'error') => void; onRefresh: (msg: string) => void }) {
   const toast = useToast();
   const [history, setHistory] = useState<StatusHistory[]>([]);
   const [notes, setNotes] = useState(r?.internal_notes ?? '');
@@ -286,6 +303,15 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
   const loadWa = useCallback(() => {
     if (r) api.whatsappMessages(r.id).then(setWa).catch(() => setWa([]));
   }, [r]);
+  // «طلب إلغاء» (6 Dec 2026): this booking's requests (the latest first)
+  const [reqs, setReqs] = useState<api.CancelRequest[] | null>(null);
+  const [decide, setDecide] = useState<{ req: api.CancelRequest; approve: boolean } | null>(null);
+  const loadReqs = useCallback(() => {
+    if (r) api.cancelRequestsOf(r.id).then(setReqs).catch(() => setReqs([]));
+  }, [r]);
+  useEffect(() => { loadReqs(); }, [loadReqs]);
+  const pendingReq = (reqs ?? []).find((q) => q.status === 'pending') ?? null;
+  const lastReq = (reqs ?? [])[0] ?? null;
 
   useEffect(() => {
     if (!r) return;
@@ -343,6 +369,15 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
     setBusy(true);
     setError(null);
     try {
+      // without «إلغاء الحجوزات»: a request — the booking stays as it is until a holder approves
+      if (!canCancel) {
+        const q = await api.cancelRequest(r!.id, reason, cancelNote.trim());
+        setCancelOpen(false);
+        loadReqs();
+        if (q.already_cancelled) return onChanged(`الحجز ${r!.ref} ملغي بالفعل.`);
+        if (q.pending) return onChanged(`يوجد طلب إلغاء بانتظار الموافقة لهذا الحجز.`);
+        return onChanged(`أُرسل طلب إلغاء الحجز ${r!.ref} — يبقى الحجز كما هو حتى الموافقة${q.emailed ? '' : ' (تعذّر إرسال البريد، والطلب ظاهر في «طلبات الإلغاء»)'}`);
+      }
       const out = await api.cancelReservation(r!.id, reason, cancelNote.trim());
       setCancelOpen(false);
       if (out.notify_failed) return onChanged(NOTIFY_FAILED.cancel, 'error');
@@ -450,7 +485,7 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
         <dt className="text-ink-muted">المصدر</dt><dd>{r.source === 'website' ? 'الموقع' : 'اللوحة'} · {r.locale === 'en' ? 'النسخة الإنجليزية' : 'النسخة العربية'} · {riyadhDateTimeLong(r.created_at)}</dd>
         {r.status === 'cancelled' && r.cancel_reason_code && (
           <>
-            <dt className="text-ink-muted">سبب الإلغاء</dt><dd className="font-semibold" data-cancel-reason={r.cancel_reason_code}>{cancelReasonStaff(r.cancel_reason_code)}</dd>
+            <dt className="text-ink-muted">سبب الإلغاء</dt><dd className="font-semibold" data-cancel-reason={r.cancel_reason_code}>{cancelReasonStaff(r.cancel_reason_code)}{r.cancelled_via && <span className="text-ink-muted font-normal" data-cancelled-via={r.cancelled_via}> · {CANCELLED_VIA[r.cancelled_via]}</span>}</dd>
             <dt className="text-ink-muted">ما وصل للضيف</dt>
             <dd data-cancel-guest>{guestReasonOf(r.cancel_reason_code).notify ? <><bdi>«{guestPhrase(r.cancel_reason_code, r.locale)}»</bdi> <span className="text-ink-muted">· بالبريد{r.email ? '' : ' (لا يوجد بريد)'} وواتساب</span></> : <span className="text-ink-muted">لم يُرسَل شيء للضيف (حجز تجريبي)</span>}</dd>
             {r.cancel_reason && (<><dt className="text-ink-muted">ملاحظة الإلغاء</dt><dd className="whitespace-pre-wrap" data-cancel-note>{r.cancel_reason} <span className="text-ink-muted">· داخلية</span></dd></>)}
@@ -460,6 +495,34 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
         {r.visit && (<><dt className="text-ink-muted">مصدر الزيارة</dt><dd data-booking-visit><VisitLine v={r.visit} /></dd></>)}
         {r.ad_referral && (<><dt className="text-ink-muted">مصدر الإعلان</dt><dd data-booking-ad><AdLine a={r.ad_referral} /></dd></>)}
       </dl>
+
+      {(r.pending_items ?? []).length > 0 && r.status !== 'cancelled' && (
+        <div className="card p-3 mb-5 border-bronze" data-pending-items>
+          <h3 className="font-bold text-sm mb-1">بانتظار الاستقبال</h3>
+          <ul className="text-sm grid gap-1 num-ar">
+            {(r.pending_items ?? []).map((x, i) => (
+              <li key={i}>سرير إضافي × {x.count}{x.fee_per_night ? ` · ${sar(x.fee_per_night)} لليلة` : ''} — طلبه الضيف من المحادثة، وهو خارج الإجمالي. أكّد توفره مع الضيف.</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {lastReq && (
+        <div className={`card p-3 mb-5 ${lastReq.status === 'pending' ? 'border-bronze' : ''}`} data-cancel-request={lastReq.status}>
+          <h3 className="font-bold text-sm mb-1">{lastReq.status === 'pending' ? 'طلب إلغاء بانتظار الموافقة' : lastReq.status === 'approved' ? 'طلب الإلغاء: وُوفق عليه' : lastReq.status === 'rejected' ? 'طلب الإلغاء: رُفض' : 'طلب الإلغاء: أُغلق'}</h3>
+          <p className="text-sm num-ar">{cancelRequestWho(lastReq)} · {riyadhDateTimeLong(lastReq.created_at)} · السبب: {cancelReasonStaff(lastReq.reason_code)}</p>
+          {lastReq.note && <p className="text-sm whitespace-pre-wrap mt-1">{lastReq.note} <span className="text-ink-muted">· داخلية</span></p>}
+          {lastReq.why && <p className="text-xs text-ink-muted mt-1">{CANCEL_WHY[lastReq.why]}</p>}
+          {lastReq.status === 'rejected' && <p className="text-sm mt-1" data-reject-reason>رفضه {lastReq.decided_label ?? '—'}: {lastReq.reject_reason}</p>}
+          {lastReq.status === 'approved' && <p className="text-sm mt-1">وافق عليه {lastReq.decided_label ?? '—'}{lastReq.decided_at ? ` · ${riyadhDateTimeLong(lastReq.decided_at)}` : ''}</p>}
+          {lastReq.status === 'pending' && canCancel && (
+            <div className="flex gap-2 mt-2">
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => setDecide({ req: lastReq, approve: true })} data-action="cancel-approve">موافقة</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDecide({ req: lastReq, approve: false })} data-action="cancel-reject">رفض</button>
+            </div>
+          )}
+        </div>
+      )}
+      {decide && <CancelDecision req={decide.req} approve={decide.approve} onClose={() => setDecide(null)} onDone={(msg, k) => { setDecide(null); loadReqs(); onChanged(msg, k); }} />}
 
       {r.total !== null && (
         <div className="card p-3 mb-5 bg-soft">
@@ -488,13 +551,13 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
       <div className="flex flex-wrap gap-2 mb-1">
         {editable && needsAgesNow(r) && <button type="button" className="btn btn-primary" onClick={() => { setAges(Array.from({ length: r.children }, () => '')); setError(null); setAgesOpen(true); }} data-action="set-ages">تسجيل أعمار الأطفال</button>}
         {editable && r.status === 'request' && <button type="button" className={`btn ${needsAgesNow(r) ? 'btn-ghost' : 'btn-primary'}`} onClick={() => { setPickRt(r.room_type_id ?? ''); setNightIssues(null); setError(null); setConfirmOpen(true); }} data-action="confirm" data-tour="booking-confirm">تأكيد الحجز</button>}
-        {editable && r.status !== 'cancelled' && <button type="button" className="btn btn-danger" onClick={() => { setReason(''); setCancelNote(''); setError(null); setCancelOpen(true); }} data-action="cancel">إلغاء الحجز</button>}
+        {editable && r.status !== 'cancelled' && !(pendingReq && !canCancel) && <button type="button" className={`btn ${canCancel ? 'btn-danger' : 'btn-ghost'}`} onClick={() => { setReason(''); setCancelNote(''); setError(null); setCancelOpen(true); }} data-action={canCancel ? 'cancel' : 'cancel-request'} data-tour="booking-cancel">{canCancel ? 'إلغاء الحجز' : 'طلب إلغاء'}</button>}
         <a className="btn btn-ghost" href={waTemplate()} target="_blank" rel="noopener">واتساب الضيف</a>
         <button type="button" className="btn btn-ghost" onClick={() => window.print()} data-action="print">طباعة</button>
         {canDelete && <button type="button" className="btn btn-danger" onClick={() => { setDelRef(''); setError(null); setDelOpen(true); }} data-action="delete-test" data-tour="booking-delete-test">حذف نهائي</button>}
       </div>
       {canDelete && <p className="text-xs text-ink-muted mb-5" data-delete-test-hint>حجز تجريبي ملغي: «حذف نهائي» يزيله من كل القوائم والتقارير، ويُحفظ في «السجل» لاسترجاعه.</p>}
-      {editable && r.status !== 'cancelled' && <p className="text-xs text-ink-muted mb-5">التأكيد والإلغاء يُرسَلان للضيف بالبريد وواتساب، وللاستقبال بالبريد، لذلك لا يمكن التراجع عنهما.</p>}
+      {editable && r.status !== 'cancelled' && <p className="text-xs text-ink-muted mb-5">التأكيد والإلغاء يُرسَلان للضيف بالبريد وواتساب، وللاستقبال بالبريد، لذلك لا يمكن التراجع عنهما.{!canCancel && ' إلغاء الحجز يحتاج موافقة من يملك صلاحية «إلغاء الحجوزات»: أرسل «طلب إلغاء».'}</p>}
       {!editable && <p className="text-xs text-ink-muted mb-5">صلاحيتك هنا للعرض فقط.</p>}
 
       <section className="card p-3 mb-5" data-wa-section>
@@ -592,8 +655,9 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
           <button type="button" className="btn btn-primary" onClick={doSaveAges} disabled={busy || ages.some((a) => a === '')} data-action="set-ages-go">{busy && <Spinner />} حفظ</button>
         </div>
       </Modal>
-      <Confirm open={cancelOpen} onClose={() => { setCancelOpen(false); setError(null); }} title="إلغاء الحجز" confirmLabel="إلغاء الحجز" danger onConfirm={doCancel} busy={busy}
-        body={r.status === 'confirmed' ? 'سيُعاد المخزون لكل ليلة، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.' : 'سيُغلق الطلب، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.'}>
+      <Confirm open={cancelOpen} onClose={() => { setCancelOpen(false); setError(null); }} title={canCancel ? 'إلغاء الحجز' : 'طلب إلغاء الحجز'} confirmLabel={canCancel ? 'إلغاء الحجز' : 'إرسال طلب الإلغاء'} danger={canCancel} onConfirm={doCancel} busy={busy}
+        body={!canCancel ? 'يبقى الحجز كما هو، ولا يُرسَل شيء للضيف، حتى يوافق من يملك صلاحية «إلغاء الحجوزات». يصلهم الطلب بالبريد وفي «طلبات الإلغاء».'
+          : r.status === 'confirmed' ? 'سيُعاد المخزون لكل ليلة، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.' : 'سيُغلق الطلب، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.'}>
         <Field label="سبب الإلغاء (إلزامي)" id="cancel-reason">
           <select id="cancel-reason" className="field" value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }} aria-describedby="cancel-guest-line">
             <option value="">— اختر السبب —</option>
@@ -602,7 +666,7 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
         </Field>
         <p id="cancel-guest-line" className="text-sm mt-1 mb-3" data-cancel-preview aria-live="polite">
           {!reason ? <span className="text-ink-muted">يرى الضيف السبب في رسالة الإلغاء.</span>
-            : guestReasonOf(reason).notify ? <>يصل للضيف: <b>«سبب الإلغاء: {guestPhrase(reason, r.locale)}»</b></>
+            : guestReasonOf(reason).notify ? <>{canCancel ? 'يصل للضيف' : 'بعد الموافقة يصل للضيف'}: <b>«سبب الإلغاء: {guestPhrase(reason, r.locale)}»</b></>
             : <span className="font-semibold">لن يُرسَل شيء للضيف — لا بريد ولا واتساب.</span>}
         </p>
         <Field label="ملاحظة (اختيارية)" id="cancel-note" hint="داخلية — لا تُرسَل للضيف.">
@@ -629,6 +693,123 @@ function Details({ r, roomTypes, editable, onClose, onChanged, onRefresh }: { r:
       </Modal>
       {createPortal(<PrintSheet r={r} room={(r.room_name_ar ?? rtName(r.room_type_id))} />, document.body)}
     </Drawer>
+  );
+}
+
+// ── «طلبات الإلغاء» (6 Dec 2026) ──
+const CANCEL_WHY: Record<string, string> = {
+  past_deadline: 'طلبه الضيف على واتساب بعد موعد الإلغاء المجاني.',
+  not_confirmed: 'طلبه الضيف على واتساب لحجز غير مؤكد بعد.',
+  phone_mismatch: 'طُلب على واتساب من رقم غير رقم الحجز.',
+};
+const CANCELLED_VIA: Record<string, string> = { dashboard: 'من اللوحة', approval: 'بموافقة على طلب إلغاء', assistant: 'ألغاه الضيف من محادثة واتساب' };
+const REQ_STATUS: Record<string, string> = { pending: 'بانتظار الموافقة', approved: 'وُوفق عليه', rejected: 'رُفض', closed: 'أُغلق' };
+const cancelRequestWho = (q: api.CancelRequest) => (q.source === 'assistant' ? 'المساعد (بطلب الضيف على واتساب)' : `طلبه ${q.requested_label}`);
+
+/** «موافقة» (the normal cancellation — the guest is told) or «رفض» (a reason, 3–500 letters) */
+function CancelDecision({ req, approve, onClose, onDone }: { req: api.CancelRequest; approve: boolean; onClose: () => void; onDone: (msg: string, kind?: 'ok' | 'error') => void }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (approve) {
+        const out = await api.approveCancelRequest(req.id);
+        if (out.decided) return onDone(`سبق البتّ في هذا الطلب (${REQ_STATUS[out.status ?? ''] ?? out.status}).`);
+        if (out.notify_failed) return onDone(NOTIFY_FAILED.cancel, 'error');
+        return onDone(`أُلغي الحجز ${req.ref} بالموافقة على الطلب${out.guest_notified === false ? ' — لم يُرسَل شيء للضيف' : ''}`);
+      }
+      if (west(why).trim().length < 3) {
+        setBusy(false);
+        return setError('اكتب سبب الرفض (3 أحرف على الأقل).');
+      }
+      const out = await api.rejectCancelRequest(req.id, west(why).trim());
+      return onDone(out.decided ? 'سبق البتّ في هذا الطلب.' : `رُفض طلب إلغاء الحجز ${req.ref} — الحجز باقٍ كما هو`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title={approve ? 'الموافقة على طلب الإلغاء' : 'رفض طلب الإلغاء'} draftKey={`cancel-decide:${req.id}`} busy={busy}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm mb-4 num-ar card p-3 bg-soft" data-decide-summary>
+        <dt className="text-ink-muted">رقم الحجز</dt><dd className="font-semibold num" dir="ltr">{req.ref}</dd>
+        <dt className="text-ink-muted">الضيف</dt><dd className="font-semibold">{req.guest_name}</dd>
+        <dt className="text-ink-muted">التواريخ</dt><dd className="font-semibold">{dateRange(req.check_in, req.check_out)}</dd>
+        <dt className="text-ink-muted">الطلب</dt><dd>{cancelRequestWho(req)} · {cancelReasonStaff(req.reason_code)}</dd>
+      </dl>
+      {approve ? (
+        <p className="text-sm mb-3">يُلغى الحجز كما يُلغى من اللوحة: يُعاد المخزون إن كان مؤكدًا، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب مع السبب «{guestPhrase(req.reason_code, 'ar')}». لا يمكن التراجع بعد الإرسال.</p>
+      ) : (
+        <Field label="سبب الرفض (إلزامي)" id="reject-why" hint="يراه من طلب الإلغاء. لا يُرسَل للضيف.">
+          <textarea id="reject-why" className="field min-h-16" maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setError(null); }} />
+        </Field>
+      )}
+      <ErrorBox error={error} />
+      <div className="flex gap-2 justify-end mt-5">
+        <CancelButton disabled={busy} />
+        <button type="button" className={`btn ${approve ? 'btn-danger' : 'btn-primary'}`} onClick={go} disabled={busy || (!approve && west(why).trim().length < 3)} data-action={approve ? 'cancel-approve-go' : 'cancel-reject-go'}>{busy && <Spinner />} {approve ? 'إلغاء الحجز' : 'رفض الطلب'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** the list: pending first (the holders decide here or on the booking), then «طلباتي» and the decided ones */
+function CancelRequests({ canDecide, onOpen, onChanged }: { canDecide: boolean; onOpen: (ref: string) => void; onChanged: (msg: string, kind?: 'ok' | 'error') => void }) {
+  const [tab, setTab] = useState<'pending' | 'mine' | 'decided'>('pending');
+  const [list, setList] = useState<api.CancelRequest[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [decide, setDecide] = useState<{ req: api.CancelRequest; approve: boolean } | null>(null);
+  const load = useCallback(() => {
+    setError(null);
+    api.cancelRequests(tab).then(setList).catch((e) => { setError((e as Error).message); setList([]); });
+  }, [tab]);
+  useEffect(() => { setList(null); load(); }, [load]);
+  return (
+    <section className="card p-3 sm:p-4 mb-4" data-cancel-requests>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <h2 className="font-bold me-auto">طلبات الإلغاء</h2>
+        {(['pending', 'mine', 'decided'] as const).map((t) => (
+          <button key={t} type="button" className={`btn btn-sm ${tab === t ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={tab === t} onClick={() => setTab(t)} data-req-tab={t}>
+            {t === 'pending' ? 'بانتظار الموافقة' : t === 'mine' ? 'طلباتي' : 'تم البتّ فيها'}
+          </button>
+        ))}
+      </div>
+      <ErrorBox error={error} />
+      {list === null ? <Loading /> : list.length === 0 ? (
+        <p className="text-sm text-ink-muted">{tab === 'pending' ? 'لا طلبات إلغاء بانتظار الموافقة.' : 'لا طلبات.'}</p>
+      ) : (
+        <ul className="grid gap-2" data-list="cancel-requests">
+          {list.map((q) => (
+            <li key={q.id} className="border border-line rounded p-3 grid gap-1 text-sm num-ar" data-req={q.ref} data-req-status={q.status}>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className={`chip ${q.status === 'pending' ? 'chip-flag' : q.status === 'approved' ? 'chip-cancelled' : 'chip-confirmed'}`}>{REQ_STATUS[q.status]}</span>
+                <b>{q.guest_name}</b> <span className="num text-ink-muted text-xs">{q.ref}</span>
+                {q.is_test && <span className="chip chip-test">تجربة</span>}
+              </span>
+              <span className="text-ink-muted">{BRANCH_NAMES[q.branch]} · {q.room_name_ar ?? '—'} · {dateRange(q.check_in, q.check_out)}</span>
+              <span>{cancelRequestWho(q)} · {riyadhDateTimeLong(q.created_at)} · السبب: {cancelReasonStaff(q.reason_code)}</span>
+              {q.why && <span className="text-xs text-ink-muted">{CANCEL_WHY[q.why]}</span>}
+              {q.status === 'rejected' && <span>رفضه {q.decided_label ?? '—'}: {q.reject_reason}</span>}
+              {q.status === 'approved' && <span>وافق عليه {q.decided_label ?? '—'}</span>}
+              <span className="flex flex-wrap gap-2 mt-1">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpen(q.ref)} data-action="open-booking">فتح الحجز</button>
+                {q.status === 'pending' && canDecide && (
+                  <>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => setDecide({ req: q, approve: true })} data-action="cancel-approve">موافقة</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDecide({ req: q, approve: false })} data-action="cancel-reject">رفض</button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {decide && <CancelDecision req={decide.req} approve={decide.approve} onClose={() => setDecide(null)} onDone={(msg, k) => { setDecide(null); load(); onChanged(msg, k); }} />}
+    </section>
   );
 }
 

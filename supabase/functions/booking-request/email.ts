@@ -1599,6 +1599,47 @@ ${buttons(L, [button(L, url, M.button, 'bronze')])}`,
   return { subject, html, text };
 }
 
+// ══ 6 Dec 2026: «طلب إلغاء حجز» — a cancellation request waiting for a holder of «إلغاء الحجوزات» (ui.json →
+// staff_email.ar.cancel_request). The ref, the branch, the stay, who asked and why; never the guest's name or phone ══
+export interface CancelRequestMail {
+  ref: string;
+  branch: string;
+  check_in: string;
+  check_out: string;
+  room: string;
+  requested_by: string;
+  source: 'staff' | 'assistant' | string;
+  reason_code: string;
+  why: string | null;
+  test?: boolean;
+}
+export function cancelRequestMail(c: Content, d: CancelRequestMail): Mail {
+  const L: Locale = 'ar';
+  const M = c.staff_email.ar.cancel_request;
+  const D = c.staff_email.ar.deploy_alert;
+  const branch = branchOf(c, d.branch)?.name_ar ?? d.branch;
+  const who = d.source === 'assistant' ? M.assistant : d.requested_by;
+  const subject = `${d.test ? D.test_prefix : ''}${fill(M.subject, { branch, ref: d.ref })}`;
+  const lead = fill(M.lead, { requested_by: who, ref: d.ref, branch });
+  const stay = fill(M.stay, { room: d.room || '—', check_in: longDate(c, d.check_in, 'ar'), check_out: longDate(c, d.check_out, 'ar') });
+  const staffReason = String((c.cancel_reasons?.reasons ?? {})[d.reason_code]?.staff_ar ?? d.reason_code);
+  const reason = fill(M.reason, { reason: staffReason });
+  const why = d.why ? String(M.why?.[d.why] ?? '') : '';
+  const url = `${String(c.admin_url ?? 'https://admin.armadaresidence.com').replace(/\/$/, '')}/bookings?cancel_requests=1&ref=${encodeURIComponent(d.ref)}`;
+  const inner = section(
+    L,
+    `${headline(L, lead)}
+${para(L, stay)}
+${para(L, reason)}
+${why ? para(L, why) : ''}
+<div style="height:18px; line-height:18px; font-size:0;">&nbsp;</div>
+${buttons(L, [button(L, url, M.button, 'bronze')])}`,
+  );
+  const html = doc({ lang: 'ar', title: subject, preheader: lead, body: header(c, undefined, true) + card(inner) + footer(c, ['ar']), print: true });
+  const text = [lead, stay, reason, why, '', `${M.button}: ${url}`, '', legalText(c, 'ar')].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+  return { subject, html, text };
+}
+
 // ══ Guest Hub H4 (14 Nov 2026): «تنبيهات مركز الضيوف» — knowledge cards and offers ending soon, to the active admins ══
 // copy.md §7 row 5: subject «تنبيهات مركز الضيوف — {date} — AR-HUB-{yyyymmdd}»; heading «تنتهي قريبًا»; one line per item
 // «بطاقة: {title} — تنتهي {date}» / «عرض: {name} — ينتهي {date}»; the button «فتح قاعدة المعرفة». Sent only with a list.

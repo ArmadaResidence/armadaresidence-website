@@ -71,6 +71,10 @@ import { openaiTranscribe } from '../_shared/hub/media.ts';
 import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
 import { fixed } from '../_shared/hub/copy.ts';
+import { cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
+import { notifyCancellation, notifyCancelRequest } from '../booking-request/notify.ts';
+import { longDate } from '../booking-request/email.ts';
+import { branchName } from '../booking-request/whatsapp.ts';
 
 const YCLOUD = 'https://api.ycloud.com/v2';
 const TIMEOUT_MS = 8000;
@@ -534,6 +538,11 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
     console.log('wa-automation: data deletion request', d.ok ? (d.data.created ? 'created' : d.data.reason) : 'failed', ack.status, test ? 'TEST' : '');
     return { kind: 'data_delete', created: d.ok && d.data.created, stored };
   }
+  // 6 Dec 2026 (Ahmed): «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» under the cancellation confirmation — by its id, never the model
+  if (r.kind === 'cancel_confirm') {
+    if (!m.from || !m.to) return { kind: 'cancel_confirm', ok: false, stored };
+    return { ...(await cancelConfirm(m, r.choice, r.ref, convId, test)), stored };
+  }
   if (r.kind === 'none' || r.kind === 'hub_button' || r.kind === 'departure_answer') {
     // the assistant's turn (H5): after the «إلغاء» handling above, only for a stored message, only while «المساعد يعمل»
     // is on and the unit's mode is not «متوقف» (public.hub_turn_queue decides); hub-agent runs it after the burst
@@ -568,6 +577,18 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   }
   // cancel_answer
   const L = replyLocale(m.text);
+  // 6 Dec 2026 (Ahmed): «إلغاء حجزي» while the guest has a booking of their own number to cancel → the confirmation with
+  // its buttons (one per booking, at most three), no hand-off; the question cleared and the hold lifted as before
+  if (r.choice === 'booking') {
+    const cands = await cancelCandidates(m.from, test);
+    if (cands.length) {
+      const c = await rpc<{ ok: boolean; resolved: boolean }>('hub_cancel_word_clear', { p_phone: m.from, p_test: test, p_only_pending: r.typed });
+      if (!c.ok) console.error('wa-automation: cancel-word clear failed', c.status, c.message.slice(0, 120));
+      else if (r.typed && !c.data.resolved) return { kind: 'cancel_answer', choice: 'booking', resolved: false, stored };
+      const sent = await sendCancelConfirmations(m, cands, L, convId, test);
+      return { kind: 'cancel_answer', choice: 'booking', resolved: true, confirmations: sent, stored };
+    }
+  }
   const a = await rpc<{ resolved: boolean; skipped?: boolean; changed?: boolean; profile_id?: string; log_id?: string; handed_off?: boolean }>('hub_cancel_word_resolve', {
     p_phone: m.from, p_choice: r.choice, p_channel: m.to, p_language: L, p_test: test, p_only_pending: r.typed,
   });
@@ -588,6 +609,64 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
     log: { table: 'eyab_messages', id: a.data.log_id },
   });
   return { kind: 'cancel_answer', choice: 'booking', resolved: true, notice: notice.status, handed_off: !!a.data.handed_off, stored };
+}
+
+/** the guest's own bookings the assistant may cancel or ask to cancel (public.hub_cancel_candidates), a pending request left out */
+async function cancelCandidates(phone: string, test: boolean): Promise<CancelCandidate[]> {
+  const r = await rpc<CancelCandidate[]>('hub_cancel_candidates', { p_phone: phone, p_test: test });
+  if (!r.ok) {
+    console.error('wa-automation: cancel candidates failed', r.status, r.message.slice(0, 120));
+    return [];
+  }
+  return (r.data ?? []).filter((c) => !c.pending);
+}
+
+/** a fixed line of ours inside the window, recorded in the conversation first (so «المحادثات» shows it and it is never a staff reply) */
+async function sendFixed(m: Inbound, key: string, payload: ReturnType<typeof textPayload>, body: string, L: Locale, conversation: string | null, test: boolean): Promise<string> {
+  const row = conversation ? await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conversation, p_key: key, p_body: body, p_language: L, p_is_test: test }) : null;
+  const r = await sendSession({ payload, windowExpiresAt: windowOf(m.sentAt), test, log: null }).catch(() => ({ accepted: false, status: 'failed', messageId: null, errorCode: 'exception' }) as WaResult);
+  if (row?.ok && row.data) await rpc('hub_social_fixed_done', { p_message: row.data, p_status: r.accepted ? r.status : 'failed', p_mid: r.messageId, p_error: r.errorCode });
+  return r.status;
+}
+
+/** the cancellation confirmation: ONE message per booking with «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» (copy.md §4.10) */
+async function sendCancelConfirmations(m: Inbound, cands: CancelCandidate[], L: Locale, conversation: string | null, test: boolean): Promise<string[]> {
+  const out: string[] = [];
+  const list = cancelConfirmations(cands, L, (slug, l) => branchName(content, slug, l), (iso, l) => longDate(content, iso, l));
+  for (const c of list) {
+    out.push(await sendFixed(m, 'cancel_confirm_q', buttonsPayload(m.to!, m.from!, c.body, c.buttons), c.body, L, conversation, test));
+  }
+  console.log('wa-automation: cancel confirmations', out.length, out.join(','), test ? 'TEST' : '');
+  return out;
+}
+
+/** the tap: yes → public.hub_cancel_booking (within the free-cancellation deadline, confirmed, the booking's own number →
+ *  cancelled as «المساعد» through the dashboard's core, then the official cancellation template + email first; else a
+ *  pending request and the approvers' email); no → «أبقينا حجزك…». Then the one fixed line. */
+async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, conversation: string | null, test: boolean): Promise<Record<string, unknown>> {
+  const L: Locale = replyLocale(m.text);
+  let status = 'kept';
+  let extra: Record<string, unknown> = {};
+  if (choice === 'yes') {
+    const deadline = String((content as Record<string, unknown>).cancellation_deadline_time ?? '14:00');
+    const r = await rpc<{ status: string; id?: string; request_id?: string; created?: boolean; why?: string }>('hub_cancel_booking', { p_ref: ref, p_phone: m.from, p_deadline: deadline, p_test: test });
+    if (!r.ok) {
+      console.error('wa-automation: hub_cancel_booking failed', r.status, r.message.slice(0, 120));
+      return { kind: 'cancel_confirm', ok: false };
+    }
+    status = r.data.status;
+    const env = { url: url(), key: serviceKey() };
+    if (status === 'cancelled' && r.data.id) {
+      const n = await notifyCancellation(content, r.data.id, env).catch(() => null);
+      extra = { whatsapp: n?.whatsapp?.status ?? 'failed', email: n?.emails?.guest ? 'sent' : null };
+    } else if (status === 'requested' && r.data.created && r.data.request_id) {
+      extra = { emailed: await notifyCancelRequest(content, r.data.request_id, env).catch(() => false), why: r.data.why };
+    }
+  }
+  const line = cancelReply(status, ref, L);
+  const reply = line ? await sendFixed(m, `cancel_${status}`, textPayload(m.to!, m.from!, line), line, L, conversation, test) : null;
+  console.log('wa-automation: cancel confirm', choice, status, test ? 'TEST' : '');
+  return { kind: 'cancel_confirm', choice, status, reply, ...extra };
 }
 
 /** H9: the departure check's answer by its button — recorded once (public.hub_departure_answer: leave → the review request

@@ -74,6 +74,9 @@ export type Action =
    *  (copy.md §5: the lead, then the branch, the occasion's date, the room booking) */
   | { type: 'package_ask'; missing: ('branch' | 'date' | 'booking')[]; package: string | null; branch_default?: string | null }
   | { type: 'booking_status'; ref: string }
+  /** 6 Dec 2026 (Ahmed): «أبي ألغي حجزي» on a branch number — the confirmation with «نعم، ألغِ الحجز» / «لا، أبقِ الحجز»
+   *  for each booking of this number (cancel.ts); wa-automation acts on the tap (public.hub_cancel_booking) */
+  | { type: 'cancel_offer'; refs: string[] }
   | { type: 'handoff'; reason: string; notice: NoticeKey | null; priority?: 'high'; note: { intent: string; slots: Record<string, unknown>; stopped: string } }
   /** H6c (Ahmed, 15 Nov 2026): «بانتظار موظف» — a second thing the assistant cannot answer joins the SAME waiting hand-off:
    *  a short acknowledgement written by the model (never the fixed notice again), a note line, no new staff alert */
@@ -102,7 +105,7 @@ export type Event =
       /** H10 (18 Nov 2026): what code reads in the guest's own words (engine.ts → turnFlags) */
       flags?: TurnFlags | null }
   | { type: 'tap'; button: TapButton; draft_id: string; version: number; room?: string; page?: number }
-  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'already' | 'stale' | 'limit' | 'incomplete' | 'error'; others?: boolean; room?: string }
+  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'error'; others?: boolean; room?: string }
   | { type: 'answer_result'; ok: boolean; partial?: boolean }
   | { type: 'guard_failed' }
   | { type: 'staff_take_over' }
@@ -753,6 +756,18 @@ function decideCore(input: DecideInput): Decision {
   if (has('booking_change') && !has('booking_cancel') && input.draft?.kind === 'stay' && ['collecting', 'quoted', 'awaiting_confirmation'].includes(state)
       && ctx.skills.includes('room_booking')) {
     return stayIntent(input, state, t, out, u);
+  }
+  // 6 Dec 2026 (Ahmed): a cancellation asked on a branch number by the phone of a booking still to come (a request or
+  // confirmed) → the confirmation with its buttons, never the model and never a hand-off; a change, a social channel or no
+  // such booking → the team as before (T20)
+  if (has('booking_cancel') && !has('booking_change') && ctx.unit_kind === 'branch') {
+    const today = ctx.today ?? '';
+    const own = ctx.bookings.filter((b) => (b.status === 'confirmed' || b.status === 'request') && (!today || b.check_out >= today));
+    const pick = u.booking_ref && own.some((b) => b.ref === u.booking_ref) ? own.filter((b) => b.ref === u.booking_ref) : own;
+    if (pick.length) {
+      t.push('T53');
+      return out({ next: state === 'new' ? 'inquiry' : state === 'human' ? 'inquiry' : state, actions: [{ type: 'cancel_offer', refs: pick.slice(0, 3).map((b) => b.ref) }], reason: 'cancel_offer', failed: 'reset' });
+    }
   }
   if (has('booking_change') || has('booking_cancel')) {
     t.push('T20');
@@ -1478,6 +1493,11 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
       }
       t.push('T21');
       return out({ next: 'human', actions: [handoff('book_error', 'handoff', { intent: 'stay_booking', slots: d?.fields ?? {}, stopped: state })], reason: 'book_error' });
+    case 'not_instant':
+      // 6 Dec 2026 (Ahmed): the website would not confirm this stay instantly (the price or rules changed since the summary) —
+      // nothing stored; reception takes it, never a silent request
+      t.push('T52');
+      return out({ next: 'human', actions: [handoff('not_instant', 'handoff', { intent: 'stay_booking', slots: d?.fields ?? {}, stopped: state })], reason: 'not_instant' });
     case 'limit':
       t.push('T21');
       return out({ next: 'human', actions: [handoff('booking_limit', 'handoff', { intent: 'stay_booking', slots: d?.fields ?? {}, stopped: state })], reason: 'booking_limit' });

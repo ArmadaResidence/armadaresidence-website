@@ -671,6 +671,52 @@
    "ar": "ويمكنك أيضًا إكمال الحجز من موقعنا، والتفاصيل معبّأة مسبقًا: {url}",
    "en": "You can also complete the booking on our website, with the details already filled in: {url}"
   },
+  "cancel_confirm_q": {
+   "ar": "هل تريد إلغاء حجزك رقم {ref} في {branch_name}، من {check_in} إلى {check_out}؟",
+   "en": "Do you want to cancel booking {ref} at {branch_name}, {check_in} to {check_out}?",
+   "extra": {
+    "ar": [
+     "نعم، ألغِ الحجز",
+     "لا، أبقِ الحجز"
+    ],
+    "en": [
+     "Yes, cancel it",
+     "No, keep it"
+    ]
+   }
+  },
+  "cancel_done": {
+   "ar": "أُلغي حجزك رقم {ref}، وأرسلنا لك تفاصيل الإلغاء.",
+   "en": "Booking {ref} is cancelled, and we’ve sent you the cancellation details."
+  },
+  "cancel_requested": {
+   "ar": "وصل طلب إلغاء حجزك رقم {ref} إلى فريق الاستقبال، وسيؤكده لك في هذه المحادثة.",
+   "en": "Your request to cancel booking {ref} has reached our reception team; they will confirm it with you in this chat."
+  },
+  "cancel_kept": {
+   "ar": "تم، حجزك رقم {ref} باقٍ كما هو.",
+   "en": "Done, booking {ref} stays as it is."
+  },
+  "cancel_already": {
+   "ar": "حجزك رقم {ref} مُلغى بالفعل.",
+   "en": "Booking {ref} is already cancelled."
+  },
+  "no_avail_alts": {
+   "ar": "لا تتوفر غرفة في هذه التواريخ. أقرب التواريخ المتاحة لعدد الليالي نفسه:\n{options}\nاكتب لنا التواريخ التي تناسبك.",
+   "en": "There’s no room available for these dates. The nearest available dates for the same number of nights:\n{options}\nTell us which dates suit you."
+  },
+  "no_avail_named": {
+   "ar": "لا يتوفر {room_name} في هذه التواريخ. هذه الغرف المتاحة للتواريخ نفسها:",
+   "en": "The {room_name} isn’t available for these dates. These rooms are available for the same dates:"
+  },
+  "no_avail_none": {
+   "ar": "لا تتوفر غرفة في هذه التواريخ. أرسل لنا تواريخ أخرى لنتحقق منها.",
+   "en": "There’s no room available for these dates. Send us other dates and we’ll check them."
+  },
+  "extra_bed_pending": {
+   "ar": "طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر ({fee} لليلة)، وهو خارج الإجمالي.",
+   "en": "Your extra bed is confirmed by our reception team subject to availability ({fee} a night), and is not in the total."
+  },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
    "lines": [

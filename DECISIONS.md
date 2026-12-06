@@ -5595,3 +5595,63 @@ typed). Line 1 (`bf_offer`, after the room-only prices) and line 3 (`bf_ask`) ca
 card for the model, never sent as written). `<br>` in a copy.md §4.9 cell is a line break in the message
 (`hub-text-lib.mjs`). Engine mark e29; `hub-price-flow-check` asserts the four lines word for word and the list for other
 Settings.
+
+## 2026-12-06 — Cancellation permission, cancellation requests, assistant cancellations, instant chat bookings (Ahmed, 6 Dec 2026 — brief in chat)
+
+**Why (Ahmed):** staff cancel many bookings instead of keeping availability and inventory up to date, and bookings made
+through the assistant arrive as requests that staff then cancel.
+
+**STEP 0 — production, read-only, the 30 days to 6 Dec 2026, test rows excluded.** 51 cancellations — by who: the Shafa
+Road reception login 20, the Airport Road reception login 12, the system admin 11, management (reservations) 8; by reason:
+no_availability 22, guest_request 19, duplicate 3, other 3, test_booking 2, payment_not_completed 2. 49 bookings made by the
+assistant: 25 confirmed by staff, 11 of them cancelled after that; 8 cancelled while still a `chat_request`; 2 instant then
+cancelled, 2 sold out, 1 extra bed. Every staff user held bookings: edit (so everyone could cancel).
+
+**A1 — «إلغاء الحجوزات».** A new section `bookings_cancel` (on / off: «مسموح» / «غير مسموح»), presets admin, management,
+sales edit, reception none. Initial values: the reception role (the two shared reception logins) OFF; everyone else as
+today (on where they held bookings: edit) — so the system admin and management keep it. Only the system admin (staff role
+admin, `internal.is_system_admin()`) changes it: a trigger on `staff_permissions` refuses anyone else on every path
+(`cancel_permission_system_admin`); `set_permissions` leaves it as it is when a preset is applied by anyone else; audited
+and undoable like every permission. `staff_cancel_reservation` needs it (`cancel_permission`).
+
+**A2 — «طلب إلغاء».** Without the permission the booking details show «طلب إلغاء» (the same required reason + optional
+internal note) → `public.booking_cancel_requests` (pending; the booking unchanged, no room released, nothing to the guest;
+one pending request per booking). Holders see the request on the booking and in «الحجوزات» → «طلبات الإلغاء» (badge,
+Realtime; tabs «بانتظار الموافقة» · «طلباتي» · «تم البتّ فيها») with «موافقة» / «رفض» (a reason of 3–500 letters).
+Approval runs the normal cancellation path (`internal.cancel_reservation_core`: inventory back, the guest's email and
+`booking_cancelled_v2` WhatsApp with the reason's phrase, history, audit) as the approver; `reservations.cancelled_via` =
+dashboard | approval | assistant. The requester sees the outcome on the booking and in «طلباتي». ONE email to the
+holders in the booking's branch («طلب إلغاء حجز — {branch} — {ref}», `ui.json → staff_email.ar.cancel_request`, copy.md
+§7 — awaiting Ahmed's approval; the ref, dates, room, who and why, never the guest's name or phone). booking-admin actions
+`cancel-request`, `cancel-approve`, `cancel-reject`.
+
+**A3 — the assistant cancels.** The offers-or-booking question of a typed «إلغاء» stays. «إلغاء حجزي» (and a typed
+cancellation in an assistant conversation, machine T53) → the guest's upcoming bookings on the same WhatsApp number
+(`hub_cancel_candidates`, at most three) each with its number and dates and the buttons «نعم، ألغِ الحجز» / «لا، أبقِه»
+(`hubcx:yes|no:<ref>`, routed by id before anything else). «نعم» → `hub_cancel_booking`: the number must match, the booking
+upcoming and confirmed, inside the free-cancellation window (until 14:00 Riyadh on the arrival day — `policies.json →
+cancellation.deadline_time`) → cancelled with reason guest_request «بطلب الضيف» through the same path, audited as «المساعد»;
+otherwise (past the deadline, a request not confirmed, another number) a pending request (source assistant, `why`) and the
+guest is told the team will confirm. Social channels keep the hand-off. Guest lines copy.md §4.10 — awaiting Ahmed's
+approval.
+
+**B — chat bookings are instant like the website's (replaces H10 D1 of 18 Nov 2026).** `hub_book_draft` no longer sets
+`app.hub_chat_request`; a stay the website would confirm is confirmed (inventory taken in the same transaction), and the
+assistant never stores a request: a stay that would be a request rolls back (`not_instant`, nothing stored). Cards show only
+types that are instant for the party (adults ≤ the type's capacity). An extra bed the guest asks for is never booked: the
+room is confirmed and the bed recorded as `reservations.pending_items` (`extra_bed`, the count, the fee from Settings) for
+reception — shown as the chip «سرير إضافي بانتظار الاستقبال» and in the details; only while the adults fit the room's beds.
+No availability → the guest is told and offered the other types for the same dates, else the nearest dates of the same
+type from live inventory (`hub_alt_dates_for`, at most three), never a request (`no_avail_alts` / `no_avail_named` /
+`no_avail_none`); anything else → reception (T52, reason not_instant) — never a silent request. These bookings fall under
+Part A. Engine mark e30.
+
+**Reports.** «التقارير» → «من ألغى ولماذا» (`report_cancel_control`): cancellations by user (the assistant included) and
+by reason, by how (dashboard / approval / assistant / before this day), requests approved / rejected / pending, the
+assistant's bookings confirmed vs handed off and why; an Excel sheet. **Tour:** «الحجوزات» steps for «إلغاء الحجز» / «طلب
+إلغاء» and «طلبات الإلغاء».
+
+**Built:** migration `20261206200000_booking_cancel_control`; functions booking-admin, wa-automation, hub-agent (the
+shared hub engine and notify.ts); dashboard Bookings / Users / Reports / tours. Checks: `hub-cancel-check` (FAST),
+`hub-booking-check`, `hub-h10-check` updated; SQL `supabase/tests/booking-cancel-control.sql` (+ guest_hub_booking,
+guest_hub_h10) on the local database in CI; offline UI `admin/tests/cancel-control-check.mjs` (inside admin-audit-check).

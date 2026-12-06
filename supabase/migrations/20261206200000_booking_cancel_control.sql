@@ -432,6 +432,13 @@ $$;
 
 revoke execute on function public.hub_alt_dates(uuid, date, integer) from public, anon, authenticated;
 grant execute on function public.hub_alt_dates(uuid, date, integer) to service_role;
+-- the engine's door (it knows a type by branch + slug): the same answer, [] for a type it cannot find
+create function public.hub_alt_dates_for(p_branch text, p_room text, p_check_in date, p_nights integer) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select public.hub_alt_dates(rt.id, p_check_in, p_nights) from public.room_types rt where rt.branch = p_branch and rt.slug = p_room), '[]'::jsonb)
+$$;
+revoke execute on function public.hub_alt_dates_for(text, text, date, integer) from public, anon, authenticated;
+grant execute on function public.hub_alt_dates_for(text, text, date, integer) to service_role;
 
 create or replace function public.hub_book_draft(p_draft uuid, p_version integer, p_ref text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -569,7 +576,7 @@ begin
       'assistant_bookings', (select jsonb_build_object('confirmed', count(*) filter (where kind = 'booking' and to_value = 'confirmed'),
                                                        'request', count(*) filter (where kind = 'booking' and to_value = 'request'),
                                                        'handed_off', count(*) filter (where kind = 'handoff')) from hb),
-      'handoff_reasons', coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'n', n) order by n desc) from (select reason, count(*) n from hb where kind = 'handoff' group by reason) t), '[]'::jsonb));
+      'handoff_reasons', coalesce((select jsonb_agg(jsonb_build_object('reason', reason, 'n', n) order by n desc) from (select reason, count(*) n from hb where kind = 'handoff' group by reason) t), '[]'::jsonb)));
 end;
 $$;
 revoke execute on function public.report_cancel_control(text, date, date) from public, anon;
