@@ -1004,10 +1004,10 @@ function initForm(form: HTMLFormElement) {
   function liftFab() {
     const root = document.documentElement;
     const on = !!totalBar && !totalBar.classList.contains('hidden') && !form.closest('dialog') && matchMedia('(max-width: 639.98px)').matches;
-    root.toggleAttribute('data-total-bar', on);
+    root.toggleAttribute('data-total-bar-on', on);
     if (on) root.style.setProperty('--total-bar-h', `${(totalBar as HTMLElement).offsetHeight}px`);
   }
-  document.addEventListener('astro:before-swap', () => document.documentElement.removeAttribute('data-total-bar'), { once: true });
+  document.addEventListener('astro:before-swap', () => document.documentElement.removeAttribute('data-total-bar-on'), { once: true });
   function fillTotalPanel() {
     if (!totalPanel) return;
     const t = qTable.cloneNode(true) as HTMLElement;
