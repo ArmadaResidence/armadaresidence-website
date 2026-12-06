@@ -5570,7 +5570,17 @@ local database; one rerun after a Docker networking error of the runner); the si
 `scripts/fn-release.mjs`: **hub-agent 58 → 59, hub-admin 56 → 57, wa-automation 43 → 44 — rollback =
 `node scripts/fn-release.mjs --rollback 84f8334 hub-agent hub-admin` and `--rollback 5ad3c89 wa-automation`**. Smoke:
 hub-agent without its token 403, hub-admin and wa-automation without a JWT 401. The dashboard deployed (armadaresidence-admin
-run 47647602294: the chips «طلب حجز مكتوب» and «تعارض سعر»). **Not applied:** migration `20261206100000_guest_hub_price_flow`
+run 47647602294: the chips «طلب حجز مكتوب» and «تعارض سعر»). **Not applied at release (applied later the same day — below):** migration `20261206100000_guest_hub_price_flow`
 (the dry run listed only it) — the session's `db push` was refused by the permission guard; until Ahmed applies it the
 typed requests are confirmed back with the link but the 30-minute hand-off to reception does not run. The functions do
 not depend on it.
+
+**Migration applied (6 Dec 2026, Ahmed's OK in chat the same day):** re-read first — one `create or replace function
+public.hub_inbox_tick`, identical to the version of `20261130100000` except the typed-request block and the `typed_handoffs`
+key; no statement runs on existing rows at apply time. Read-only on production before the push: 0 of the 28 open stay drafts
+carried the typed mark, so the first timer run could hand nothing off that existed before. The dry run listed only
+`20261206100000_guest_hub_price_flow`; `db push` applied it (`supabase_migrations.schema_migrations` holds the version; the
+function body holds `typed_booking`); the pg_cron `hub-inbox` run of 12:32 UTC (the first on the new function) succeeded.
+The typed-request check in test mode: `hub-price-flow-check` 43/43 offline (case A: the details, the prefilled link) and
+`supabase/tests/guest_hub_price_flow.sql` 11/11 on the local database in CI (server-checks run 47646711556) — never against
+production data (the rule of 3 Dec 2026). The 30-minute hand-off of typed requests to reception is live from now.
