@@ -78,3 +78,6 @@ public/images/partner-logos/
 
 # the old dashboard archive (7 Nov 2026): screenshots with guest data — never in git
 /archive/
+
+# local backups (may hold guest data)
+backups/
