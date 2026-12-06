@@ -107,7 +107,9 @@ export function waParams(c: Content, template: WaTemplate, d: WaBooking, metaNam
   const r = d.room ? c.rooms.find((x: { slug: string; branch: string }) => x.slug === d.room && x.branch === d.branch) : null;
   const room = d.room && d.roomName?.[L] ? String(d.roomName[L]) : r ? String(r[`name_${L}`]) : String(c.labels[L].any_room);
   if (!d.quote) throw new Error('booking_confirmed needs the quote');
-  return [d.name, branch, d.ref, checkIn, checkOut, room, sar(d.quote.total, L), String(b.maps_url)].map(clean);
+  // the meal plan (6 Dec 2026) rides on {{6}} «نوع الغرفة» when the plan has meals — no template has a variable of its own
+  const plan = d.quote.meal_plan && d.quote.meal_plan !== 'room_only' ? (d.quote[`meal_plan_name_${L}`] ?? '') : '';
+  return [d.name, branch, d.ref, checkIn, checkOut, plan ? `${room} — ${plan}` : room, sar(d.quote.total, L), String(b.maps_url)].map(clean);
 }
 
 /** The YCloud send body: from the branch's own number, in the booking's language. `fallback` = the template sent

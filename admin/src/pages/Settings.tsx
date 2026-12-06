@@ -1,4 +1,4 @@
-// Settings (DASHBOARD-SPEC §3.9 + decisions 3 / 5 / Q5 / Q11; phase 2a.1): breakfast prices and child tiers, extra-bed
+// Settings (DASHBOARD-SPEC §3.9 + decisions 3 / 5 / Q5 / Q11; phase 2a.1): «الوجبات والخطط» (6 Dec 2026), extra-bed
 // fee, the per-branch switches (prices shown, instant booking) and the instant limits. Every save goes through
 // set_setting (audited, one batch) → a 30 s «تراجع» toast; a failed switch save snaps the checkbox back. The extra-bed
 // fee is also baked into the website, so its save asks for a site rebuild (site-rebuild function). Numbers through the
@@ -10,11 +10,8 @@ import { useSession } from '../lib/session';
 import { BRANCH_NAMES, sar, time12 } from '../lib/format';
 import { DirtyScope, ErrorBox, Field, Loading, NumberField, Spinner, useToast } from '../components/ui';
 import SiteDefaults from '../components/SiteDefaults';
+import MealPlans from '../components/MealPlans';
 
-interface Breakfast {
-  adult: number;
-  child_tiers: { max_age: number; price: number }[];
-}
 interface Limits {
   same_day_cutoff: string;
   max_nights: number;
@@ -36,7 +33,6 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [branches, setBranches] = useState<api.Branch[]>([]);
-  const [bf, setBf] = useState<Breakfast>({ adult: 0, child_tiers: [] });
   const [bed, setBed] = useState<number | null>(0);
   const [instant, setInstant] = useState<Record<string, boolean>>({});
   const [prices, setPrices] = useState<Record<string, boolean>>({});
@@ -56,7 +52,6 @@ export default function Settings() {
       const [b, s] = await Promise.all([api.branches(), api.settings()]);
       setBranches(b);
       const get = (k: string) => s.find((x) => x.key === k)?.value;
-      setBf((get('breakfast') as Breakfast) ?? { adult: 0, child_tiers: [] });
       setBed(Number(get('extra_bed_per_night') ?? 0));
       setInstant((get('instant_booking') as Record<string, boolean>) ?? {});
       setPrices((get('show_prices') as Record<string, boolean>) ?? {});
@@ -151,25 +146,9 @@ export default function Settings() {
         </div>
       </section>
 
-      <DirtyScope className="card p-5" aria-labelledby="s-bf" version={saved} data-scope="breakfast">
-        <h2 id="s-bf" className="font-bold text-lg mb-1">الإفطار</h2>
-        <p className="text-sm text-ink-muted mb-4">للشخص في اليوم، شامل الضريبة. شرائح الأطفال بحسب العمر؛ فوق آخر شريحة يُحسب بسعر البالغ.</p>
-        <div className="grid sm:grid-cols-3 gap-3">
-          <Field label="البالغ" id="bf-adult"><NumberField id="bf-adult" value={bf.adult} onChange={(n) => setBf({ ...bf, adult: n ?? 0 })} decimal min={0} max={1000} /></Field>
-        </div>
-        <div className="mt-3 grid gap-2">
-          {bf.child_tiers.map((t, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
-              <Field label="حتى عمر (سنة)" id={`t-age-${i}`}><NumberField id={`t-age-${i}`} value={t.max_age} onChange={(n) => { const c = [...bf.child_tiers]; c[i] = { ...t, max_age: n ?? 0 }; setBf({ ...bf, child_tiers: c }); }} min={0} max={17} /></Field>
-              <Field label="السعر" id={`t-price-${i}`}><NumberField id={`t-price-${i}`} value={t.price} onChange={(n) => { const c = [...bf.child_tiers]; c[i] = { ...t, price: n ?? 0 }; setBf({ ...bf, child_tiers: c }); }} decimal min={0} max={1000} /></Field>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBf({ ...bf, child_tiers: bf.child_tiers.filter((_, j) => j !== i) })} aria-label="حذف الشريحة" disabled={ro}>✕</button>
-            </div>
-          ))}
-          <button type="button" className="btn btn-ghost btn-sm justify-self-start" onClick={() => setBf({ ...bf, child_tiers: [...bf.child_tiers, { max_age: Math.min(17, (bf.child_tiers.at(-1)?.max_age ?? 0) + 1), price: 0 }] })} disabled={ro}>+ شريحة</button>
-        </div>
-        <p className="text-xs text-ink-muted mt-2 num-ar">الحالي: البالغ {sar(bf.adult)}{bf.child_tiers.map((t) => ` · حتى ${t.max_age} سنة ${t.price === 0 ? 'مجانًا' : sar(t.price)}`).join('')}.</p>
-        {editable && <button type="button" className="btn btn-primary mt-4" onClick={() => save('breakfast', bf, 'الإفطار', load)} disabled={busy === 'breakfast'} data-action="save-breakfast">{busy === 'breakfast' && <Spinner />} حفظ الإفطار</button>}
-      </DirtyScope>
+      {/* 6 Dec 2026: «الوجبات والخطط» replaces the breakfast card — the breakfast, lunch and dinner prices per branch with
+          «يسري من», the children's tiers and the plans (components/MealPlans.tsx) */}
+      <MealPlans branches={branches} onRebuild={askRebuild} />
 
       <DirtyScope className="card p-5" aria-labelledby="s-bed" version={saved} data-scope="bed">
         <h2 id="s-bed" className="font-bold text-lg mb-1">السرير الإضافي</h2>

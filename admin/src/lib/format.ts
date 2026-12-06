@@ -241,9 +241,37 @@ export const childrenWord = (n: number) => countWord(n, CHILD);
 export const AGE_YEAR: CountNoun = { zero: 'أقل من سنة', one: 'سنة واحدة', two: 'سنتان', few: 'سنوات', many: 'سنة', gen: 'سنة' };
 export const childAgeLabel = (n: number) => countWord(n, AGE_YEAR);
 export const CHILD_AGE_MAX = 17;
-/** a request still waiting for its children's ages (stored before 27 Nov 2026): children with breakfast and no ages */
-export const needsAgesNow = (r: { status: string; children: number; breakfast: string; children_ages: number[] | null }) =>
-  r.status === 'request' && r.children > 0 && r.breakfast === 'with' && (r.children_ages?.length ?? 0) !== r.children;
+/** a request still waiting for its children's ages (stored before 27 Nov 2026): children with meals and no ages */
+export const needsAgesNow = (r: { status: string; children: number | null; breakfast: string; meal_plan?: string | null; children_ages: number[] | null }) =>
+  r.status === 'request' && (r.children ?? 0) > 0 && (r.meal_plan ? r.meal_plan !== 'room_only' : r.breakfast === 'with') && (r.children_ages?.length ?? 0) !== r.children;
+
+/* ── meal plans (6 Dec 2026, «الوجبات والخطط») ── */
+export const MEAL_PLAN_LABELS: Record<string, string> = {
+  room_only: 'الغرفة فقط',
+  bed_and_breakfast: 'شامل الإفطار',
+  half_board: 'نصف إقامة',
+  full_board: 'إقامة كاملة',
+  lunch_only: 'الغداء فقط',
+  dinner_only: 'العشاء فقط',
+};
+export const MEAL_LABELS: Record<string, string> = { breakfast: 'الإفطار', lunch: 'الغداء', dinner: 'العشاء' };
+type MealRow = { meal_plan?: string | null; breakfast: string; breakfast_total: number | null; pricing: Record<string, unknown> | null };
+/** the plan a booking was made with: the name its price snapshot carries, else the label of its code (an older booking:
+ *  its breakfast choice) */
+export function mealPlanName(r: MealRow): string {
+  const named = (r.pricing as { meal_plan_name_ar?: string } | null)?.meal_plan_name_ar;
+  if (named) return named;
+  const code = r.meal_plan ?? (r.breakfast === 'with' ? 'bed_and_breakfast' : 'room_only');
+  return MEAL_PLAN_LABELS[code] ?? code;
+}
+/** one line per meal of the plan with its total (adults and children, the plan's discount inside); an older booking: its breakfast */
+export function mealLines(r: MealRow): { label: string; total: number | null }[] {
+  const lines = ((r.pricing as { meals?: { lines?: { meal: string; total: number | null }[] } } | null)?.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
+  if (lines.length) return lines.map((m) => ({ label: MEAL_LABELS[m.meal] ?? m.meal, total: Number(m.total) }));
+  return r.breakfast === 'with' ? [{ label: 'الإفطار', total: r.breakfast_total }] : [];
+}
+/** the children of a booking: «—» when the guest was not asked (room only), never 0 */
+export const childrenText = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : String(n));
 /** «الأحد 2 نوفمبر → الخميس 6 نوفمبر 2026» (the arrow follows the reading direction) */
 export function dateRange(a: string, b: string): string {
   const da = new Date(a + 'T00:00:00Z');

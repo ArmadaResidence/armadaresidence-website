@@ -13,7 +13,7 @@ import Icon from './Icon.astro';
 import DateRangeField from './DateRangeField.astro';
 import PhoneField from './PhoneField.astro';
 import MarketingConsent from './MarketingConsent.astro';
-import { STAFF_BOOKING_SOURCES } from '../../supabase/functions/booking-request/rules.ts';
+import { MEAL_PLANS, STAFF_BOOKING_SOURCES } from '../../supabase/functions/booking-request/rules.ts';
 
 interface Props {
   locale: Locale;
@@ -52,6 +52,8 @@ const clientData = {
   partnersPath: localePath(locale, '/partners/enquiry/'),
   branches: branches.map((b) => ({ slug: b.slug, name: L(locale, b, 'name'), short: branchShort(locale, b.slug), whatsapp: branchContact(b.slug).whatsapp })),
   rooms: bookable.map((r) => ({ slug: r.slug, branch: r.branch, name: L(locale, r, 'name'), capacity: r.capacity, extra_beds_max: r.extra_beds_max ?? 0, availability: r.availability })),
+  /** the meal plans (6 Dec 2026): names and meals for the cards; prices only at runtime (meal_plans_quote) */
+  plans: MEAL_PLANS.filter((k) => k !== 'room_only').map((k) => ({ code: k, name: f.meal_plans[k], meals: f.meal_plan_meals[k] })),
   strings: {
     anyRoom: f.any_room,
     roomCleared: f.room_cleared,
@@ -73,6 +75,18 @@ const clientData = {
     bedsLabel: f.extra_beds,
     adults: f.adults,
     children: f.children,
+    mealNames: f.meal_names,
+    mealPlans: f.meal_plans,
+    mealsNone: f.meals_none,
+    planAddon: f.plan_addon,
+    planAddonAdults: f.plan_addon_adults,
+    planLoading: f.plan_loading,
+    planPickDates: f.plan_pick_dates,
+    planUnavailable: f.plan_unavailable,
+    plansNone: f.plans_none,
+    roomGuests: f.room_guests_hint,
+    totalOpen: f.total_bar_open,
+    totalClose: f.total_bar_close,
   },
 };
 const promo = (t.quote as unknown as { promo: Record<string, string> }).promo;
@@ -136,15 +150,53 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
     />
     <p class="sm:col-span-2 -mt-2 text-sm text-ink-muted hidden" data-nights aria-live="polite"></p>
 
-    {/* 4. Guests: steppers, digits only. Adults ≤ room capacity + extra beds (rooms.json); children are not limited
-        beyond a technical bound. Extra beds: 0–2 per room type, hidden when the room (or, with «أي غرفة متاحة», the
-        whole branch) takes none; the fee sentence comes from pricing.json (the one allowed price line). */}
-    <fieldset class="sm:col-span-2" aria-describedby={`${err('adults')} ${id('capacity-note')}`}>
+    {/* 4. Meals (Ahmed, 6 Dec 2026 — the step form): a required choice with no default. «بدون وجبات» → the adults only,
+        prefilled with the room's included guests (no children, no ages); «مع وجبات» → the plan cards (each with its
+        add-on per night for the party, read at runtime), then adults and children, then one age per child. Hidden
+        parts are disabled (left out of the form data and of the checks). Motion: transform / opacity only (§3b). */}
+    <fieldset class="sm:col-span-2" data-meals aria-describedby={err('meal_plan')}>
+      <legend class="text-sm font-semibold text-midnight mb-2">{f.meals_question}</legend>
+      <div class="grid grid-cols-2 gap-3">
+        {
+          (['none', 'with'] as const).map((v) => (
+            <label class="choice">
+              <input type="radio" name="meals" value={v} class="sr-only peer" required aria-controls={v === 'none' ? id('guests-step') : `${id('plans-step')} ${id('guests-step')}`} />
+              <span class="choice-box">{v === 'none' ? f.meals_none : f.meals_with}</span>
+            </label>
+          ))
+        }
+      </div>
+      <p id={err('meal_plan')} class="field-error hidden" data-error-for="meal_plan"></p>
+    </fieldset>
+
+    <fieldset id={id('plans-step')} class="sm:col-span-2 hidden step-reveal" data-plans>
+      <legend class="text-sm font-semibold text-midnight mb-2">{f.meal_plan_choose}</legend>
+      <p class="hidden text-sm text-ink-muted mb-2" data-plans-note aria-live="polite"></p>
+      <div class="grid gap-3 sm:grid-cols-2" data-plan-list>
+        {
+          MEAL_PLANS.filter((k) => k !== 'room_only').map((k) => (
+            <label class="choice plan-card" data-plan={k}>
+              <input type="radio" name="meal_plan" value={k} class="sr-only peer" disabled aria-describedby={id(`plan-${k}-price`)} />
+              <span class="choice-box plan-box">
+                <span class="block font-semibold text-midnight">{f.meal_plans[k]}</span>
+                <span class="block text-xs font-normal text-ink-muted">{f.meal_plan_meals[k]}</span>
+                <span id={id(`plan-${k}-price`)} class="block text-sm font-semibold text-bronze-text mt-1 min-h-5" data-plan-price aria-live="polite"></span>
+              </span>
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    {/* 5. Guests: steppers, digits only. Adults ≤ room capacity + extra beds (rooms.json); children (meals only) are not
+        limited beyond a technical bound. Extra beds: 0–2 per room type, hidden when the room (or, with «أي غرفة متاحة»,
+        the whole branch) takes none; the fee sentence comes from pricing.json (the one allowed price line). */}
+    <fieldset id={id('guests-step')} class="sm:col-span-2 hidden step-reveal" data-guests aria-describedby={`${err('adults')} ${id('capacity-note')}`}>
       <legend class="text-sm font-semibold text-midnight mb-2">{f.guests}</legend>
       <div class="grid gap-4 grid-cols-2">
         {
           [stepper('adults', 2, 1), stepper('children', 0, 0), stepper('extra_beds', 0, 0)].map((s) => (
-            <div class:list={['stepper', s.name === 'extra_beds' ? 'col-span-2 sm:col-span-1 hidden' : '']} data-stepper={s.name}>
+            <div class:list={['stepper', s.name === 'extra_beds' ? 'col-span-2 sm:col-span-1 hidden' : '', s.name === 'children' ? 'hidden' : '']} data-stepper={s.name}>
               <label for={id(s.name)} class="block text-xs text-ink-muted mb-1">{s.label}</label>
               <div class="flex items-stretch border border-line rounded bg-white h-12" dir="ltr">
                 <button type="button" class="stepper-btn" data-step="-1" aria-controls={id(s.name)} aria-label={f.guests_dec.replace('{field}', s.label)}>
@@ -163,7 +215,7 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
                   data-max={s.name === 'extra_beds' ? '0' : '20'}
                   lang="en"
                   class="latin w-full min-w-0 text-center bg-transparent text-midnight font-semibold focus:outline-none"
-                  aria-describedby={s.name === 'adults' ? err('adults') : s.name === 'extra_beds' ? `${id('extra-beds-note')} ${err('extra_beds')}` : undefined}
+                  aria-describedby={s.name === 'adults' ? `${err('adults')} ${id('room-guests')}` : s.name === 'extra_beds' ? `${id('extra-beds-note')} ${err('extra_beds')}` : undefined}
                 />
                 <button type="button" class="stepper-btn" data-step="1" aria-controls={id(s.name)} aria-label={f.guests_inc.replace('{field}', s.label)}>
                   <Icon name="plus" size={18} />
@@ -173,6 +225,7 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
           ))
         }
       </div>
+      <p id={id('room-guests')} class="hidden mt-2 text-xs text-ink-muted" data-room-guests></p>
       <p id={err('adults')} class="field-error hidden" data-error-for="adults"></p>
       <p id={err('extra_beds')} class="field-error hidden" data-error-for="extra_beds"></p>
       <p class="hidden mt-2 text-sm text-midnight bg-porcelain rounded px-3 py-2" data-beds-auto aria-live="polite"></p>
@@ -180,24 +233,8 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p id={id('capacity-note')} class="hidden mt-2 text-sm text-ink-muted" data-capacity-note></p>
     </fieldset>
 
-    {/* 5. Breakfast: required choice, no default (decision A2) */}
-    <fieldset class="sm:col-span-2" data-breakfast aria-describedby={err('breakfast')}>
-      <legend class="text-sm font-semibold text-midnight mb-2">{f.breakfast}</legend>
-      <div class="grid grid-cols-2 gap-3">
-        {
-          (['with', 'without'] as const).map((v) => (
-            <label class="choice">
-              <input type="radio" name="breakfast" value={v} class="sr-only peer" required />
-              <span class="choice-box">{v === 'with' ? f.breakfast_with : f.breakfast_without}</span>
-            </label>
-          ))
-        }
-      </div>
-      <p id={err('breakfast')} class="field-error hidden" data-error-for="breakfast"></p>
-    </fieldset>
-
-    {/* 5b. Children's ages (Q2, 24 Oct 2026; required since 27 Nov 2026): only when children > 0 AND breakfast = with — they price breakfast and
-        nothing else; one select per child, filled by the script */}
+    {/* 5a. Children's ages (Q2, 24 Oct 2026; required since 27 Nov 2026): only with a meal plan and children > 0 — they price
+        the children's meals and nothing else; one select per child, filled by the script */}
     <fieldset class="sm:col-span-2 hidden" data-ages aria-describedby={`${id('ages-hint')} ${err('children_ages')}`}>
       <legend class="text-sm font-semibold text-midnight mb-1">{t.quote.ages_heading}</legend>
       <p id={id('ages-hint')} class="text-xs text-ink-muted mb-2" data-ages-hint>{t.quote.ages_hint}</p>
@@ -229,7 +266,6 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <table class="w-full text-sm hidden" data-quote-table>
         <tbody>
           <tr data-quote-row="room"><td class="py-0.5"></td><td class="py-0.5 text-end font-semibold latin" dir="auto"></td></tr>
-          <tr data-quote-row="breakfast" class="hidden"><td class="py-0.5">{t.quote.breakfast_line}</td><td class="py-0.5 text-end font-semibold" dir="auto"></td></tr>
           <tr data-quote-row="beds" class="hidden"><td class="py-0.5"></td><td class="py-0.5 text-end font-semibold" dir="auto"></td></tr>
           <tr data-quote-row="discount" class="hidden"><td class="py-0.5"></td><td class="py-0.5 text-end font-semibold" dir="auto"></td></tr>
           <tr data-quote-row="total" class="border-t border-line"><td class="pt-1.5 font-bold">{t.quote.total_line}</td><td class="pt-1.5 text-end font-bold text-midnight" dir="auto"></td></tr>
@@ -243,7 +279,9 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p class="hidden mt-2 text-sm font-semibold text-red-800" data-quote-changed role="status">{t.quote.price_changed}</p>
     </div>
 
-    {/* 6. Name */}
+    {/* 6–9. Your details (step 3, 6 Dec 2026): shown once the meals question is answered */}
+    <div id={id('contact-step')} class="sm:col-span-2 hidden step-reveal grid gap-5 sm:grid-cols-2" data-contact>
+    <h3 class="sm:col-span-2 text-sm font-semibold text-midnight">{f.step_contact}</h3>
     <div class="sm:col-span-2 field">
       <input id={id('name')} name="name" type="text" autocomplete="name" autocapitalize="words" spellcheck="false" required maxlength="120" placeholder=" " class={inputClass} aria-describedby={err('name')} />
       <label for={id('name')} class="field-label">{f.full_name}</label>
@@ -275,6 +313,7 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
     <div class="sm:col-span-2" data-team-hide>
       <MarketingConsent locale={locale} id={id('marketing_consent')} name="marketing_consent" hook="data-marketing-consent" />
     </div>
+    </div>
   </div>
 
   {/* Honeypot: invisible to people and assistive tech; a bot that fills it gets a fake success and nothing is stored. */}
@@ -290,6 +329,16 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
 
   <p class="hidden text-sm font-semibold text-midnight bg-porcelain rounded px-4 py-3" data-summary aria-live="polite"></p>
   <p class="hidden bg-porcelain border border-line text-sm text-red-800 rounded px-4 py-3" data-form-error role="alert"></p>
+
+  {/* the total on phones (6 Dec 2026): sticky at the bottom of the form while a price is shown; the button opens the
+      breakdown right in the bar */}
+  <div class="sm:hidden sticky bottom-0 z-10 -mx-1 hidden rounded-t border border-line bg-white px-4 py-3 shadow-lg total-bar" data-total-bar>
+    <div id={id('total-panel')} class="hidden mb-2 text-sm" data-total-panel></div>
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-sm"><span class="text-ink-muted">{f.total_bar}</span> <strong class="text-midnight" dir="auto" data-total-value></strong></span>
+      <button type="button" class="text-sm font-semibold link-bronze underline min-h-11 px-1" aria-expanded="false" aria-controls={id('total-panel')} data-total-toggle>{f.total_bar_open}</button>
+    </div>
+  </div>
 
   <div class="flex flex-wrap items-center gap-3">
     <button type="submit" class="inline-flex items-center gap-2 bg-bronze-deep text-white font-semibold px-6 py-3 rounded hover:bg-bronze-text transition-colors disabled:opacity-70" data-submit>

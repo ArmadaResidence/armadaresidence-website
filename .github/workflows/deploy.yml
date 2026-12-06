@@ -23,6 +23,9 @@ name: Build, QA and deploy to GitHub Pages
 on:
   schedule:
     - cron: '7 21 * * *'
+    # 1 Jan 2027 00:05 Riyadh (31 Dec 21:05 UTC): the meal prices that start the new year (breakfast 25, lunch 55,
+    # dinner 60 — Settings «الوجبات والخطط») reach /policies/ and /faq/ at once (DECISIONS.md 2026-12-06)
+    - cron: '5 21 31 12 *'
   push:
     branches: [main]
   workflow_dispatch:

@@ -531,6 +531,18 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const draftIdFor = (dec: Decision): string => (draft && !dec.draft_replace && !replaced) ? draft.id : (newDraftId ??= crypto.randomUUID());
   const versionFor = (dec: Decision): number => (dec.draft_patch || lastPatch) ? ((draft && !dec.draft_replace && !replaced) ? draft.version + 1 : 1) : (draft?.version ?? 1);
   const fieldsOf = (dec: Decision): Record<string, unknown> => dec.draft_patch?.fields ?? lastPatch?.fields ?? draft?.fields ?? {};
+  /** 6 Dec 2026 (meal plans): the breakfast prices of the stay's arrival day (Settings «الوجبات والخطط» — a price
+   *  history, e.g. 20 until 31 Dec 2026, 25 from 1 Jan 2027), so the line agrees with the total quote_stay gives; without a
+   *  date (or when it cannot be read) the prices in effect today, as before */
+  const stayBreakfast = async (f: Record<string, unknown>) => {
+    const day = typeof f.check_in === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.check_in) ? f.check_in : null;
+    if (day && deps.adapter.breakfastOn) {
+      const on = await deps.adapter.breakfastOn(String(f.branch ?? unit.branch ?? ''), day).catch(() => null);
+      const bf = on ? breakfastFees({ breakfast: on }) : null;
+      if (bf) return bf;
+    }
+    return breakfastFees(claim.fees);
+  };
   // H9 fix 3: every stay date the guest reads (the summary, the cards, a question) shows the weekday, the Gregorian date and
   // the Umm al-Qura date: «الخميس 19 نوفمبر 2026 (9 جمادى الآخرة 1448)»
   const stayDate = (iso: string, LL: Lang) => stayDateText(deps.longDate, iso, LL);
@@ -910,7 +922,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // 6 Dec 2026 (Ahmed — item 4): a breakfast question, from a hotel guest or a visitor, is answered from the dashboard
           // Settings (adult price, child tiers) — the same prices for both; the fact is written by the code, never typed
           {
-            const bf = breakfastFees(claim.fees);
+            const bf = await stayBreakfast(fieldsOf(dec));
             if (bf && (a.topics.includes('breakfast') || BREAKFAST_WORDS.test(texts.join(' ')))) {
               k = { ...k, cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'en' ? 'Breakfast prices' : 'أسعار الإفطار', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
             }
@@ -1012,7 +1024,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // the price flow (Ahmed, 6 Dec 2026): breakfast and the children's ages are asked by code, with the breakfast prices
           // from the dashboard Settings — breakfast with its two buttons (never a model-written question asked again)
           if (a.slots.length === 1 && (a.slots[0] === 'breakfast' || a.slots[0] === 'child_ages')) {
-            const bf = breakfastFees(claim.fees);
+            const bf = await stayBreakfast(fieldsOf(dec));
             const isBf = a.slots[0] === 'breakfast';
             const body = bf ? breakfastLine(isBf ? 'bf_ask' : 'bf_ages', bf, L, deps.sarText) : fixed(isBf ? 'ask_breakfast' : 'ask_child_ages', L);
             push(body, isBf ? { kind: 'interactive', payload: { buttons: breakfastButtons(L) } } : {});
@@ -1121,7 +1133,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             break;
           }
           // the price flow (6 Dec 2026): the room prices without breakfast, then the breakfast prices in the same message
-          const bfl = breakfastFees(claim.fees);
+          const bfl = await stayBreakfast(f);
           if (bfl) lines.push(breakfastLine('bf_offer', bfl, L, deps.sarText));
           push(`${fixed('booking_quote_head', L, { check_in: deps.longDate(String(f.check_in), L), check_out: deps.longDate(String(f.check_out), L), nights_text: nightsText(nightsBetweenIso(String(f.check_in), String(f.check_out)), L) })}\n${lines.join('\n')}`, { payload: { quote: true } });
           const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
@@ -1192,7 +1204,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // (item 3) opens it with its details and ends it with the website link, prefilled as far as the site supports
           if (!cardsSent) break;
           const f = fieldsOf(dec);
-          const bf = breakfastFees(claim.fees);
+          const bf = await stayBreakfast(f);
           const lines: string[] = [];
           const typed = f._typed === true && !f._typed_shown;
           if (typed && typeof f.check_in === 'string' && typeof f.check_out === 'string') {

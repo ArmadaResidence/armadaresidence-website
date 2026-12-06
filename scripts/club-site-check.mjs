@@ -269,6 +269,8 @@ try {
           await p.waitForSelector('[data-booking-drawer][open] form[data-booking-ready]', { timeout: 8000 });
           const box = p.locator('[data-booking-drawer] [data-marketing-consent]');
           check((await box.count()) === 1 && !(await box.isChecked()), `${tag}: the drawer's marketing box is missing or ticked`);
+          // the contact step (the box with it) opens after the meals choice (step form, 6 Dec 2026)
+          await p.locator('[data-booking-drawer] label:has(input[name="meals"][value="none"])').click();
           check((await box.evaluate((i) => i.labels?.[0]?.textContent?.trim())) === club.consent[L], `${tag}: the drawer's marketing box label`);
           await box.focus();
           await p.keyboard.press('Space');

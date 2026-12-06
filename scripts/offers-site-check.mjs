@@ -279,7 +279,7 @@ try {
           await p2.goto(`${pre}/booking/?branch=airport-road&room=king-room&check_in=${CI}&check_out=${CO}&promo=weekend10`, { waitUntil: 'networkidle' });
           await p2.waitForSelector('form[data-booking-ready]');
           const f = p2.locator('form[data-booking-form]').first();
-          await f.locator('label:has(input[name="breakfast"][value="without"])').click();
+          await f.locator('label:has(input[name="meals"][value="none"])').click();
           check((await f.locator('input[name="promo_code"]').inputValue()) === 'WEEKEND10', `${tag} promo: ?promo= prefills the field, upper case`);
           await p2.waitForFunction(() => !document.querySelector('[data-quote-row="discount"]')?.classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
           const status = await f.locator('[data-promo-status]').textContent();

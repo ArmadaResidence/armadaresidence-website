@@ -66,6 +66,9 @@ export interface InventoryAdapter {
    *  nights (public.hub_from_prices — the dashboard rate calendar; a type with no open night is left out) */
   fromPrices?(branch: string, days: number): Promise<{ key: string; price: number }[]>;
   quote(stay: Stay): Promise<AdapterResult>;
+  /** 6 Dec 2026 (meal plans): the breakfast prices in effect on a day at a branch, in the shape of site_fees' breakfast
+   *  ({adult, child_tiers [{max_age, price}]}) — from public.meal_plans_quote; null when it cannot be read or prices are hidden */
+  breakfastOn?(branch: string, day: string): Promise<{ adult: number; child_tiers: { max_age: number; price: number }[] } | null>;
   book(draft: { id: string; version: number; ref: string }): Promise<AdapterResult>;
   /** 6 Dec 2026: the nearest arrival dates (same nights, at most 3) with a room of that type open and priced —
    *  public.hub_alt_dates_for; [] when none or the read fails */
@@ -117,6 +120,19 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
     async fromPrices(branch, days) {
       const rows = (await rpc('hub_from_prices', { p_branch: branch, p_days: days })) as Json[];
       return (Array.isArray(rows) ? rows : []).filter((r) => r && Number(r.from_price) > 0).map((r) => ({ key: String(r.room_slug), price: Number(r.from_price) }));
+    },
+    async breakfastOn(branch, day) {
+      try {
+        const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        const r = (await rpc('meal_plans_quote', { p_branch: branch, p_check_in: day, p_check_out: next, p_adults: 1, p_children: 0, p_children_ages: null })) as Json;
+        const plan = Array.isArray(r?.plans) ? r.plans.find((x: Json) => x?.plan === 'bed_and_breakfast') : null;
+        const adult = Number(plan?.meals_total);
+        if (!r?.ok || !r.prices || !plan?.ok || !Number.isFinite(adult) || adult <= 0) return null;
+        const tiers = (Array.isArray(r.child_tiers) ? r.child_tiers : []).map((t: Json) => ({ max_age: Number(t?.max_age), price: Math.round(adult * Number(t?.pct) / 100 * 100) / 100 }));
+        return { adult, child_tiers: tiers.filter((t: { max_age: number; price: number }) => Number.isInteger(t.max_age) && Number.isFinite(t.price)) };
+      } catch {
+        return null;
+      }
     },
     async quote(s) {
       if (!(await all()).some((r) => r.branch === s.branch && r.key === s.room_type)) return { kind: 'not_bookable', reason: 'not_bookable' };

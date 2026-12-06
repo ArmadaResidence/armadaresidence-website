@@ -55,6 +55,13 @@ export interface Performance {
   table: PerfRow[];
   subtotals: PerfRow[];
   total: Omit<PerfRow, 'branch'>;
+  /** the meals apart from the rooms (6 Dec 2026): confirmed bookings, spread over their nights; revenue withheld without «الأرقام المالية» */
+  meals?: MealsRevenue;
+  meals_compare?: MealsRevenue | null;
+}
+export interface MealsRevenue {
+  revenue?: number;
+  by_plan: { plan: string; name_ar: string | null; name_en: string | null; bookings: number; revenue?: number }[];
 }
 export interface Behaviour {
   bookings: number; avg_los: number | null; avg_lead: number | null; same_day_share: number | null;

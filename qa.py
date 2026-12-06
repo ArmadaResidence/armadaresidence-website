@@ -243,6 +243,8 @@ def main() -> int:
     fees = json.loads(fees_file.read_text(encoding="utf-8")) if fees_file.is_file() else {"extra_bed_per_night": pricing["extra_bed_per_night"], "breakfast_adult": pricing["breakfast"]["addon_price_per_person"]}
     fee = fees["extra_bed_per_night"]
     breakfast_fee = fees["breakfast_adult"]
+    # lunch / dinner adult prices in effect on the build date (6 Dec 2026; absent before they start)
+    meal_fees = {m: fees[f"{m}_adult"] for m in ("lunch", "dinner") if isinstance(fees.get(f"{m}_adult"), (int, float))}
     # the children's breakfast (15 Nov 2026): the same derivation as content.ts → breakfastChildren
     tiers = sorted(fees.get("breakfast_child_tiers") or pricing["breakfast"]["child_tiers"], key=lambda t: t["max_age"])
     paid = next((t for t in tiers if t["price"] > 0), tiers[-1])
@@ -440,7 +442,7 @@ def main() -> int:
             # /faq/ (3 Nov 2026): the answers state the breakfast and extra-bed fees through {breakfast} / {extra_bed},
             # filled from Settings at build time — exactly those amounts are removed; a room rate typed there still fails
             if lp == "/faq/":
-                for amount in (fee, breakfast_fee, child_fee):
+                for amount in (fee, breakfast_fee, child_fee, *meal_fees.values()):
                     for loc in ("ar", "en"):
                         price_text = price_text.replace(sar_text(amount, loc), " ")
             for m in re.finditer(r"\d[\d,.]*\s*(?:ريال|ر\.س|SAR)\b|SAR\s*\d", price_text):
@@ -466,6 +468,16 @@ def main() -> int:
                 window = p.text[max(0, m.start() - 80) : m.end() + 80]
                 if re.search(rf"{re.escape(bf_amount)}\s*ريال|SAR\s*{re.escape(bf_amount)}\b|\b{re.escape(bf_amount)}\s*SAR", window):
                     rep.f("breakfast price", f"{path}: breakfast price shown near {window.strip()[:70]!r}")
+        # 6 Dec 2026 (meal plans): lunch and dinner prices — like breakfast, only in the booking form (runtime), /policies/
+        # and /faq/; a lunch / dinner word next to its amount anywhere else fails
+        if lp not in ("/policies/", "/faq/"):
+            for meal, amount in meal_fees.items():
+                am = str(int(amount) if float(amount).is_integer() else amount)
+                words = r"غداء|الغداء" if meal == "lunch" else r"عشاء|العشاء"
+                for m in re.finditer(rf"{words}|{meal}", p.text, re.I):
+                    window = p.text[max(0, m.start() - 80) : m.end() + 80]
+                    if re.search(rf"{re.escape(am)}\s*ريال|SAR\s*{re.escape(am)}\b|\b{re.escape(am)}\s*SAR", window):
+                        rep.f("meal price", f"{path}: {meal} price shown near {window.strip()[:70]!r}")
         elif lp == "/policies/" and guests_sec is not None:
             loc = "en" if is_en(path) else "ar"
             for line in policies_fee_lines[loc]:

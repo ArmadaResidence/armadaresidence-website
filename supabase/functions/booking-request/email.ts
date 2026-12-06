@@ -35,7 +35,11 @@ export interface BookingMail {
   check_out: string;
   nights: number;
   adults: number;
-  children: number;
+  /** NULL when the guest was not asked (room only in the step form, 6 Dec 2026) — staff see «—», never 0 */
+  children: number | null;
+  /** the meal plan (6 Dec 2026): its code and, when the booking carries them, its names as the guest saw them */
+  mealPlan?: string | null;
+  mealPlanName?: { ar: string | null; en: string | null } | null;
   /** extra beds requested (0–2) and the fee per bed per night at request time (pricing.json) */
   extraBeds: number;
   extraBedFee: number;
@@ -76,6 +80,12 @@ export interface Quote {
   room_total: number;
   breakfast: 'with' | 'without';
   breakfast_total: number;
+  /** the meal plan (6 Dec 2026, internal.price_stay): its code, names and every meal's line; absent on older quotes */
+  meal_plan?: string | null;
+  meal_plan_name_ar?: string | null;
+  meal_plan_name_en?: string | null;
+  meals?: { lines?: { meal: string; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
+  meals_total?: number | null;
   extra_beds: number;
   extra_bed_fee: number;
   extra_beds_total: number;
@@ -168,7 +178,19 @@ function roomName(c: Content, slug: string, branch: string, L: Locale, stored?: 
   const r = slug ? c.rooms.find((x: { slug: string; branch: string }) => x.slug === slug && x.branch === branch) : null;
   return r ? r[`name_${L}`] : c.labels[L].any_room;
 }
-function guestsLine(c: Content, adults: number, children: number, L: Locale): string {
+/** The meal plan of a booking in a language (6 Dec 2026): the names the quote carries, else the booking's, else the form's
+ *  label for the code; an older booking without a plan reads its breakfast choice. */
+function planText(c: Content, d: BookingMail, L: Locale): string {
+  const lab = c.labels[L];
+  const q = (d as Partial<ConfirmedMail>).quote ?? null;
+  const code = q?.meal_plan ?? d.mealPlan ?? (d.breakfast === 'with' ? 'bed_and_breakfast' : 'room_only');
+  const named = (q ? q[`meal_plan_name_${L}`] : null) ?? d.mealPlanName?.[L] ?? lab.meal_plans?.[code];
+  return named || (d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without);
+}
+const planLabel = (c: Content, L: Locale): string => c.labels[L].meal_plan ?? c.labels[L].breakfast;
+const childrenText = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : String(n));
+
+function guestsLine(c: Content, adults: number, children: number | null, L: Locale): string {
   const P = c.labels[L].plural;
   return children ? `${pluralForm(P.adults, adults)} · ${pluralForm(P.children, children)}` : pluralForm(P.adults, adults);
 }
@@ -433,7 +455,7 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
   const M = c.email.ar;
   const b = branchOf(c, d.branch);
   const tagBg = BRANCH_TAG[d.branch] ?? NAVY;
-  const breakfast = d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without;
+  const breakfast = planText(c, d, L);
   const rows: KvRow[] = [
     [M.ref, d.ref],
     [lab.branch, b.name_ar],
@@ -441,10 +463,10 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
     [lab.check_out, d.check_out],
     [lab.nights, pluralForm(lab.plural.nights, d.nights)],
     [lab.adults, String(d.adults)],
-    [lab.children, String(d.children)],
+    [lab.children, childrenText(d.children)],
     [plainLabel(lab.room_type), roomName(c, d.room, d.branch, 'ar', d.roomName)],
     ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
-    [lab.breakfast, breakfast],
+    [planLabel(c, L), breakfast],
     ...offerRows(c, d, 'ar'),
     [lab.full_name, d.name],
     [lab.phone, d.phone],
@@ -500,7 +522,7 @@ export function bookingConfirmation(c: Content, d: BookingMail): Mail {
   const block = (L: Locale) => {
     const lab = c.labels[L];
     const M = c.email[L];
-    const breakfast = d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without;
+    const breakfast = planText(c, d, L);
     const rows: [string, string][] = [
       [lab.branch, b[`name_${L}`]],
       [lab.check_in, d.check_in],
@@ -509,7 +531,7 @@ export function bookingConfirmation(c: Content, d: BookingMail): Mail {
       [M.guests, guestsLine(c, d.adults, d.children, L)],
       [plainLabel(lab.room_type), roomName(c, d.room, d.branch, L, d.roomName)],
       ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
-      [lab.breakfast, breakfast],
+      [planLabel(c, L), breakfast],
       ...offerRows(c, d, L),
     ];
     // the fee line from the request's own fee (its snapshot of Settings), through the riyal formatter (2 Nov 2026)
@@ -739,8 +761,12 @@ function priceRows(c: Content, q: Quote, L: Locale): [string, string, string][] 
   const labelOf = (n: Quote['nights'][number]) => (L === 'en' ? n.label_en : n.label) || '';
   if (!uniform) for (const n of q.nights) rows.push([longDate(c, n.night, L), labelOf(n) ? `${sar(Number(n.price), L)} — ${labelOf(n)}` : sar(Number(n.price), L), 'pn']);
   // with an offer line, breakfast and extra beds share one line on paper (the 30-night internal email stays one page)
-  const sub = q.offer && Number(q.discount) > 0 && q.breakfast === 'with' && q.extra_beds > 0 ? 'half' : 'wide';
-  if (q.breakfast === 'with') rows.push([Q.breakfast_line, sar(q.breakfast_total, L), sub]);
+  // the meal plan (6 Dec 2026): one line per meal of the plan (its discount already in each line); an older quote its breakfast
+  const meals = (q.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
+  const extraLines = (meals.length || (q.breakfast === 'with' ? 1 : 0)) + (q.extra_beds > 0 ? 1 : 0);
+  const sub = extraLines > 2 || (q.offer && Number(q.discount) > 0 && extraLines > 1) ? 'half' : 'wide';
+  if (meals.length) for (const m of meals) rows.push([lab.meal_names?.[m.meal] ?? m.meal, sar(Number(m.total), L), sub]);
+  else if (q.breakfast === 'with') rows.push([Q.breakfast_line, sar(q.breakfast_total, L), sub]);
   if (q.extra_beds > 0) rows.push([fill(Q.extra_beds_line, { beds: String(q.extra_beds) }), sar(q.extra_beds_total, L), sub]);
   // an offer (2 Nov 2026): the total before it, the offer's name, its discount, then the total the guest pays
   // (one line: the internal email of a 30-night stay still prints on one A4 page; total + discount = the total before it)
@@ -758,7 +784,7 @@ export function bookingConfirmed(c: Content, d: ConfirmedMail): Mail {
   const block = (L: Locale) => {
     const lab = c.labels[L];
     const M = c.email[L];
-    const breakfast = d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without;
+    const breakfast = planText(c, d, L);
     const rows: [string, string][] = [
       [lab.branch, b[`name_${L}`]],
       [plainLabel(lab.room_type), roomName(c, d.room, d.branch, L, d.roomName)],
@@ -767,7 +793,7 @@ export function bookingConfirmed(c: Content, d: ConfirmedMail): Mail {
       [lab.nights, pluralForm(lab.plural.nights, d.nights)],
       [M.guests, guestsLine(c, d.adults, d.children, L)],
       ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
-      [lab.breakfast, breakfast],
+      [planLabel(c, L), breakfast],
     ];
     const price = priceRows(c, d.quote, L);
     const waText = fill(c.wa_prefill[L].branch, { branch: b[`name_${L}`] });
@@ -846,7 +872,7 @@ export function confirmedNotification(c: Content, d: ConfirmedMail): Mail {
   const M = c.email.ar;
   const b = branchOf(c, d.branch);
   const tagBg = BRANCH_TAG[d.branch] ?? NAVY;
-  const breakfast = d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without;
+  const breakfast = planText(c, d, L);
   const by = d.confirmedBy ? fill(M.confirmed_by_staff, { name: d.confirmedBy }) : M.confirmed_by_website;
   const rows: KvRow[] = [
     [M.booking_ref_label, d.ref],
@@ -857,9 +883,9 @@ export function confirmedNotification(c: Content, d: ConfirmedMail): Mail {
     [lab.check_out, longDate(c, d.check_out, 'ar')],
     [lab.nights, pluralForm(lab.plural.nights, d.nights)],
     [lab.adults, String(d.adults)],
-    [lab.children, String(d.children)],
+    [lab.children, childrenText(d.children)],
     ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
-    [lab.breakfast, breakfast],
+    [planLabel(c, L), breakfast],
     [lab.full_name, d.name],
     [lab.phone, d.phone],
     [plainLabel(lab.email), d.email || '—'],

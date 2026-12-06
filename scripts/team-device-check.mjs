@@ -238,9 +238,9 @@ async function fill(page, lang) {
   await page.goto(`${url(lang, '/booking/')}?branch=airport-road&check_in=${CI_DATE}&check_out=${CO_DATE}`, { waitUntil: 'load' });
   await page.waitForSelector('form[data-booking-ready]', { timeout: 15000 });
   const form = page.locator('form[data-booking-form]').first();
+  await form.locator('label:has(input[name="meals"][value="none"])').click();
   await form.locator('input[name="name"]').fill('Team Check');
   await form.locator('[data-phone-input]').fill('512345678');
-  await form.locator('label:has(input[name="breakfast"][value="without"])').click();
   return form;
 }
 for (const lang of ['ar', 'en']) {

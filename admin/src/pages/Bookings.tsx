@@ -17,7 +17,7 @@ import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import type { Reservation, RoomType, StatusHistory, CalendarCell, WhatsAppMessage } from '../lib/api';
 import { useSession } from '../lib/session';
-import { BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
+import { childrenText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
 import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
@@ -149,7 +149,7 @@ export default function Bookings() {
     const cols = [
       { key: 'ref', label: 'رقم الحجز' }, { key: 'status_ar', label: 'الحالة' }, { key: 'branch_ar', label: 'الفرع' }, { key: 'room', label: 'نوع الغرفة' },
       { key: 'check_in', label: 'الوصول' }, { key: 'check_out', label: 'المغادرة' }, { key: 'nights', label: 'الليالي' }, { key: 'adults', label: 'البالغون' },
-      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'الإفطار' }, { key: 'guest_name', label: 'الاسم' },
+      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'guest_name', label: 'الاسم' },
       { key: 'phone', label: 'الجوال' }, { key: 'email', label: 'البريد' }, { key: 'total', label: 'الإجمالي' }, { key: 'needs_coordination', label: 'يحتاج تنسيق' },
       { key: 'fallback_ar', label: 'سبب الطلب' }, { key: 'booking_source_ar', label: 'مصدر الحجز' }, { key: 'created', label: 'وقت الطلب' }, { key: 'notes', label: 'ملاحظات الضيف' }, { key: 'internal_notes', label: 'ملاحظات داخلية' },
     ];
@@ -158,7 +158,9 @@ export default function Bookings() {
       status_ar: STATUS_LABELS[r.status],
       branch_ar: BRANCH_NAMES[r.branch] ?? r.branch,
       room: (r.room_name_ar ?? rtName(r.room_type_id)),
-      breakfast_ar: r.breakfast === 'with' ? 'مع الإفطار' : 'بدون إفطار',
+      breakfast_ar: mealPlanName(r),
+      children: childrenText(r.children),
+      meals_total: r.meals_total ?? '',
       needs_coordination: r.needs_coordination ? 'نعم' : '',
       fallback_ar: r.fallback_reason ? REASON_LABELS[r.fallback_reason] ?? r.fallback_reason : '',
       booking_source_ar: bookingSourceLabel(r.booking_source),
@@ -362,7 +364,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
     }
   }
   async function doSaveAges() {
-    if (ages.length !== r!.children || ages.some((a) => a === '')) return setError('اختر عمر كل طفل.');
+    if (ages.length !== (r!.children ?? 0) || ages.some((a) => a === '')) return setError('اختر عمر كل طفل.');
     setBusy(true);
     setError(null);
     try {
@@ -497,9 +499,9 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         <dt className="text-ink-muted">نوع الغرفة</dt><dd className="font-semibold">{(r.room_name_ar ?? rtName(r.room_type_id))}</dd>
         <dt className="text-ink-muted">الوصول</dt><dd className="font-semibold">{longDate(r.check_in)}</dd>
         <dt className="text-ink-muted">المغادرة</dt><dd className="font-semibold">{longDate(r.check_out)} · {nightsWord(r.nights)}</dd>
-        <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
+        <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
         <dt className="text-ink-muted">أسرّة إضافية</dt><dd className="font-semibold">{r.extra_beds}{r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}</dd>
-        <dt className="text-ink-muted">الإفطار</dt><dd className="font-semibold">{r.breakfast === 'with' ? 'مع الإفطار' : 'بدون إفطار'}</dd>
+        <dt className="text-ink-muted">خطة الوجبات</dt><dd className="font-semibold" data-meal-plan>{mealPlanName(r)}</dd>
         {r.offer && (<><dt className="text-ink-muted">العرض</dt><dd className="font-semibold" data-offer>{r.offer.title_ar}{r.discount_total ? ` · خصم ${sar(r.discount_total)}` : ''}</dd></>)}
         {r.promo_code && (<><dt className="text-ink-muted">كود العرض</dt><dd className="font-semibold latin" dir="ltr">{r.promo_code}</dd></>)}
         <dt className="text-ink-muted">الجوال</dt><dd className="font-semibold num"><a className="underline" href={`tel:${r.phone}`}>{r.phone}</a></dd>
@@ -569,7 +571,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
               {pricing?.nights && new Set(pricing.nights.map((n) => Number(n.price))).size > 1 && pricing.nights.map((n) => (
                 <tr key={n.night} className="text-ink-muted"><td className="ps-3">{longDate(n.night)}{n.label ? ` — ${n.label}` : ''}</td><td className="text-end">{sar(n.price)}</td></tr>
               ))}
-              {r.breakfast === 'with' && <tr><td>الإفطار</td><td className="text-end font-semibold">{sar(r.breakfast_total)}</td></tr>}
+              {mealLines(r).map((m) => <tr key={m.label} data-meal-line><td>{m.label}</td><td className="text-end font-semibold">{sar(m.total)}</td></tr>)}
               {r.extra_beds > 0 && <tr><td>الأسرّة الإضافية · {r.extra_beds}</td><td className="text-end font-semibold">{sar(r.extra_beds_total)}</td></tr>}
               {r.offer && Number(r.discount_total) > 0 && (
                 <>
@@ -585,7 +587,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
       )}
 
       <div className="flex flex-wrap gap-2 mb-1">
-        {editable && needsAgesNow(r) && <button type="button" className="btn btn-primary" onClick={() => { setAges(Array.from({ length: r.children }, () => '')); setError(null); setAgesOpen(true); }} data-action="set-ages">تسجيل أعمار الأطفال</button>}
+        {editable && needsAgesNow(r) && <button type="button" className="btn btn-primary" onClick={() => { setAges(Array.from({ length: r.children ?? 0 }, () => '')); setError(null); setAgesOpen(true); }} data-action="set-ages">تسجيل أعمار الأطفال</button>}
         {editable && r.status === 'request' && <button type="button" className={`btn ${needsAgesNow(r) ? 'btn-ghost' : 'btn-primary'}`} onClick={() => { setPickRt(r.room_type_id ?? ''); setNightIssues(null); setError(null); setConfirmOpen(true); }} data-action="confirm" data-tour="booking-confirm">تأكيد الحجز</button>}
         {editable && r.status !== 'cancelled' && !(pendingReq && !canCancel) && <button type="button" className={`btn ${canCancel ? 'btn-danger' : 'btn-ghost'}`} onClick={() => { setReason(''); setCancelNote(''); setError(null); setCancelOpen(true); }} data-action={canCancel ? 'cancel' : 'cancel-request'} data-tour="booking-cancel">{canCancel ? 'إلغاء الحجز' : 'طلب إلغاء'}</button>}
         <a className="btn btn-ghost" href={waTemplate()} target="_blank" rel="noopener">واتساب الضيف</a>
@@ -947,9 +949,9 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
         {row('الوصول', longDate(r.check_in))}
         {row('المغادرة', `${longDate(r.check_out)} · ${nightsWord(r.nights)}`)}
         {row('نوع الغرفة', room)}
-        {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : ''}`)}
+        {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}`)}
         {row('أسرّة إضافية', `${r.extra_beds}${r.extra_beds && r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}`)}
-        {row('الإفطار', r.breakfast === 'with' ? 'مع الإفطار' : 'بدون إفطار')}
+        {row('خطة الوجبات', mealPlanName(r))}
         {r.offer && row('العرض', r.offer.title_ar)}
         {r.promo_code && row('كود العرض', <span dir="ltr">{r.promo_code}</span>)}
         {row('يحتاج تنسيق', r.needs_coordination ? 'نعم — عدد الضيوف أكبر من سعة الغرفة والأسرّة الإضافية' : 'لا')}
@@ -972,7 +974,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
                     </td>
                   </tr>
                 )}
-                {r.breakfast === 'with' && <tr><td>الإفطار</td><td>{sar(r.breakfast_total)}</td></tr>}
+                {mealLines(r).map((m) => <tr key={m.label}><td>{m.label}</td><td>{sar(m.total)}</td></tr>)}
                 {r.extra_beds > 0 && <tr><td>الأسرّة الإضافية · {r.extra_beds}</td><td>{sar(r.extra_beds_total)}</td></tr>}
                 {r.offer && Number(r.discount_total) > 0 && (
                   <>

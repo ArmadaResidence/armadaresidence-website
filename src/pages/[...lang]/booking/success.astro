@@ -33,7 +33,7 @@ const clientData = {
   confirmed_title: L(locale, seo.pages['booking-success'] as Record<string, unknown>, 'title_confirmed'),
   quote: t.quote,
   success: { confirmed_heading: t.success.confirmed_heading, confirmed_body: t.success.confirmed_body, confirmed_steps: t.success.confirmed_steps, fallback_line: t.success.fallback_line, sold_out_race: t.success.sold_out_race, whatsapp_sent_request: t.success.whatsapp_sent_request, whatsapp_sent_confirmed: t.success.whatsapp_sent_confirmed, ref_label: t.success.ref_label, booking_ref_label: t.email.booking_ref_label },
-  labels: { nights: t.form.plural.nights, branch: t.form.branch, room: t.form.room_type, check_in: t.form.check_in, check_out: t.form.check_out },
+  labels: { nights: t.form.plural.nights, branch: t.form.branch, room: t.form.room_type, check_in: t.form.check_in, check_out: t.form.check_out, meal_plan: t.form.meal_plan, meal_names: t.form.meal_names, meal_plans: t.form.meal_plans },
   // «انضم إلى إياب» (9 Nov 2026): the club function, the consent version the card records, its messages
   invite: { clubEndpoint, anonKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? '', consentVersion: marketingConsent.version, consent: club.error_consent, network: club.error_network, sending: club.sending, button: club.invite.button },
 };
@@ -130,7 +130,7 @@ const clientData = {
   import { adUserDataGranted, type UserData } from '@lib/user-data';
   import { plural } from '../../../../supabase/functions/booking-request/rules.ts';
 
-  type Stash = { quote: Quote; room: string; branch: string; check_in: string; check_out: string; adults: number; children: number; breakfast: string; extra_beds: number };
+  type Stash = { quote: Quote; room: string; branch: string; check_in: string; check_out: string; adults: number; children: number | null; breakfast: string; meal_plan?: string; extra_beds: number };
 
   onPageLoad(() => {
     const root = document.querySelector<HTMLElement>('[data-success]');
@@ -202,6 +202,9 @@ const clientData = {
         dd(data.labels.room, stash.room);
         dd(data.labels.check_in, stash.check_in);
         dd(data.labels.check_out, stash.check_out);
+        // the meal plan (6 Dec 2026): the name the booking was priced with
+        const planName = (L === 'en' ? qu.meal_plan_name_en : qu.meal_plan_name_ar) || (qu.meal_plan ? data.labels.meal_plans[qu.meal_plan] : '');
+        if (planName) dd(data.labels.meal_plan, planName);
         const rows = el('[data-rows]')!;
         const tr = (k: string, v: string, bold = false) => {
           const r = document.createElement('tr');
@@ -219,7 +222,9 @@ const clientData = {
         const uniform = prices.every((p) => p === prices[0]);
         tr(Q.room_line.replace('{nights}', plural(data.labels.nights, qu.count)), uniform ? `${qu.count} × ${money(prices[0], L)} = ${money(qu.room_total ?? 0, L)}` : money(qu.room_total ?? 0, L));
         if (!uniform) for (const n of qu.nights) tr(n.night, money(Number(n.price), L));
-        if (qu.breakfast === 'with' && qu.breakfast_total !== null) tr(Q.breakfast_line, money(qu.breakfast_total, L));
+        const meals = (qu.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
+        if (meals.length) for (const m of meals) tr(data.labels.meal_names[m.meal] ?? m.meal, money(Number(m.total), L));
+        else if (qu.breakfast === 'with' && qu.breakfast_total !== null) tr(Q.breakfast_line, money(qu.breakfast_total, L));
         if (qu.extra_beds > 0) tr(Q.extra_beds_line.replace('{beds}', String(qu.extra_beds)), money(qu.extra_beds_total, L));
         // the offer the server applied (2 Nov 2026, «العروض»): its name and discount, then the total the guest pays
         if (qu.offer && Number(qu.discount) > 0) tr(Q.offer_line.replace('{title}', L === 'en' ? qu.offer.title_en : qu.offer.title_ar), `− ${money(Number(qu.discount), L)}`);

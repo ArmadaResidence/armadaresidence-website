@@ -9,6 +9,33 @@ export type Locale = 'ar' | 'en';
 export type Breakfast = 'with' | 'without';
 export const BREAKFAST: Breakfast[] = ['with', 'without'];
 
+/** Meal plans (Ahmed, 6 Dec 2026 — DECISIONS.md «2027 website rates, inventory, meal plans and short booking form»): the
+ *  codes of public.meal_plans, in the form's order. Names and prices live in the database (meal_plans, meal_prices). */
+export const MEAL_PLANS = ['room_only', 'bed_and_breakfast', 'half_board', 'full_board', 'lunch_only', 'dinner_only'] as const;
+export type MealPlan = (typeof MEAL_PLANS)[number];
+export type Meal = 'breakfast' | 'lunch' | 'dinner';
+/** The meals of each plan — the same lists as the database seed (fixed once created). */
+export const PLAN_MEALS: Record<MealPlan, Meal[]> = {
+  room_only: [],
+  bed_and_breakfast: ['breakfast'],
+  half_board: ['breakfast', 'dinner'],
+  full_board: ['breakfast', 'lunch', 'dinner'],
+  lunch_only: ['lunch'],
+  dinner_only: ['dinner'],
+};
+export const isMealPlan = (v: unknown): v is MealPlan => (MEAL_PLANS as readonly string[]).includes(String(v));
+/** The plan of a request: an explicit plan, else the former breakfast choice (an older page), else null. */
+export function resolveMealPlan(plan: unknown, breakfast: unknown): MealPlan | null {
+  const p = String(plan ?? '').trim();
+  if (p) return isMealPlan(p) ? p : null;
+  const b = String(breakfast ?? '').trim();
+  if (b === 'with') return 'bed_and_breakfast';
+  if (b === 'without') return 'room_only';
+  return null;
+}
+/** The breakfast column a plan stores (kept for every reader of reservations.breakfast). */
+export const planBreakfast = (plan: MealPlan): Breakfast => (PLAN_MEALS[plan].includes('breakfast') ? 'with' : 'without');
+
 export const ADULTS_MIN = 1;
 export const ADULTS_MAX = 20;
 export const CHILDREN_MIN = 0;
@@ -135,8 +162,11 @@ export interface BookingInput {
   adults: string | number;
   children?: string | number;
   extra_beds?: string | number;
+  /** the former breakfast choice (with / without) — still accepted from an older page; the step form sends meal_plan */
   breakfast?: string;
-  /** one age (0–17) per child — asked only when children > 0 and breakfast = with (Q2, 24 Oct 2026) */
+  /** the meal plan (6 Dec 2026): one of MEAL_PLANS */
+  meal_plan?: string;
+  /** one age (0–17) per child — asked only when children > 0 and the plan has meals (6 Dec 2026; breakfast before) */
   children_ages?: Array<string | number>;
   name: string;
   phone: string;
@@ -161,6 +191,7 @@ export type FieldError =
   | 'extra_beds'
   | 'children_ages'
   | 'breakfast'
+  | 'meal_plan'
   | 'name'
   | 'organisation'
   | 'phone'
@@ -185,14 +216,17 @@ export interface ValidBooking {
   check_out: string;
   nights: number;
   adults: number;
-  children: number;
+  /** NULL when the guest was not asked (room only in the step form — staff see «—», never 0) */
+  children: number | null;
   extra_beds: number;
   /** adults > capacity + extra beds requested — never blocks (23 Oct 2026); reception coordinates with the guest */
   needs_coordination: boolean;
   /** the capacity needs_coordination was measured against (the room's, or the branch's largest with «أي غرفة متاحة») */
   capacity: number;
+  /** derived from the plan: with when the plan includes breakfast */
   breakfast: Breakfast;
-  /** one age per child when breakfast = with and children > 0 (breakfast pricing only), else [] */
+  meal_plan: MealPlan;
+  /** one age per child when the plan has meals and children > 0 (meal pricing only), else [] */
   children_ages: number[];
   name: string;
   phone: string;
@@ -247,9 +281,11 @@ export function normalisePromo(raw: unknown): string | null {
   return PROMO_CODE.test(s) ? s : null;
 }
 
-/** Children's ages are needed only to price breakfast (Q2): children > 0 and breakfast = with. */
-export function needsChildAges(children: number, breakfast: string): boolean {
-  return children > 0 && breakfast === 'with';
+/** Children's ages are needed only to price meals (Q2; every meal since 6 Dec 2026): children > 0 and a plan with meals.
+ *  `plan` is a plan code or the former breakfast choice (with / without). */
+export function needsChildAges(children: number | null, plan: string): boolean {
+  const p = isMealPlan(plan) ? plan : resolveMealPlan('', plan);
+  return (children ?? 0) > 0 && p !== null && p !== 'room_only';
 }
 export const CHILD_AGE_MAX = 17;
 
@@ -274,9 +310,17 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
   else if (!errors.check_in && co <= ci) errors.check_out = 'dates';
 
   const adults = intIn(p.adults, ADULTS_MIN, ADULTS_MAX);
-  const children = String(p.children ?? '').trim() === '' ? 0 : intIn(p.children, CHILDREN_MIN, CHILDREN_MAX);
+  // the plan first (6 Dec 2026): room only asks no children — an absent field is stored NULL, never 0
+  const plan = resolveMealPlan(p.meal_plan, p.breakfast);
+  if (plan === null) {
+    const sent = String(p.meal_plan ?? '').trim() || String(p.breakfast ?? '').trim();
+    const field: 'meal_plan' | 'breakfast' = p.meal_plan !== undefined || p.breakfast === undefined ? 'meal_plan' : 'breakfast';
+    errors[field] = sent ? field : 'required';
+  }
+  const childrenBlank = String(p.children ?? '').trim() === '';
+  const children = childrenBlank ? (plan === 'room_only' ? null : 0) : intIn(p.children, CHILDREN_MIN, CHILDREN_MAX);
   if (adults === null) errors.adults = 'adults';
-  if (children === null) errors.children = 'children';
+  if (children === null && !childrenBlank) errors.children = 'children';
   // Extra beds (23 Oct 2026, rule change): the extra bed is a suggestion, never a requirement — party size never
   // blocks (only the technical bounds above). Still enforced: extra beds ≤ the room's extra_beds_max (with «أي غرفة
   // متاحة»: ≤ the highest extra_beds_max among the branch's bookable room types). Adults above capacity + extra beds
@@ -287,15 +331,12 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
   if (extraBeds === null || extraBeds > bedsAllowed) errors.extra_beds = 'extra_beds';
   const capacity = room ? room.capacity : branchMaxCapacity(ctx.rooms, branch);
 
-  const breakfast = String(p.breakfast ?? '');
-  if (!BREAKFAST.includes(breakfast as Breakfast)) errors.breakfast = breakfast ? 'breakfast' : 'required';
-
   // Children's ages (Q2): needed only to price breakfast. Required since 27 Nov 2026 (Ahmed — DECISIONS.md «Children's
   // ages required»): with children and breakfast, exactly one valid age (0–17) per child. None, fewer than the children or
   // an empty one → 'required'; more than the children or an invalid value → 'children_ages'. An older page that sends no
   // ages is refused (422 fields.children_ages) and nothing is stored, so no new request waits on reason needs_ages.
   let ages: number[] = [];
-  if (children !== null && needsChildAges(children, breakfast)) {
+  if (children !== null && plan !== null && needsChildAges(children, plan)) {
     const raw = Array.isArray(p.children_ages) ? p.children_ages : [];
     const given = raw.filter((a) => String(a ?? '').trim() !== '');
     if (raw.length > children) errors.children_ages = 'children_ages';
@@ -334,11 +375,12 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
       check_out: co,
       nights: nightsBetween(ci, co),
       adults: adults as number,
-      children: children as number,
+      children,
       extra_beds: extraBeds as number,
       needs_coordination: (adults as number) > capacity + (extraBeds as number),
       capacity,
-      breakfast: breakfast as Breakfast,
+      breakfast: planBreakfast(plan as MealPlan),
+      meal_plan: plan as MealPlan,
       children_ages: ages,
       name,
       phone: e164 as string,

@@ -28,6 +28,13 @@ export interface Quote {
   extra_beds_total: number;
   total: number | null;
   currency: 'SAR';
+  /** the meal plan (6 Dec 2026): its code, names and each meal's line (adults and children, the plan's discount inside) */
+  meal_plan?: string | null;
+  meal_plan_name_ar?: string | null;
+  meal_plan_name_en?: string | null;
+  plan_ok?: boolean;
+  meals?: { lines?: { meal: string; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
+  meals_total?: number | null;
   /** the total before the offer and its discount (2 Nov 2026, «العروض» — the server applies at most one offer) */
   base_total?: number | null;
   discount?: number;
@@ -63,7 +70,8 @@ export interface QuoteParams {
   children: number;
   children_ages: number[] | null;
   extra_beds: number;
-  breakfast: 'with' | 'without' | '';
+  /** the meal plan code (6 Dec 2026) — or the former with / without; '' = room only */
+  breakfast: string;
   /** upper case, '' = none */
   promo_code?: string;
 }
@@ -102,6 +110,44 @@ export async function quoteStay(s: Supa, p: QuoteParams, signal?: AbortSignal): 
         p_breakfast: p.breakfast || 'without',
         ...(p.promo_code ? { p_promo_code: p.promo_code } : {}),
       },
+      signal,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** One plan of public.meal_plans_quote (6 Dec 2026): priced for the party when the branch shows prices. */
+export interface MealPlanPrice {
+  plan: string;
+  name_ar: string;
+  name_en: string;
+  meals: string[];
+  ok: boolean;
+  reason?: 'off' | 'unpriced' | 'unknown' | null;
+  unpriced?: string[];
+  needs_ages?: boolean;
+  discount_pct?: number | null;
+  meals_total?: number | null;
+  per_night?: number | null;
+}
+export interface MealPlansResult {
+  ok: boolean;
+  prices?: boolean;
+  plans?: MealPlanPrice[];
+}
+/** The plans a branch offers for a stay, priced for the party; null when the service cannot be reached. */
+export async function mealPlansQuote(
+  s: Supa,
+  p: { branch: string; check_in: string; check_out: string; adults: number; children: number; children_ages: number[] | null },
+  signal?: AbortSignal,
+): Promise<MealPlansResult | null> {
+  if (!s.url || !s.key) return null;
+  try {
+    return await rpc<MealPlansResult>(
+      s,
+      'meal_plans_quote',
+      { p_branch: p.branch, p_check_in: p.check_in, p_check_out: p.check_out, p_adults: p.adults, p_children: p.children, p_children_ages: p.children_ages },
       signal,
     );
   } catch {

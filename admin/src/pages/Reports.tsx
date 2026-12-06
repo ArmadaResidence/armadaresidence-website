@@ -241,6 +241,15 @@ function Performance({ s, money, first, hasCmp }: { s: Sect<m.Performance>; mone
               ]) }}
               foot={[['الإجمالي', d!.total.nights, m.pctText(d!.total.pct), ...rowMoney(d!.total)]]} />
           </section>
+          {/* 6 Dec 2026: the meals revenue apart from the rooms (the room revenue above stays rooms only) */}
+          {money && d!.meals && d!.meals.revenue !== undefined && (
+            <section className="card p-4" aria-labelledby="perf-meals-h" data-perf-meals>
+              <div className="flex items-start gap-2 mb-3"><h3 id="perf-meals-h" className="font-bold">إيراد الوجبات</h3><HowTip text="إجمالي الوجبات في الحجوزات المؤكدة موزّعًا على ليالي الإقامة في الفترة، منفصلًا عن إيراد الغرف." /></div>
+              <DataTable caption="إيراد الوجبات حسب الخطة"
+                data={{ head: ['الخطة', 'الحجوزات', 'الإيراد'], rows: d!.meals.by_plan.map((x) => [x.name_ar ?? x.plan, x.bookings, x.revenue === undefined ? '—' : sar(x.revenue)]) }}
+                foot={[['الإجمالي', d!.meals.by_plan.reduce((a, x) => a + x.bookings, 0), sar(d!.meals.revenue ?? 0)]]} />
+            </section>
+          )}
         </>
       )}
     </section>

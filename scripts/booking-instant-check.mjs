@@ -73,6 +73,21 @@ const check = (ok, label, detail = '') => {
   check(okd.ok && okd.data.children_ages.join() === '5,11', 'rules: the ages are kept as numbers', JSON.stringify(okd.ok ? okd.data.children_ages : okd.errors));
   const nod = validateBooking({ ...good, children: '2', breakfast: 'without', children_ages: ['5', '11'] }, ctx);
   check(nod.ok && nod.data.children_ages.length === 0, 'rules: without breakfast the ages are dropped');
+  // meal plans (6 Dec 2026): the step form sends meal_plan; room only asks no children (stored NULL); every meal plan
+  // needs one age per child; an unknown plan or none at all is the meal_plan field's error
+  const plan = (p) => validateBooking({ ...good, breakfast: undefined, ...p }, ctx);
+  const ro = plan({ meal_plan: 'room_only', children: '' });
+  check(ro.ok && ro.data.children === null && ro.data.meal_plan === 'room_only' && ro.data.breakfast === 'without', 'rules: room only without children → children NULL', JSON.stringify(ro.ok ? ro.data : ro.errors));
+  const fb = plan({ meal_plan: 'full_board', children: '2' });
+  check(!fb.ok && fb.errors.children_ages === 'required', 'rules: full board + 2 children + no ages → required');
+  const fb2 = plan({ meal_plan: 'full_board', children: '2', children_ages: ['3', '14'] });
+  check(fb2.ok && fb2.data.breakfast === 'with' && fb2.data.children === 2, 'rules: full board with both ages → ok, breakfast with');
+  const lo = plan({ meal_plan: 'lunch_only', children: '1', children_ages: ['8'] });
+  check(lo.ok && lo.data.breakfast === 'without', 'rules: lunch only → no breakfast column');
+  const bad = plan({ meal_plan: 'brunch' });
+  check(!bad.ok && bad.errors.meal_plan === 'meal_plan', 'rules: an unknown plan → meal_plan');
+  const none = plan({ meal_plan: '' });
+  check(!none.ok && none.errors.meal_plan === 'required', 'rules: no plan and no breakfast → meal_plan required');
 }
 
 /** quote_stay answer for the stub, from the request body (prices like the seed: king 185, two-bedroom 240). */
@@ -82,8 +97,10 @@ function quoteFor(args, mode) {
   const nights = Array.from({ length: n }, (_, i) => ({ night: addDays(args.p_check_in, i), price: nightly, label: null }));
   const kids = args.p_children || 0;
   const ages = args.p_children_ages;
-  const needsAges = args.p_breakfast === 'with' && kids > 0 && !(Array.isArray(ages) && ages.length === kids);
-  const bf = args.p_breakfast === 'with' && !needsAges ? (args.p_adults * 20 + (ages || []).reduce((s, a) => s + (a <= 5 ? 0 : a <= 12 ? 10 : 20), 0)) * n : args.p_breakfast === 'with' ? null : 0;
+  // the meal plan (6 Dec 2026): the form sends a plan code; an older page with / without — breakfast plans price breakfast
+  const hasBf = ['with', 'bed_and_breakfast', 'half_board', 'full_board'].includes(args.p_breakfast);
+  const needsAges = hasBf && kids > 0 && !(Array.isArray(ages) && ages.length === kids);
+  const bf = hasBf && !needsAges ? (args.p_adults * 20 + (ages || []).reduce((s, a) => s + (a <= 5 ? 0 : a <= 12 ? 10 : 20), 0)) * n : hasBf ? null : 0;
   const beds = (args.p_extra_beds || 0) * 50 * n;
   const room_total = nightly * n;
   let total = bf === null ? null : room_total + bf + beds;
@@ -98,7 +115,7 @@ function quoteFor(args, mode) {
     instant: mode.prices !== false && !reason && !needsAges,
     reason: mode.prices === false ? 'instant_off' : reason,
     room: { slug: args.p_room, name_ar: 'x', name_en: 'x' },
-    ...(mode.prices !== false ? { quote: { nights, count: n, room_total, breakfast: args.p_breakfast || 'without', breakfast_total: bf, needs_ages: needsAges, breakfast_adult: 20, extra_beds: args.p_extra_beds || 0, extra_bed_fee: 50, extra_beds_total: beds, total, currency: 'SAR', base_total, discount: offer ? offer.discount : 0, offer } } : {}),
+    ...(mode.prices !== false ? { quote: { nights, count: n, room_total, breakfast: hasBf ? 'with' : 'without', meal_plan: hasBf ? 'bed_and_breakfast' : 'room_only', meals: { lines: hasBf ? [{ meal: 'breakfast', total: bf }] : [] }, meals_total: bf, breakfast_total: bf, needs_ages: needsAges, breakfast_adult: 20, extra_beds: args.p_extra_beds || 0, extra_bed_fee: 50, extra_beds_total: beds, total, currency: 'SAR', base_total, discount: offer ? offer.discount : 0, offer } } : {}),
   };
 }
 
@@ -121,6 +138,14 @@ async function run(width, lang) {
     const args = route.request().postDataJSON();
     rpcCalls.push(args);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoteFor(args, mode)) });
+  });
+  // the plan cards (6 Dec 2026): meal_plans_quote answered here — breakfast 20, lunch 55, dinner 60 per adult per night
+  await ctx.route(/\/rest\/v1\/rpc\/meal_plans_quote/, async (route) => {
+    const a = route.request().postDataJSON();
+    const per = (m) => m.reduce((s, x) => s + (x === 'breakfast' ? 20 : x === 'lunch' ? 55 : 60), 0) * (a.p_adults || 1);
+    const P = { room_only: [], bed_and_breakfast: ['breakfast'], half_board: ['breakfast', 'dinner'], full_board: ['breakfast', 'lunch', 'dinner'], lunch_only: ['lunch'], dinner_only: ['dinner'] };
+    const plans = Object.entries(P).map(([plan, meals], i) => ({ plan, name_ar: plan, name_en: plan, meals, ok: true, sort: i, per_night: per(meals) }));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, prices: true, plans, child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] }) });
   });
   await ctx.route(/\/rest\/v1\/rpc\/room_from_prices/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ branch: 'airport-road', room_slug: 'king-room', from_price: 185 }]) }),
@@ -247,7 +272,13 @@ async function run(width, lang) {
   check(rpcCalls.every((c) => c.p_room), `${tag} quote: no quote without a room type`, JSON.stringify(rpcCalls.map((c) => c.p_room)));
   rpcCalls.length = 0;
   await form.locator('select[name="room"]').selectOption('king-room');
-  const breakfast = (f, v) => f.locator(`label:has(input[name="breakfast"][value="${v}"])`).click();
+  // the step form (6 Dec 2026): without = «بدون وجبات»; with = «مع وجبات» → «شامل الإفطار» (its card enabled by its price)
+  const breakfast = async (f, v) => {
+    if (v === 'without') return f.locator('label:has(input[name="meals"][value="none"])').click();
+    await f.locator('label:has(input[name="meals"][value="with"])').click();
+    await f.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+    await f.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
+  };
   await breakfast(form, 'without');
   await page.waitForFunction(() => document.querySelector('[data-quote-table]:not(.hidden)'), null, { timeout: 8000 });
   const money = (n) => (L === 'ar' ? `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'ريالات' : n % 100 === 0 || (n % 100 <= 2 && n > 100) ? 'ريال' : 'ريالًا'}` : `SAR ${n}`);
@@ -257,9 +288,9 @@ async function run(width, lang) {
   check((await form.locator('[data-submit-label]').textContent()) === S.quote.submit_instant, `${tag} quote: submit label «أكّد الحجز»`);
   check(await form.locator('[data-quote-pay]').isVisible(), `${tag} quote: pay-at-hotel note`);
   // breakfast with a child → ages asked, no total until set
+  await breakfast(form, 'with');
   await form.locator('input[name="children"]').fill('1');
   await form.locator('input[name="children"]').dispatchEvent('blur');
-  await breakfast(form, 'with');
   await page.waitForTimeout(600);
   check(await form.locator('[data-ages]').isVisible(), `${tag} ages: asked with children + breakfast`);
   check((await form.locator('[data-ages] select').count()) === 1, `${tag} ages: one select per child`);
@@ -274,8 +305,8 @@ async function run(width, lang) {
   check(rpcCalls.at(-1)?.p_children_ages?.[0] === 8, `${tag} ages: sent to quote_stay`);
   // back to a simple instant stay
   await breakfast(form, 'without');
-  await form.locator('input[name="children"]').fill('0');
-  await form.locator('input[name="children"]').dispatchEvent('blur');
+  // «بدون وجبات» clears the plan, the children and their ages (6 Dec 2026)
+  check(await form.locator('[data-stepper="children"]').isHidden(), `${tag} meals: no children asked without meals`);
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
   check(await form.locator('[data-ages]').isHidden(), `${tag} ages: hidden again without breakfast`);
   // extra bed → request with the reason
@@ -473,7 +504,7 @@ async function run(width, lang) {
     await p2.waitForSelector('form[data-booking-ready]', { timeout: 10000 });
     const f3 = p2.locator('form[data-booking-form]:visible').first();
     await pickRange(p2, f3, CI, CO);
-    await f3.locator('label:has(input[name="breakfast"][value="without"])').click();
+    await f3.locator('label:has(input[name="meals"][value="none"])').click();
     await p2.waitForFunction((t) => [...document.querySelectorAll('[data-quote-badge]')].some((b) => !b.classList.contains('hidden') && b.textContent === t), S2.quote.instant_badge, { timeout: 8000 });
     await f3.locator('input[name="name"]').fill('تجربة النظام');
     await f3.locator('[data-phone-input]').fill('0500000000');
@@ -497,7 +528,7 @@ async function run(width, lang) {
     const f4 = p2.locator('form[data-booking-form]').first();
     mode.reason = 'sold_out';
     await pickRange(p2, f4, CI, CO);
-    await f4.locator('label:has(input[name="breakfast"][value="without"])').click();
+    await f4.locator('label:has(input[name="meals"][value="none"])').click();
     await p2.waitForFunction((t) => document.querySelector('[data-quote-badge]')?.textContent?.includes(t), S.quote.reasons.sold_out, { timeout: 8000 });
     let na = await p2.evaluate(() => (window.dataLayer || []).filter((e) => e.event === 'no_availability'));
     check(na.length === 1 && na[0].property === 'airport-road' && na[0].room_type === 'king-room' && na[0].check_in === CI && na[0].nights === 2 && na[0].utm_source === 'meta' && na[0].utm_campaign === 'dec26_bookings_airport', `${tag} no_availability: the room type sold out → one event`, JSON.stringify(na));
@@ -522,9 +553,11 @@ async function run(width, lang) {
     await p3.waitForSelector('form[data-booking-ready]');
     const f5 = p3.locator('form[data-booking-form]').first();
     await pickRange(p3, f5, CI, CO);
+    await f5.locator('label:has(input[name="meals"][value="with"])').click();
+    await f5.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+    await f5.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
     await f5.locator('input[name="children"]').fill('2');
     await f5.locator('input[name="children"]').dispatchEvent('blur');
-    await f5.locator('label:has(input[name="breakfast"][value="with"])').click();
     await f5.locator('input[name="name"]').fill('تجربة النظام');
     await f5.locator('[data-phone-input]').fill('0500000000');
     await p3.waitForFunction(() => document.querySelectorAll('form[data-booking-form] [data-ages] select').length === 2, null, { timeout: 8000 });

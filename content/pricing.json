@@ -35,6 +35,7 @@
     "site_line_ar": "الإفطار: اختياري تختاره عند الحجز",
     "site_line_en": "Breakfast: optional, chosen when you book"
   },
+  "meal_plans": {"_note": "The seed / fallback of the dashboard «الوجبات والخطط» (Ahmed, 6 Dec 2026 — DECISIONS.md 2026-12-06): prices per guest per night, VAT-inclusive, per branch and meal with «يسري من»; children by age tier (pct of the adult price) for every meal. The database (meal_prices, meal_plans, settings → meal_child_tiers) is the truth; nothing here is rendered.", "prices": [{"meal": "breakfast", "from": "2026-01-01", "price": 20}, {"meal": "breakfast", "from": "2027-01-01", "price": 25}, {"meal": "lunch", "from": "2027-01-01", "price": 55}, {"meal": "dinner", "from": "2027-01-01", "price": 60}], "child_tiers": [{"max_age": 6, "pct": 0}, {"max_age": 12, "pct": 50}], "plans": [{"code": "room_only", "meals": []}, {"code": "bed_and_breakfast", "meals": ["breakfast"]}, {"code": "half_board", "meals": ["breakfast", "dinner"]}, {"code": "full_board", "meals": ["breakfast", "lunch", "dinner"]}, {"code": "lunch_only", "meals": ["lunch"]}, {"code": "dinner_only", "meals": ["dinner"]}], "verified": true},
   "extra_bed_per_night": 50,
   "extra_bed_note": "Confirmed by Ahmed 23 Oct 2026: SAR 50 per extra bed per night, covering whoever sleeps on it; room types allow 0–2 (rooms.json → extra_beds_max). The extra-person fee (25/night) and its children ladder are abolished.",
   "reduction_per_guest_below_included": 20,

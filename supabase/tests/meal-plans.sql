@@ -205,7 +205,8 @@ select pg_temp._check('H6 the admin schedules a lunch price: a new row, one audi
 select pg_temp._save('h7', public.meal_price_set('airport-road', 'lunch', pg_temp._d(400), 59));
 select pg_temp._check('H7 the same day again: that future row''s price changes, the previous one returned', (pg_temp._j('h7') ->> 'previous')::numeric = 58
   and internal.meal_price('airport-road', 'lunch', pg_temp._d(400)) = 59);
-select pg_temp._check('H8 a future price can be removed («تراجع»)', (public.meal_price_delete((pg_temp._j('h6') ->> 'id')::uuid) ->> 'ok')::boolean
+select pg_temp._save('h8', public.meal_price_delete((pg_temp._j('h6') ->> 'id')::uuid));
+select pg_temp._check('H8 a future price can be removed («تراجع»)', (pg_temp._j('h8') ->> 'ok')::boolean
   and internal.meal_price('airport-road', 'lunch', pg_temp._d(400)) = 55);
 select pg_temp._save('h9', public.meal_plan_save('half_board', 'نصف إقامة', 'Half board', 5, 2, '{"airport-road": true, "shafa-road": false}'));
 select pg_temp._check('H9 meal_plan_save: names, discount, a branch off; the previous plan returned',
@@ -215,7 +216,8 @@ select pg_temp._check('H9 meal_plan_save: names, discount, a branch off; the pre
 select pg_temp._as('shafa');
 select pg_temp._fails('H10 a one-branch user cannot switch the other branch', $$select public.meal_plan_save('half_board', 'نصف إقامة', 'Half board', 5, 2, '{"airport-road": false, "shafa-road": false}')$$, '42501');
 select pg_temp._as('admin');
-select pg_temp._check('H11 the child tiers through the settings check', (public.set_setting('meal_child_tiers', '[{"max_age": 5, "pct": 0}, {"max_age": 11, "pct": 40}]') ->> 'ok')::boolean
+select pg_temp._save('h11', public.set_setting('meal_child_tiers', '[{"max_age": 5, "pct": 0}, {"max_age": 11, "pct": 40}]'));
+select pg_temp._check('H11 the child tiers through the settings check', (pg_temp._j('h11') ->> 'ok')::boolean
   and internal.meal_child_price(100, 9, internal.meal_child_tiers()) = 40);
 select pg_temp._fails('H12 malformed tiers are refused', $$select public.set_setting('meal_child_tiers', '[{"max_age": 12, "pct": 50}, {"max_age": 6, "pct": 0}]')$$, 'settings.meal_child_tiers');
 select pg_temp._root();

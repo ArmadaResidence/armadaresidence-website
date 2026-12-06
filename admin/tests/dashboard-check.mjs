@@ -1377,7 +1377,7 @@ try {
     await page.fill('#bed', String.fromCharCode(0x0665, 0x0660)); // ٥٠
     await page.waitForTimeout(100);
     check(!(await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })), `settings @${vp.width}: Arabic-Indic «٥٠» counted as a change`);
-    await page.click('[data-scope="breakfast"] button:has-text("+ شريحة")');
+    await page.click('[data-scope="meal-tiers"] button:has-text("+ شريحة")');
     await page.waitForTimeout(100);
     check(await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }), `settings @${vp.width}: an added child tier is not a change`);
     if (openSel) await page.click(openSel); // phones: the drawer first (3 Nov 2026)

@@ -80,6 +80,8 @@ interface Payload {
   extra_beds?: string | number;
   room?: string;
   breakfast?: string;
+  /** the meal plan (6 Dec 2026, rules.ts → MEAL_PLANS); an older page sends breakfast instead */
+  meal_plan?: string;
   name: string;
   phone: string;
   country?: string;
@@ -475,13 +477,16 @@ interface Row {
   check_out: string;
   nights: number;
   adults: number;
-  children: number;
+  /** NULL when the guest was not asked (room only, 6 Dec 2026) */
+  children: number | null;
   childrenAges: number[];
   extraBeds: number;
   needsCoordination: boolean;
   capacity: number;
   room: string;
   breakfast: 'with' | 'without' | null;
+  /** the meal plan code (bookings only, 6 Dec 2026) */
+  mealPlan?: string | null;
   name: string;
   phone: string;
   email: string;
@@ -559,6 +564,7 @@ function validate(p: Payload, test = false, live: LiveRoom[] | null = null, inte
         children_ages: Array.isArray(p.children_ages) ? p.children_ages : undefined,
         extra_beds: p.extra_beds,
         breakfast: p.breakfast,
+        meal_plan: p.meal_plan,
         name: p.name,
         phone: p.phone,
         country: p.country,
@@ -580,7 +586,7 @@ function validate(p: Payload, test = false, live: LiveRoom[] | null = null, inte
     const d: ValidBooking = r.data;
     return {
       ok: true,
-      row: { locale, requestType, branch: d.branch, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, childrenAges: d.children_ages, extraBeds: d.extra_beds, needsCoordination: d.needs_coordination, capacity: d.capacity, room: d.room, breakfast: d.breakfast, name: d.name, phone: d.phone, email: d.email, notes: d.notes, page, organisation: '', roomsRequested: null, meals: '', promoCode: d.promo_code,
+      row: { locale, requestType, branch: d.branch, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, childrenAges: d.children_ages, extraBeds: d.extra_beds, needsCoordination: d.needs_coordination, capacity: d.capacity, room: d.room, breakfast: d.breakfast, mealPlan: d.meal_plan, name: d.name, phone: d.phone, email: d.email, notes: d.notes, page, organisation: '', roomsRequested: null, meals: '', promoCode: d.promo_code,
         // an internal device (a valid team token, 11 Nov 2026): never a marketing consent — staff do not consent for a guest
         marketingConsent: !internal && (p.marketing_consent === true || p.marketing_consent === 'true' || p.marketing_consent === 'yes'),
         consentVersion: String(p.consent_version ?? ''),
@@ -673,7 +679,7 @@ async function storePartner(ref: string, d: Row, test: boolean): Promise<boolean
 
 /** What public.submit_booking answers (phase 2a). */
 interface Outcome {
-  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site';
+  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site' | 'meal_plan';
   id?: string;
   ref?: string;
   reason?: string | null;
@@ -706,6 +712,7 @@ async function submitBooking(ref: string, d: Row, ua: string, quoted: string | n
           children_ages: d.childrenAges,
           extra_beds: d.extraBeds,
           breakfast: d.breakfast,
+          meal_plan: d.mealPlan ?? null,
           needs_coordination: d.needsCoordination,
           capacity: d.capacity,
           name: d.name,
@@ -734,6 +741,8 @@ async function submitBooking(ref: string, d: Row, ua: string, quoted: string | n
       if (promo) return { status: 'promo_invalid', promo: { code: d.promoCode, status: promo[1] === 'format' ? 'format' : promo[1] } };
       // a branch or room type hidden from the site («المحتوى والظهور», 3 Nov 2026): nothing stored, no email
       if (/"message"\s*:\s*"not_on_site"/.test(text)) return { status: 'not_on_site' };
+      // a meal plan not offered at the branch for every night of the stay (6 Dec 2026): nothing stored
+      if (/"message"\s*:\s*"meal_plan"/.test(text)) return { status: 'meal_plan' };
       console.error('submit_booking failed', ref, res.status, text);
       return null;
     }
@@ -898,6 +907,9 @@ Deno.serve(async (req) => {
     if (outcome?.status === 'not_on_site') {
       return json(req, 422, { ok: false, error: 'not on the site', fields: d.room ? { room: 'not_on_site' } : { branch: 'not_on_site' } });
     }
+    if (outcome?.status === 'meal_plan') {
+      return json(req, 422, { ok: false, error: 'meal plan not offered', fields: { meal_plan: 'meal_plan' } });
+    }
     if (outcome?.status === 'promo_invalid') {
       return json(req, 422, { ok: false, error: 'invalid promo code', fields: { promo_code: outcome.promo?.status ?? 'unknown' } });
     }
@@ -921,7 +933,7 @@ Deno.serve(async (req) => {
     notification = partnerNotification(content, pm);
     confirmation = partnerConfirmation(content, pm);
   } else {
-    const bm = { ref, locale: d.locale, branch: d.branch, room: d.room, roomName, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, extraBeds: d.extraBeds, extraBedFee: Number(outcome?.quote?.extra_bed_fee ?? content.extra_bed_fee), needsCoordination: d.needsCoordination, capacity: d.capacity, breakfast: d.breakfast as 'with' | 'without', name: d.name, phone: d.phone, email: d.email, notes: d.notes, receivedAt, offer: outcome?.quote?.offer ?? null, promoCode: d.promoCode, eyabInvite: invite?.links ?? null };
+    const bm = { ref, locale: d.locale, branch: d.branch, room: d.room, roomName, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, extraBeds: d.extraBeds, extraBedFee: Number(outcome?.quote?.extra_bed_fee ?? content.extra_bed_fee), needsCoordination: d.needsCoordination, capacity: d.capacity, breakfast: d.breakfast as 'with' | 'without', mealPlan: outcome?.quote?.meal_plan ?? d.mealPlan ?? null, mealPlanName: outcome?.quote ? { ar: outcome.quote.meal_plan_name_ar ?? null, en: outcome.quote.meal_plan_name_en ?? null } : null, name: d.name, phone: d.phone, email: d.email, notes: d.notes, receivedAt, offer: outcome?.quote?.offer ?? null, promoCode: d.promoCode, eyabInvite: invite?.links ?? null };
     if (confirmed && outcome?.quote) {
       const cm = { ...bm, quote: outcome.quote, confirmedBy: null };
       notification = confirmedNotification(content, cm);

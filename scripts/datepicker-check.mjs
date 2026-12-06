@@ -386,7 +386,9 @@ for (const vp of VIEWPORTS) {
         await form.locator('.f-send').click();
       } else {
         await form.locator('select[name="branch"]').selectOption('airport-road');
-        await form.locator('label:has(input[name="breakfast"][value="with"])').click();
+        await form.locator('label:has(input[name="meals"][value="with"])').click();
+        await form.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+        await form.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
         await form.locator('input[name="name"]').fill(c.lang === 'ar' ? 'سارة العتيبي' : 'Sara Al-Otaibi');
         await form.locator('[data-phone-input]').fill('501234567');
         await form.locator('[data-submit]').click();

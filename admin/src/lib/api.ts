@@ -101,10 +101,14 @@ export interface Reservation {
   check_out: string;
   nights: number;
   adults: number;
-  children: number;
+  /** NULL when the guest was not asked (room only in the step form, 6 Dec 2026) — shown «—», never 0 */
+  children: number | null;
   children_ages: number[] | null;
   extra_beds: number;
   breakfast: 'with' | 'without';
+  /** the meal plan (6 Dec 2026) and its meals total; the per-night meal prices and child tiers are in pricing → meals */
+  meal_plan: string | null;
+  meals_total: number | null;
   needs_coordination: boolean;
   capacity_at_request: number | null;
   guest_name: string;
@@ -250,6 +254,17 @@ export async function overrides(branch: string): Promise<RateOverride[]> {
   if (error) fail(error, 'rate_overrides');
   return (data as unknown as RateOverride[]).map((r) => ({ ...r }));
 }
+
+/* «الوجبات والخطط» (6 Dec 2026): meal prices per branch with «يسري من», the children's tiers (a setting) and the plans */
+export const mealSettings = () =>
+  rpc<{ today: string; prices: { id: string; branch: string; meal: 'breakfast' | 'lunch' | 'dinner'; effective_from: string; price: number; created_at: string; created_by: string | null; past: boolean }[];
+    plans: { code: string; name_ar: string; name_en: string; meals: ('breakfast' | 'lunch' | 'dinner')[]; discount_pct: number | null; sort: number; branches: Record<string, boolean> }[];
+    child_tiers: { max_age: number; pct: number }[] }>('meal_settings');
+export const mealPriceSet = (branch: string, meal: string, from: string, price: number) =>
+  rpc<Saved & { id: string; previous: number | null }>('meal_price_set', { p_branch: branch, p_meal: meal, p_from: from, p_price: price });
+export const mealPriceDelete = (id: string) => rpc<Saved>('meal_price_delete', { p_id: id });
+export const mealPlanSave = (p: { code: string; name_ar: string; name_en: string; discount_pct: number | null; sort: number; branches: Record<string, boolean> }) =>
+  rpc<Saved & { previous: unknown }>('meal_plan_save', { p_code: p.code, p_name_ar: p.name_ar, p_name_en: p.name_en, p_discount_pct: p.discount_pct, p_sort: p.sort, p_branches: p.branches });
 
 async function rpcSaved(fn: string, args: Record<string, unknown>): Promise<Saved> {
   const { data, error } = await supabase.rpc(fn, args);

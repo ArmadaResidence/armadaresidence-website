@@ -450,6 +450,11 @@ def resolve_fees(content: dict[str, dict]) -> dict:
             for k in ("extra_bed_per_night", "breakfast_adult"):
                 if isinstance(live.get(k), (int, float)) and live[k] >= 0:
                     out[k] = int(live[k]) if float(live[k]).is_integer() else live[k]
+            # lunch and dinner (6 Dec 2026, «الوجبات والخطط»): the adult prices in effect on the build date (null before
+            # they start — 1 Jan 2027); the scheduled New Year build (deploy.yml) brings them in
+            for k in ("lunch_adult", "dinner_adult"):
+                if isinstance(live.get(k), (int, float)) and live[k] >= 0:
+                    out[k] = int(live[k]) if float(live[k]).is_integer() else live[k]
             tiers = live.get("breakfast_child_tiers")
             if isinstance(tiers, list) and tiers and all(isinstance(t, dict) and isinstance(t.get("max_age"), (int, float)) and isinstance(t.get("price"), (int, float)) for t in tiers):
                 out["breakfast_child_tiers"] = [{"max_age": int(t["max_age"]), "price": int(t["price"]) if float(t["price"]).is_integer() else t["price"]} for t in tiers]

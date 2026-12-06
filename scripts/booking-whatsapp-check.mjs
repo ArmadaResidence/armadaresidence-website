@@ -103,10 +103,13 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 375, height: 812, mobil
       // 2. fill everything
       // dates through the calendar picker (no typing since 23 Oct 2026)
       await pickRange(page, form, CHECK_IN, CHECK_OUT, { mobile: !!vp.mobile });
+      // the step form (6 Dec 2026): «مع وجبات» → «شامل الإفطار» first; the guests and the children appear after it
+      await form.locator('label:has(input[name="meals"][value="with"])').click();
+      await form.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+      await form.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
       const inc = form.locator('[data-stepper="adults"] [data-step="1"]');
       await inc.click();
       await form.locator('[data-stepper="children"] [data-step="1"]').click();
-      await form.locator('label:has(input[name="breakfast"][value="with"])').click();
       const ADULTS = await form.locator('input[name="adults"]').inputValue();
       const NAME = c.lang === 'ar' ? 'سارة العتيبي' : 'Sara Al-Otaibi';
       await form.locator('input[name="name"]').fill(NAME);
@@ -141,7 +144,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 375, height: 812, mobil
         `${S.adults}: ${ADULTS}`,
         `${S.children}: 1`,
         `${S.extra_beds}: 0`,
-        S.breakfast_with,
+        S.meal_plans.bed_and_breakfast,
         NAME,
         '+966501234567',
         'guest@example.com',

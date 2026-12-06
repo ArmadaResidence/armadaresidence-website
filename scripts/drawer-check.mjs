@@ -60,6 +60,8 @@ for (const width of [1440, 375]) {
   // backdrop = the part of the viewport the panel does not cover (the panel sits at the inline-end edge: left in RTL)
   if (width >= 768) {
     // a drag that starts inside (text selection in the name field) and ends on the backdrop never closes (B8)
+    // the contact step opens after the meals choice (step form, 6 Dec 2026)
+    await page.locator('[data-booking-drawer] label:has(input[name="meals"][value="none"])').click();
     const name = page.locator('[data-booking-drawer] input[name="name"]');
     await name.fill('سارة العتيبي');
     const nb = await name.boundingBox();
