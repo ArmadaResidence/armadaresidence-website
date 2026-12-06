@@ -1,6 +1,7 @@
 -- Guest Hub H10 (18 Nov 2026; migration 20261118200000_guest_hub_h10 — DECISIONS.md 2026-11-18 «Guest Hub H10»):
---   A  D1: hub_book_draft stores a REQUEST (reason chat_request), the inventory untouched, the setting cleared; a website
---      booking in the same transaction is unchanged; the slots on shift alerted («تأكيد طلب حجز», an extra alert row);
+--   A  6 Dec 2026 (replaces D1): hub_book_draft confirms a stay the website would confirm (the inventory taken, no
+--      «تأكيد طلب حجز» alert); a request stored for a chat booking before that day still alerts the slots on shift (an
+--      extra alert row) — internal.hub_extra_alert, the path legacy requests keep;
 --   B  the 15-minute escalation: still a request → the managers + one «التنبيهات» row; confirmed or cancelled → the alerts
 --      closed; an extra alert never counts as a hand-off nor escalates as one;
 --   C  reception cancels a chat request for no availability → ONE alternatives offer (none for another source or reason);
@@ -60,7 +61,9 @@ with d as (insert into public.hub_drafts (conversation_id, kind, status, version
   values (pg_temp._id('c'), 'stay', 'open', 2,
           jsonb_build_object('branch', 'airport-road', 'room_type', pg_temp._j('slug') #>> '{}', 'check_in', pg_temp._d(20), 'check_out', pg_temp._d(22),
                              'adults', 2, 'children', 0, 'breakfast', 'without', 'guest_name', 'QA Guest'),
-          jsonb_build_object('chosen', jsonb_build_object('room', pg_temp._j('slug') #>> '{}', 'total', 1, 'instant', true, 'extra_beds', 0)), false) returning id)
+          jsonb_build_object('chosen', jsonb_build_object('room', pg_temp._j('slug') #>> '{}',
+            'total', (public.quote_stay('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(20), pg_temp._d(22), 2, 0, null, 0, 'without') -> 'quote' ->> 'total')::numeric,
+            'instant', true, 'extra_beds', 0)), false) returning id)
 insert into _ids select 'd1', id from d;
 
 -- ══ A — D1 ══
@@ -68,13 +71,19 @@ select pg_temp._service();
 select pg_temp._save('b1', public.hub_book_draft(pg_temp._id('d1'), 2, 'AR-20991231-HX01'));
 select pg_temp._root();
 insert into _ids select 'r1', id from public.reservations where ref = 'AR-20991231-HX01';
-select pg_temp._check('A1 a chat booking is a request: reason chat_request, source assistant_whatsapp, not test', pg_temp._j('b1') ->> 'status' = 'request'
-  and exists (select 1 from public.reservations where id = pg_temp._id('r1') and status = 'request' and fallback_reason = 'chat_request' and booking_source = 'assistant_whatsapp' and not is_test), pg_temp._j('b1')::text);
-select pg_temp._check('A2 … no room taken, no nights stored, the setting cleared',
-  (select sum(booked) = 0 from public.inventory_days where room_type_id = pg_temp._id('rt') and night in (pg_temp._d(20), pg_temp._d(21)))
-  and not exists (select 1 from public.reservation_nights where reservation_id = pg_temp._id('r1')) and coalesce(current_setting('app.hub_chat_request', true), '') = '');
-select pg_temp._check('A3 … the slots on shift alerted «تأكيد طلب حجز» (an extra row, the reference, the reservation)',
-  exists (select 1 from public.hub_handoffs h where h.extra and h.reason = 'booking_request' and h.summary = 'تأكيد طلب حجز' and h.ref_text = 'AR-20991231-HX01' and h.reservation_id = pg_temp._id('r1')
+select pg_temp._check('A1 (6 Dec 2026) a chat booking the website would confirm is confirmed: source assistant_whatsapp, not test', pg_temp._j('b1') ->> 'status' = 'confirmed'
+  and exists (select 1 from public.reservations where id = pg_temp._id('r1') and status = 'confirmed' and confirmation = 'instant' and booking_source = 'assistant_whatsapp' and not is_test), pg_temp._j('b1')::text);
+select pg_temp._check('A2 … the inventory taken (one room on each night) and no «تأكيد طلب حجز» alert',
+  (select sum(booked) = 2 from public.inventory_days where room_type_id = pg_temp._id('rt') and night in (pg_temp._d(20), pg_temp._d(21)))
+  and not exists (select 1 from public.hub_handoffs h where h.reservation_id = pg_temp._id('r1')));
+-- a chat request stored before 6 Dec 2026 (the legacy path): the alert machinery stays for it
+insert into public.reservations (ref, status, source, branch, room_type_id, check_in, check_out, adults, children, breakfast, guest_name, phone, locale, booking_source, fallback_reason, is_test)
+values ('AR-20991231-HX0L', 'request', 'website', 'airport-road', pg_temp._id('rt'), pg_temp._d(23), pg_temp._d(24), 2, 0, 'without', 'QA Guest', '+15551000101', 'ar', 'assistant_whatsapp', 'chat_request', false);
+delete from _ids where k = 'r1';
+insert into _ids select 'r1', id from public.reservations where ref = 'AR-20991231-HX0L';
+select internal.hub_extra_alert(pg_temp._id('c'), 'booking_request', 'تأكيد طلب حجز', 'AR-20991231-HX0L', false, pg_temp._id('r1'));
+select pg_temp._check('A3 … a stored chat request: the slots on shift alerted «تأكيد طلب حجز» (an extra row, the reference, the reservation)',
+  exists (select 1 from public.hub_handoffs h where h.extra and h.reason = 'booking_request' and h.summary = 'تأكيد طلب حجز' and h.ref_text = 'AR-20991231-HX0L' and h.reservation_id = pg_temp._id('r1')
             and exists (select 1 from public.hub_staff_sends s join public.hub_staff_slots sl on sl.id = s.slot_id where s.handoff_id = h.id and sl.name = 'QA H10 desk')));
 select pg_temp._check('A4 … the conversation is not handed off (the assistant keeps it)', (select handoff_id is null from public.hub_conversations where id = pg_temp._id('c')));
 select pg_temp._save('w', public.submit_booking(jsonb_build_object('ref', 'AR-20991231-HX02', 'branch', 'airport-road', 'room', pg_temp._j('slug') #>> '{}', 'check_in', pg_temp._d(30), 'check_out', pg_temp._d(31),
