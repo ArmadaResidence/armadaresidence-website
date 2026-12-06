@@ -27,7 +27,7 @@ import { canEdit } from '../lib/api';
 import { BRANCH_NAMES, riyadhDateTime, shortDate, STATUS_LABELS, west } from '../lib/format';
 import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json';
 import {
-  stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, TEMPLATE_LABELS, approve, assign, assistError, banner,
+  stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
   block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendFailureText, sendSuggestion, statusText, suggest, takeOver, SEND_FAILED_LABEL,
   standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
   type Filters, type HubState, type InboxList, type PickerTemplate, type TemplateOptions, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
@@ -342,7 +342,7 @@ export default function Inbox() {
                       <span className="inbox-chip" data-row-unit>{r.unit_name}</span>
                       <span className="inbox-chip" data-row-channel={r.channel_kind}><ChannelIcon kind={r.channel_kind} /> {channelLabel(r.channel_kind)}</span>
                       <span className="inbox-chip" data-row-state data-phase={r.state === 'human' ? (r.owner_kind === 'staff' || r.owner_kind === 'phone' ? 'staff' : 'waiting') : undefined}>{stateText(r.state, r.owner_kind)}</span>
-                      {r.tags.map((g) => <span key={g} className="inbox-chip is-bronze">{TAG_LABELS[g] ?? g}</span>)}
+                      {r.tags.map((g) => <span key={g} className={`inbox-chip ${ALERT_TAGS.has(g) ? 'is-error' : 'is-bronze'}`} data-tag={g}>{TAG_LABELS[g] ?? g}</span>)}
                       {r.is_test && <span className="inbox-chip is-test">{MARKS.test}</span>}
                       {r.send_failed && <span className="inbox-chip is-error" title={sendFailureText(r.send_failed, r.channel_kind !== 'whatsapp').reason} data-send-failed={r.send_failed.class}>{SEND_FAILED_LABEL}</span>}
                       {r.standby_until && <StandbyCountdown until={r.standby_until} className="inbox-chip is-bronze" />}

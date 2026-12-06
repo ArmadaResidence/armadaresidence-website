@@ -82,7 +82,11 @@ const D = { arrival_text: '9/12/2026', departure_text: '10/12/2026' };
   const c = cards(last);
   check(!run.outcome.error, `1 no error (${run.outcome.error})`);
   check(c.length === 3, `1 three cards (${c.length})`);
-  const q = a.calls.filter((s) => s.room_type);
+  // the price flow (Ahmed, 6 Dec 2026): the room-only cards first (no child ages asked of quote_stay), then — breakfast chosen,
+  // the age given — every card quoted again with breakfast
+  const q0 = a.calls.filter((s) => s.room_type && s.breakfast === 'without');
+  check(q0.length >= 3 && q0.every((s) => s.child_ages === null), `1 the first quote is the room alone (${q0.length})`);
+  const q = a.calls.filter((s) => s.room_type && s.breakfast === 'with');
   check(q.length >= 3 && q.every((s) => s.branch === 'shafa-road' && s.check_in === '2026-12-09' && s.check_out === '2026-12-10' && s.breakfast === 'with' && s.adults === 2 && s.children === 1 && JSON.stringify(s.child_ages) === '[1]'),
     `1 quote_stay asked for 9 → 10 Dec, breakfast «with», 2 adults, 1 child of 1 (${JSON.stringify(q[0])})`);
   const byRoom = Object.fromEntries(c.map((x) => [x.payload.room_card, total(x)]));
@@ -114,8 +118,10 @@ async function moreAfter(minutes) {
   const a = adapter();
   let moved = false;
   const d = deps(a, model([U(), U({ ...D }), U({ adults: 2, children: 1 }), U({ breakfast: 'with' }), U({ child_ages: [1] })]));
+  let sends = 0;
   d.covers = async () => {
-    if (!moved) {
+    // the price flow: the room-only cards first, the cards with breakfast second — the calendar moves after the second
+    if (!moved && ++sends === 2) {
       moved = true;
       calendar['one-bedroom-suite'] = 240;
       calendar['king-room'] = 230;
@@ -141,7 +147,7 @@ async function moreAfter(minutes) {
   const more = cards(f[5]);
   const one = more.find((x) => x.payload.room_card === 'one-bedroom-suite');
   check(!!one && total(one) === '265', `2b «غرف أخرى» 5 minutes later → the stored quote (265) (${one && total(one)})`);
-  check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite').length === 1, '2b … and no second quote');
+  check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite' && s.breakfast === 'with').length === 1, '2b … and no second quote');
 }
 
 // ── 4. a price the team already sent is never contradicted (Ahmed, 30 Nov 2026 — Abdulmalik, Airport Road: the team sent
@@ -161,12 +167,14 @@ async function moreAfter(minutes) {
     const it = { ...item(['تاريخ الوصول 9/12/2026 تاريخ المغادرة 10/12/2026 شخصين مع الإفطار']), context: { team_texts: texts } };
     return (await runItem(CTX, it, d)).finishes[0];
   };
+  // 6 Dec 2026 (Ahmed — replaces the block of 30 Nov 2026, which left the guest with nothing): the calendar's price goes,
+  // reception gets the conflict in the dashboard (an internal note with both prices, the tag «تعارض سعر»)
   const f1 = await run(['غرفة بسرير كينج: الإجمالي 260 ريال شامل الضريبة والإفطار.']);
-  check(cards(f1).length === 0, `4 the team sent 260, the calendar gives 250 → no card, no price (${cards(f1).length})`);
-  check(f1?.state === 'human' && f1?.reason === 'team_price', `4 … the reply is the team's: a hand-off «team_price» (${f1?.state} ${f1?.reason})`);
-  check(!(f1?.messages ?? []).some((m) => /\d{3}\s*ريال/.test(m.body ?? '')), '4 … and no amount reaches the guest');
+  check(cards(f1).length === 3 && f1?.state === 'quoted', `4 the team sent 260, the calendar gives 250 → the calendar's cards still go, never silence (${cards(f1).length} ${f1?.state})`);
+  check((f1?.tags_add ?? []).includes('price_conflict') && /260 ريالًا/.test(f1?.note ?? '') && /250 ريالًا/.test(f1?.note ?? ''), `4 … and reception gets the alert: the tag and a note with both prices (${f1?.note})`);
+  check(f1?.price_conflict && JSON.stringify(f1.price_conflict.team) === '[260]', '4 … recorded on the finish');
   const f2 = await run(['الأسعار: كينج 250 ريال، بلكونة 250 ريال، استديو بجاكوزي 265 ريال']);
-  check(cards(f2).length === 3, `4 the team's prices = the calendar's → the cards go (${cards(f2).length})`);
+  check(cards(f2).length === 3 && !(f2?.tags_add ?? []).includes('price_conflict'), `4 the team's prices = the calendar's → the cards go, no alert (${cards(f2).length})`);
   const f3 = await run([]);
   check(cards(f3).length === 3, '4 no team price in the conversation → the calendar\'s cards as before');
 }

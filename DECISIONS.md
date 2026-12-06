@@ -5510,3 +5510,57 @@ value sent or printed):
   a Hostinger 301 to `https://armadaresidence.com/partners/` for every path, the query kept, `http://` → `https://`
   first; the old page paths are not mapped to their twins. Nothing changed. The note of 19 Nov 2026 that «b2b. still
   serves the old B2B site» is outdated.
+
+## 2026-12-06 — Guest Hub: the price flow, typed booking requests, price conflicts (Ahmed, 6 Dec 2026 in chat — the conversation review of 6 Dec 2026)
+
+**Decided by Ahmed (6 Dec 2026, in chat):**
+- **The price flow, wherever the assistant quotes a room price:** a) the room price WITHOUT breakfast first, for the
+  guest's dates, from the rate calendar; b) in the same message, the breakfast price per adult and per child from the
+  dashboard Settings (`breakfast.adult`, `breakfast.child_tiers`) — never typed in the code; c) breakfast chosen → the
+  total with breakfast; with children, their ages asked ONCE (required with breakfast), then the total.
+- **Never the same clarifying question twice:** the second time, answer with what is known or hand off to reception.
+- **A price conflict is never silence:** the calendar's price is quoted (the price flow) and reception gets an in-dashboard
+  alert with both prices; a guest who objects or refers to the earlier staff price → reception, no negotiation.
+- **Typed booking requests:** the details extracted and confirmed back in one message, with the price (the price flow) and
+  the website booking link prefilled as far as the site supports (`/booking/?branch=&room=&check_in=&check_out=`); only a
+  missing detail is asked; not completed → reception, tagged as a typed booking request.
+- **Breakfast for visitors** costs the same as for hotel guests (the same adult price and child tiers), answered from the
+  same Settings.
+- **Not changed:** the breakfast prices in the dashboard (SAR 20 per adult since 30 Nov 2026), the WhatsApp templates, the
+  booking emails, the conversation-alert email switch (stays OFF).
+
+**Causes (the review's three bugs):**
+1. *The breakfast loop* (Airport Road, 1 night, 3 guests, «مع أم بدون» asked about six times): `bookingMissing` required
+   breakfast BEFORE any quote, and the ask had no repeat guard; a guest asking for both prices never filled the slot, so
+   the same question went out again each turn.
+2. *Silence on a price conflict* (Shafa Road, jacuzzi studio: the team sent 650 / 665, the calendar 715): the team-price
+   rule of 30 Nov 2026 handed off instead of quoting; when a hand-off notice was already open in the episode, the waiting
+   line sent nothing → the guest got no reply.
+3. *Lost typed requests:* the guest typed every detail, got asks and cards, never tapped «احجز»; the conversation idled and
+   closed after 24 hours without reaching reception.
+
+**Built:**
+- `machine.ts`: breakfast and the children's ages are no longer required before the quote; the first quote is room-only
+  (`breakfast_prompt` after the cards, the buttons «مع الإفطار» / «بدون إفطار» — ids `hubb:with` / `hubb:without`, T53);
+  `preSummary` asks breakfast / the ages / the name only before the summary; the ages asked once (`_ages_asked`), a
+  second time → the team (`ask_repeat`); the same ask on the same details again → the team (`_last_ask`, `ask_repeat`);
+  a price objection (`context.ts → turnFlags.price_objection`) while the team quoted a price in the conversation → the
+  team (`price_objection`); a message with dates and guests marks the draft as typed (`_typed`).
+- `engine.ts`: the team-price conflict no longer blocks — the calendar's cards go, `finish.price_conflict` and an internal
+  note with both prices (`sarText`), tag `price_conflict` («تعارض سعر» — red in «المحادثات»); the breakfast message
+  (`booking.ts → breakfastLine`, `childTerms`, `prefilledUrl`) — the typed request's details first and the prefilled link
+  last; a breakfast question (topic or words) gets the Settings' fact as a source card (`fee:breakfast`, the same for
+  visitors). The quote key ignores the children's ages while the quote is room-only. Engine mark e28.
+- Migration `20261206100000_guest_hub_price_flow`: `hub_inbox_tick` hands a typed stay draft with no booking, 30 minutes
+  quiet and no turn waiting, to reception — reason `typed_booking`, tag «طلب حجز مكتوب», an internal note with the
+  details; nothing is sent to the guest. `staff.ts` reason lines for `typed_booking`, `price_objection`, `ask_repeat`.
+- copy.md §4.9 (the breakfast lines, the typed request's lines) — **the session's wording, awaiting Ahmed's approval**.
+- Checks: `hub-price-flow-check` (new, FAST_CHECKS: no children; children under and over the free age; breakfast chosen;
+  declined; the ages asked once; the breakfast loop; the 650 / 715 conflict; the objection; a visitor's breakfast
+  question; other Settings → other amounts), `hub-booking-check`, `hub-quote-live-check`, `hub-machine-check` updated; SQL
+  `supabase/tests/guest_hub_price_flow.sql` (CI server-checks).
+
+**Last 7 days before the fix (production, read-only, test conversations excluded; counts only):** item 1 — 48
+conversations had the breakfast question asked two or more times (17 three or more, 3 five or more); item 2 — 1
+conversation went silent on a price conflict; item 3 — 21 conversations had a typed request, 16 not booked, 12 of them
+never reached reception.

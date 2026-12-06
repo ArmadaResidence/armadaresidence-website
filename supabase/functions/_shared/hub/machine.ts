@@ -16,7 +16,7 @@
  */
 import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
-import { CHAT_REQUEST_ONLY, quoteKey, type DraftQuote, type TapButton } from './booking.ts';
+import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, type DraftQuote, type TapButton } from './booking.ts';
 import { addDaysIso } from './dates.ts';
 
 export type State = 'none' | 'new' | 'inquiry' | 'collecting' | 'quoted' | 'awaiting_confirmation' | 'booked' | 'awaiting_payment' | 'human' | 'closed';
@@ -52,8 +52,13 @@ export type Action =
   /** H8: every bookable type that can take the party (or the one the guest named), quoted for the stay; `exclude`: a type
    *  that just sold out (T14) */
   | { type: 'quote'; lite?: boolean; exclude?: string[] }
-  /** H8: up to three photo cards from `page` (+ «غرف أخرى»); `all` = also when no type is instant (after «سجّل طلب حجز») */
-  | { type: 'send_room_cards'; page?: number; all?: boolean }
+  /** H8: up to three photo cards from `page` (+ «غرف أخرى»); `all` = also when no type is instant (after «سجّل طلب حجز»);
+   *  `only` (6 Dec 2026): the one room type the guest named — its card alone */
+  | { type: 'send_room_cards'; page?: number; all?: boolean; only?: string }
+  /** the price flow (Ahmed, 6 Dec 2026): after the room-only cards, ONE message with the breakfast price per adult and per
+   *  child from the dashboard Settings — with «مع الإفطار» / «بدون إفطار» while breakfast is not chosen, «شاملة الإفطار» once
+   *  it is; a typed booking request (item 3) also gets its details and the prefilled website link in the same message */
+  | { type: 'breakfast_prompt' }
   | { type: 'send_summary'; version: number }
   /** lookup: a tap on a summary whose draft is no longer open — the database answers its reservation or stale, never a new one */
   | { type: 'book'; draft_id: string; version: number; lookup?: boolean }
@@ -137,6 +142,8 @@ export interface TurnFlags {
   /** H11: a room-phone extension asked */
   room_phone?: boolean;
   other_extension?: boolean;
+  /** 6 Dec 2026: the guest objects to a price or refers to a price the team sent earlier (context.ts) */
+  price_objection?: boolean;
   /** the message holds a question (a question mark, or a question word) */
   question?: boolean;
 }
@@ -161,6 +168,9 @@ export interface Context {
   price_first?: boolean;
   /** S1: 'brand' = «السوشيال» (both branches; the conversation's branch once named, else unit_branch is null) */
   unit_kind: 'branch' | 'dining' | 'brand';
+  /** 6 Dec 2026: the team (the inbox or the branch phone) sent a price in this conversation — a guest who objects to a price
+   *  or refers to the team's goes to the team, never negotiated */
+  team_quoted?: boolean;
   /** S1: Instagram / Messenger — no phone is known, the booking asks the mobile number before the summary */
   needs_phone?: boolean;
   /** H11: our last message was the unsupported-type question and the guest sent nothing readable since */
@@ -609,6 +619,13 @@ function decideCore(input: DecideInput): Decision {
       const pu = { intents: ['package_order'], topics: ['offers'], package: name, branch: null, check_in: null, check_out: null, dates_read: null, has_room_booking: null } as unknown as Understanding;
       return packageOrder(input, state, t, out, pu, false);
     }
+    // the price flow (Ahmed, 6 Dec 2026): «مع الإفطار» / «بدون إفطار» under the breakfast line — the choice set by code, then
+    // the stay continues (the total with breakfast, the children's ages once, the name, the summary)
+    if (ev.button_id === 'hubb:with' || ev.button_id === 'hubb:without') {
+      const base = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : {};
+      t.push('T53');
+      return stayIntent(input, state, t, out, null, { fields: { ...base, breakfast: ev.button_id === 'hubb:with' ? 'with' : 'without' } });
+    }
     // H9 fix 3: the dates confirm question (copy.md §2.1) — «نعم» takes the dates shown, «تواريخ أخرى» asks again
     const pend = pendingDates(input.draft);
     if (ev.button_id === 'hubd:yes' && pend) {
@@ -697,6 +714,9 @@ function decideCore(input: DecideInput): Decision {
   if (ev.flags?.payment || has('payment_question') || u.topics.includes('payment') || u.topics.includes('deposit')) return H('payment', 'handoff', 'payment_question');
   // an invoice or receipt of a stay → the team
   if (ev.flags?.invoice) return H('invoice', 'handoff', 'invoice');
+  // 6 Dec 2026 (Ahmed): the team quoted a price earlier and the guest objects to the price, or refers to the team's — the team
+  // takes it at once; the assistant never negotiates and never defends the calendar's price
+  if (ev.flags?.price_objection && ctx.team_quoted) return H('price_objection', 'handoff', 'price_question');
   // «لماذا أُلغي حجزي؟» (41e1a3fb): the recorded reason with one apology, then the alternatives — the engine only; a
   // dispute or a compensation request goes to the team (above)
   if (ev.flags?.cancel_why && ctx.recent_cancel) {
@@ -1045,10 +1065,23 @@ export function bookingMissing(f: Record<string, unknown>, unitKind: 'branch' | 
   if (!f.check_in) m.push('dates');
   else if (!f.check_out) m.push('departure');
   if (!f.adults) m.push('adults');
-  if (f.breakfast !== 'with' && f.breakfast !== 'without') m.push('breakfast');
-  else if (f.breakfast === 'with' && Number(f.children ?? 0) > 0 && !(Array.isArray(f.child_ages) && f.child_ages.length === Number(f.children))) m.push('child_ages');
+  // the price flow (Ahmed, 6 Dec 2026): breakfast is no longer asked before the price — the stay is quoted without it, the
+  // breakfast prices follow in the same reply, the choice (and the children's ages with it) comes after (preSummary)
   return m;
 }
+/** what the summary still needs once a room is picked (6 Dec 2026): the breakfast choice, the children's ages with breakfast,
+ *  then the guest's name (and the mobile number on Instagram / Messenger) */
+export function preSummary(f: Record<string, unknown>, ctx: { needs_phone?: boolean }): 'breakfast' | 'child_ages' | 'guest_name' | 'phone' | null {
+  if (f.breakfast !== 'with' && f.breakfast !== 'without') return 'breakfast';
+  if (agesNeeded(f)) return 'child_ages';
+  return contactMissing(f, ctx);
+}
+/** breakfast chosen with children whose ages are not all known */
+export const agesNeeded = (f: Record<string, unknown>): boolean => f.breakfast === 'with' && Number(f.children ?? 0) > 0 && !agesComplete(f);
+/** the stay's own details (6 Dec 2026): a question asked again with none of these changed is a repeated question */
+const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'room_type', 'guest_name', 'phone'];
+const sameDetails = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
+  STAY_DETAIL_KEYS.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 /** the slots one question asks: the branch, the dates and the guests together; then breakfast; then the ages */
 export function askGroup(missing: string[]): string[] {
   const first = missing.filter((k) => k === 'branch' || k === 'dates' || k === 'departure' || k === 'adults');
@@ -1132,6 +1165,17 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     t.push('T9b');
     return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
   }
+  // a typed booking request (Ahmed, 6 Dec 2026 — item 3): the guest wrote the stay's details instead of pressing the buttons.
+  // The draft remembers it: the quote's breakfast message confirms the details back with the prefilled website link, and a
+  // typed request the guest does not complete goes to reception (hub_inbox_tick, reason typed_booking)
+  if (u && (u.check_in || u.dates_read?.check_in) && (u.check_out || u.nights) && u.adults) fields._typed = true;
+  // the same question never twice (Ahmed, 6 Dec 2026): asked again with nothing of the stay changed since → the team
+  const repeat = (sig: string, slots: Record<string, unknown>): Decision | null => {
+    if (prev._last_ask !== sig || !sameDetails(prev, fields)) return null;
+    t.push('T21');
+    return out({ next: 'human', actions: [...first, handoff('ask_repeat', 'handoff', { intent: 'stay_booking', slots, stopped: state })],
+      draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: null } }, draft_replace: replace, reason: 'ask_repeat', failed: 'reset' });
+  };
   const missing = bookingMissing(fields, ctx.unit_kind);
   if (missing.length) {
     t.push('T8');
@@ -1145,17 +1189,30 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     if (opts.price && Number(prev._price_asks ?? 0) >= 1 && (missing.includes('dates') || missing.includes('departure'))) {
       return out({ next: 'collecting', actions: [{ type: 'fixed', key: 'price_needs_dates' }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
     }
-    return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: askGroup(missing) }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
+    const slots = askGroup(missing);
+    const r = repeat(slots.join(','), publicSlots(fields));
+    if (r) return r;
+    return out({ next: 'collecting', actions: [...first, { type: 'ask', slots }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: slots.join(',') } }, draft_replace: replace, failed: 'reset' });
   }
   if (!pricesShown(ctx, fields.branch)) {
     t.push('T9b');
     return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
   }
+  fields._last_ask = null;
   const d = replace ? null : input.draft;
   const dq = (d?.quote ?? null) as DraftQuote | null;
   const picked = fields.room_type && fields.room_type !== 'any' ? String(fields.room_type) : null;
   const same = !!dq && Array.isArray(dq.cards) && dq.key === quoteKey(fields) && (!picked || dq.cards.some((c) => c.room === picked));
   const version = d ? d.version + 1 : 1;
+  // the children's ages are asked ONCE (with breakfast — they price it); still missing after that → the team
+  const ages = agesNeeded(fields);
+  if (ages && prev._ages_asked) {
+    t.push('T21');
+    return out({ next: 'human', actions: [...first, handoff('ask_repeat', 'handoff', { intent: 'stay_booking', slots: publicSlots(fields), stopped: state })],
+      draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'ask_repeat', failed: 'reset' });
+  }
+  const askAges = (acts: Action[], next: State): Decision =>
+    out({ next, actions: [...first, ...acts, { type: 'ask', slots: ['child_ages'] }], draft_patch: { kind: 'stay', fields: { ...fields, _ages_asked: true } }, draft_replace: replace, failed: 'reset' });
   if (same && picked) {
     // H11 (882141b2 — the summary three times): the summary already sent and nothing in it changed («تمام», «أبي أتمم
     // الحجز»): one line points to it; no new version, so its buttons still work
@@ -1164,24 +1221,47 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
       t.push('T11');
       return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: 'summary_pending' }], failed: 'reset' });
     }
-    if (contactMissing(fields, ctx)) {
+    const need = preSummary(fields, ctx);
+    if (need === 'breakfast') {
+      // the room is picked, breakfast not chosen: the breakfast prices and the choice (buttons) — asked once
+      const r = repeat('breakfast', publicSlots(fields));
+      if (r) return r;
+      t.push('T11d');
+      return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: ['breakfast'] }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: 'breakfast' } }, failed: 'reset' });
+    }
+    if (need === 'child_ages') return askAges([], 'collecting');
+    if (need) {
       // the room is picked (by name or «احجز»): the full name before the summary (T11b); on Instagram / Messenger then the
       // mobile number (S1, T11c)
-      t.push(contactMissing(fields, ctx) === 'phone' ? 'T11c' : 'T11b');
-      return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: [contactMissing(fields, ctx)!] }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
+      t.push(need === 'phone' ? 'T11c' : 'T11b');
+      return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: [need] }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
     }
     t.push('T11');
     return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'send_summary', version }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
   }
   if (same && !picked) {
-    // nothing the quote depends on changed (a name, a remark): the first cards again
+    // nothing the quote depends on changed (a name, a remark, «بدون إفطار»): the first cards again — or, breakfast chosen with
+    // children whose ages are missing, the ages (once)
+    if (ages) return askAges([], 'quoted');
     return out({ next: 'quoted', actions: [...first, { type: 'send_room_cards', page: 0 }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
   }
   t.push('T9');
-  const named = !!picked && !contactMissing(fields, ctx);
-  return out({ next: named ? 'awaiting_confirmation' : 'quoted', actions: [...first, { type: 'quote' }, named ? { type: 'send_summary', version } : { type: 'send_room_cards', page: 0 }],
+  // the price flow (Ahmed, 6 Dec 2026): the room price first — without breakfast unless the guest chose it (and the children's
+  // ages are known) — then, in the same reply, the breakfast price per adult and per child; a room named gets its card alone
+  const named = !!picked && !preSummary(fields, ctx);
+  if (named) {
+    return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'quote' }, { type: 'send_summary', version }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
+  }
+  const cards: Action = picked ? { type: 'send_room_cards', page: 0, only: picked } : { type: 'send_room_cards', page: 0 };
+  if (ages) return askAges([{ type: 'quote' }, cards], 'quoted');
+  const tail: Action[] = picked && preSummary(fields, ctx) !== 'breakfast' ? [{ type: 'breakfast_prompt' }, { type: 'ask', slots: [preSummary(fields, ctx)!] }] : [{ type: 'breakfast_prompt' }];
+  return out({ next: 'quoted', actions: [...first, { type: 'quote' }, cards, ...tail],
     draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
 }
+
+/** the stay's details for a hand-off note (no internal keys) */
+const publicSlots = (f: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(f).filter(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && v !== ''));
 
 /** the booking conversation before H8 (Ahmed, 15 Nov 2026 — copy.md §4.0): the dates and the guests asked (the model,
  *  ACTION ask), then every room type of the branch quoted from the rate calendar, then the website's booking link and the
@@ -1310,9 +1390,23 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
   }
   if (ev.button === 'room') {
     const fields: Record<string, unknown> = { ...d.fields, room_type: ev.room ?? d.fields.room_type };
-    if (contactMissing(fields, input.ctx)) {
-      t.push(contactMissing(fields, input.ctx) === 'phone' ? 'T11c' : 'T11b');
-      return out({ next: 'collecting', actions: [{ type: 'ask', slots: [contactMissing(fields, input.ctx)!] }], draft_patch: { kind: 'stay', fields } });
+    // the price flow (6 Dec 2026): breakfast chosen after the room — its prices and the two buttons; then the children's ages
+    // (once) with breakfast; then the name
+    const need = preSummary(fields, input.ctx);
+    if (need === 'breakfast') {
+      t.push('T11d');
+      return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['breakfast'] }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: 'breakfast' } } });
+    }
+    if (need === 'child_ages') {
+      if (d.fields._ages_asked) {
+        t.push('T21');
+        return out({ next: 'human', actions: [handoff('ask_repeat', 'handoff', { intent: 'stay_booking', slots: publicSlots(fields), stopped: state })], draft_patch: { kind: 'stay', fields }, reason: 'ask_repeat' });
+      }
+      return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['child_ages'] }], draft_patch: { kind: 'stay', fields: { ...fields, _ages_asked: true } } });
+    }
+    if (need) {
+      t.push(need === 'phone' ? 'T11c' : 'T11b');
+      return out({ next: 'collecting', actions: [{ type: 'ask', slots: [need] }], draft_patch: { kind: 'stay', fields } });
     }
     t.push('T11');
     return out({ next: 'awaiting_confirmation', actions: [{ type: 'send_summary', version: d.version + 1 }], draft_patch: { kind: 'stay', fields } });
@@ -1320,7 +1414,7 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
   // H11 (882141b2): «إرسال طلب الحجز» on the CURRENT summary after «تعديل» with nothing changed since — the guest changed
   // their mind about changing: it books (the summary they tapped is the one on file)
   if (ev.button === 'confirm' && ev.version === d.version && state === 'collecting' && d.fields.room_type && d.fields.room_type !== 'any'
-      && !contactMissing(d.fields, input.ctx) && d.fields.check_in && d.fields.check_out) {
+      && !preSummary(d.fields, input.ctx) && d.fields.check_in && d.fields.check_out) {
     if (!ctx.window_open) return out({ next: state, actions: [{ type: 'noop' }] });
     t.push('T12');
     return out({ next: 'awaiting_confirmation', actions: [{ type: 'book', draft_id: d.id, version: d.version }] });

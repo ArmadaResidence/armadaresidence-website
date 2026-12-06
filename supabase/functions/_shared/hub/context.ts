@@ -128,6 +128,10 @@ const ROOM_PHONE = /(?:^|\s)(?:و|ف|ب|ل)?(?:ال)?(?:تحويله|تحويل�
 // H11c (Ahmed, 24 Nov 2026): an extension asked for a department whose number no card gives (room service, housekeeping,
 // maintenance, laundry, security, the management…) → the team, never an invented one (normalised text: ة→ه, أ→ا)
 const OTHER_DEPT = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:خدمه\s*(?:ال)?غرف|روم\s*سي?رفس|تنظيف|نظافه|هاوس\s*كيبي?نج|صيانه|مغسله|غسيل|لاندري|امن|حراسه|اداره|مدير|كونسيرج)(?=\s|$)|\b(?:room service|housekeeping|cleaning|maintenance|laundry|security|manager|management|concierge)\b/i;
+// 6 Dec 2026 (Ahmed — the conversation review: staff quoted 650 / 665, the calendar 715, the guest got nothing): the guest
+// objects to a price or refers to a price the team sent earlier — the team takes it, the assistant never negotiates
+const OBJECT_AR = /قالو(?:ا)? ?(?:لي|لنا)|الموظف(?:ه)? قال|قال(?:ت)? لي الموظف|قلتو(?:ا)?|قلتم|ارسلتو(?:ا)?|ارسلتم|ارسلو(?:ا)? لي|عطوني|اعطوني سعر|السعر كان|كان السعر|كان ب|السعر (?:تغير|زاد|ارتفع|مختلف|الاول|السابق|القديم)|(?:تغير|زاد|ارتفع) السعر|ليش (?:السعر|غالي|زاد|تغير|اختلف)|ليه (?:السعر|غالي|زاد|تغير|اختلف)|(?:مو|مب|مش|غير|ماهو) نفس السعر|سعر (?:ثاني|مختلف|غير)|غالي|اغلي|مبالغ|خصم مثل|نفس اللي (?:قلتو|ارسلتو|قالو)/;
+const OBJECT_EN = /\b(?:you (?:said|told|quoted|sent)|(?:was|were) quoted|quoted me|told me (?:it was|the price)|earlier price|previous price|different price|price (?:changed|went up|increased)|more expensive|too expensive|why (?:is )?(?:the )?price|the price was|not the same price|same price as)\b/i;
 const ROOM_ONLY = /(?:غرفه|غرفة|الغرفه|الغرفة|room)\s*(?:بس|فقط|only|just)|(?:just|only) (?:a )?room/i;
 
 /** what code reads in the guest's own words this turn */
@@ -152,6 +156,7 @@ export function turnFlags(texts: string[]): TurnFlags {
     room_only: ROOM_ONLY.test(t),
     room_phone: ROOM_PHONE.test(t),
     other_extension: ROOM_PHONE.test(t) && OTHER_DEPT.test(t),
+    price_objection: OBJECT_AR.test(t) || OBJECT_EN.test(raw),
   };
 }
 

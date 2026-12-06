@@ -615,6 +615,46 @@
    "ar": "ما زالت باقات المناسبات متاحة إن رغبت في إحداها. اختر الباقة واكتب لنا تاريخ مناسبتك، ونرتّب لك الباقي.",
    "en": "Our occasion packages are still available if you’d like one. Pick a package and tell us the date of your occasion, and we’ll arrange the rest."
   },
+  "bf_offer": {
+   "ar": "الأسعار أعلاه للإقامة بدون إفطار. الإفطار {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. هل تريد إضافته؟",
+   "en": "The prices above are for your stay without breakfast. Breakfast is {adult} per adult per day{children}, VAT included. Would you like to add it?"
+  },
+  "bf_included": {
+   "ar": "الأسعار أعلاه شاملة الإفطار: {adult} للشخص البالغ في اليوم{children}.",
+   "en": "The prices above include breakfast: {adult} per adult per day{children}."
+  },
+  "bf_ask": {
+   "ar": "الإفطار {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. هل تريد إقامتك مع الإفطار أو بدونه؟",
+   "en": "Breakfast is {adult} per adult per day{children}, VAT included. Would you like your stay with breakfast or without?"
+  },
+  "bf_ages": {
+   "ar": "الإفطار {adult} للشخص البالغ في اليوم{children}. كم عمر كل طفل؟ نحتاج الأعمار لحساب إجمالي الإفطار.",
+   "en": "Breakfast is {adult} per adult per day{children}. How old is each child? We need the ages to work out the breakfast total."
+  },
+  "bf_fact": {
+   "ar": "يُقدَّم بوفيه الإفطار يوميًا في مطعم كل فرع، وسعره {adult} للشخص البالغ في اليوم{children}، شامل الضريبة. السعر نفسه لنزلاء الفندق ولغير النزلاء.",
+   "en": "The breakfast buffet is served daily in each property's restaurant, at {adult} per adult per day{children}, VAT included. The price is the same for hotel guests and for visitors."
+  },
+  "bf_child_free": {
+   "ar": "، ومجاني للأطفال حتى {age}",
+   "en": ", free for children up to {age}"
+  },
+  "bf_child_paid": {
+   "ar": "، و{price} للطفل حتى {age}",
+   "en": ", {price} per child up to {age}"
+  },
+  "bf_child_over": {
+   "ar": "، ومن هم فوق {age} بسعر البالغ",
+   "en": ", and the adult price above {age}"
+  },
+  "typed_details": {
+   "ar": "طلبك: {branch_name}، من {check_in} إلى {check_out} ({nights_text})، {guests_text}{room}.",
+   "en": "Your request: {branch_name}, {check_in} to {check_out} ({nights_text}), {guests_text}{room}."
+  },
+  "typed_link": {
+   "ar": "ويمكنك أيضًا إكمال الحجز من موقعنا، والتفاصيل معبّأة مسبقًا: {url}",
+   "en": "You can also complete the booking on our website, with the details already filled in: {url}"
+  },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
    "lines": [

@@ -83,9 +83,64 @@ export function teamPrices(texts: readonly unknown[] | null | undefined): number
 export const contradictsTeam = (totals: readonly number[], team: readonly number[]): boolean =>
   team.length > 0 && totals.some((x) => !team.some((y) => Math.abs(y - x) < 0.005));
 
-/** the fields a quote depends on */
+/** every child's age known (one valid age 0–17 per child) */
+export const agesComplete = (f: Record<string, unknown>): boolean => {
+  const n = Number(f.children ?? 0);
+  return n <= 0 || (Array.isArray(f.child_ages) && f.child_ages.length === n && f.child_ages.every((a) => Number.isInteger(a) && (a as number) >= 0 && (a as number) <= 17));
+};
+/** the price flow (Ahmed, 6 Dec 2026): the breakfast a quote is priced with — «with» only once the guest chose it AND every
+ *  child's age is known (the ages price it); otherwise the room alone, the breakfast prices stated beside it */
+export const breakfastEff = (f: Record<string, unknown>): 'with' | 'without' => (f.breakfast === 'with' && agesComplete(f) ? 'with' : 'without');
+
+/** the fields a quote depends on (breakfast as it is priced — breakfastEff: not chosen and «بدون إفطار» quote the same) */
 export const QUOTE_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'breakfast', 'extra_beds', 'room_type'] as const;
-export const quoteKey = (f: Record<string, unknown>): string => JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => f[k] ?? null));
+export const quoteKey = (f: Record<string, unknown>): string =>
+  JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? breakfastEff(f) : k === 'child_ages' && breakfastEff(f) === 'without' ? null : f[k] ?? null)));
+
+// ── the breakfast prices (Ahmed, 6 Dec 2026): ALWAYS the dashboard Settings (breakfast.adult, breakfast.child_tiers) as the
+// claim hands them over — never a typed amount; the same prices for hotel guests and for visitors (item 4) ──
+export interface BreakfastFees { adult: number; tiers: { max_age: number; price: number }[] }
+export function breakfastFees(fees: Json): BreakfastFees | null {
+  const b = fees?.breakfast;
+  const adult = Number(b?.adult);
+  if (!b || !Number.isFinite(adult) || adult <= 0) return null;
+  const tiers = (Array.isArray(b.child_tiers) ? b.child_tiers : [])
+    .map((x: Json) => ({ max_age: Number(x?.max_age), price: Number(x?.price) }))
+    .filter((x: { max_age: number; price: number }) => Number.isInteger(x.max_age) && x.max_age >= 0 && x.max_age <= 17 && Number.isFinite(x.price) && x.price >= 0)
+    .sort((x: { max_age: number }, y: { max_age: number }) => x.max_age - y.max_age);
+  return { adult, tiers };
+}
+/** «6 سنوات» / «12 سنة» — "6 years" */
+export function ageText(n: number, L: Lang): string {
+  if (L === 'en') return n === 1 ? '1 year' : `${n} years`;
+  return n >= 3 && n <= 10 ? `${n} سنوات` : `${n} سنة`;
+}
+/** the children's part of a breakfast line: each tier in order, then the adult price above the last one */
+export function childTerms(b: BreakfastFees, L: Lang, sarText: (n: number, L: Lang) => string): string {
+  let out = '';
+  for (const t of b.tiers) {
+    out += t.price === 0 ? fill(COPY.bf_child_free[L], { age: ageText(t.max_age, L) }) : fill(COPY.bf_child_paid[L], { price: sarText(t.price, L), age: ageText(t.max_age, L) });
+  }
+  const last = b.tiers[b.tiers.length - 1];
+  if (last) out += fill(COPY.bf_child_over[L], { age: ageText(last.max_age, L) });
+  return out;
+}
+/** one of the price flow's breakfast lines (copy.md §4.9), filled from the Settings */
+export function breakfastLine(key: 'bf_offer' | 'bf_included' | 'bf_ask' | 'bf_ages' | 'bf_fact', b: BreakfastFees, L: Lang, sarText: (n: number, L: Lang) => string): string {
+  return fill(COPY[key][L], { adult: sarText(b.adult, L), children: childTerms(b, L, sarText) });
+}
+/** the two breakfast buttons (ids routed by machine.ts: hubb:with / hubb:without) */
+export const breakfastButtons = (L: Lang): { id: string; title: string }[] =>
+  [{ id: 'hubb:with', title: String(COPY.breakfast_text[L]) }, { id: 'hubb:without', title: String((COPY.breakfast_text.extra as Record<string, string[]>)[L][0]) }];
+/** the website's booking page with what it can prefill (src/lib/booking-form.ts: branch, room, check_in, check_out) */
+export function prefilledUrl(base: string, f: Record<string, unknown>): string {
+  const q = new URLSearchParams();
+  if (f.branch === 'airport-road' || f.branch === 'shafa-road') q.set('branch', f.branch);
+  if (typeof f.room_type === 'string' && f.room_type !== 'any' && /^[a-z0-9-]{1,64}$/.test(f.room_type)) q.set('room', f.room_type);
+  for (const k of ['check_in', 'check_out'] as const) if (typeof f[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(f[k]))) q.set(k, String(f[k]));
+  const s = q.toString();
+  return s ? `${base}${base.includes('?') ? '&' : '?'}${s}` : base;
+}
 
 /** the cards in the order the guest sees them (copy.md §3, 16 Nov 2026) */
 export function orderCards(cards: QuoteCard[], lastRoom: string | null): QuoteCard[] {
@@ -168,7 +223,7 @@ export function cardBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt:
       continue;
     }
     out.push(fill(line, {
-      room_name: L === 'en' ? c.name_en : c.name_ar, breakfast_text: breakfastText(f.breakfast, L), nights_text: nightsText(nightsOf(f), L),
+      room_name: L === 'en' ? c.name_en : c.name_ar, breakfast_text: breakfastText(breakfastEff(f), L), nights_text: nightsText(nightsOf(f), L),
       // H9 fix 3: the stay's dates on every card (weekday, Gregorian, Hijri — fmt.longDate)
       check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L),
       total, badge: badge(fmt.content, c, L, fmt.limits),

@@ -19,7 +19,8 @@ import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
 import type { AdapterResult, InventoryAdapter, Stay } from './adapter/index.ts';
 import {
-  bookButton, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, hasMore, moreButton, nightsText, nothingInstantButtons, orderCards, pageOf, parseTap, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
+  bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
+  orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
   typedSummaryButton, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
 import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, roomWords, sentLines, turnFlags } from './context.ts';
@@ -97,6 +98,8 @@ export interface Finish {
   draft_replace?: boolean;
   messages: OutMsg[];
   note?: string;
+  /** 6 Dec 2026: the calendar's price differs from a price the team sent earlier — sent anyway; the dashboard alert (note + tag) */
+  price_conflict?: { team: number[]; calendar: number[] };
   unanswered?: string[];
   tags_add?: string[];
   /** H6c: the turn resumed the assistant after a staff reply (a hand-off from it is a new one) */
@@ -435,6 +438,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     prices_by_branch: set.show_prices_by_branch && typeof set.show_prices_by_branch === 'object' ? (set.show_prices_by_branch as Record<string, boolean>) : null,
     // S1: a booking on Instagram / Messenger asks the mobile number before the summary
     needs_phone: claim.channel?.provider === 'meta',
+    // 6 Dec 2026: the team sent a price in this conversation (a guest who objects to a price goes to the team)
+    team_quoted: teamPrices((claim as Json).team_texts ?? []).length > 0,
     instant_booking: set.instant_booking !== false,
     window_open: !!conv.window_expires_at && Date.parse(conv.window_expires_at) > Date.now(), failed_understandings: Number(conv.failed_understandings ?? 0),
     failed_max: Number(set.failed_max ?? 2), out_of_scope: Number(conv.out_of_scope ?? 0), out_of_scope_max: 3, group_min_rooms: Number(set.group_min_rooms ?? 5),
@@ -547,7 +552,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       const out = await Promise.all(cand.map(async (r): Promise<QuoteCard | null> => {
         const beds = Math.min(r.extra_beds_max, Math.max(adults - r.capacity, asked, 0));
         const stay: Stay = { branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults, children: Number(f.children ?? 0),
-          child_ages: Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: f.breakfast === 'with' ? 'with' : 'without' };
+          // the price flow (Ahmed, 6 Dec 2026): breakfast only once chosen with every child's age known; else the room alone
+          child_ages: breakfastEff(f) === 'with' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: breakfastEff(f) };
         let q = await deps.adapter.quote(stay).catch((): AdapterResult => ({ kind: 'error', error: 'quote' }));
         let code: string | null = null;
         for (const c of memberCodes) {
@@ -639,16 +645,21 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   };
 
   let noCardsLink = false;
-  // 30 Nov 2026 (Ahmed — Abdulmalik): a price the team already sent in this conversation is never contradicted — the
-  // assistant sends a price only when it is one of the team's, else the reply is the team's (a hand-off with a note)
+  // the cards of this turn really went (the price flow's breakfast message follows only them)
+  let cardsSent = false;
+  // 6 Dec 2026 (Ahmed — replaces the block of 30 Nov 2026, which left a guest with nothing when a hand-off notice was already
+  // open: Shafa Road, the team quoted 650 / 665, the calendar 715): the calendar's price is ALWAYS sent (the price flow); a
+  // price the team sent earlier that differs raises an alert to reception in the dashboard — an internal note in the thread
+  // with both prices and the tag «تعارض سعر» — never silence. A guest who then objects goes to the team (machine.ts,
+  // price_objection)
   const team = teamPrices((claim as Json).team_texts ?? []);
-  const teamBlock = (totals: number[], f: Record<string, unknown>): boolean => {
-    if (!contradictsTeam(totals, team)) return false;
-    lastAction = `لم يُرسل سعر يخالف ما أرسله الفريق (${team.join('، ')}) — حساب التقويم الآن ${totals.join('، ')}`;
-    doHandoff({ type: 'handoff', reason: 'team_price', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'quoted' } });
-    noQuote = true;
-    noQuoteReason = 'team_price';
-    return true;
+  let conflictNote: string | null = null;
+  const teamBlock = (totals: number[], _f: Record<string, unknown>): boolean => {
+    if (conflictNote || !contradictsTeam(totals, team)) return false;
+    const sar = (xs: number[]) => xs.map((x) => deps.sarText(x, 'ar')).join('، ');
+    conflictNote = `تعارض سعر: أرسل الفريق في هذه المحادثة ${sar(team)}، وسعر التقويم الآن ${sar(totals)}. أُرسل للضيف سعر التقويم؛ إذا اعترض يُحوَّل إليكم.`;
+    finish.price_conflict = { team, calendar: totals };
+    return false;
   };
   // the package question (Ahmed, 27 Nov 2026 — 32 guests stopped after the package list): ONE question with the packages as
   // buttons right after a reply that listed them; once per conversation; its follow-up 3 hours later is the database's
@@ -818,6 +829,14 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             }
           }
           const venue = unit.kind === 'dining' && unit.venue ? { name: L === 'en' ? unit.venue.name_en : unit.venue.name_ar, menu_url: unit.venue.menu ?? null } : null;
+          // 6 Dec 2026 (Ahmed — item 4): a breakfast question, from a hotel guest or a visitor, is answered from the dashboard
+          // Settings (adult price, child tiers) — the same prices for both; the fact is written by the code, never typed
+          {
+            const bf = breakfastFees(claim.fees);
+            if (bf && (a.topics.includes('breakfast') || BREAKFAST_WORDS.test(texts.join(' ')))) {
+              k = { ...k, cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'en' ? 'Breakfast prices' : 'أسعار الإفطار', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
+            }
+          }
           const payload: Payload = buildPayload(k, { offers, venue, first_name: claim.guest?.first_name ?? null, cancellation: String(deps.content.cancellation_line[L]) });
           // a mixed message (H6 gaps): the hand-off after this answer happens whatever the answer gives; a question it could
           // not answer from a source is a real gap («لم أعرف الإجابة»), a refused or failed reply is simply left out. During
@@ -910,6 +929,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (skipAsk) {
             skipAsk = false;
             lastAction = 'سؤال عن تفاصيل الإقامة';
+            break;
+          }
+          // the price flow (Ahmed, 6 Dec 2026): breakfast and the children's ages are asked by code, with the breakfast prices
+          // from the dashboard Settings — breakfast with its two buttons (never a model-written question asked again)
+          if (a.slots.length === 1 && (a.slots[0] === 'breakfast' || a.slots[0] === 'child_ages')) {
+            const bf = breakfastFees(claim.fees);
+            const isBf = a.slots[0] === 'breakfast';
+            const body = bf ? breakfastLine(isBf ? 'bf_ask' : 'bf_ages', bf, L, deps.sarText) : fixed(isBf ? 'ask_breakfast' : 'ask_child_ages', L);
+            push(body, isBf ? { kind: 'interactive', payload: { buttons: breakfastButtons(L) } } : {});
+            lastAction = isBf ? 'سؤال عن الإفطار' : 'سؤال عن أعمار الأطفال';
             break;
           }
           // S1: the mobile number on Instagram / Messenger — a fixed question (copy.md §4.6), again when it could not be read
@@ -1010,6 +1039,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             noQuote = true;
             break;
           }
+          // the price flow (6 Dec 2026): the room prices without breakfast, then the breakfast prices in the same message
+          const bfl = breakfastFees(claim.fees);
+          if (bfl) lines.push(breakfastLine('bf_offer', bfl, L, deps.sarText));
           push(`${fixed('booking_quote_head', L, { check_in: deps.longDate(String(f.check_in), L), check_out: deps.longDate(String(f.check_out), L), nights_text: nightsText(nightsBetweenIso(String(f.check_in), String(f.check_out)), L) })}\n${lines.join('\n')}`, { payload: { quote: true } });
           const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
           push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
@@ -1043,6 +1075,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const f = fieldsOf(dec);
           const id = draftIdFor(dec);
           const v = versionFor(dec);
+          // 6 Dec 2026: the one room type the guest named — its card alone (the others stay for «غرف أخرى» after a change)
+          const one = a.only ? q.cards.find((c) => c.room === a.only) : undefined;
+          if (one) {
+            teamBlock([one.total], f);
+            const img = (await covers())[`${String(f.branch ?? unit.branch)}/${one.room}`];
+            push(cardBody(one, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, one.room, v, L), room_card: one.room, ...(img ? { header_image: img } : {}) } });
+            cardsSent = true;
+            lastAction = 'أُرسلت بطاقة الغرفة';
+            break;
+          }
           // no type can be confirmed instantly (and the guest named none): «سجّل طلب حجز» / «تواريخ أخرى» first
           const named = !!f.room_type && f.room_type !== 'any';
           if (!CHAT_REQUEST_ONLY && !a.all && page === 0 && !named && !q.cards.some((c) => c.instant)) {
@@ -1059,7 +1101,38 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, ...(img ? { header_image: img } : {}) } });
           }
           if (hasMore(q.cards, page)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, page + 1, v, L) } });
+          cardsSent = true;
           lastAction = 'أُرسلت بطاقات الغرف';
+          break;
+        }
+        case 'breakfast_prompt': {
+          // the price flow (Ahmed, 6 Dec 2026): right after the room-only cards, ONE message — the breakfast price per adult and
+          // per child from the dashboard Settings, «مع الإفطار» / «بدون إفطار» while it is not chosen; a typed booking request
+          // (item 3) opens it with its details and ends it with the website link, prefilled as far as the site supports
+          if (!cardsSent) break;
+          const f = fieldsOf(dec);
+          const bf = breakfastFees(claim.fees);
+          const lines: string[] = [];
+          const typed = f._typed === true && !f._typed_shown;
+          if (typed && typeof f.check_in === 'string' && typeof f.check_out === 'string') {
+            const room = typeof f.room_type === 'string' && f.room_type !== 'any' ? draftQuote?.cards.find((c) => c.room === f.room_type) : undefined;
+            lines.push(fixed('typed_details', L, {
+              branch_name: branchName(deps.content, String(f.branch ?? unit.branch), L), check_in: stayDate(f.check_in, L), check_out: stayDate(f.check_out, L),
+              nights_text: nightsText(nightsBetweenIso(f.check_in, f.check_out), L), guests_text: guestsText(Number(f.adults ?? 1), Number(f.children ?? 0), L),
+              room: room ? `${L === 'en' ? ', ' : '، '}${L === 'en' ? room.name_en : room.name_ar}` : '',
+            }));
+          }
+          const chosen = f.breakfast === 'with' || f.breakfast === 'without';
+          if (bf && breakfastEff(f) === 'with') lines.push(breakfastLine('bf_included', bf, L, deps.sarText));
+          else if (bf && !chosen) lines.push(breakfastLine('bf_offer', bf, L, deps.sarText));
+          if (typed) {
+            const base = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
+            lines.push(fixed('typed_link', L, { url: prefilledUrl(base, f) }));
+            dec.draft_patch = { kind: 'stay', fields: { ...f, _typed_shown: true } };
+          }
+          if (!lines.length) break;
+          push(lines.join('\n'), bf && !chosen ? { kind: 'interactive', payload: { buttons: breakfastButtons(L) } } : {});
+          lastAction = 'أُرسلت أسعار الإفطار';
           break;
         }
         case 'send_summary': {
@@ -1430,8 +1503,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   finish.draft_close = final.draft_close ?? null;
   finish.draft_replace = replaced || (final.draft_replace ?? false);
   if (noCover.length) finish.no_cover = noCover;
-  finish.tags_add = final.tags_add;
-  finish.note = note;
+  finish.tags_add = conflictNote ? [...(final.tags_add ?? []), 'price_conflict'] : final.tags_add;
+  finish.note = conflictNote ? (note ? `${note}\n${conflictNote}` : conflictNote) : note;
   finish.unanswered = unanswered;
   // H6c: «مع الفريق» split in two — the flow under a waiting hand-off, a resumed turn, an addition to the hand-off
   // H10: a tap on the alternatives offer resumes the assistant too (the offer came from us)
@@ -1506,6 +1579,9 @@ export function publicFields(f: Record<string, unknown>): Record<string, unknown
 }
 
 /** the website's booking link (copy.md §4.0): from the card «روابط الموقع» (k-website-links), else the site's own address */
+/** a breakfast question in the guest's words (item 4, 6 Dec 2026) — the Settings' fact joins the answer's sources */
+export const BREAKFAST_WORDS = /إفطار|افطار|الفطور|فطور|فطار|بوفيه|بوفية|breakfast|buffet/i;
+
 export function bookingUrl(k: { cards: Json[] }, L: Lang): string {
   const all = (k?.cards ?? []).map((c) => `${c.text ?? ''} ${c.text_ar ?? ''} ${c.text_en ?? ''}`).join(' ');
   const want = L === 'en' ? /https:\/\/armadaresidence\.com\/en\/booking\/?/ : /https:\/\/armadaresidence\.com\/booking\/?/;

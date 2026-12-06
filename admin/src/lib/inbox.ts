@@ -359,7 +359,11 @@ export function stateText(state: HubState, owner_kind?: string | null, human_rea
 }
 export const TAB_LABELS: Record<Tab, string> = { waiting: 'بانتظار موظف', assistant: 'مع المساعد', drafts: 'مسودات للموافقة', all: 'الكل', closed: 'مغلقة', orders: 'طلبات' };
 export const TABS: Tab[] = ['waiting', 'assistant', 'drafts', 'all', 'closed'];
-export const TAG_LABELS: Record<string, string> = { order: 'طلب' };
+/** 6 Dec 2026: «طلب حجز مكتوب» (a typed booking request handed to reception), «تعارض سعر» (the calendar's price differs from
+ *  a price the team sent earlier — the dashboard alert; the thread's note names both prices) */
+export const TAG_LABELS: Record<string, string> = { order: 'طلب', typed_booking: 'طلب حجز مكتوب', price_conflict: 'تعارض سعر' };
+/** the tags shown as an alert (red) in the list */
+export const ALERT_TAGS = new Set(['price_conflict']);
 export function ownerText(kind: InboxRow['owner_kind'], name: string | null): string {
   if (kind === 'assistant') return 'المساعد';
   if (kind === 'phone') return 'الجوال';

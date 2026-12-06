@@ -87,7 +87,7 @@ function model(script) {
 const base = claimFor({ id: 'h8', unit: 'shafa-road', language: 'ar', messages: ['x'] });
 const CTX = (over = {}) => ({
   unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking'], ...(over.unit ?? {}) },
-  channel: base.channel, licences: base.licences, topics: base.topics, forbidden: base.forbidden, today: '2026-11-16',
+  channel: base.channel, licences: base.licences, topics: base.topics, forbidden: base.forbidden, today: '2026-11-16', fees: base.fees,
   settings: { ...base.settings, show_prices: true, instant_booking: over.instant_booking ?? true, limits: { max_nights: 90, same_day_cutoff: '23:45' } },
 });
 const deps = (a, m, extra = {}) => ({
@@ -104,25 +104,30 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
 {
   const a = adapter();
   const m = model([U(), U({ ...D, adults: 2 }), U({ intents: ['stay_booking'], breakfast: 'without' }), U({ intents: ['other'], kind: 'booking', guest_name: 'محمد أحمد' })]);
-  const run = await runItem(CTX(), item(['أبغى أحجز', 'من 8 إلى 10 ديسمبر شخصين', 'بدون إفطار', '[tap:more]', '[tap:book:1]', 'محمد أحمد', '[tap:confirm]']), deps(a, m));
+  // the price flow (Ahmed, 6 Dec 2026): the dates and the guests → the room-only cards and the breakfast prices; «احجز» →
+  // breakfast chosen; the name; the summary
+  const run = await runItem(CTX(), item(['أبغى أحجز', 'من 8 إلى 10 ديسمبر شخصين', '[tap:more]', '[tap:book:1]', 'بدون إفطار', 'محمد أحمد', '[tap:confirm]']), deps(a, m));
   const f = run.finishes;
   if (process.env.H8DBG) for (const x of f) console.log(x.state, JSON.stringify(x.decision?.transitions), x.messages.map((m) => (m.payload?.buttons ?? []).map((b) => b.id).join(' ')).join(' | ').slice(0, 300));
   check(!run.outcome.error, `1 the run has no error (${run.outcome.error})`);
   check(f[0]?.state === 'collecting' && f[0].decision.actions.includes('ask'), '1 «أبغى أحجز» → the dates and the guests asked (collecting)');
-  check(f[1]?.state === 'collecting' && /الإفطار|breakfast/i.test(f[1].messages.map((x) => x.body).join(' ')) === false || f[1]?.decision.actions.includes('ask'), '1 the dates and two adults → breakfast asked next (required, no default)');
-  const c1 = cardsOf(f[2] ?? { messages: [] });
-  check(f[2]?.state === 'quoted' && c1.length === 3, `1 breakfast given → exactly three photo cards (${c1.length})`);
+  const c1 = cardsOf(f[1] ?? { messages: [] });
+  check(f[1]?.state === 'quoted' && c1.length === 3, `1 the dates and two adults → exactly three photo cards, breakfast never asked first (${c1.length})`);
   check(c1.every((x) => x.kind === 'interactive' && /^https:\/\/armadaresidence\.com\/.+\.og\.jpg$/.test(x.payload.header_image ?? '')), '1 every card carries its published cover as the image header');
   check(c1.every((x) => (x.payload.buttons ?? []).length === 1 && /^hub:book:[a-z0-9-]+:[a-z0-9-]+:\d+$/.test(x.payload.buttons[0].id) && x.payload.buttons[0].title === 'احجز'), '1 each card has ONE «احجز» button (hub:book:<draft>:<type>:<version>)');
-  check(c1.every((x) => /الإجمالي: .+ شامل الضريبة/.test(x.body) && !/تأكيد فوري/.test(x.body) && /م²/.test(x.body) && /بدون إفطار/.test(x.body) && /ليلتان/.test(x.body)), '1 a card: the name, size and beds, breakfast and nights, the total, no badge (D1, 18 Nov 2026)');
-  const more = f[2]?.messages.find((x) => (x.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:more:')));
+  check(c1.every((x) => /الإجمالي: .+ شامل الضريبة/.test(x.body) && !/تأكيد فوري/.test(x.body) && /م²/.test(x.body) && /بدون إفطار/.test(x.body) && /ليلتان/.test(x.body)), '1 a card: the name, size and beds, the room price without breakfast and nights, the total, no badge (D1, 18 Nov 2026)');
+  const more = f[1]?.messages.find((x) => (x.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:more:')));
   check(!!more && more.body === 'لدينا غرف أخرى تناسب إقامتك.' && more.payload.buttons[0].title === 'غرف أخرى', '1 more types fit → the line with «غرف أخرى»');
-  const c2 = cardsOf(f[3] ?? { messages: [] });
+  const bfMsg = f[1]?.messages[f[1].messages.length - 1];
+  check(!!bfMsg && /الإفطار 20 ريالًا للشخص البالغ في اليوم/.test(bfMsg.body) && /ومجاني للأطفال حتى 6 سنوات/.test(bfMsg.body) && /و10 ريالات للطفل حتى 12 سنة/.test(bfMsg.body)
+    && (bfMsg.payload?.buttons ?? []).map((b) => b.id).join('|') === 'hubb:with|hubb:without', `1 the same reply ends with the breakfast prices from Settings and «مع الإفطار» / «بدون إفطار» (${bfMsg?.body})`);
+  const c2 = cardsOf(f[2] ?? { messages: [] });
   check(c2.length === 3 && !c2.some((x) => c1.some((y) => y.payload.room_card === x.payload.room_card)), `1 «غرف أخرى» → the next three, none shown before (${c2.length})`);
-  const noImg = [...c1, ...c2, ...cardsOf(f[3] ?? { messages: [] })].find((x) => x.payload.room_card === 'accessible-room');
+  const noImg = [...c1, ...c2].find((x) => x.payload.room_card === 'accessible-room');
   check(!noImg || !noImg.payload.header_image, '1 a type without a published cover → the same card without an image');
   check(f.some((x) => (x.no_cover ?? []).includes('shafa-road/accessible-room')) || !noImg, '1 … and it is listed (finish.no_cover)');
-  check(f[4]?.state === 'collecting' && f[4].decision.transitions.includes('T11b'), '1 «احجز» with no name → the full name asked (T11b)');
+  check(f[3]?.state === 'collecting' && f[3].decision.transitions.includes('T11d') && (f[3].messages[0]?.payload?.buttons ?? []).some((b) => b.id === 'hubb:with'), '1 «احجز» with breakfast not chosen → its prices and the two buttons (T11d)');
+  check(f[4]?.state === 'collecting' && f[4].decision.transitions.includes('T11b'), '1 «بدون إفطار» with no name → the full name asked (T11b)');
   const sum = f[5]?.messages.find((x) => (x.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:confirm:')));
   check(f[5]?.state === 'awaiting_confirmation' && !!sum, '1 the name → the summary, «بانتظار تأكيد الضيف»');
   const cancel = String(CONTENT.cancellation_line.ar);
@@ -148,7 +153,8 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
 {
   const run = await runItem(CTX(), item(['x', 'y', 'z']), deps(adapter(), model([U({ ...D, adults: 2, children: 1 }), U({ intents: ['stay_booking'], breakfast: 'with' }), U({ intents: ['other'], child_ages: [8] })])));
   const f = run.finishes;
-  check(f[1]?.state === 'collecting' && f[1].decision.actions.includes('ask'), '2 a child and breakfast chosen → the age asked');
+  check(f[0]?.state === 'quoted' && cardsOf(f[0]).length > 0 && cardsOf(f[0]).every((x) => /بدون إفطار/.test(x.body)), '2 a child → the room-only cards first (the price flow)');
+  check(f[1]?.state === 'quoted' && f[1].decision.actions.includes('ask') && /كم عمر كل طفل/.test(f[1].messages.map((x) => x.body).join(' ')), '2 a child and breakfast chosen → the age asked, with the breakfast prices');
   check(f[2]?.state === 'quoted' && cardsOf(f[2]).every((x) => /مع الإفطار/.test(x.body)), '2 the age given → the cards, with breakfast');
   const run2 = await runItem(CTX(), item(['x', 'y']), deps(adapter(), model([U({ ...D, adults: 2, children: 1 }), U({ intents: ['stay_booking'], breakfast: 'without' })])));
   check(run2.finishes[1]?.state === 'quoted', '2 a child without breakfast → no age asked, the cards');

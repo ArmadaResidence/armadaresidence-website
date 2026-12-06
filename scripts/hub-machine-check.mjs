@@ -423,7 +423,7 @@ for (let s = 0; s < 400; s++) {
     if (ev.type === 'guest' && ev.cart && kind === 'dining' && state !== 'human' && out.actions.some((a) => ['answer', 'fixed', 'handoff', 'from_price'].includes(a.type))) violations.push('a cart message answered');
     // one open draft: a patch never opens a second kind while one is open (the database keeps one; the machine patches)
     if (out.draft_patch && draft && out.draft_patch.kind !== draft.kind && !out.draft_replace) violations.push(`two drafts (${state} ${draft.kind} → ${out.draft_patch.kind} ${out.transitions})`);
-    if (!out.transitions.every((t) => /^T\d+[bc]?$/.test(t))) violations.push(`a bad transition name ${out.transitions}`);
+    if (!out.transitions.every((t) => /^T\d+[b-d]?$/.test(t))) violations.push(`a bad transition name ${out.transitions}`);
     state = out.next;
     if (out.draft_replace) draft = null;
     if (out.draft_patch) draft = { id: draft?.id ?? `d${s}`, kind: out.draft_patch.kind, version: (draft?.version ?? 0) + 1, fields: out.draft_patch.fields };

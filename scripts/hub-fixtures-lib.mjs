@@ -100,6 +100,10 @@ export function knowledgeFor(unit, topics, L, branch, extra = { cards: [], remov
 }
 
 /** the context hub_turn_claim hands the engine, for one bank question */
+/** a sample of the dashboard Settings' fees as hub_turn_claim hands them over (the values of 30 Nov 2026 — test data only; the
+ *  product code never types them: it reads the claim's fees) */
+export const FEES_SAMPLE = { breakfast: { adult: 20, child_tiers: [{ price: 0, max_age: 6 }, { price: 10, max_age: 12 }] }, extra_bed_per_night: 50 };
+
 export function claimFor(q) {
   const unit = UNITS.find((u) => u.key === q.unit) ?? UNITS[0];
   const L = q.language === 'en' ? 'en' : 'ar';
@@ -121,6 +125,7 @@ export function claimFor(q) {
     topics: TOPICS.map((t, i) => ({ key: t.key, label_en: t.label_en, label_ar: t.label_ar, parent_key: t.parent_key, always_handoff: t.always_handoff, sort: i })),
     settings: { confidence_floor: 0.7, cards_per_turn: 5, reply_max_chars: 600, failed_max: 2, group_min_rooms: 5, models: MODELS, prices: PRICES, show_prices: true },
     forbidden: FORBIDDEN,
+    fees: FEES_SAMPLE,
     rate: { phone_hour: 0, replies_hour: 0, repeated: false, phone_max: 30, replies_max: 20 },
     budget: { api_credit: false },
     today: TODAY,

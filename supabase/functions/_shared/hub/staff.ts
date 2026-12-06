@@ -69,6 +69,10 @@ export const REASON_LINES: Record<string, string> = {
   order_status: 'يسأل عن حالة طلب',
   table_booking: 'حجز طاولة',
   book_error: 'تعذّر إتمام حجز',
+  // 6 Dec 2026 (Ahmed — the conversation review)
+  typed_booking: 'طلب حجز مكتوب لم يكتمل — تابع مع الضيف',
+  price_objection: 'يعترض على السعر أو يذكر سعرًا أرسله الفريق',
+  ask_repeat: 'تفاصيل حجز لم تكتمل بعد سؤال الضيف مرتين',
 };
 export const reasonLine = (reason: string | null | undefined): string => REASON_LINES[String(reason ?? '')] ?? 'محادثة تحتاج رد الاستقبال';
 
