@@ -676,7 +676,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
       </Modal>
 
       <Modal open={agesOpen} onClose={() => { setAgesOpen(false); setError(null); }} title="تسجيل أعمار الأطفال" draftKey={`ages:${r.ref}`} busy={busy}>
-        <p className="text-sm text-ink-muted mb-3">سعر إفطار الأطفال يختلف حسب العمر. اسأل الضيف عن عمر كل طفل، ثم احفظ لحساب الإفطار وإجمالي الحجز. لا يُرسَل شيء للضيف.</p>
+        <p className="text-sm text-ink-muted mb-3">سعر وجبات الأطفال يختلف حسب العمر. اسأل الضيف عن عمر كل طفل، ثم احفظ لحساب الوجبات وإجمالي الحجز. لا يُرسَل شيء للضيف.</p>
         <div className="grid gap-3 grid-cols-2" data-ages-dialog>
           {ages.map((v, i) => (
             <Field key={i} label={`عمر الطفل ${i + 1}`} id={`age-${i}`}>

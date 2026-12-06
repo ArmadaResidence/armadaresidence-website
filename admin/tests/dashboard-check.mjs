@@ -212,6 +212,17 @@ try {
   const r4 = await submit({ room: '', email: GUEST });
   const r5 = await submit({ room: '', email: GUEST });
   check(r4.status === 'request' && r5.status === 'request', 'seed: two requests for the notification-failure paths', JSON.stringify([r4.status, r5.status]));
+  // meal plans (6 Dec 2026): breakfast plan with children 3 / 8 / 14 and an extra bed (a request with its price snapshot:
+  // breakfast 2 adults × 20 + 0 + 10 + 20 = 70 a night × 2 = 140); room only with no children asked (stored NULL)
+  const q6 = await rpc('quote_stay', { p_branch: 'airport-road', p_room: 'qa-test-room', p_check_in: D(20), p_check_out: D(22), p_adults: 2, p_children: 3, p_children_ages: [3, 8, 14], p_extra_beds: 1, p_breakfast: 'bed_and_breakfast' });
+  const r6 = await submit({ breakfast: undefined, meal_plan: 'bed_and_breakfast', children: '3', children_ages: ['3', '8', '14'], extra_beds: '1', quoted_total: q6?.quote?.total, email: GUEST });
+  const r7 = await submit({ room: '', breakfast: undefined, meal_plan: 'room_only', children: '', email: GUEST });
+  check(r6.ok && r6.status === 'request' && r7.ok && r7.status === 'request', 'seed: a breakfast-plan request with three children + a room-only request without children', JSON.stringify([r6.status, r6.error, r7.status, r7.error]));
+  const mealRows = await serviceRead(`reservations?ref=in.(${r6.ref},${r7.ref})&select=ref,meal_plan,meals_total,children,children_ages,breakfast`);
+  const m6 = mealRows.find((x) => x.ref === r6.ref);
+  const m7 = mealRows.find((x) => x.ref === r7.ref);
+  check(m6?.meal_plan === 'bed_and_breakfast' && Number(m6.meals_total) === 140 && m6.breakfast === 'with' && JSON.stringify(m6.children_ages) === '[3,8,14]', 'seed: the plan, meals total 140 and the ages stored', JSON.stringify(m6));
+  check(m7?.meal_plan === 'room_only' && m7.children === null && m7.children_ages === null && m7.breakfast === 'without', 'seed: room only — children and ages NULL', JSON.stringify(m7));
 
   // ── reception (Airport Road): no MFA, own branch only; inventory open/close, undo, digits ──
   {
@@ -1224,6 +1235,103 @@ try {
       if (king) await admin('set_base_rate', { p_room_type: king.id, p_rate: orig.king });
       if (twin) await admin('set_room_bookable', { p_room_type: twin.id, p_bookable: orig.twin });
       await ctx.close();
+    }
+  }
+
+  // ── «الوجبات والخطط» (6 Dec 2026): a booking's plan and meal lines in the details («—» for children not asked); the
+  //    Settings card — the prices in effect, a future price saved and undone, the child tiers, a plan's discount; reception
+  //    sees its own branch read-only; 375 px without horizontal scroll ──
+  {
+    const CORS = { 'access-control-allow-origin': new URL(BASE).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS' };
+    const { ctx, page } = await login(USERS.admin);
+    const rebuilds = [];
+    await page.route('**/functions/v1/site-rebuild', (r) => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS })
+      : (rebuilds.push(1), r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"ok":true,"dispatched":true}' }))));
+    const undo = () => page.locator('[data-toast="undo"] [data-action="undo"]').last().click();
+    try {
+      await page.goto(`${BASE}/bookings`);
+      await page.waitForSelector('#f-q', { timeout: 20000 });
+      const open = async (ref) => {
+        await page.fill('#f-q', ref);
+        await page.waitForSelector(`[data-ref="${ref}"]`, { timeout: 10000 });
+        await page.click(`[data-ref="${ref}"]`);
+        await page.waitForSelector('aside.drawer [data-meal-plan]', { timeout: 10000 });
+      };
+      const close = async () => {
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('aside.drawer', { state: 'detached', timeout: 10000 }).catch(() => {});
+      };
+      await open(r6.ref);
+      check((await page.locator('aside.drawer [data-meal-plan]').innerText()).trim() === 'شامل الإفطار', 'meals details: «خطة الوجبات: شامل الإفطار»');
+      const lines = await page.locator('aside.drawer [data-meal-line]').allInnerTexts();
+      check(lines.length === 1 && lines[0].includes('الإفطار') && lines[0].includes('140'), 'meals details: one meal line «الإفطار 140»', JSON.stringify(lines));
+      check((await page.locator('aside.drawer').innerText()).includes('الأعمار: 3، 8، 14'), 'meals details: the three ages');
+      await digits(page, 'booking details (meal plan)');
+      await close();
+      await open(r7.ref);
+      const t7 = await page.locator('aside.drawer').innerText();
+      check((await page.locator('aside.drawer [data-meal-plan]').innerText()).trim() === 'الغرفة فقط' && t7.includes('الأطفال: —') && (await page.locator('aside.drawer [data-meal-line]').count()) === 0,
+        'meals details: room only, «الأطفال: —», no meal line');
+      await close();
+
+      await page.goto(`${BASE}/settings`);
+      await page.waitForSelector('[data-meal-plans] [data-meal-now="airport-road"]', { timeout: 20000 });
+      await digits(page, 'settings: الوجبات والخطط');
+      const nowAir = await page.locator('[data-meal-now="airport-road"]').innerText();
+      check(nowAir.includes('الإفطار') && /20/.test(nowAir) && nowAir.includes('غير مُسعَّر'), 'meals settings: today breakfast 20, lunch not priced before 2027', nowAir);
+      // a future lunch price: saved, in the history, «تراجع» removes it
+      await page.selectOption('#mp-branch', 'airport-road');
+      await page.selectOption('#mp-meal', 'lunch');
+      await pickDate(page, '#mp-from-start', D(40));
+      await page.fill('#mp-price', '58');
+      await page.click('[data-action="save-meal-price"]');
+      await page.waitForSelector('[data-toast="undo"]', { timeout: 15000 });
+      if (!(await page.locator('[data-meal-history]').evaluate((d) => d.open))) await page.click('[data-meal-history] summary');
+      const inHistory = (d) => page.evaluate((x) => [...document.querySelectorAll('[data-meal-history] tbody tr')].some((tr) => tr.textContent.includes(x.d) && tr.textContent.includes('58')), { d });
+      await page.waitForFunction((d) => [...document.querySelectorAll('[data-meal-history] tbody tr')].some((tr) => tr.textContent.includes(d) && tr.textContent.includes('58')), D(40), { timeout: 15000 }).catch(() => {});
+      check(await inHistory(D(40)), `meals settings: a lunch price from ${D(40)} saved and in the history`);
+      await undo();
+      await page.waitForFunction((d) => ![...document.querySelectorAll('[data-meal-history] tbody tr')].some((tr) => tr.textContent.includes(d) && tr.textContent.includes('58')), D(40), { timeout: 15000 }).catch(() => {});
+      check(!(await inHistory(D(40))), 'meals settings: «تراجع» removed the future price');
+      // the child tiers: 12-year tier 50 % → 40 %, saved; «تراجع» brings 50 % back
+      const tiersText = () => page.locator('[data-scope="meal-tiers"] p.num-ar').innerText();
+      await page.fill('#mt-pct-1', '40');
+      await page.click('[data-action="save-meal-tiers"]');
+      await page.waitForFunction(() => document.querySelector('[data-scope="meal-tiers"] p.num-ar')?.textContent?.includes('40%'), null, { timeout: 15000 }).catch(() => {});
+      check((await tiersText()).includes('حتى 12 سنة 40%'), 'meals settings: the tiers saved (12 → 40 %)', await tiersText());
+      await undo();
+      await page.waitForFunction(() => document.querySelector('[data-scope="meal-tiers"] p.num-ar')?.textContent?.includes('حتى 12 سنة 50%'), null, { timeout: 15000 }).catch(() => {});
+      check((await tiersText()).includes('حتى 6 سنة مجانًا') && (await tiersText()).includes('حتى 12 سنة 50%'), 'meals settings: «تراجع» restored the tiers', await tiersText());
+      // a plan's discount: half board 10 %, saved (read back after a reload), «تراجع» clears it
+      await page.fill('#mpl-disc-half_board', '10');
+      await page.click('[data-action="save-meal-plan-half_board"]');
+      await page.waitForSelector('[data-toast="undo"]', { timeout: 15000 });
+      await page.waitForTimeout(800);
+      await undo();
+      await page.waitForTimeout(1500);
+      await page.reload();
+      await page.waitForSelector('#mpl-disc-half_board', { timeout: 20000 });
+      check((await page.inputValue('#mpl-disc-half_board')) === '', 'meals settings: a plan discount saved and undone', await page.inputValue('#mpl-disc-half_board'));
+      check(rebuilds.length >= 3, 'meals settings: each save asked for the site rebuild', String(rebuilds.length));
+      // 375 px: the card without horizontal scroll
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.waitForTimeout(500);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= 376), 'meals settings @375: no horizontal scroll');
+    } finally {
+      await ctx.close();
+    }
+    // reception: its own branch only, nothing to save
+    const rec = await login(USERS.rec_air);
+    try {
+      await rec.page.goto(`${BASE}/settings`);
+      await rec.page.waitForSelector('[data-meal-plans] [data-meal-now]', { timeout: 20000 });
+      const n = await rec.page.evaluate(() => ({
+        branches: [...document.querySelectorAll('[data-meal-now]')].map((e) => e.getAttribute('data-meal-now')),
+        saves: document.querySelectorAll('[data-meal-plans] [data-action^="save-meal"]').length,
+      }));
+      check(JSON.stringify(n.branches) === '["airport-road"]' && n.saves === 0, 'meals settings (reception): own branch only, read-only', JSON.stringify(n));
+    } finally {
+      await rec.ctx.close();
     }
   }
 
