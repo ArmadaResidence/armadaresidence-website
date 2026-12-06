@@ -130,6 +130,9 @@ async function newContext(vp, extra = {}) {
   });
   await ctx.route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>wa</title>' }));
   await ctx.route(/googletagmanager|google-analytics/, (r) => r.abort());
+  // the plan cards' prices (6 Dec 2026): never read from the project here — a refused read leaves the cards open
+  // without a price at once (the server checks the plan on submit), so the meals step never waits on the network
+  await ctx.route(/\/rest\/v1\/rpc\/meal_plans_quote/, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"stub"}' }));
   await stubTurnstile(ctx); // the forms are submitted: Cloudflare's real widget never loads in a check
   return { ctx, posts };
 }

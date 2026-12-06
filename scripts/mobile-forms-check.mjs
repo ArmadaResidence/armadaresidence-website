@@ -74,7 +74,10 @@ async function visit(engine, device, name) {
           await page.keyboard.press('Escape');
         }
         // tap the first visible text field: still no zoom, no shift
-        const field = page.locator('main input[type=text]:visible, main input[type=email]:visible, main input[type=tel]:visible, main input[type=search]:visible, main textarea:visible').first();
+        // never the honeypot (off screen, tabindex -1): since the step form (6 Dec 2026) it can be the first text field
+        // shown on /booking/ before the meals choice opens the contact step
+        const T = ':not([tabindex="-1"]):visible';
+        const field = page.locator(`main input[type=text]${T}, main input[type=email]${T}, main input[type=tel]${T}, main input[type=search]${T}, main textarea${T}`).first();
         if (await field.count()) {
           await field.scrollIntoViewIfNeeded();
           await field.tap();
