@@ -407,7 +407,8 @@ async function run(width, lang) {
   check(await form.locator('[data-bands]').isHidden(), `${tag} bands: hidden again without meals`);
   // ── plans not offered for the dates are hidden (7 Dec 2026, Ahmed): never «غير متاحة»; a plan alone takes the full width;
   // no plan at all → no meals question, the stay is room only ──
-  const shownPlans = () => form.evaluate((f) => [...f.querySelectorAll('[data-plan]')].filter((c) => !c.classList.contains('hidden')).map((c) => c.dataset.plan));
+  // what the guest really sees (the computed display, not the class: an unlayered rule once beat .hidden)
+  const shownPlans = () => form.evaluate((f) => [...f.querySelectorAll('[data-plan]')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.dataset.plan));
   const nudge = async () => {
     // the plans are asked again on any change of the party: one adult more, then back
     await form.locator('[data-stepper="adults"] [data-step="1"]').click();

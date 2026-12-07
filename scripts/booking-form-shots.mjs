@@ -7,7 +7,7 @@
 // sticky total bar). Screenshots: screenshots/booking-form/<case>-<width>[-screen].png (gitignored).
 //   node scripts/booking-form-shots.mjs [BASE_URL]
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { pickRange, riyadhToday, addDays } from './datepicker-helpers.mjs';
 import { stubTurnstile } from './turnstile-stub.mjs';
 
@@ -20,6 +20,9 @@ const check = (ok, label, detail = '') => {
   checks++;
   if (!ok) fails.push(`${label}${detail ? ` — ${detail}` : ''}`);
 };
+// each room type's capacity and extra beds (the preselection counts adults and children — 7 Dec 2026)
+const catalog = JSON.parse(readFileSync(existsSync('content/rooms.generated.json') ? 'content/rooms.generated.json' : 'content/rooms.json', 'utf8'));
+const FIT = new Map((catalog.rooms ?? catalog).map((r) => [`${r.branch}/${r.slug}`, r.capacity + (r.extra_beds_max ?? 0)]));
 const BLOCK = /googletagmanager|google-analytics|facebook|connect\.facebook|tiktok|snapchat|sc-static|clarity\.ms|doubleclick|wa\.me|api\.whatsapp/;
 // a stay three weeks ahead (Riyadh), two nights
 const CI = addDays(riyadhToday(), 21);
@@ -58,6 +61,7 @@ for (const vp of [{ w: 390, h: 844, mobile: true }, { w: 1440, h: 1000 }]) {
       await page.waitForTimeout(800);
       const room = await f.locator('select[name="room"]').inputValue();
       check(!!room && !room.includes('accessible'), `${tag}: a room type preselected`, room);
+      check((FIT.get(`airport-road/${room}`) ?? 0) >= 2 + c.children, `${tag}: the preselected room takes every guest (2 adults + ${c.children} children)`, room);
       await f.locator(`label:has(input[name="meals"][value="${c.meals}"])`).click();
       if (c.meals === 'with') {
         if (c.children) {
@@ -70,6 +74,10 @@ for (const vp of [{ w: 390, h: 844, mobile: true }, { w: 1440, h: 1000 }]) {
         await page.waitForTimeout(1500);
         const per = f.locator('[data-plan="bed_and_breakfast"] [data-plan-per]');
         check(await per.isVisible(), `${tag}: «لليلة، لكل الضيوف» on the plan card`);
+        // a plan not offered for the dates is hidden (7 Dec 2026): every card the guest sees carries its price
+        const cards = await f.evaluate((el) => [...el.querySelectorAll('[data-plan]')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => ({ plan: c.dataset.plan, price: c.querySelector('[data-plan-price]')?.textContent?.trim() ?? '' })));
+        check(cards.length > 0 && cards.every((x) => x.price), `${tag}: every plan shown has a price`, JSON.stringify(cards));
+        if (cards.length === 1) check(await f.locator(`[data-plan="${cards[0].plan}"]`).evaluate((x) => x.classList.contains('col-span-2')), `${tag}: a plan alone takes the full width`);
         await f.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
       }
       await page.waitForFunction(() => {
@@ -97,6 +105,8 @@ for (const vp of [{ w: 390, h: 844, mobile: true }, { w: 1440, h: 1000 }]) {
         await page.waitForTimeout(500);
         const sticky = await f.locator('[data-submit-bar]').evaluate((x) => x.classList.contains('is-sticky'));
         check(sticky, `${tag}: the total and the confirm button in the sticky bar on the phone`);
+        const fabShown = await page.evaluate(() => [...document.querySelectorAll('.wa-fab')].some((e) => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0));
+        check(!fabShown, `${tag}: the floating WhatsApp button hidden beside the sticky bar`);
         await page.screenshot({ path: `${OUT}/${c.key}-${vp.w}-screen.png` });
       }
       console.log(`${tag}: room ${room}, total ${total}`);

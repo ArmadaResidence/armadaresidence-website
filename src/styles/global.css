@@ -1436,6 +1436,11 @@ body.has-room-bar .cookie-banner {
   display: block;
   cursor: pointer;
 }
+/* a choice hidden by the script (a plan not offered for the dates — 7 Dec 2026): this unlayered rule would otherwise beat
+   Tailwind's .hidden */
+.choice.hidden {
+  display: none;
+}
 .choice-box {
   display: flex;
   align-items: center;
