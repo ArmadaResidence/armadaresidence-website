@@ -25,7 +25,7 @@ import {
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
 import { brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
-import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, roomWords, sentLines, turnFlags } from './context.ts';
+import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import {
@@ -327,6 +327,14 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const offersP = deps.offers().catch(() => [] as Json[]);
   const prep = await prepareMedia(claim, msgs, deps, finish, record, L);
   texts = prep.texts;
+  // the review of 7 Dec 2026 (f9adb857 — «Assalamualikum» answered in Arabic): the reply is in the language of the guest's
+  // latest words — this turn's, or (a turn without text) the latest of the history; the model's reading never overrides it
+  const lastGuestText = [...((claim.history ?? []) as Json[])].reverse().find((h) => h.author === 'guest' && /\p{L}/u.test(String(h.body ?? '')));
+  // (a button tap keeps the conversation's language: its stored body is no guest wording)
+  const mediaTurn = !texts.length && msgs.some((m) => MEDIA.has(String(m.kind)));
+  const tapTurn = msgs.some((m) => typeof m.payload?.button_id === 'string');
+  const scriptL = tapTurn ? null : scriptLang(texts) ?? (mediaTurn ? scriptLang(lastGuestText ? [String(lastGuestText.body)] : []) : null);
+  if (scriptL) L = scriptL;
 
   // ── what kind of turn: media, a /menu/ cart message, our own button, or text ──
   const kinds = msgs.filter((m) => !prep.resolved.has(m.id)).map((m) => String(m.kind));
@@ -425,7 +433,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     if (u) {
       finish.topics = u.topics;
       finish.understanding = u;
-      if (u.language === 'ar' || u.language === 'en') L = u.language;
+      if (!scriptL && (u.language === 'ar' || u.language === 'en')) L = u.language;
+      // a Latin-script message the model read as Arabic (or the other way) is answered in its script
+      if (scriptL && (u.language === 'ar' || u.language === 'en') && u.language !== scriptL) u = { ...u, language: scriptL };
       finish.language = u.language === 'ar' || u.language === 'en' ? u.language : undefined;
     }
   }
@@ -467,6 +477,15 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       const last = ((claim.history ?? []) as Json[]).slice(-1)[0];
       return !!last && last.author === 'us' && [fixed('unsupported_media', 'ar'), fixed('unsupported_media', 'en')].some((x) => String(last.body ?? '').includes(x));
     })(),
+    // the review of 7 Dec 2026: our last message asked to write a media message as text / said no booking is on this number
+    prev_media_ask: (() => {
+      const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
+      return !!last && last.author === 'us' && [fixed('media_ask_text', 'ar'), fixed('media_ask_text', 'en')].some((x) => String(last.body ?? '').includes(x));
+    })(),
+    prev_booking_lookup: (() => {
+      const last = ((claim.history ?? []) as Json[]).slice(-1)[0];
+      return !!last && last.author === 'us' && [fixed('booking_not_found', 'ar'), fixed('booking_not_found', 'en')].some((x) => String(last.body ?? '').includes(x));
+    })(),
     // H11 (Ahmed, 24 Nov 2026 — 8fc92754): a booking request of this phone still with reception (not ended)
     pending_request: (((claim.bookings ?? []) as Json[]).find((b) => b.status === 'request' && String(b.check_out ?? '') >= String(claim.today)) ?? null)?.ref ?? null,
   };
@@ -503,7 +522,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     : { type: 'guest', understanding: u, kind: silent ? 'reaction' : unsupported ? 'unsupported' : media ? 'media' : sticker ? 'sticker' : buttonId ? 'button' : 'text', button_id: buttonId, cart,
         affirm: texts.length === 1 && isYes(texts[0]),
         // H11: a photo request is read from the guest's own words only — never from an image's reading
-        flags: texts.length ? { ...turnFlags(texts), ...(kinds.includes('image') ? { photos: false } : {}) } : null,
+        flags: texts.length ? (() => {
+          const f = turnFlags(texts);
+          return { ...f, ...(kinds.includes('image') ? { photos: false } : {}), auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts) };
+        })() : null,
+        voice: media && kinds.length > 0 && kinds.every((k) => k === 'audio'),
         media: prep.route ? { reason: prep.route.reason, ...(prep.route.priority ? { priority: prep.route.priority } : {}), ...(prep.route.ack ? { ack: true } : {}) } : null };
   // a problem photo's acknowledgement reads the photo's staff line with the caption (never an identity or payment image)
   if (prep.route?.reason === 'problem_photo') texts = [...prep.captions, L === 'en' ? `[A photo of a problem: ${prep.route.summary}]` : `[صورة لمشكلة: ${prep.route.summary}]`];
@@ -834,6 +857,18 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
             push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
           }
+          else if (a.key === 'booking_found' && a.vars) {
+            // the review of 7 Dec 2026 (bc369395): the guest's own booking, by the WhatsApp number
+            const v = a.vars;
+            push(fixed('booking_found', L, { ref: String(v.ref ?? ''), branch_name: branchLabel(deps.content, String(v.branch ?? unit.branch ?? 'airport-road'), L),
+              check_in: stayDate(String(v.check_in), L), check_out: stayDate(String(v.check_out), L) }));
+          }
+          else if ((a.key === 'stays_split' || a.key === 'stay_next') && a.vars) {
+            // the review of 7 Dec 2026 (ec38c6c4): separate stays, each booked on its own
+            const ci = String(a.vars.check_in);
+            const co = String(a.vars.check_out);
+            push(fixed(a.key, L, { check_in: stayDate(ci, L), check_out: stayDate(co, L), nights_text: nightsText(nightsBetweenIso(ci, co), L) }));
+          }
           else if (a.buttons === 'quick') {
             push(fixed(a.key, L), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L) } });
           } else push(fixed(a.key, L, a.vars ?? {}), { notice: NOTICE_KEYS.has(a.key) });
@@ -943,6 +978,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const titles = (L === 'en' ? COPY.dates_confirm.buttons.en : COPY.dates_confirm.buttons.ar) as string[];
             const nightT = (L === 'en' ? COPY.dates_night.buttons.en : COPY.dates_night.buttons.ar) as string[];
             if (a.why === 'night') push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubn:now', title: nightT[0] }, { id: 'hubn:evening', title: nightT[1] }] } });
+            else if (a.why === 'dm_order' && c1) {
+              // the review of 7 Dec 2026: the day and month read both ways — the two arrival dates as buttons (≤ 20 characters)
+              const short = (iso: string) => confirmDateText(iso, L, claim.today, false).slice(0, 20);
+              push(fixed('dates_which', L, { date_a: confirmDateText(a.candidates[0], L, claim.today, false), date_b: confirmDateText(a.candidates[1], L, claim.today, false) }),
+                { kind: 'interactive', payload: { buttons: [{ id: `hubd:pick:${a.candidates[0]}`, title: short(a.candidates[0]) }, { id: `hubd:pick:${a.candidates[1]}`, title: short(a.candidates[1]) }] } });
+            }
             else if ((a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 && !a.pending.check_out) push(body);
             else push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubd:yes', title: titles[0] }, { id: 'hubd:other', title: titles[1] }] } });
           } else if (a.status === 'past' && c0) push(fixed('dates_past', L, { date: c0 }));
@@ -1083,6 +1124,15 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             lastAction = 'سؤال عن تفاصيل الإقامة';
             break;
           }
+          // the review of 7 Dec 2026: the same question asked once more, in other words (copy.md §4.12) — never the same text
+          if (a.again) {
+            const k = a.slots.includes('child_ages') ? 'ask_again_ages' : a.slots.includes('breakfast') ? 'ask_again_breakfast'
+              : a.slots.includes('dates') ? 'ask_again_dates' : a.slots.includes('departure') ? 'ask_again_departure'
+              : a.slots.includes('adults') ? 'ask_again_adults' : a.slots.includes('branch') ? 'ask_again_branch' : 'ask_again_name';
+            push(fixed(k, L));
+            lastAction = 'سؤال بصيغة أخرى';
+            break;
+          }
           // the price flow (Ahmed, 6 Dec 2026): breakfast and the children's ages are asked by code, with the breakfast prices
           // from the dashboard Settings — breakfast with its two buttons (never a model-written question asked again)
           if (a.slots.length === 1 && (a.slots[0] === 'breakfast' || a.slots[0] === 'child_ages')) {
@@ -1187,6 +1237,24 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               const types = (await deps.adapter.roomTypes(String(f.branch ?? unit.branch)).catch(() => [])).filter((r) => r.bookable);
               if (types.length && types.every((r) => partySize(f) > r.capacity)) {
                 t2('T45');
+                // the review of 7 Dec 2026: what fits the party — a type with its extra bed (a request: reception confirms the
+                // bed), else two rooms; never a vague hand-off
+                const n = partySize(f);
+                const nm = (r: { name_ar: string; name_en: string }) => (L === 'en' ? r.name_en : r.name_ar);
+                const sep = L === 'en' ? ', ' : '، ';
+                const withBed = types.filter((r) => r.extra_beds_max > 0 && r.capacity + 1 >= n);
+                if (withBed.length) {
+                  push(fixed('fit_extra_bed', L, { rooms: withBed.slice(0, 3).map(nm).join(sep) }));
+                  doHandoff({ type: 'handoff', reason: 'extra_bed', notice: 'handoff', note: { intent: 'stay_booking', slots: { ...publicFields(f), extra_beds: 1 }, stopped: 'collecting' } });
+                  noQuote = true;
+                  noQuoteReason = 'extra_bed';
+                  lastAction = 'يناسبهم نوع مع سرير إضافي';
+                  break;
+                }
+                const byCap = [...types].sort((x, y) => x.capacity - y.capacity);
+                let pair: [typeof byCap[number], typeof byCap[number]] | null = null;
+                for (let i = 0; i < byCap.length && !pair; i++) for (let j = i; j < byCap.length && !pair; j++) if (byCap[i].capacity + byCap[j].capacity >= n) pair = [byCap[i], byCap[j]];
+                if (pair) push(fixed('two_rooms', L, { rooms: pair[0].key === pair[1].key ? (L === 'en' ? `two ${nm(pair[0])}` : `${nm(pair[0])} ×2`) : `${nm(pair[0])}${L === 'en' ? ' and ' : ' و'}${nm(pair[1])}` }));
                 doHandoff({ type: 'handoff', reason: 'multi_room', notice: 'multi_room', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
                 noQuote = true;
                 noQuoteReason = 'multi_room';
@@ -1593,7 +1661,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       if (!c.reply) return c;
       if (action !== 'answer') c.reply = stripOpening(c.reply);
       if (!c.reply) return c;
-      const g = guard(c.reply, gp, { language: L, max_chars: Number(set.reply_max_chars ?? 600), forbidden: deps.forbidden ?? claim.forbidden ?? [], emoji_allowed: !!persona.emoji });
+      const g = guard(c.reply, gp, { language: L, max_chars: Number(set.reply_max_chars ?? 600), forbidden: deps.forbidden ?? claim.forbidden ?? [], emoji_allowed: !!persona.emoji,
+        handoff_ok: action === 'handoff_ack' || action === 'problem_ack' });
       if (g.ok) return c;
       // S2e: a dialect refusal records its word («dialect:<word>» — a word of the reply, never the guest's text alone)
       finish.guard_refusals.push(g.detail?.dialect ? [...g.reasons, `dialect:${g.detail.dialect}`] : g.reasons);
@@ -1660,7 +1729,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   {
     const since = Date.now() - 2 * 60_000;
     const recentUs = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'us' && h.at && Date.parse(String(h.at)) >= since).map((h) => normDates(String(h.body ?? '')));
-    const kept = answers.filter((m) => m.kind !== 'text' || !recentUs.includes(normDates(m.body)));
+    // the review of 7 Dec 2026: an interactive message (room cards, the breakfast buttons) the same as one of our messages since
+    // the guest's last message, or of the last 2 minutes, is dropped too
+    const hist = (claim.history ?? []) as Json[];
+    const lastGuestAt = hist.map((h, i) => (h.author === 'guest' ? i : -1)).reduce((x, y) => Math.max(x, y), -1);
+    const block = hist.slice(lastGuestAt + 1).filter((h) => h.author === 'us').map((h) => normDates(String(h.body ?? '')));
+    const kept = answers.filter((m) => m.kind === 'text' ? !recentUs.includes(normDates(m.body)) : !(m.body && (recentUs.includes(normDates(m.body)) || block.includes(normDates(m.body)))));
     if (kept.length < answers.length) {
       answers.splice(0, answers.length, ...kept);
 
@@ -1685,6 +1759,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         final = { ...final, next: 'human', reason: 'repeat', transitions: [...final.transitions, 'T46'] };
       }
     }
+  }
+  // the review of 7 Dec 2026 (ec38c6c4): one hand-off notice per turn — the last one decided stands
+  {
+    const idx = answers.map((m, i) => (m.handoff && m.notice ? i : -1)).filter((i) => i >= 0);
+    if (idx.length > 1) for (const i of idx.slice(0, -1).reverse()) answers.splice(i, 1);
   }
   // an answer followed by the hand-off notice is ONE message (H6 gaps, Ahmed 14 Nov 2026): the answer, then the notice
   for (let i = 0; i + 1 < answers.length; i++) {

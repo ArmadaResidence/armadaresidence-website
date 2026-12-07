@@ -53,6 +53,8 @@ export function normalize(s: string | null | undefined): string {
   return String(s ?? '')
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    // the review of 7 Dec 2026 (0cbc6398 — «10ديسمبر 12ديسمبر2026»): a number glued to an Arabic word is read apart
+    .replace(/(\d)([\u0621-\u064A])/g, '$1 $2').replace(/([\u0621-\u064A])(\d)/g, '$1 $2')
     .replace(/[ً-ٰٟـ]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .toLowerCase()
@@ -199,7 +201,11 @@ const nextWeekStart = (today: string): string => addDaysIso(today, 7 - weekdayOf
 export function readOne(raw: string, today: string, after: string | null = null, hour: number | null = null): One | null {
   // a weekday written without «ال» after «يوم» («يوم اثنين», «يوم خميس») — never «اثنين» alone (two); before the spoken
   // numbers turn «اثنين» into 2
-  let s = wordsToDigits(normalize(raw).replace(/(?<![\p{L}])(يوم|ليله)\s+(اثنين|اتنين|ثنين|ثلاثاء|ثلاثا|تلات|اربعاء|اربعا|احد|خميس|جمعه|سبت)(?![\p{L}])/gu, '$1 ال$2'));
+  // the review of 7 Dec 2026 (ab46b412 — «اذا اليوم الثاني بس» was stored as today): «the second day» is the next day — read
+  // as «بكره» before the spoken numbers turn «الثاني» into 2 and «اليوم» is read as today
+  let s = wordsToDigits(normalize(raw)
+    .replace(/(?<![\p{L}])(?:(?:في |ب)?اليوم (?:الثاني|التاني|اللي بعده|الي بعده|التالي)|ثاني يوم|تاني يوم|اليوم اللي بعد)(?![\p{L}])/gu, 'بكره')
+    .replace(/(?<![\p{L}])(يوم|ليله)\s+(اثنين|اتنين|ثنين|ثلاثاء|ثلاثا|تلات|اربعاء|اربعا|احد|خميس|جمعه|سبت)(?![\p{L}])/gu, '$1 ال$2'));
   if (!s) return null;
   const year = Number(today.slice(0, 4));
 
@@ -237,6 +243,18 @@ export function readOne(raw: string, today: string, after: string | null = null,
         if (hi && nightsOf(today, hi) <= 75) return { iso: hi, alt: [g.iso], confirm: 'calendar', hijri: true };
       }
     }
+    // the review of 7 Dec 2026 (0cbc6398 — «12/10» on 7 Dec read as 12 Oct 2027): day/month first; when that reading is
+    // past or more than 60 days away and the other order is within 60 days, the guest picks (two buttons) — never a guess.
+    // A departure follows its arrival's order without a second question.
+    if (!y && d !== mo && d <= 12 && mo <= 12) {
+      const sw = dayMonth(mo, d, null, today);
+      const base = after ?? today;
+      const far = (o: One | null) => !o?.iso || nightsOf(base, o.iso) > 60;
+      if (sw?.iso && sw.iso >= base && nightsOf(base, sw.iso) <= 60 && far(g)) {
+        if (after) return { iso: sw.iso };
+        return { iso: sw.iso, alt: g?.iso ? [g.iso] : [], confirm: 'dm_order' };
+      }
+    }
     return g;
   }
 
@@ -252,6 +270,22 @@ export function readOne(raw: string, today: string, after: string | null = null,
     return iso < today ? { iso: null, past: iso, hijri: true } : { iso, hijri: true };
   }
 
+  // the review of 7 Dec 2026 (da65c450 — «٢٥ الي ٣٠ الشهر هذا»): a day of this month or of next month
+  const thisM = /(?:(?:ال)?شهر\s*(?:هذا|الحالي|ذا|هاذا)|هذا\s*الشهر|هالشهر|this month)/u.test(s);
+  const nextM = /(?:(?:ال)?شهر\s*(?:الجاي|القادم|الجايه|المقبل|اللي جاي|الي جاي)|next month)/u.test(s);
+  if ((thisM || nextM) && !findName(s, G_MONTHS) && !findName(s, H_MONTHS, false)) {
+    const dm = /(?<!\d)(\d{1,2})(?!\d)(?!\s*(?:اشخاص|شخص|بالغ|ليالي|ليال|ليله|ليلتين|غرف|غرفه|اطفال|طفل|nights?|people|adults?|rooms?))/u.exec(s);
+    if (dm && Number(dm[1]) >= 1 && Number(dm[1]) <= 31) {
+      const t0 = new Date(`${today}T00:00:00Z`);
+      const mo0 = t0.getUTCMonth() + 1;
+      const mo = nextM ? (mo0 % 12) + 1 : mo0;
+      const y = nextM && mo0 === 12 ? year + 1 : year;
+      const iso = isoOf(y, mo, Number(dm[1]));
+      if (!iso) return { iso: null, confirm: 'unclear' };
+      if (iso < (after ?? today)) return { iso: null, past: iso };
+      return { iso };
+    }
+  }
   // a day with a Gregorian month name, or «شهر N»
   const gm = findName(s, G_MONTHS);
   const mNum = /(?:شهر|الشهر)\s*(\d{1,2})(?!\d)/.exec(s);
@@ -272,6 +306,8 @@ export function readOne(raw: string, today: string, after: string | null = null,
   if (rx(`${B}(?:بعد يومين|in two days)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 2), relative: true };
   if (rx(`${B}(?:بعد اسبوع|in a week)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 7), relative: true };
   if (rx(`${B}(?:بكره|بكرا|بكرة|غدا|غدوه|الغد|باكر|باچر|بكير|tomorrow)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 1), relative: true };
+  // the review of 7 Dec 2026: «the next day» in English (the Arabic forms are read as «بكره» at the top)
+  if (rx(`${B}(?:(?:the )?next day|the following day)${E}`, 'u').test(s)) return { iso: addDaysIso(today, 1), relative: true };
 
   // the weekend: Thursday → Saturday, always confirmed
   if (rx(`${B}(?:ال)?(?:ويكند|ويك اند|wee?kend)${E}|نهايه الاسبوع|اخر الاسبوع|end of the week`, 'u').test(s)) {
@@ -294,7 +330,9 @@ export function readOne(raw: string, today: string, after: string | null = null,
   // 30 Nov 2026: only «الجاي» / «القادم» / «اللي جاي» / "next" moves today's weekday a week ahead
   const saidNext = weekNext || rx(`${B}${NEXT_MOD}${E}|${AFTER_NEXT}|${B}next${E}`, 'u').test(s);
   const dayNum = /(?:يوم|تاريخ|بتاريخ|ال|the|on)\s*(\d{1,2})(?!\d)/.exec(s)
-    ?? (wd ? /^\s*(?:يوم\s*)?(\d{1,2})(?!\d)(?!\s*(?:اشخاص|شخص|بالغ|ليالي|ليال|ليله|غرف|غرفه|اطفال|طفل|nights?|people|adults?|rooms?))/u.exec(s.slice(wd.at + wd.len)) : null);
+    ?? (wd ? /^\s*(?:يوم\s*)?(\d{1,2})(?!\d)(?!\s*(?:اشخاص|شخص|بالغ|ليالي|ليال|ليله|غرف|غرفه|اطفال|طفل|nights?|people|adults?|rooms?))/u.exec(s.slice(wd.at + wd.len)) : null)
+    // the review of 7 Dec 2026 (8424df89 — «الوصول 24 الخميس» read as Thursday 10 Dec): the day number right before the weekday
+    ?? (wd ? /(?<!\d)(\d{1,2})\s*(?:يوم\s*)?$/u.exec(s.slice(0, wd.at).trim()) : null);
   // «الليلة» = tonight, never «سعر الليلة» (the price of a night); «الحين» / «الآن» / "now" = today
   const nowWord = /(?<![\p{L}])(?:الحين|هالحين|الحين|الان|حالا|now|right now|tonight)(?![\p{L}])/u.test(s)
     || /(?<!(?:سعر|كم|بكم|اسعار|price)\s)(?<![\p{L}])الليله(?![\p{L}])/u.test(s);
@@ -433,7 +471,13 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   }
   if (!arr && !dep && all) {
     // one text: «من 20 إلى 22 ديسمبر», «الخميس يوم 19 والخروج يوم 20»
-    const n = ` ${wordsToDigits(normalize(all))} `;
+    let n = ` ${wordsToDigits(normalize(all))} `;
+    // the review of 7 Dec 2026 (0cbc6398): «10 ديسمبر 12 ديسمبر 2026» — two day-and-month pairs, no word between
+    if (!DEP_SPLIT.test(n)) {
+      const names = G_MONTHS.map(([w]) => w).join('|');
+      const pairs = [...n.matchAll(new RegExp(`(?<!\\d)\\d{1,2}\\s*(?:من\\s*)?(?:${names})`, 'gu'))];
+      if (pairs.length === 2 && pairs[1].index! > pairs[0].index!) n = `${n.slice(0, pairs[1].index)} الى ${n.slice(pairs[1].index)}`;
+    }
     const sp = DEP_SPLIT.exec(n);
     if (sp) {
       arr = n.slice(0, sp.index).trim();
@@ -472,6 +516,14 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
     if (d?.iso) co = d.iso;
     else if (d?.past) return { ...read, check_in: ci, status: 'order', candidates: [ci, d.past], why: 'order' };
   }
+  // 7 Dec 2026: an arrival read in the other order («12/10» → 10 Dec) whose departure only fits day/month («15/10»): the
+  // guest wrote day/month — both dates in that order
+  if (a?.confirm === 'dm_order' && a.alt?.[0] && dep) {
+    const d2 = readOne(dep, today, a.alt[0]);
+    if (d2?.iso && d2.iso > a.alt[0] && nightsOf(a.alt[0], d2.iso) <= 60 && (!co || co <= ci! || nightsOf(ci!, co) > 60)) {
+      return { ...read, status: 'exact', check_in: a.alt[0], check_out: d2.iso, nights: nightsOf(a.alt[0], d2.iso) };
+    }
+  }
   if (!co && a?.until && !nightsStated) co = a.until;
   if (!co && ci && nightsStated) co = addDaysIso(ci, nightsStated);
   // a new arrival alone keeps the stay's length of the draft it corrects
@@ -487,6 +539,7 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   // 30 Nov 2026: «الليلة» / "now" between 00:00 and 06:00 — asked (copy.md §2.3 «dates_night»), the stay shown as pending
   if (a?.confirm === 'night') return { ...out, status: 'confirm', candidates: [ci!, ...(co ? [co] : [])], why: 'night' };
   // H11: a Hijri / Gregorian reading of the same day — the two arrival dates to choose from (the departure waits)
+  if (a?.confirm === 'dm_order') return { ...out, status: 'confirm', candidates: [ci!, ...(a.alt ?? [])], why: 'dm_order' };
   if (a?.confirm === 'calendar') return { ...out, check_out: null, nights: nightsStated ?? null, status: 'confirm', candidates: [ci!, ...(a.alt ?? [])], why: 'calendar' };
   if (a?.confirm) return { ...out, status: 'confirm', candidates: [ci!, ...(co ? [co] : []), ...(a.alt ?? [])], why: a.confirm };
   // 30 Nov 2026: both dates known and read from relative words — confirmed with the guest before a booking (copy.md §2.1)
@@ -523,4 +576,25 @@ export function nowLine(today: string, at: Date | number | string = Date.now()):
   const c = riyadhClock(at);
   const wd = new Date(`${today}T00:00:00Z`).getUTCDay();
   return `NOW (Asia/Riyadh): ${today}${c.date === today ? ` ${c.time}` : ''}, ${EN_WEEKDAYS[wd]} / ${AR_WEEKDAYS[wd]}`;
+}
+
+/** the review of 7 Dec 2026 (ec38c6c4 — two stays in one conversation, one recorded): two or more separate stays in the
+ *  guest's words — each line / part read on its own; only complete, non-overlapping stays count; a correction («لا، قصدي…»)
+ *  is never two stays */
+export function multiStays(text: string, today: string): { check_in: string; check_out: string }[] | null {
+  const n = normalize(text);
+  if (/(?:^|\s)(?:لا|قصدي|اقصد|عفوا|بدل|بالغلط|غلط|sorry|i mean|actually|correction)(?=\s|$)/u.test(n)) return null;
+  const parts = text.split(/\n+|،|؛|;|\s(?:ثم|وبعدين|وبعدها|بعدها|وبعد ذلك|then|and then|after that)\s|\s+و(?=من\s)|\s+and(?=\s+from\s)/u)
+    .map((x) => String(x ?? '').trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const found: { check_in: string; check_out: string }[] = [];
+  for (const part of parts) {
+    const r = resolveStay({ arrival_text: null, departure_text: null, dates_text: part, nights: null }, today);
+    if (r.check_in && r.check_out && (r.status === 'exact' || (r.status === 'confirm' && r.why === 'relative'))) {
+      if (!found.some((f) => f.check_in === r.check_in && f.check_out === r.check_out)) found.push({ check_in: r.check_in, check_out: r.check_out });
+    }
+  }
+  found.sort((a, b) => a.check_in.localeCompare(b.check_in));
+  for (let i = 1; i < found.length; i++) if (found[i].check_in < found[i - 1].check_out) return null;
+  return found.length >= 2 ? found : null;
 }

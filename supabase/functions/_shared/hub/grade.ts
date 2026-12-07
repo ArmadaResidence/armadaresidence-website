@@ -152,6 +152,8 @@ export function outcomeKind(finish: Json): string {
   if (finish.state === 'human' && finish.decision?.answered === true && REQUEST_REASONS[finish.reason ?? '']) return 'answer_handoff';
   if (finish.state === 'human') return finish.reason === 'third_language' ? 'third_language' : finish.reason === 'out_of_scope' ? 'out_of_scope' : 'handoff';
   if (acts.includes('booking_status')) return 'booking_status';
+  // the review of 7 Dec 2026: «عندي حجز» answered from the bookings on the guest's number — the booking-status step
+  if (acts.includes('fixed') && (finish.decision?.reason === 'own_booking' || finish.decision?.reason === 'booking_lookup')) return 'booking_status';
   // H10: the alternatives of a cancelled stay are a quote (cards), or a question for other dates; the offer's «لا، شكرًا» a reply
   if (acts.includes('alternatives')) return finish.state === 'collecting' ? 'ask' : 'quote';
   if (tr.includes('T43') && acts.includes('fixed')) return 'reply';
@@ -179,7 +181,8 @@ export function outcomeKind(finish: Json): string {
   if (acts.includes('fixed') && tr.includes('T4')) return 'reply';
   if (acts.includes('fixed') && finish.messages?.length && finish.out_of_scope_inc) return 'out_of_scope';
   // H11: a message type we cannot open asked as text; the published photos of a room type; the summary already sent
-  if (finish.decision?.reason === 'unsupported') return 'reply';
+  // the review of 7 Dec 2026: a document, a video or a file — asked once to write it as text
+  if (finish.decision?.reason === 'unsupported' || finish.decision?.reason === 'media_ask') return 'reply';
   if (acts.includes('photos')) return 'photos';
   if (acts.includes('fixed') && finish.state === 'awaiting_confirmation') return 'summary';
   if (acts.includes('from_price')) return 'answer';

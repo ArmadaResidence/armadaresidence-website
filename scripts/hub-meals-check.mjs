@@ -373,7 +373,7 @@ const formArgs = (st, plan, ages) => {
     && T.meals_lite?.en === [HEAD_EN, '{plans_list}', 'You can choose the plan when you complete the booking.'].join(NL), `M3 meals_lite as approved (${JSON.stringify(T.meals_lite)})`);
   check(!JSON.stringify(T).includes('لليلة شاملة الضريبة') && !JSON.stringify(T).includes('تختار الخطة'), 'M4 no line keeps the wording Ahmed replaced');
   const md = readFileSync('docs/guest-hub/copy.md', 'utf8');
-  const s411 = md.slice(md.indexOf('**4.11 Meal plans in the chat'), md.indexOf('## 5. Notices'));
+  const s411 = md.slice(md.indexOf('**4.11 Meal plans in the chat'), md.indexOf('**4.12 From the conversation review'));
   check(s411.includes('**Approved by Ahmed, 7 Dec 2026 in chat**') && !/Awaiting approval/i.test(s411), 'M5 §4.11 recorded as approved by Ahmed, 7 Dec 2026 in chat');
 }
 if (fails.length) {

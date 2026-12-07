@@ -6,7 +6,7 @@
  * as missing. Nothing here calls the model or logs the understanding (guest text).
  */
 import { addDays, nightsBetween, riyadhToday, validIsoDate } from '../../booking-request/rules.ts';
-import { dayRange, resolveStay, type StayRead } from './dates.ts';
+import { dayRange, multiStays, nightsOf, resolveStay, type StayRead } from './dates.ts';
 
 export const INTENTS = [
   'greeting', 'stay_booking', 'price_question', 'availability_question', 'offer_question', 'facility_question', 'policy_question',
@@ -77,6 +77,9 @@ export interface Understanding {
   frustrated?: boolean;
   /** set by code: what the resolver made of the date words (the status decides whether a question is asked) */
   dates_read?: StayRead | null;
+  /** the review of 7 Dec 2026: two or more separate stays in the guest's words (dates.ts multiStays) — the first is this
+   *  understanding's dates, the rest booked after it (machine.ts) */
+  stays?: { check_in: string; check_out: string }[] | null;
   /** 30 Nov 2026: the arrival was read from relative words and the departure is not known yet — kept on the draft
    *  (`_dates_rel`) so the whole stay is confirmed with the guest once both dates are known (copy.md §2.1) */
   dates_rel?: boolean;
@@ -212,6 +215,13 @@ export function recheckDates(u: Understanding, today: string = riyadhToday()): U
 export function applyDates(u: Understanding, today: string = riyadhToday(), prev: { check_in?: unknown; check_out?: unknown; [k: string]: unknown } | null = null, raw: string[] | null = null, hour: number | null = null): Understanding {
   // H11 (Ahmed, 24 Nov 2026 — b69f08cc, 4d9cf8aa, 2802a3b2): when the model returns no date words, or words the resolver
   // cannot read, the guest's own message is read by the same resolver — dates already given are never asked again
+  // the review of 7 Dec 2026 (ec38c6c4): separate stays in one message — the first is read as this turn's dates
+  const ms = raw && raw.length ? multiStays(raw.join('\n'), today) : null;
+  if (ms) {
+    const nights = nightsOf(ms[0].check_in, ms[0].check_out);
+    return { ...u, check_in: ms[0].check_in, check_out: ms[0].check_out, nights, stays: ms, dates_invalid: undefined,
+      dates_read: { status: 'exact', check_in: ms[0].check_in, check_out: ms[0].check_out, nights, candidates: [], why: null, hijri: false } };
+  }
   const r0 = applyDatesWords(u, today, prev, hour);
   if (!raw || !raw.length) return r0;
   const weak = !r0.dates_read || r0.dates_read.status === 'none' || (r0.dates_read.status === 'ambiguous' && r0.dates_read.why === 'unreadable');

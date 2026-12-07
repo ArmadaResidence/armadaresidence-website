@@ -118,7 +118,7 @@ const EXTEND = /^(?:تمديد|التمديد|بمدد|ابي امدد|ابغى 
 const QWORD = /^(?:هل|كم|متي|وين|فين|ليش|كيف|ايش|وش|شو|اي|ماذا|لماذا|متى|what|when|where|how|is|are|do|does|can|could|why|which)\b/i;
 // H11 (Ahmed, 24 Nov 2026 — bd27baf4 19 Nov 10:50): a change to a booking the guest ALREADY has («عندي حجز … أبي أقدّمه»)
 // is the team's (the change_cancel notice) — never room cards
-const HAVE_BOOKING = /(?:عندي|عندنا|لدي|لدينا|معي)\s*(?:حجز|حجوزات)|حجزي|حجزنا|حاجز|حاجزين|حجزت\s*(?:عندكم|لديكم|معكم)|\b(?:i|we) (?:have|had|made) (?:a |an )?(?:booking|reservation)|\bmy (?:booking|reservation)\b/i;
+const HAVE_BOOKING = /(?:عندي|عندنا|لدي|لدينا|معي)\s*(?:حجز|حجوزات)|حجزي|حجزنا|حاجز|حاجزين|حجزت\s*(?:عندكم|لديكم|معكم)|\b(?:i|we)(?: already)? (?:have|had|made|got) (?:a |an |my |our )?(?:booking|reservation)|\bmy (?:booking|reservation)\b/i;
 const CHANGE_WORDS = /اقدم|نقدم|تقديم|ااخر|اءخر|ناخر|اخره|اخرها|تاخير|ااجل|اجله|ناجل|تاجيل|اغير|نغير|تغيير|اعدل|نعدل|تعديل|ابدل|نبدل|تبديل|\b(?:change|move|postpone|reschedule|modify|amend|bring forward|shift)\b/i;
 // H11: photos or a video asked for (9 conversations) — never a hand-off for that alone
 const PHOTO_WORDS = /(?:ارسل|ارسلي|ارسلو|ارسلوا|ابي|ابغي|ابغا|ممكن|عندكم|فيه|وريني|ورني|اشوف|نشوف|شوف|اريد|اود|بدي|عايز|محتاج|ابغى)\s+(?:لي\s+)?(?:\S+\s+)?(?:صور|صوره|فيديو|فديو|مقطع)|(?:صور|صوره|فيديو|مقطع)\s+(?:لل|ال|ل)?(?:غرف|غرفه|جناح|اجنحه|شقه|شقق|باق|الباق|استديو|مكان|فندق|فرع|مطعم|قاعه|الغرف|الغرفه|الجناح|الشقه|الاستديو)|(?:الصور|الفيديو)\s+(?:غير|مو|ما|مب|مش)\s*(?:كافي|كافيه|واضح|واضحه)|\b(?:photos?|pictures?|pics|videos?)\s+of\b|\b(?:send|share|see|show)\b.{0,20}\b(?:photos?|pictures?|pics|videos?)\b|\bany (?:photos?|pictures?|videos?)\b/i;
@@ -134,6 +134,49 @@ const OTHER_DEPT = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:خدمه\s*(?:ال)
 const OBJECT_AR = /قالو(?:ا)? ?(?:لي|لنا)|الموظف(?:ه)? قال|قال(?:ت)? لي الموظف|قلتو(?:ا)?|قلتم|ارسلتو(?:ا)?|ارسلتم|ارسلو(?:ا)? لي|عطوني|اعطوني سعر|السعر كان|كان السعر|كان ب|السعر (?:تغير|زاد|ارتفع|مختلف|الاول|السابق|القديم)|(?:تغير|زاد|ارتفع) السعر|ليش (?:السعر|غالي|زاد|تغير|اختلف)|ليه (?:السعر|غالي|زاد|تغير|اختلف)|(?:مو|مب|مش|غير|ماهو) نفس السعر|سعر (?:ثاني|مختلف|غير)|غالي|اغلي|مبالغ|خصم مثل|نفس اللي (?:قلتو|ارسلتو|قالو)/;
 const OBJECT_EN = /\b(?:you (?:said|told|quoted|sent)|(?:was|were) quoted|quoted me|told me (?:it was|the price)|earlier price|previous price|different price|price (?:changed|went up|increased)|more expensive|too expensive|why (?:is )?(?:the )?price|the price was|not the same price|same price as)\b/i;
 const ROOM_ONLY = /(?:غرفه|غرفة|الغرفه|الغرفة|room)\s*(?:بس|فقط|only|just)|(?:just|only) (?:a )?room/i;
+
+// the review of 7 Dec 2026 (Ahmed — bc369395): «عندي حجز» / "I already have a reservation" — a booking the guest says they
+// have: looked up by the WhatsApp number (machine.ts), never a new stay's questions
+const HAS_BOOKING = HAVE_BOOKING;
+// the review of 7 Dec 2026 (7c4e40fd — another business's auto-reply answered ~130 times): an automated reply, not a guest
+const AUTO_AR = /رد\s*(?:تلقائي|اوتوماتيكي)|هذا\s*رد\s*الي|رساله\s*تلقائيه|هذه\s*رساله\s*اليه|(?:شكرا|نشكرك)\s*(?:لك\s*)?(?:علي\s*)?(?:ل)?(?:تواصلك|تواصلكم|اتصالك|مراسلتك)\s*(?:مع|ب)\s*(?!ارمادا)\S+|خارج\s*(?:اوقات|ساعات)\s*(?:العمل|الدوام)\s*(?:الرسمي|الرسميه)?\s*(?:وسيتم|وسنقوم|سيتم|سنقوم)/;
+const AUTO_EN = /\b(?:auto(?:matic|mated)?[- ]?(?:reply|response|message)|out of (?:the )?office|this is an automated|do not reply to this|our (?:working|business|office) hours are)\b|\bthank(?:s| you) for (?:contacting|reaching out to|messaging|choosing) (?!armada)[a-z]/i;
+/** an automated reply of another business (the text alone) */
+export function autoReplyText(texts: string[]): boolean {
+  return texts.some((x) => AUTO_AR.test(normalize(x)) || AUTO_EN.test(x));
+}
+/** the same inbound text again and again (3 or more near-same guest messages in the recent history and this turn) */
+export function repeatedInbound(history: { author?: string; body?: string | null }[], texts: string[]): boolean {
+  const guest = [...history.filter((h) => h.author === 'guest').map((h) => String(h.body ?? '')), ...texts].filter((x) => x.trim().length >= 12);
+  const last = guest[guest.length - 1];
+  // a guest who repeats an unanswered question is no bot: our replies came between the copies
+  if (!last || history.filter((h) => h.author === 'us').length < 2) return false;
+  return guest.filter((x) => nearSame(x, last)).length >= 3;
+}
+// the review of 7 Dec 2026 (9ae47a4c, ~26 conversations): the click-to-WhatsApp ads' prefilled message
+const ADS_AR = /^(?:السلام عليكم\s*)?(?:مرحبا\s*)?(?:ابغي|ابغا|ابي|اريد|ودي|حاب|بدي)\s+اعرف\s+(?:ال)?(?:اسعار|سعر)(?:\s+و\s*(?:ال)?(?:توفر|توافر))?(?:\s+(?:في|عند|لدي)\s+ارمادا(?:\s+ريزيدنس)?(?:\s+(?:-\s*|–\s*)?(?:فرع\s+)?(?:طريق\s+)?(?:المطار|الشفا))?)?$/;
+const ADS_EN = /^(?:(?:hi|hello)[,!.]?)?\s*i(?:'d| would)? like to know (?:the |your )?(?:prices?|rates?)(?: and (?:the )?availability)?(?: (?:at|of) armada(?: residence)?(?:\s*[-–]?\s*(?:the )?(?:airport|shafa) road(?: branch)?)?)?\s*[.!?]*$/i;
+// Ahmed, 7 Dec 2026: sales / partners only when the guest says they are a company, a travel agency or an Umrah office, or
+// asks for contract / B2B rates (5 rooms or more is the rooms count's) — never the headcount, a nationality or a country code
+const B2B_AR = /(?:^|\s)(?:شركه|شركتنا|الشركه|مؤسسه|مؤسستنا|مكتب\s*(?:سياحي|سياحه|سفر|عمره|حج|الحج والعمره|حملات)|مكتبنا|وكاله\s*(?:سفر|سياحه)|وكالتنا|حملات?\s*(?:عمره|حج)|اسعار\s*(?:ال)?(?:شركات|عقود|عقد|جمله|خاصه للشركات)|عقد\s*(?:سنوي|اسعار|تعاون|مع)|اتفاقيه\s*(?:اسعار|تعاون)|تعاقد|b2b)(?=\s|$)/;
+const B2B_EN = /\b(?:our company|a company|corporate (?:rate|rates|account)|travel agen(?:cy|t)|tour operator|umrah (?:office|company|agency|operator)|contract(?:ed)? rates?|b2b|wholesale rates?|agency rates?)\b/i;
+export function b2bWords(texts: string[]): boolean {
+  return texts.some((x) => B2B_AR.test(normalize(x)) || B2B_EN.test(x));
+}
+export function adsPrefill(texts: string[]): boolean {
+  return texts.length === 1 && (ADS_AR.test(normalize(texts[0])) || ADS_EN.test(texts[0].trim()));
+}
+/** the review of 7 Dec 2026 (f9adb857 — «Assalamualikum» answered in Arabic): the language of the guest's latest words, by
+ *  their script — Arabic letters → ar, Latin letters only → en; neither (an emoji, a number) → null */
+export function scriptLang(texts: string[]): 'ar' | 'en' | null {
+  // a link, an e-mail address or a booking reference is no wording (H10's link-only message)
+  const words = texts.map((x) => x.replace(/https?:\/\/\S+|www\.\S+|\S+@\S+|\bAR-\d{8}-[A-Z0-9]+\b/gi, ' '));
+  const last = [...words].reverse().find((x) => /\p{L}/u.test(x));
+  if (!last) return null;
+  if (/[؀-ۿ]/.test(last)) return 'ar';
+  // a short Latin word («ok», «hi») keeps the conversation's language; a Latin message of four letters or more is English
+  return (last.match(/[A-Za-z]/g) ?? []).length >= 4 ? 'en' : null;
+}
 
 /** what code reads in the guest's own words this turn */
 export function turnFlags(texts: string[]): TurnFlags {
@@ -160,6 +203,10 @@ export function turnFlags(texts: string[]): TurnFlags {
     price_objection: OBJECT_AR.test(t) || OBJECT_EN.test(raw),
     // 7 Dec 2026 (Ahmed): a lunch or dinner price — reception's outside a stay's meal plans (machine.ts)
     meal_price: lunchDinnerPrice(raw),
+    has_booking: HAS_BOOKING.test(t) || HAS_BOOKING.test(raw),
+    auto_reply: autoReplyText(texts),
+    ads_prefill: adsPrefill(texts),
+    b2b: b2bWords(texts),
   };
 }
 

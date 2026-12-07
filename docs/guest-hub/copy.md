@@ -417,6 +417,27 @@ When the booking form offers more than breakfast for the stay (the same branch, 
 | Meals — the list's button | «اختر الخطة» | “Choose a plan” |
 | Meals — a lunch or dinner price asked outside a stay (the hand-off notice) | «أسعار الغداء والعشاء يؤكدها لك فريق الاستقبال، وسيكمل معك أحدهم في هذه المحادثة.» | “Lunch and dinner prices are confirmed by our reception team; one of them will continue with you in this chat.” |
 
+**4.12 From the conversation review of 7 Dec 2026** [Ahmed's brief of 7 Dec 2026 — DECISIONS.md 2026-12-07 «Guest Hub: the conversation review of 30 Nov – 7 Dec». **Awaiting approval** — the session's wording. The guest is addressed in the singular; no amount is typed; dates, nights, rooms and the branch are filled by code]
+
+Several stays in one message are booked one by one (the first now, the next after it is booked; every hand-off note lists them). A party that no single room type takes gets the types that take it with their extra bed (a request reception confirms) or two rooms. A question asked again with nothing new is asked once more in other words (these lines) before the team. A document, a video or a file gets one request to write it as text. «عندي حجز» is answered from the bookings on the guest's number.
+
+| Case | Arabic | English |
+|---|---|---|
+| Review — several stays: the first one now | «طلبت أكثر من إقامة، ونحجز كل إقامة على حدة. نبدأ بالإقامة الأولى: من {check_in} إلى {check_out} ({nights_text}).» | “You asked for more than one stay; we book each one separately. Let's start with the first: from {check_in} to {check_out} ({nights_text}).” |
+| Review — several stays: the next one after a booking | «نكمل الآن حجز إقامتك التالية: من {check_in} إلى {check_out} ({nights_text}).» | “Now your next stay: from {check_in} to {check_out} ({nights_text}).” |
+| Review — the party fits a type with its extra bed | «يتسع لعدد الضيوف في حجزك: {rooms} مع سرير إضافي، ويؤكد فريق الاستقبال السرير الإضافي.» | “For the number of guests in your booking: {rooms} with an extra bed; our reception team confirms the extra bed.” |
+| Review — the party needs two rooms | «لا تتسع غرفة واحدة لعدد الضيوف في حجزك، ويناسبك غرفتان: {rooms}.» | “One room does not fit the number of guests in your booking; two rooms suit you: {rooms}.” |
+| Review — the dates asked again | «اكتب لنا من فضلك تاريخ الوصول وتاريخ المغادرة باليوم والشهر، مثل: 24 ديسمبر إلى 27 ديسمبر.» | “Please write your arrival and departure dates with the day and the month, for example: 24 December to 27 December.” |
+| Review — the departure asked again | «متى موعد مغادرتك؟ اكتب اليوم والشهر، أو عدد الليالي، مثل: 3 ليالٍ.» | “When do you leave? Write the day and the month, or the number of nights, for example: 3 nights.” |
+| Review — the adults asked again | «كم عدد البالغين الذين سيقيمون في الغرفة؟ اكتب الرقم فقط، مثل: 2.» | “How many adults will stay in the room? Just write the number, for example: 2.” |
+| Review — the children's ages asked again | «اكتب من فضلك عمر كل طفل بالأرقام، مثل: 4 و7.» | “Please write each child's age in numbers, for example: 4 and 7.” |
+| Review — the meals asked again | «اختر من فضلك أحد الأزرار في الرسالة السابقة، أو اكتب «بدون وجبات» أو اسم الخطة.» | “Please tap one of the buttons in the previous message, or write “No meals” or the plan's name.” |
+| Review — the branch asked again | «أي فرع تفضّل: طريق المطار أم طريق الشفا؟» | “Which property do you prefer: Airport Road or Shafa Road?” |
+| Review — the name asked again | «اكتب من فضلك اسمك الكامل كما سيظهر في الحجز.» | “Please write your full name as it should appear on the booking.” |
+| Review — a document, a video or a file (once) | «وصلنا ما أرسلته. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.» | “We received what you sent. Please write your request as a text message so we can help you right away.” |
+| Review — «عندي حجز»: the booking on the guest's number | «وجدنا حجزك رقم {ref} في {branch_name}، من {check_in} إلى {check_out}. كيف يمكننا مساعدتك فيه؟» | “We found your booking {ref} at {branch_name}, from {check_in} to {check_out}. How can we help you with it?” |
+| Review — «عندي حجز»: no booking on the guest's number | «لم نجد حجزًا قادمًا مسجّلًا على رقمك. إذا كان حجزك برقم آخر أو عبر موقع حجز آخر، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.» | “We could not find an upcoming booking on your number. If it was made with another number or on another booking site, write us the booking number and the name on it and we will check.” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |

@@ -185,7 +185,7 @@ for (const name of ['K1 a Shafa Road card is read on the Airport Road number', '
   f = await turn('اكتب لي قصيدة', U({ intents: ['out_of_scope'] }), NONE);
   check(f.unanswered.length === 0, 'gaps: … nor out of scope');
   f = await turn('', U({}), NONE, { media: true });
-  check(f.state === 'human' && f.unanswered.length === 0, 'gaps: … nor media');
+  check(f.unanswered.length === 0, 'gaps: … nor media (7 Dec 2026: asked once to write it, never a gap)');
   f = await turn('كم سعر القاعة؟', U({ intents: ['price_question', 'hall_request'], topics: ['price', 'hall'] }), { reply: 'السعر عن طريق فريق المبيعات على +966 53 662 2288.', used_card_ids: ['k-hall-detail', 'k-sales-contact'], unanswered: [] });
   check(f.state === 'collecting' && /المبيعات/.test(f.messages[0].body) && f.unanswered.length === 0, 'gaps / 15 Nov: the hall price → «عن طريق المبيعات» first, then the hall details asked (never a gap) — was: the hall request to the team');
 }

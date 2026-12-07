@@ -36,6 +36,7 @@ import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
+import { askOnly, dropAsk } from '../_shared/hub/supersede.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed } from '../_shared/hub/copy.ts';
@@ -576,6 +577,13 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   delete outcome.finish.cancel_request;
   // the booking's details stay out of the turn's record (hub_turn_finish never stores them)
   if (outcome.finish.booking) outcome.finish.booking = { status: outcome.finish.booking.status, ref: outcome.finish.booking.ref, data: {} };
+  // the review of 7 Dec 2026 (c97c294e — the guests and the nights asked while the guest's answer already waited): a reply
+  // that only asks is not sent when a newer guest message waits for its own turn; the draft keeps what this turn read, and
+  // the question is not counted as asked (the next turn never treats it as a repeat)
+  if (claim.turn?.kind === 'reply' && askOnly(outcome.finish) && claim.conversation?.id) {
+    const newer = await rest<Json[]>(`hub_turns?select=id&conversation_id=eq.${encodeURIComponent(String(claim.conversation.id))}&status=eq.pending&kind=eq.reply&id=neq.${encodeURIComponent(turnId)}&limit=1`).catch(() => []);
+    if (Array.isArray(newer) && newer.length) dropAsk(outcome.finish);
+  }
   const fin = await rpc<Json>('hub_turn_finish', { p_turn: turnId, p: outcome.finish });
   // S1 (25 Nov 2026): «السوشيال» — the branch the guest named, and the question that waits for it («في أي فرع تقصد…؟»)
   const f1 = outcome.finish;

@@ -95,6 +95,23 @@ const COPY_CASES = {
 
 // copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — approved by Ahmed 6 Dec 2026 in chat (cancel_refund awaiting)
 // copy.md §4.11 (7 Dec 2026 — approved by Ahmed, 7 Dec 2026 in chat): meal plans in the chat
+// copy.md §4.12 (7 Dec 2026 — awaiting approval): the conversation review of 30 Nov – 7 Dec
+const REVIEW_CASES = {
+  'Review — several stays: the first one now': 'stays_split',
+  'Review — several stays: the next one after a booking': 'stay_next',
+  'Review — the party fits a type with its extra bed': 'fit_extra_bed',
+  'Review — the party needs two rooms': 'two_rooms',
+  'Review — the dates asked again': 'ask_again_dates',
+  'Review — the departure asked again': 'ask_again_departure',
+  'Review — the adults asked again': 'ask_again_adults',
+  "Review — the children's ages asked again": 'ask_again_ages',
+  'Review — the meals asked again': 'ask_again_breakfast',
+  'Review — the branch asked again': 'ask_again_branch',
+  'Review — the name asked again': 'ask_again_name',
+  'Review — a document, a video or a file (once)': 'media_ask_text',
+  "Review — «عندي حجز»: the booking on the guest's number": 'booking_found',
+  "Review — «عندي حجز»: no booking on the guest's number": 'booking_not_found',
+};
 const MEAL_CASES = {
   "Meals — after the room-only prices (the plans' choices)": 'meals_offer',
   "Meals — the room picked, no meal choice yet (the plans' choices; also when a plan typed was unclear, once)": 'meals_ask',
@@ -428,7 +445,7 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     for (const k of Object.values(CANCEL_CASES)) if (!out[k]) throw new Error(`copy.md §4.10: the line ${k} is missing`);
   }
   {
-    const s411 = md.slice(md.indexOf('**4.11 Meal plans in the chat'), md.indexOf('## 5. Notices'));
+    const s411 = md.slice(md.indexOf('**4.11 Meal plans in the chat'), md.indexOf('**4.12 From the conversation review'));
     for (const r of tableRows(s411)) {
       const key = MEAL_CASES[r[0]];
       if (!key) continue;
@@ -439,6 +456,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: nl(ar[0]), en: nl(en[0]) };
     }
     for (const k of Object.values(MEAL_CASES)) if (!out[k]) throw new Error(`copy.md §4.11: the line ${k} is missing`);
+  }
+  {
+    const s412 = md.slice(md.indexOf('**4.12 From the conversation review'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s412)) {
+      const key = REVIEW_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.12: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(REVIEW_CASES)) if (!out[k]) throw new Error(`copy.md §4.12: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

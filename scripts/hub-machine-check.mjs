@@ -209,7 +209,11 @@ check(has(d, 'T42') && d.draft_patch.fields.check_in === '2026-11-19', 'fix 3: a
   const sig = 'order::2026-12-02,2026-11-05';
   x = run('collecting', guest(U({ intents: ['stay_booking'], dates_read: { status: 'order', check_in: '2026-12-02', check_out: '2026-11-05', candidates: ['2026-12-02', '2026-11-05'], why: null } })), { skills: H8 },
     { id: 'w2', kind: 'stay', version: 1, fields: { branch: 'airport-road', _dq: sig } });
-  check(x.next === 'human' && x.reason === 'dates_unclear', 'H10: the same date question is never asked twice (89fa56da) → the team', JSON.stringify(x.actions));
+  // the review of 7 Dec 2026: once more in other words first (ask again), the team on the second
+  check(x.next === 'collecting' && x.actions.some((a) => a.type === 'ask' && a.again === true) && x.draft_patch?.fields?._dq_again === true, '7 Dec 2026: the same date question → asked once more in other words first', JSON.stringify(x.actions));
+  x = run('collecting', guest(U({ intents: ['stay_booking'], dates_read: { status: 'order', check_in: '2026-12-02', check_out: '2026-11-05', candidates: ['2026-12-02', '2026-11-05'], why: null } })), { skills: H8 },
+    { id: 'w2', kind: 'stay', version: 1, fields: { branch: 'airport-road', _dq: sig, _dq_again: true } });
+  check(x.next === 'human' && x.reason === 'dates_unclear', 'H10: the same date question is never asked a third time (89fa56da) → the team', JSON.stringify(x.actions));
 }
 // 1 Dec 2026 (Ahmed): the after-midnight question — the night read carries the guest's Hijri flag; «مساء اليوم» = check-in
 // today (the pending dates); «أصل الآن» = the team, reason arrive_now
@@ -283,8 +287,10 @@ for (const topics of [[], ['price'], ['price', 'room_types'], ['booking_new', 'p
 }
 d = run('new', guest(U({ intents: ['facility_question'], topics: ['groups_corporate'] })));
 check(d.actions[0].type === 'answer' && d.next === 'inquiry', 'gaps: "the sales number?" (groups topic, a question) → answered, not a group request');
-d = run('new', guest(U({ intents: ['stay_booking'], topics: ['groups_corporate'] })));
+d = run('new', guest(U({ intents: ['stay_booking'], topics: ['groups_corporate'], organisation: 'شركة الأفق' })));
 check(d.next === 'collecting' && d.draft_patch?.kind === 'group', 'gaps / 15 Nov: a company asking to book → still the group request (its details first)');
+d = run('new', guest(U({ intents: ['stay_booking'], topics: ['groups_corporate'] })));
+check(d.draft_patch?.kind !== 'group', '7 Dec 2026 (Ahmed): the groups topic with no company, agency or office named → a stay, never sales');
 d = run('new', guest(U({ intents: ['stay_service_request'], topics: ['early_late'], dates_text: 'أبغى أوصل الساعة 11 الصبح' })));
 check(d.next === 'human' && ho(d)?.notice === 'early_extension', 'gaps: «أبغى أوصل الساعة 11 الصبح» → the early check-in notice AND the team');
 d = run('new', guest(U({ intents: ['stay_service_request'], topics: ['early_late'], dates_text: 'Can I check in early, around 10?' })));
@@ -304,7 +310,9 @@ check(d.next === 'inquiry' && d.actions[0].mode === 'redirect' && !acts(d).inclu
 d = run('new', guest(U({ intents: ['other'], language: 'other:fr' })));
 check(d.next === 'human' && d.actions[0].key === 'third_language' && acts(d).includes('handoff'), 'a third language → the bilingual reply, then the team');
 d = run('inquiry', guest(null, { kind: 'media' }));
-check(d.next === 'human' && ho(d).notice === 'media', 'a voice note / image / file → the media notice (until H7)');
+check(d.next === 'inquiry' && d.actions[0]?.type === 'fixed' && d.actions[0].key === 'media_ask_text' && !ho(d), '7 Dec 2026: a document / video / file → asked once to write it as text (0b1021cc)');
+d = run('inquiry', guest(null, { kind: 'media' }), { prev_media_ask: true });
+check(d.next === 'human' && ho(d).notice === 'media', '7 Dec 2026: media again right after that question → the media notice and the team');
 d = run('inquiry', guest(U({ intents: ['policy_question'], topics: ['deposit'] })));
 check(d.next === 'human', 'an always_handoff topic → the team');
 d = run('inquiry', guest(U({ intents: ['compensation_request'] })));

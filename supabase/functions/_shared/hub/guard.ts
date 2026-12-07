@@ -27,6 +27,9 @@ export interface GuardOptions {
   /** the shared forbidden list (internal.hub_forbidden_terms) */
   forbidden: string[];
   emoji_allowed?: boolean;
+  /** the review of 7 Dec 2026: a reply that IS the hand-off acknowledgement may say who follows up; every other reply may not
+   *  (the code's notice says it — two different promises contradicted each other in ec38c6c4) */
+  handoff_ok?: boolean;
 }
 
 export const AR_DIGITS = /[٠-٩۰-۹]/;
@@ -126,6 +129,10 @@ export const NON_ANSWER_AR: RegExp[] = [
   /(?:لم|لا) (?:يتوفر|تتوفر|يتوافر) (?:لدينا|عندنا) ما (?:يوكد|يؤكد|يوضح|يثبت)/u,
   /لم (?:نتمكن|نستطع) من (?:تاكيد|التاكيد|تأكيد)/u,
 ];
+/** the review of 7 Dec 2026: a promise of who follows up («سيتابع معك الاستقبال», "the team will contact you") */
+export const FOLLOW_UP_AR: RegExp[] = [/(?:سيتابع|سيتواصل|سيكمل|سيرد|سيعود|سيقوم)\s+(?:معك|عليك|اليك|إليك)?\s*(?:\S+\s+){0,2}?(?:الاستقبال|فريق|الفريق|المبيعات|احد|موظف)/u,
+  /(?:الاستقبال|فريق الاستقبال|الفريق|فريقنا|المبيعات|فريق المبيعات)\s+(?:سيتابع|سيتواصل|سيكمل|سيرد|سيعود)/u];
+export const FOLLOW_UP_EN = /\b(?:will|'ll) (?:follow up|contact you|get back to you|reach out|be in touch|continue with you)\b|\bour (?:team|reception|sales team) will\b/i;
 export const NON_ANSWER_EN = ["we don't have that information", "we don't have information", 'we do not have information', "we can't confirm", 'we cannot confirm', "i can't confirm",
   'the reception will let you know', 'the team will let you know'];
 /** dialect words (Modern Standard Arabic only — 13 Nov 2026; H6 pass 5: the model now writes small talk), as whole words;
@@ -291,6 +298,8 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   if (firstPerson(text)) r.push('first_person');
   // 8c · no line about what the reply cannot answer or confirm (the notice after it does that)
   if (NON_ANSWER_AR.some((re) => re.test(unify(text))) || NON_ANSWER_EN.some((w) => text.toLowerCase().replace(/’/g, "'").includes(w))) r.push('non_answer');
+  // 8d · who follows up is the code's notice alone (7 Dec 2026): «سيتابع معك الاستقبال» then the sales notice never again
+  else if (!o.handoff_ok && (FOLLOW_UP_AR.some((re) => re.test(unify(text))) || FOLLOW_UP_EN.test(text))) r.push('non_answer');
   // 9 · the cancellation policy: the approved sentence, word for word
   if (/إلغاء|الإلغاء|cancel/i.test(text) && p.cancellation_sentence && !text.includes(p.cancellation_sentence)) r.push('cancellation');
   const detail: Record<string, string> = { ...(plural ? { plural } : {}), ...(dialect ? { dialect } : {}) };

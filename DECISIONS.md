@@ -5898,3 +5898,55 @@ as written:
 
 `text.generated.json` rebuilt; `hub-meals-check` pins the approved wording (M1–M5); engine mark e33 (the texts are part of
 the lab's configuration hash). Redeployed: hub-agent and hub-admin (the two functions that send these lines).
+
+
+## 2026-12-07 — Guest Hub: the conversation review of 30 Nov – 7 Dec (Ahmed's brief of 7 Dec 2026, part 1 of 2)
+
+Ahmed read the week's conversations and listed nine fixes, then two more cases in chat the same day (a guest who asked only
+about rooms routed to sales as a partner request; the Umrah family below). Every fix is in code (machine, engine, dates,
+context, guard), tested offline; no price, meal plan, WhatsApp template, booking email or switch changed (the
+conversation-alert email switch stays OFF). Engine mark e34. Counts below are conversations of the last 7 days (numbers only).
+
+1. **Families are never groups by their size; sales / partners only for an organisation (Ahmed, 7 Dec 2026).** Sales or a
+   partner request only when the guest says they are, or speak for, a company, a travel agency or an Umrah office, asks for
+   contract / B2B rates (`context.ts → b2bWords`), or asks for 5 rooms or more — never the headcount, a nationality or the
+   phone's country code (no code ever read either). **Umrah, Makkah or a pilgrimage named as the trip's purpose is never an
+   organisation** (`machine.ts → realOrg`: trip words without a company / office / agency word are no organisation; «عمرة»,
+   «العائلة», "family" never) and **fewer than 5 rooms is never a group by itself** (`groupRoute`: 2–4 rooms → reception, as
+   before; an unknown rooms count → reception, never sales by default). The case that started it: a family (2 adults,
+   children 4 and 5, 1 room, 1 night, Airport Road) wrote «عمره ونرجع» and was filed as «طلب مجموعة» to sales. Count: 2
+   conversations went to sales with no organisation and under 5 rooms (both Umrah trips); 7 «multi_room» hand-offs.
+   Several stays in one message (the Fahim scenario) are booked one after the other (`dates.ts → multiStays`, copy §4.12
+   `stays_split` / `stay_next`); a party one room type cannot take gets the type with an extra bed (a request) or two rooms
+   (`fit_extra_bed`, `two_rooms`) instead of a hand-off.
+2. **Dates.** «12/10» (both numbers ≤ 12, the other reading within 60 days) is confirmed with two buttons (`hubd:pick:<iso>`,
+   `dates_which`), never guessed; a digit glued to a word («10ديسمبر»), two day-month pairs with no word between, «24 الخميس»,
+   «الشهر هذا / الجاي» + a day, «يوم واحد» = one night; **«اليوم الثاني» / «ثاني يوم» / «اليوم اللي بعده» = the next day**
+   (read as «بكره» before the number words turn «الثاني» into 2 — it was stored as today), relative, so confirmed with the
+   guest. A stale «نعم» / «مساء اليوم» tap after the dates are set does nothing. Count: 13 conversations asked the dates
+   twice or more; 2 `dates_unclear` hand-offs; 1 conversation with «اليوم الثاني».
+3. **A question is never repeated word for word, and no early `ask_repeat`.** The first repeat is a rephrased question
+   (copy §4.12 `ask_again_*`: dates, departure, adults, ages, breakfast, branch, name); only the second goes to the team.
+   A turn that only asks, while a newer guest message waits, is dropped (`supersede.ts`, hub-agent) — the newer turn answers.
+   Interactive messages are not resent when the same ones are in our last block. Count: 10 `ask_repeat` hand-offs.
+4. **Bots and loops.** Another business's automated reply (`autoReplyText`) or the same inbound text 3 times after 2 of our
+   replies (`repeatedInbound`) → the team, silently, tag «auto_reply» (T56). Count: 4 conversations with identical outbound
+   in a row, 5 groups of the same inbound ≥ 3 times, 3 auto-reply wordings.
+5. **«عندي حجز» / "I have a booking".** The guest's own upcoming booking on the number → answered, or `booking_found` (ref,
+   branch, dates — T57); no booking → `booking_not_found` once, then a reference given → the team (`booking_lookup`).
+   Never the stay questions. Count: 15.
+6. **The ads' prefilled message** («أبغى أعرف الأسعار والتوفر في أرمادا ريزيدنس», with or without the branch name, and the
+   English twin) → «يبدأ من» per room type and the dates question in one message (`adsPrefill`). Count: 202 prefill
+   conversations, 174 without «يبدأ من».
+7. **Media we cannot read** (a document, a video, an image with «الصور» off) → asked once to write the request
+   (`media_ask_text`); media again → the team. A voice note stays with the team. Count: 24 media hand-offs (22 documents).
+8. **The reply follows the language of the guest's latest message** (`scriptLang`: Arabic letters → ar, Latin only → en;
+   a link, an e-mail or a ref is no wording). Count: 5 Arabic replies to Latin text.
+9. **The Shafa Road breakfast card** (k-59deaafa6f, learned from a staff reply on 2 Dec 2026) said breakfast is free; it now
+   says it is paid at the approved breakfast prices, the same for guests and visitors — no amount typed (migration
+   `20261207400000_guest_hub_review`, data only, a WHERE on the old text). It was used in 6 conversations.
+
+Also: the guard refuses «سيتواصل معك فريقنا…» / "our team will contact you" outside a hand-off acknowledgement
+(`non_answer`). copy.md §4.12 (14 lines, Arabic + English) is **awaiting approval**. Checks: `hub-review7-check` (FAST,
+113 checks: the Fahim scenario end to end, the auto-reply loop, «12/10», «عندي حجز», the Umrah family end to end), and the
+updated `hub-machine-check`, `hub-media-check`, `hub-retrieval-check`, `hub-meals-check`. No lab run (it costs money).

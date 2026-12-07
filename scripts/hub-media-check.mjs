@@ -112,6 +112,10 @@ function ogg(seconds, preSkip = 312) {
 // ═══ 2. the engine ═══
 const NOTICE = 'سيكمل معك أحد أفراد فريقنا في هذه المحادثة.';
 const MEDIA_NOTICE = 'وصلتنا رسالتك، وسيطّلع عليها أحد أفراد فريقنا ويرد عليك هنا.';
+// the review of 7 Dec 2026: a media message we cannot read is asked once to be written as text (copy.md §4.12); media
+// again right after that question → the team with the media notice
+const MEDIA_ASK = 'وصلنا ما أرسلته. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.';
+const ASKED = [{ author: 'us', body: MEDIA_ASK, kind: 'text', at: '2026-12-07T10:00:00Z' }];
 const understanding = (o) => JSON.stringify({ kind: 'hotel_question', sensitive: null, ack_only: false, intents: ['facility_question'], topics: ['parking'], new_topic_hint: null, branch: null,
   check_in: null, check_out: null, nights: null, dates_text: null, dates_calendar: null, room_type: null, breakfast: null, adults: null, children: null, child_ages: null, extra_beds: null,
   rooms_count: null, guest_name: null, booking_ref: null, language: 'ar', complaint: false, confidence: {}, ...o });
@@ -281,24 +285,32 @@ for (const [label, o2, status, reason, calls] of voiceCases) {
   o = await runTurn(s.claim, s.deps);
   check(o.finish.messages.length === 0 && o.finish.state !== 'human' && !(o.finish.unanswered ?? []).length, 'a sticker later in the episode: nothing, no hand-off, never «لم أعرف الإجابة»');
   s = setup({ messages: [st], images: false });
+  s.claim.history = ASKED;
   o = await runTurn(s.claim, s.deps);
   check(o.finish.state === 'human' && bodies(o) === MEDIA_NOTICE, 'a sticker with «الصور» off: the team as before H7');
 }
 for (const kind of ['video', 'document', 'location', 'contacts']) {
+  const first = setup({ messages: [{ id: 'm-x', kind, body: null, payload: {} }] });
+  const f0 = await runTurn(first.claim, first.deps);
+  check(f0.finish.state !== 'human' && bodies(f0) === MEDIA_ASK && !f0.finish.media, `7 Dec 2026: a ${kind} → asked once to write the request as text`);
   const s = setup({ messages: [{ id: 'm-x', kind, body: null, payload: {} }] });
+  s.claim.history = ASKED;
   const o = await runTurn(s.claim, s.deps);
   check(o.finish.state === 'human' && o.finish.reason === 'media' && bodies(o) === MEDIA_NOTICE && !o.finish.media && s.loads.length === 0, `a ${kind}: the team with the media notice, as decided`);
 }
 {
   const s = setup({ messages: [voiceMsg()], voice: false });
+  s.claim.history = ASKED;
   const o = await runTurn(s.claim, s.deps);
   check(o.finish.state === 'human' && o.finish.reason === 'media' && bodies(o) === MEDIA_NOTICE && s.transcribe.calls.length === 0 && s.loads.length === 0 && !o.finish.media,
     '«الفويس» off: the voice note goes to the team exactly as before H7 — no download, no transcription');
   const s2 = setup({ messages: [imageMsg()], images: false });
+  s2.claim.history = ASKED;
   const o2 = await runTurn(s2.claim, s2.deps);
   check(o2.finish.reason === 'media' && s2.model.calls.length === 0 && !o2.finish.media, '«الصور» off: the image goes to the team as before H7, no vision call');
   const s3 = setup({ messages: [voiceMsg()] });
   delete s3.deps.media;
+  s3.claim.history = ASKED;
   const o3 = await runTurn(s3.claim, s3.deps);
   check(o3.finish.reason === 'media', 'no media deps (an older caller): the team as before');
 }
