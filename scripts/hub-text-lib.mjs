@@ -95,7 +95,7 @@ const COPY_CASES = {
 
 // copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — approved by Ahmed 6 Dec 2026 in chat (cancel_refund awaiting)
 // copy.md §4.11 (7 Dec 2026 — approved by Ahmed, 7 Dec 2026 in chat): meal plans in the chat
-// copy.md §4.12 (7 Dec 2026 — awaiting approval): the conversation review of 30 Nov – 7 Dec
+// copy.md §4.12 (7 Dec 2026 — approved by Ahmed, 7 Dec 2026 in chat): the conversation review of 30 Nov – 7 Dec
 const REVIEW_CASES = {
   'Review — several stays: the first one now': 'stays_split',
   'Review — several stays: the next one after a booking': 'stay_next',

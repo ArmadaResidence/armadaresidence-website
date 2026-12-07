@@ -24,7 +24,7 @@ import {
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
-import { brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
+import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
@@ -340,13 +340,17 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const kinds = msgs.filter((m) => !prep.resolved.has(m.id)).map((m) => String(m.kind));
   // our own button by its id — or the guest typing a button's title (H6 pass 5: the same result)
   // S1: «في أي فرع تقصد…؟»'s quick replies (hubb:<branch>) are read as the branch's name typed (the understanding)
-  const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && !x.startsWith('hubb:')) ??
+  // 7 Dec 2026 (check c): the breakfast buttons hubb:with / hubb:without are routed by their id (machine.ts T53), never read
+  // by the model; the branch quick replies hubb:<branch> stay with the understanding
+  const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && (!x.startsWith('hubb:') || x === 'hubb:with' || x === 'hubb:without')) ??
     (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null) ??
     // 1 Dec 2026: «أصل الآن» / «مساء اليوم» typed while the after-midnight question waits
     (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null) ??
     // 7 Dec 2026 (Ahmed): a meal plan typed while the plans are shown («نصف إقامة»، «مع الغداء»، "full board", «بدون وجبات»)
     // is the plan's own button; a plan named unclearly shows the options again once (hubm:ask)
-    planButtonForText(texts, claim.draft, String(conv.state));
+    planButtonForText(texts, claim.draft, String(conv.state)) ??
+    // 7 Dec 2026 (check c): «مع الإفطار» / «بدون إفطار» typed while the breakfast question waits — the button's own id
+    breakfastButtonForText(texts, claim.draft, String(conv.state));
   // H8: a booking button (a room card's «احجز», «غرف أخرى», the summary's three) by its id — or a summary button's title
   // typed while the summary waits for it
   const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0]) : null;
@@ -1241,10 +1245,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 // bed), else two rooms; never a vague hand-off
                 const n = partySize(f);
                 const nm = (r: { name_ar: string; name_en: string }) => (L === 'en' ? r.name_en : r.name_ar);
-                const sep = L === 'en' ? ', ' : '، ';
+                const roomsWithCount = (list: [{ name_ar: string; name_en: string }, number][]) =>
+                  list.map(([r, c]) => `${c} × ${nm(r)}`).join(L === 'en' ? ' and ' : ' و');
                 const withBed = types.filter((r) => r.extra_beds_max > 0 && r.capacity + 1 >= n);
                 if (withBed.length) {
-                  push(fixed('fit_extra_bed', L, { rooms: withBed.slice(0, 3).map(nm).join(sep) }));
+                  // 7 Dec 2026 (check b): one option, with its count — exactly what is proposed
+                  const one = [...withBed].sort((x, y) => x.capacity - y.capacity)[0];
+                  push(fixed('fit_extra_bed', L, { rooms: roomsWithCount([[one, 1]]) }));
                   doHandoff({ type: 'handoff', reason: 'extra_bed', notice: 'handoff', note: { intent: 'stay_booking', slots: { ...publicFields(f), extra_beds: 1 }, stopped: 'collecting' } });
                   noQuote = true;
                   noQuoteReason = 'extra_bed';
@@ -1254,7 +1261,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 const byCap = [...types].sort((x, y) => x.capacity - y.capacity);
                 let pair: [typeof byCap[number], typeof byCap[number]] | null = null;
                 for (let i = 0; i < byCap.length && !pair; i++) for (let j = i; j < byCap.length && !pair; j++) if (byCap[i].capacity + byCap[j].capacity >= n) pair = [byCap[i], byCap[j]];
-                if (pair) push(fixed('two_rooms', L, { rooms: pair[0].key === pair[1].key ? (L === 'en' ? `two ${nm(pair[0])}` : `${nm(pair[0])} ×2`) : `${nm(pair[0])}${L === 'en' ? ' and ' : ' و'}${nm(pair[1])}` }));
+                // 7 Dec 2026 (check b): each type with its count — «2 × X» or «1 × X و1 × Y»
+                if (pair) push(fixed('two_rooms', L, { rooms: roomsWithCount(pair[0].key === pair[1].key ? [[pair[0], 2]] : [[pair[0], 1], [pair[1], 1]]) }));
                 doHandoff({ type: 'handoff', reason: 'multi_room', notice: 'multi_room', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
                 noQuote = true;
                 noQuoteReason = 'multi_room';

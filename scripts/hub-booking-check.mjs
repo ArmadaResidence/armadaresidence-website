@@ -108,7 +108,7 @@ const buttonsOf = (f) => f.messages.flatMap((m) => m.payload?.buttons ?? []).map
 // ── 1. a whole booking (the test lab's own runner: the booking simulated) ──
 {
   const a = adapter();
-  const m = model([U(), U({ ...D, adults: 2 }), U({ intents: ['stay_booking'], breakfast: 'without' }), U({ intents: ['other'], kind: 'booking', guest_name: 'محمد أحمد' })]);
+  const m = model([U(), U({ ...D, adults: 2 }), U({ intents: ['other'], kind: 'booking', guest_name: 'محمد أحمد' })]);
   // the price flow (Ahmed, 6 Dec 2026): the dates and the guests → the room-only cards and the breakfast prices; «احجز» →
   // breakfast chosen; the name; the summary
   const run = await runItem(CTX(), item(['أبغى أحجز', 'من 8 إلى 10 ديسمبر شخصين', '[tap:more]', '[tap:book:1]', 'بدون إفطار', 'محمد أحمد', '[tap:confirm]']), deps(a, m));

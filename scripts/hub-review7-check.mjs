@@ -10,6 +10,7 @@ import { resolveStay, multiStays, normalize } from '../supabase/functions/_share
 import { applyDates } from '../supabase/functions/_shared/hub/understand.ts';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { decide, groupRoute, handoffNote, realOrg } from '../supabase/functions/_shared/hub/machine.ts';
+import { breakfastButtonForText, planButtonForText } from '../supabase/functions/_shared/hub/meals.ts';
 import { turnFlags, scriptLang, repeatedInbound, autoReplyText, adsPrefill, b2bWords } from '../supabase/functions/_shared/hub/context.ts';
 import { guard } from '../supabase/functions/_shared/hub/guard.ts';
 import { fixed } from '../supabase/functions/_shared/hub/copy.ts';
@@ -120,8 +121,12 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   // the party no single type takes: the type with its extra bed, or two rooms (never a vague hand-off)
   const five = await run('5 أشخاص من 10 الى 12 ديسمبر', {}, U({ kind: 'booking', intents: ['stay_booking'], adults: 5, check_in: '2026-12-10', check_out: '2026-12-12', dates_text: 'من 10 الى 12 ديسمبر' }));
   check(bodies(five).includes('مع سرير إضافي') && five.finish.reason === 'extra_bed', `2 five adults → the two-bedroom suite with its extra bed, reception confirms (${five.finish.reason})`);
+  check(bodies(five).includes('الخيار المناسب لعدد الضيوف في حجزك: 1 × جناح بغرفتي نوم وصالة مع سرير إضافي برسوم إضافية') && !bodies(five).includes('غرفة كينج'),
+    `b five adults → ONE option with its count, never the king room (extra_beds_max 0) (${bodies(five).slice(0, 140)})`);
+  const sixT = bodies(await run('6 أشخاص من 10 الى 12 ديسمبر', {}, U({ kind: 'booking', intents: ['stay_booking'], adults: 6, check_in: '2026-12-10', check_out: '2026-12-12', dates_text: 'من 10 الى 12 ديسمبر' })));
+  check(/والخيار المناسب لك: 1 × غرفة كينج و1 × جناح بغرفتي نوم وصالة\./.test(sixT), `b six adults → each type with its count (${sixT.slice(0, 160)})`);
   const six = await run('6 أشخاص من 10 الى 12 ديسمبر', {}, U({ kind: 'booking', intents: ['stay_booking'], adults: 6, check_in: '2026-12-10', check_out: '2026-12-12', dates_text: 'من 10 الى 12 ديسمبر' }));
-  check(bodies(six).includes('ويناسبك غرفتان') && six.finish.reason === 'multi_room', `2 six adults → two rooms named (${bodies(six).slice(0, 90)})`);
+  check(bodies(six).includes('يحتاج إلى أكثر من غرفة') && six.finish.reason === 'multi_room', `2 six adults → two rooms named (${bodies(six).slice(0, 90)})`);
   check((bodies(six).match(/سيكمل معك|وسيتواصل معك/g) ?? []).length <= 1, '2 … one hand-off line only');
 }
 
@@ -232,6 +237,48 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   check(!guard('Our team will get back to you shortly.', { text: '', cancellation_sentence: '' }, { language: 'en', max_chars: 600, forbidden: [] }).ok, '10 English too');
 }
 
+// ── a · fit_extra_bed only for a type whose extra_beds_max > 0 (content/rooms.json; the dashboard holds the same) ──
+{
+  const rooms = JSON.parse(read('content/rooms.json'));
+  const list = Array.isArray(rooms) ? rooms : rooms.rooms;
+  const king = list.find((r) => r.branch === 'airport-road' && r.slug === 'king-room');
+  check(king && king.extra_beds_max === 0, 'a content/rooms.json: the Airport Road king room takes no extra bed');
+  const eng = read('supabase/functions/_shared/hub/engine.ts');
+  check(/types\.filter\(\(r\) => r\.extra_beds_max > 0 && r\.capacity \+ 1 >= n\)/.test(eng), 'a the engine offers a bed only on a type with extra_beds_max > 0');
+  // every branch: five adults → the offered type is one with a bed
+  for (const b of ['airport-road', 'shafa-road']) {
+    const types = list.filter((r) => r.branch === b);
+    const withBed = types.filter((r) => r.extra_beds_max > 0 && r.capacity + 1 >= 5);
+    check(withBed.length > 0 && withBed.every((r) => r.extra_beds_max > 0), `a ${b}: five adults → only types with a bed (${withBed.map((r) => r.slug)})`);
+  }
+}
+
+// ── c · the breakfast choice typed as its button's label ──
+{
+  const D = { kind: 'stay', fields: { branch: 'airport-road', check_in: '2026-12-10', check_out: '2026-12-12', adults: 2 } };
+  for (const [t, id] of [['مع الإفطار', 'hubb:with'], ['مع الافطار', 'hubb:with'], ['مع فطور', 'hubb:with'], ['بالإفطار', 'hubb:with'], ['With breakfast', 'hubb:with'], ['with breakfast.', 'hubb:with'],
+    ['بدون إفطار', 'hubb:without'], ['بدون الإفطار', 'hubb:without'], ['بدون فطور', 'hubb:without'], ['بلا إفطار', 'hubb:without'], ['Without breakfast', 'hubb:without'], ['no breakfast', 'hubb:without']])
+    check(breakfastButtonForText([t], D, 'quoted') === id, `c «${t}» → ${id}`);
+  check(breakfastButtonForText(['كم سعر الإفطار؟'], D, 'quoted') === null && breakfastButtonForText(['مع الإفطار'], { ...D, fields: { ...D.fields, breakfast: 'with' } }, 'quoted') === null,
+    'c a question about breakfast, or breakfast already chosen → left to the understanding');
+  // the plans flow: every plan button's label (the dashboard's names) and «بدون وجبات» typed → that plan
+  const P = { kind: 'stay', fields: { ...D.fields, _plans: ['bed_and_breakfast', 'half_board', 'full_board', 'lunch_only', 'dinner_only'].map((c) => ({ c })) } };
+  for (const [t, id] of [['شامل الإفطار', 'hubm:bed_and_breakfast'], ['نصف إقامة', 'hubm:half_board'], ['إقامة كاملة', 'hubm:full_board'], ['الغداء فقط', 'hubm:lunch_only'], ['العشاء فقط', 'hubm:dinner_only'],
+    ['بدون وجبات', 'hubm:none'], ['Breakfast included', 'hubm:bed_and_breakfast'], ['Half board', 'hubm:half_board'], ['Full board', 'hubm:full_board'], ['Lunch only', 'hubm:lunch_only'], ['Dinner only', 'hubm:dinner_only'], [fixed('meals_none_button', 'en'), 'hubm:none']])
+    check(planButtonForText([t], P, 'quoted') === id, `c plans: «${t}» → ${id}`);
+  // end to end: the tap and the typed label set breakfast by code (T53), no model call needed for it
+  const base = { state: 'quoted', draft: { id: 'd1', version: 1, ...D } };
+  for (const [msg, want] of [[{ id: 'm1', kind: 'button', body: 'مع الإفطار', payload: { button_id: 'hubb:with' } }, 'with'], [{ id: 'm1', kind: 'text', body: 'بدون إفطار', payload: {} }, 'without']]) {
+    const c = claim('x', base);
+    c.messages = [msg];
+    let calls = 0;
+    const m = model(U());
+    const o = await runTurn(c, deps(async (q) => { if (q.layer === 'understand') calls++; return m(q); }));
+    check(o.finish.decision.transitions.includes('T53') && (o.finish.draft?.fields?.breakfast ?? o.finish.draft_patch?.fields?.breakfast) === want && calls === 0,
+      `c «${msg.body}» → breakfast ${want} by code, the model not asked (${o.finish.decision.transitions} · ${calls})`);
+  }
+}
+
 // ── 11 · the breakfast card (4cc8e162) and the copy ──
 {
   const mig = read('supabase/migrations/20261207400000_guest_hub_review.sql');
@@ -243,7 +290,29 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   check(!/^\s*(update|delete)\b(?![\s\S]*?\bwhere\b)/im.test(body), '11 every UPDATE carries a WHERE');
   const md = read('docs/guest-hub/copy.md');
   const s412 = md.slice(md.indexOf('**4.12 From the conversation review'), md.indexOf('## 5. Notices'));
-  check(/\*\*Awaiting approval\*\*/.test(s412) && !/Approved by Ahmed/.test(s412), '11 copy.md §4.12 recorded as awaiting approval');
+  check(/\*\*Approved by Ahmed, 7 Dec 2026 in chat\*\*/.test(s412) && !/\*\*Awaiting approval\*\*/.test(s412), '11 copy.md §4.12 recorded as approved by Ahmed, 7 Dec 2026 in chat');
+  const APPROVED = {
+    stays_split: 'في طلبك أكثر من إقامة، وسنحجز كل إقامة على حدة. نبدأ بالإقامة الأولى: من {check_in} إلى {check_out} ({nights_text}).',
+    fit_extra_bed: 'الخيار المناسب لعدد الضيوف في حجزك: {rooms} مع سرير إضافي برسوم إضافية، ويؤكد فريق الاستقبال توفّر السرير الإضافي.',
+    two_rooms: 'عدد الضيوف في حجزك يحتاج إلى أكثر من غرفة، والخيار المناسب لك: {rooms}.',
+    ask_again_departure: 'ما تاريخ مغادرتك؟ اكتب اليوم والشهر، أو عدد الليالي، مثل: 3 ليالٍ.',
+    ask_again_adults: 'كم عدد البالغين في الحجز؟ اكتب الرقم فقط، مثل: 2.',
+    ask_again_breakfast: 'اختر من فضلك أحد الأزرار في الرسالة السابقة، أو اكتب اسم الخيار كما يظهر على الزر.',
+    media_ask_text: 'وصلنا ما أرسلته، لكن لا يمكننا فتحه هنا. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.',
+    booking_not_found: 'لم نجد حجزًا قادمًا مسجّلًا على رقم جوالك. إذا كان الحجز مسجّلًا برقم جوال آخر أو تمّ عبر أحد مواقع الحجز، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.',
+  };
+  const GEN = JSON.parse(read('supabase/functions/_shared/hub/text.generated.json'));
+  const find = (o, k) => { if (o && typeof o === 'object') { if (o[k]) return o[k]; for (const x of Object.values(o)) { const r = find(x, k); if (r) return r; } } return null; };
+  for (const [k, ar] of Object.entries(APPROVED)) check(find(GEN, k)?.ar === ar, `11 ${k} = Ahmed's wording word for word`);
+  check(find(GEN, 'booking_found_many') === null && /\*\*4\.12a Pending approval — not shipped\*\*/.test(md), 'd the several-bookings line is pending in copy.md and not shipped');
+  const card = read('supabase/migrations/20261207500000_guest_hub_breakfast_card.sql').split('\n').filter((l) => !l.startsWith('--')).join('\n');
+  check(/where key = 'k-59deaafa6f' and id = '3de59158-2b4c-4fa6-a2e7-acb3941926e5'/.test(card) && card.includes("and text_ar = 'يُقدَّم الإفطار في الطابق السفلي، وهو مدفوع بأسعار الإفطار المعتمدة، والسعر نفسه للنزلاء ولغير النزلاء.'"),
+    '3 the card replaced by key, id and its current text only');
+  const pricing = JSON.parse(read('content/pricing.json'));
+  check(card.includes(`من ${pricing.breakfast.hours_ar.replace(/^من /, '')}`) && /حتى 6 سنوات مجانًا ومن 7 إلى 12 سنة بنصف الرسوم/.test(card) && /لغير النزلاء/.test(card) && !/\d+\s*(?:ريال|SAR)/.test(card),
+    '3 the card: the hours of pricing.json, the children as Settings, visitors the same, no amount');
+  const tiers = pricing.meal_plans.child_tiers;
+  check(tiers[0].max_age === 6 && tiers[0].pct === 0 && tiers[1].max_age === 12 && tiers[1].pct === 50, '3 the card\'s ages = the child tiers (free up to 6, half up to 12)');
   check(!/يمكنكم|تواصلوا|اكتبوا|لديكم/.test(s412.replace(/«عندي حجز»/g, '')), '11 §4.12 addresses the guest in the singular');
   for (const k of ['stays_split', 'stay_next', 'fit_extra_bed', 'two_rooms', 'ask_again_dates', 'ask_again_departure', 'ask_again_adults', 'ask_again_ages', 'ask_again_breakfast', 'ask_again_branch', 'ask_again_name', 'media_ask_text', 'booking_found', 'booking_not_found']) {
     const V = { check_in: 'x', check_out: 'y', nights_text: 'z', rooms: 'r', ref: 'AR-20991231-QAQA', branch_name: 'b' };

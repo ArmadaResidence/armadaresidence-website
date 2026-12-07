@@ -774,40 +774,40 @@
    "en": "Lunch and dinner prices are confirmed by our reception team; one of them will continue with you in this chat."
   },
   "stays_split": {
-   "ar": "طلبت أكثر من إقامة، ونحجز كل إقامة على حدة. نبدأ بالإقامة الأولى: من {check_in} إلى {check_out} ({nights_text}).",
-   "en": "You asked for more than one stay; we book each one separately. Let's start with the first: from {check_in} to {check_out} ({nights_text})."
+   "ar": "في طلبك أكثر من إقامة، وسنحجز كل إقامة على حدة. نبدأ بالإقامة الأولى: من {check_in} إلى {check_out} ({nights_text}).",
+   "en": "Your request has more than one stay, and we will book each stay separately. Let's start with the first: from {check_in} to {check_out} ({nights_text})."
   },
   "stay_next": {
    "ar": "نكمل الآن حجز إقامتك التالية: من {check_in} إلى {check_out} ({nights_text}).",
    "en": "Now your next stay: from {check_in} to {check_out} ({nights_text})."
   },
   "fit_extra_bed": {
-   "ar": "يتسع لعدد الضيوف في حجزك: {rooms} مع سرير إضافي، ويؤكد فريق الاستقبال السرير الإضافي.",
-   "en": "For the number of guests in your booking: {rooms} with an extra bed; our reception team confirms the extra bed."
+   "ar": "الخيار المناسب لعدد الضيوف في حجزك: {rooms} مع سرير إضافي برسوم إضافية، ويؤكد فريق الاستقبال توفّر السرير الإضافي.",
+   "en": "The option that suits the number of guests in your booking: {rooms} with an extra bed for an additional fee; our reception team confirms that the extra bed is available."
   },
   "two_rooms": {
-   "ar": "لا تتسع غرفة واحدة لعدد الضيوف في حجزك، ويناسبك غرفتان: {rooms}.",
-   "en": "One room does not fit the number of guests in your booking; two rooms suit you: {rooms}."
+   "ar": "عدد الضيوف في حجزك يحتاج إلى أكثر من غرفة، والخيار المناسب لك: {rooms}.",
+   "en": "The number of guests in your booking needs more than one room; the option that suits you: {rooms}."
   },
   "ask_again_dates": {
    "ar": "اكتب لنا من فضلك تاريخ الوصول وتاريخ المغادرة باليوم والشهر، مثل: 24 ديسمبر إلى 27 ديسمبر.",
    "en": "Please write your arrival and departure dates with the day and the month, for example: 24 December to 27 December."
   },
   "ask_again_departure": {
-   "ar": "متى موعد مغادرتك؟ اكتب اليوم والشهر، أو عدد الليالي، مثل: 3 ليالٍ.",
-   "en": "When do you leave? Write the day and the month, or the number of nights, for example: 3 nights."
+   "ar": "ما تاريخ مغادرتك؟ اكتب اليوم والشهر، أو عدد الليالي، مثل: 3 ليالٍ.",
+   "en": "What is your departure date? Write the day and the month, or the number of nights, for example: 3 nights."
   },
   "ask_again_adults": {
-   "ar": "كم عدد البالغين الذين سيقيمون في الغرفة؟ اكتب الرقم فقط، مثل: 2.",
-   "en": "How many adults will stay in the room? Just write the number, for example: 2."
+   "ar": "كم عدد البالغين في الحجز؟ اكتب الرقم فقط، مثل: 2.",
+   "en": "How many adults are in the booking? Just write the number, for example: 2."
   },
   "ask_again_ages": {
    "ar": "اكتب من فضلك عمر كل طفل بالأرقام، مثل: 4 و7.",
    "en": "Please write each child's age in numbers, for example: 4 and 7."
   },
   "ask_again_breakfast": {
-   "ar": "اختر من فضلك أحد الأزرار في الرسالة السابقة، أو اكتب «بدون وجبات» أو اسم الخطة.",
-   "en": "Please tap one of the buttons in the previous message, or write “No meals” or the plan's name."
+   "ar": "اختر من فضلك أحد الأزرار في الرسالة السابقة، أو اكتب اسم الخيار كما يظهر على الزر.",
+   "en": "Please tap one of the buttons in the previous message, or write the option's name as it appears on the button."
   },
   "ask_again_branch": {
    "ar": "أي فرع تفضّل: طريق المطار أم طريق الشفا؟",
@@ -818,16 +818,16 @@
    "en": "Please write your full name as it should appear on the booking."
   },
   "media_ask_text": {
-   "ar": "وصلنا ما أرسلته. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.",
-   "en": "We received what you sent. Please write your request as a text message so we can help you right away."
+   "ar": "وصلنا ما أرسلته، لكن لا يمكننا فتحه هنا. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.",
+   "en": "We received what you sent, but we cannot open it here. Please write your request as a text message so we can help you right away."
   },
   "booking_found": {
    "ar": "وجدنا حجزك رقم {ref} في {branch_name}، من {check_in} إلى {check_out}. كيف يمكننا مساعدتك فيه؟",
    "en": "We found your booking {ref} at {branch_name}, from {check_in} to {check_out}. How can we help you with it?"
   },
   "booking_not_found": {
-   "ar": "لم نجد حجزًا قادمًا مسجّلًا على رقمك. إذا كان حجزك برقم آخر أو عبر موقع حجز آخر، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.",
-   "en": "We could not find an upcoming booking on your number. If it was made with another number or on another booking site, write us the booking number and the name on it and we will check."
+   "ar": "لم نجد حجزًا قادمًا مسجّلًا على رقم جوالك. إذا كان الحجز مسجّلًا برقم جوال آخر أو تمّ عبر أحد مواقع الحجز، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.",
+   "en": "We could not find an upcoming booking registered to your mobile number. If the booking is registered with another mobile number or was made through a booking site, write us the booking number and the name on it and we will check."
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",

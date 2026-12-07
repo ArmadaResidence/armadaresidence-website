@@ -130,7 +130,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
 // ── B. children under and over the free age: the ages asked once with the prices, then the total with breakfast ──
 {
   const a = adapter();
-  const m = model([U({ ...D, adults: 2, children: 3 }), U({ breakfast: 'with' }), U({ child_ages: [3, 9, 14] })]);
+  const m = model([U({ ...D, adults: 2, children: 3 }), U({ child_ages: [3, 9, 14] })]);
   const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين و3 أطفال', '[button:hubb:with]', 'أعمارهم 3 و9 و14']), deps(a, m));
   const f = run.finishes;
   check(!run.outcome.error, `B no error (${run.outcome.error})`);
@@ -149,7 +149,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
 // ── C. the guest chooses breakfast (no children) → the total with breakfast ──
 {
   const a = adapter();
-  const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين', '[button:hubb:with]']), deps(a, model([U({ ...D, adults: 2, children: 0 }), U({ breakfast: 'with' })])));
+  const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين', '[button:hubb:with]']), deps(a, model([U({ ...D, adults: 2, children: 0 })])));
   const f = run.finishes;
   const king = cards(f[1]).find((x) => x.payload.room_card === 'king-room');
   check(!!king && total(king) === '250' && /مع الإفطار/.test(king.body), `C breakfast chosen → King 210 + 2 × 20 = 250, «مع الإفطار» (${king && total(king)} ${bodies(f[1])})`);
@@ -160,7 +160,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
 // ── D. the guest declines breakfast → no breakfast quote, no hand-off ──
 {
   const a = adapter();
-  const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين', '[button:hubb:without]']), deps(a, model([U({ ...D, adults: 2, children: 0 }), U({ breakfast: 'without' })])));
+  const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين', '[button:hubb:without]']), deps(a, model([U({ ...D, adults: 2, children: 0 })])));
   const f = run.finishes;
   check(!run.outcome.error && !a.calls.some((s) => s.breakfast === 'with'), `D declined → never quoted with breakfast (${run.outcome.error})`);
   check(f[1]?.state !== 'human' && !bodies(f[1]).includes('هل تريد إضافة الإفطار'), `D no hand-off, the breakfast question not asked again (${f[1]?.state} ${f[1]?.reason})`);
@@ -171,7 +171,7 @@ check(prefilledUrl('https://armadaresidence.com/booking/', { branch: 'shafa-road
 {
   // the ages asked, then not given → the second time the team
   const a = adapter();
-  const m = model([U({ ...D, adults: 2, children: 2 }), U({ breakfast: 'with' }), U(), U()]);
+  const m = model([U({ ...D, adults: 2, children: 2 }), U(), U()]);
   const run = await runItem(CTX, item(['من 20/12/2026 إلى 21/12/2026 شخصين وطفلين', '[button:hubb:with]', 'مع الإفطار', 'مع الإفطار']), deps(a, m));
   const f = run.finishes;
   const asks = f.filter((x) => bodies(x).includes('كم عمر كل طفل')).length;

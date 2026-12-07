@@ -75,7 +75,7 @@ const D = { arrival_text: '9/12/2026', departure_text: '10/12/2026' };
 // ── 1. HAEDR's case: the adapter asked for the exact stay, every card = the calendar's total ──
 {
   const a = adapter();
-  const m = model([U(), U({ ...D, room_type: null }), U({ adults: 2, children: 1 }), U({ breakfast: 'with' }), U({ child_ages: [1] })]);
+  const m = model([U(), U({ ...D, room_type: null }), U({ adults: 2, children: 1 }), U({ child_ages: [1] })]);
   const run = await runItem(CTX, item(['أبغى أحجز', 'تاريخ الوصول 9/12/2026 تاريخ المغادرة 10/12/2026', 'شخصين و طفل', 'مع الإفطار', 'عمره سنة']), deps(a, m));
   const f = run.finishes;
   const last = f[f.length - 1];
@@ -117,7 +117,7 @@ async function moreAfter(minutes) {
   Object.assign(calendar, { 'king-room': 210, 'balcony-room': 210, 'jacuzzi-studio': 225, 'one-bedroom-suite': 225 });
   const a = adapter();
   let moved = false;
-  const d = deps(a, model([U(), U({ ...D }), U({ adults: 2, children: 1 }), U({ breakfast: 'with' }), U({ child_ages: [1] })]));
+  const d = deps(a, model([U(), U({ ...D }), U({ adults: 2, children: 1 }), U({ child_ages: [1] })]));
   let sends = 0;
   d.covers = async () => {
     // the price flow: the room-only cards first, the cards with breakfast second — the calendar moves after the second

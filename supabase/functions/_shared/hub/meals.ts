@@ -168,6 +168,26 @@ const YES = /^(?:نعم|ايوه|ايوا|اي|اكيد|اوكي|اوك|تمام
 const PRICE_ASK = /سعر|اسعار|بكم|(?:^|\s)كم(?=\s|$)|\bprice\b|\bcost\b|\bhow much\b/;
 /** a short message while the plans are shown → the plan's button id (hubm:<code> | hubm:none | hubm:ask), else null. A
  *  question or a price question is left to the understanding; «نعم» to «هل تريد إضافة خطة وجبات؟» shows the options */
+/** Ahmed, 7 Dec 2026 (check c): the two breakfast buttons of the approved flow («مع الإفطار» / «بدون إفطار», "With breakfast" /
+ *  "Without breakfast") typed as their label — with or without «ال», «فطور» for «إفطار» — while breakfast is not chosen and
+ *  no plan list is shown → the button's own id (hubb:with | hubb:without), else null */
+const BF_WITH = /^(?:مع|ب)\s*(?:ال)?(?:افطار|فطور|فطار)$|^with breakfast$/;
+const BF_WITHOUT = /^(?:بدون|بلا|من غير)\s*(?:ال)?(?:افطار|فطور|فطار)$|^(?:without|no) breakfast$/;
+export function breakfastButtonForText(texts: string[], draft: { kind?: string; fields?: Record<string, unknown> } | null | undefined, state: string): string | null {
+  const f = draft?.fields ?? {};
+  if (!draft || draft.kind !== 'stay' || !['collecting', 'quoted', 'awaiting_confirmation'].includes(state) || plansFlow(f) || texts.length !== 1) return null;
+  if (f.breakfast === 'with' || f.breakfast === 'without') return null;
+  const t = norm(texts[0]);
+  if (!t) return null;
+  const extra = (COPY.breakfast_text.extra ?? {}) as Record<string, string[]>;
+  for (const L of ['ar', 'en'] as const) {
+    if (t === norm(String(COPY.breakfast_text[L]))) return 'hubb:with';
+    if ((extra[L] ?? []).some((x) => t === norm(x))) return 'hubb:without';
+  }
+  if (BF_WITH.test(t)) return 'hubb:with';
+  if (BF_WITHOUT.test(t)) return 'hubb:without';
+  return null;
+}
 export function planButtonForText(texts: string[], draft: { kind?: string; fields?: Record<string, unknown> } | null | undefined, state: string): string | null {
   const f = draft?.fields ?? {};
   if (!draft || draft.kind !== 'stay' || !['collecting', 'quoted', 'awaiting_confirmation'].includes(state) || !plansFlow(f) || texts.length !== 1) return null;

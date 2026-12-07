@@ -5950,3 +5950,35 @@ Also: the guard refuses «سيتواصل معك فريقنا…» / "our team wi
 (`non_answer`). copy.md §4.12 (14 lines, Arabic + English) is **awaiting approval**. Checks: `hub-review7-check` (FAST,
 113 checks: the Fahim scenario end to end, the auto-reply loop, «12/10», «عندي حجز», the Umrah family end to end), and the
 updated `hub-machine-check`, `hub-media-check`, `hub-retrieval-check`, `hub-meals-check`. No lab run (it costs money).
+
+
+## 2026-12-07 — Guest Hub: the review lines approved; the breakfast card in full (Ahmed, 7 Dec 2026 in chat)
+
+Ahmed did not approve copy.md §4.12 as written: eight lines replaced by his wording (stays_split, fit_extra_bed, two_rooms,
+ask_again_departure, ask_again_adults, ask_again_breakfast, media_ask_text, booking_not_found), the other six approved as
+written; all 14 are recorded «Approved by Ahmed, 7 Dec 2026 in chat» (the English twins are the session's). Engine mark e35.
+His four checks:
+
+- **a — the extra bed only on a type that takes one.** Correct already: the engine offers `fit_extra_bed` only on a type with
+  `extra_beds_max > 0` (the dashboard's room types = content/rooms.json; the Airport Road king room takes none).
+- **b — {rooms} with its count.** Fixed: each type is named with its count («1 × X», «2 × X», «1 × X و1 × Y»), and
+  `fit_extra_bed` names ONE option (the smallest type that takes the party with its bed) — before it listed up to three
+  types with no count.
+- **c — the breakfast buttons typed.** A bug: «مع الإفطار» / «بدون إفطار» (tapped or typed) were never routed by code — the
+  ids `hubb:with` / `hubb:without` were excluded from the button routing and machine.ts T53 was unreachable, so the model read
+  them. Fixed: the two ids are routed by id (T53), and the label typed — with or without «ال», «فطور» for «إفطار», the English
+  titles — is the button (`meals.ts → breakfastButtonForText`, only while breakfast is not chosen and no plan list is
+  shown); the plan labels and «بدون وجبات» were already matched (`planButtonForText`).
+- **d — «عندي حجز» with several upcoming bookings.** Only the nearest arrival is shown and the others are not mentioned. A line
+  for that case is proposed in copy.md §4.12a, **awaiting approval, not shipped** (nothing reads it).
+
+**The Shafa Road breakfast card** (k-59deaafa6f, migration `20261207500000_guest_hub_breakfast_card`, data only, a WHERE on
+the key, the id and the current text): the buffet daily 7:00–10:30 downstairs (content/pricing.json), optional, a fee per
+person per night, the same price for visitors, no amount. **One deviation from Ahmed's text:** his line says children up to 5
+free and 6–12 half; the live Settings (breakfast.child_tiers, meal_child_tiers), the published FAQ and pricing.json all say
+free up to 6 and half from 7 to 12, so the card follows the data (6 / 7–12) and the difference is put to him. The visitors
+clause is from his brief of the same day («the same price for non-guests», his decision of 6 Dec 2026).
+
+Checks: `hub-review7-check` (a–d, the 8 lines word for word, the card), `hub-booking-check`, `hub-price-flow-check`,
+`hub-quote-live-check` (the model stubs no longer include the breakfast turn — it is code now), `hub-media-check` (the new
+media line). No lab run.

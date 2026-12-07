@@ -114,7 +114,7 @@ const NOTICE = 'سيكمل معك أحد أفراد فريقنا في هذه ا�
 const MEDIA_NOTICE = 'وصلتنا رسالتك، وسيطّلع عليها أحد أفراد فريقنا ويرد عليك هنا.';
 // the review of 7 Dec 2026: a media message we cannot read is asked once to be written as text (copy.md §4.12); media
 // again right after that question → the team with the media notice
-const MEDIA_ASK = 'وصلنا ما أرسلته. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.';
+const MEDIA_ASK = 'وصلنا ما أرسلته، لكن لا يمكننا فتحه هنا. اكتب لنا طلبك في رسالة نصية لنساعدك مباشرة.';
 const ASKED = [{ author: 'us', body: MEDIA_ASK, kind: 'text', at: '2026-12-07T10:00:00Z' }];
 const understanding = (o) => JSON.stringify({ kind: 'hotel_question', sensitive: null, ack_only: false, intents: ['facility_question'], topics: ['parking'], new_topic_hint: null, branch: null,
   check_in: null, check_out: null, nights: null, dates_text: null, dates_calendar: null, room_type: null, breakfast: null, adults: null, children: null, child_ages: null, extra_beds: null,
