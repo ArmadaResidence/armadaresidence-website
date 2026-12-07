@@ -540,20 +540,21 @@ function initForm(form: HTMLFormElement) {
     setStep(contactSet, !!meals);
     lastMeals = meals;
   }
-  /** The smallest room type of the branch that takes the adults (capacity + extra_beds_max; children are never counted —
-   *  23 Oct 2026), preselected until the guest picks a room (7 Dec 2026): the lowest capacity, then the smallest size,
-   *  then the dashboard's order; never the accessible room; none fits → «أي غرفة متاحة» (the capacity note says why). */
+  /** The smallest room type of the branch that takes every guest — adults AND children (Ahmed, 7 Dec 2026: children
+   *  count toward the preselection, never toward the price or the guests included in the room price) — with the same fit
+   *  rule (capacity + extra_beds_max), preselected until the guest picks a room: the lowest capacity, then the smallest
+   *  size, then the dashboard's order; never the accessible room; none fits → «أي غرفة متاحة». */
   let lastPreselect = '';
   function preselectRoom() {
     const b = branchSel.value;
-    const adults = Math.max(1, Number(adultsIn.value || 0));
-    const key = `${b}|${adults}|${data.rooms.length}`;
+    const guests = Math.max(1, Number(adultsIn.value || 0)) + Math.max(0, Number(childrenIn.value || 0));
+    const key = `${b}|${guests}|${data.rooms.length}`;
     if (roomTouched || !b || key === lastPreselect) return;
     lastPreselect = key;
     const offered = new Set(Array.from(roomSel.options).filter((o) => o.value && !o.disabled && o.dataset.branch === b).map((o) => o.value));
     const fit = data.rooms
       .map((r, i) => ({ r, i }))
-      .filter(({ r }) => r.branch === b && offered.has(r.slug) && !r.accessible && r.availability !== 'sold_out' && adults <= r.capacity + r.extra_beds_max)
+      .filter(({ r }) => r.branch === b && offered.has(r.slug) && !r.accessible && r.availability !== 'sold_out' && guests <= r.capacity + r.extra_beds_max)
       .sort((x, y) => x.r.capacity - y.r.capacity || (x.r.size ?? 1e6) - (y.r.size ?? 1e6) || x.i - y.i);
     if (fit.length) selectRoom(fit[0].r.slug);
     else roomSel.selectedIndex = 0;
@@ -1013,13 +1014,41 @@ function initForm(form: HTMLFormElement) {
   let plansTimer: ReturnType<typeof setTimeout> | null = null;
   function schedulePlans() {
     if (plansTimer) clearTimeout(plansTimer);
-    if (mealsNow() !== 'with') return;
     plansTimer = setTimeout(runPlans, 250);
   }
+  /** No plan offered for these dates (Ahmed, 7 Dec 2026): the meals question disappears and the stay is room only; it
+   *  comes back (unanswered again, when it was answered for the guest) as soon as a plan is offered. */
+  let mealsAuto = false;
+  function setMealsOffered(offered: boolean) {
+    const none = form.querySelector<HTMLInputElement>('input[name="meals"][value="none"]')!;
+    if (!offered && !mealsSet.classList.contains('hidden')) {
+      mealsSet.classList.add('hidden');
+      if (mealsNow() !== 'none') {
+        none.checked = true;
+        mealsAuto = true;
+        planRadios().forEach((x) => (x.checked = false));
+      }
+      showError('meal_plan', null);
+      refresh();
+    } else if (offered && mealsSet.classList.contains('hidden')) {
+      mealsSet.classList.remove('hidden');
+      if (mealsAuto) none.checked = false;
+      mealsAuto = false;
+      refresh();
+    }
+  }
+  /** the visible cards: «شامل الإفطار» full width; a plan offered alone full width too */
+  function layoutPlans() {
+    const cards = Array.from(plansSet.querySelectorAll<HTMLElement>('[data-plan]'));
+    const shown = cards.filter((c) => !c.classList.contains('hidden'));
+    for (const c of cards) c.classList.toggle('col-span-2', c.dataset.plan === 'bed_and_breakfast' || shown.length === 1);
+  }
   /** a card's price line: the amount for every guest per night with «لليلة، لكل الضيوف» under it (perAll), or a note */
-  function setPlan(code: string, text: string, enabled: boolean, perAll = false) {
+  function setPlan(code: string, text: string, enabled: boolean, perAll = false, shown = true) {
     const card = plansSet.querySelector<HTMLElement>(`[data-plan="${code}"]`);
     if (!card) return;
+    // a plan not offered for these dates is hidden, never shown as «غير متاحة» (7 Dec 2026)
+    card.classList.toggle('hidden', !shown);
     const input = card.querySelector<HTMLInputElement>('input')!;
     card.querySelector<HTMLElement>('[data-plan-price]')!.textContent = text;
     card.querySelector<HTMLElement>('[data-plan-per]')?.classList.toggle('hidden', !perAll || !text);
@@ -1037,6 +1066,8 @@ function initForm(form: HTMLFormElement) {
       plansNote.textContent = S.planPickDates;
       plansNote.classList.remove('hidden');
       for (const pl of data.plans) setPlan(pl.code, '', !!(p.branch && n));
+      layoutPlans();
+      setMealsOffered(true);
       return;
     }
     plansNote.textContent = S.planLoading;
@@ -1052,18 +1083,16 @@ function initForm(form: HTMLFormElement) {
       // the service cannot be reached: the cards stay open without a price (the server checks the plan on submit)
       plansNote.classList.add('hidden');
       for (const pl of data.plans) setPlan(pl.code, '', true);
+      layoutPlans();
+      setMealsOffered(true);
       return;
     }
     const byCode = new Map((r.plans ?? []).map((x) => [x.plan, x]));
     let any = false;
     for (const pl of data.plans) {
       const x: MealPlanPrice | undefined = byCode.get(pl.code);
-      if (!x) {
-        setPlan(pl.code, S.planUnavailable.off, false);
-        continue;
-      }
-      if (!x.ok) {
-        setPlan(pl.code, S.planUnavailable[x.reason ?? 'unknown'] ?? S.planUnavailable.unknown, false);
+      if (!x || !x.ok) {
+        setPlan(pl.code, '', false, false, false);
         continue;
       }
       any = true;
@@ -1073,6 +1102,8 @@ function initForm(form: HTMLFormElement) {
     }
     plansNote.textContent = any ? '' : S.plansNone;
     plansNote.classList.toggle('hidden', any);
+    layoutPlans();
+    setMealsOffered(any);
   }
 
   // ── the total on phones (6 Dec 2026): the quote's total in a sticky bar; the button opens the breakdown in the bar ──

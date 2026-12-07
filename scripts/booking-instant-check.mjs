@@ -17,7 +17,7 @@
 //              hidden for a room without a price, and the static HTML carries no price
 //   node scripts/booking-instant-check.mjs [BASE_URL]
 import { chromium } from 'playwright';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pickRange } from './datepicker-helpers.mjs';
 import { childBands, validateBooking } from '../supabase/functions/booking-request/rules.ts';
@@ -29,6 +29,9 @@ const ui = JSON.parse(readFileSync('content/ui.json', 'utf8'));
 const seo = JSON.parse(readFileSync('content/seo.json', 'utf8'));
 const club = JSON.parse(readFileSync('content/club.json', 'utf8'));
 const policies = JSON.parse(readFileSync('content/policies.json', 'utf8'));
+// each room type's capacity and extra beds, from the build's catalog (the dashboard's when the build has it)
+const catalog = JSON.parse(readFileSync(existsSync('content/rooms.generated.json') ? 'content/rooms.generated.json' : 'content/rooms.json', 'utf8'));
+const ROOM_FIT = new Map((catalog.rooms ?? catalog).map((r) => [`${r.branch}/${r.slug}`, { capacity: r.capacity, beds: r.extra_beds_max ?? 0 }]));
 const cookieVersion = policies.cookie_consent.version;
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 // «انضم إلى إياب» (9 Nov 2026): the signed invite the booking function returns for a guest who is not a member
@@ -155,7 +158,8 @@ async function run(width, lang) {
   page.on('pageerror', (e) => fails.push(`${tag} page error: ${e.message}`));
 
   // ── stubs ──
-  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false };
+  // plans: null = every plan offered; a list = only those (the others not offered for the dates)
+  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null };
   const rpcCalls = [];
   const submits = [];
   await ctx.route(/\/rest\/v1\/rpc\/quote_stay/, async (route) => {
@@ -168,7 +172,10 @@ async function run(width, lang) {
     const a = route.request().postDataJSON();
     const per = (m) => m.reduce((s, x) => s + (x === 'breakfast' ? 20 : x === 'lunch' ? 55 : 60), 0) * (a.p_adults || 1);
     const P = { room_only: [], bed_and_breakfast: ['breakfast'], half_board: ['breakfast', 'dinner'], full_board: ['breakfast', 'lunch', 'dinner'], lunch_only: ['lunch'], dinner_only: ['dinner'] };
-    const plans = Object.entries(P).map(([plan, meals], i) => ({ plan, name_ar: plan, name_en: plan, meals, ok: true, sort: i, per_night: per(meals) }));
+    const plans = Object.entries(P).map(([plan, meals], i) => {
+      const ok = !mode.plans || mode.plans.includes(plan);
+      return { plan, name_ar: plan, name_en: plan, meals, ok, reason: ok ? null : 'off', sort: i, per_night: ok ? per(meals) : null };
+    });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, prices: true, plans, child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] }) });
   });
   await ctx.route(/\/rest\/v1\/rpc\/room_from_prices/, (route) =>
@@ -337,15 +344,15 @@ async function run(width, lang) {
   const totalCell = () => form.locator('[data-quote-row="total"] td').nth(1).textContent();
   check((await totalCell()) === money(370), `${tag} quote: total = 2 × 185`, await totalCell());
   if (width < 640) {
-    // the total bar on phones (6 Dec 2026) and the floating WhatsApp button never overlap: the button rises above it
+    // the sticky total bar on phones (7 Dec 2026, Ahmed): the floating WhatsApp button is hidden while it is on screen
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => {
       const bar = document.querySelector('form[data-booking-form] [data-total-bar]')?.getBoundingClientRect();
-      const fab = [...document.querySelectorAll('.wa-fab')].map((e) => e.getBoundingClientRect()).find((x) => x.width > 0);
-      return { bar: bar && bar.height > 0 ? { top: bar.top, bottom: bar.bottom } : null, fab: fab ? { top: fab.top, bottom: fab.bottom } : null };
+      const fabs = [...document.querySelectorAll('.wa-fab')];
+      return { bar: bar && bar.height > 0 ? { top: bar.top, bottom: bar.bottom } : null, fabs: fabs.length, shown: fabs.filter((e) => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0).length };
     });
     check(!!r.bar, `${tag} quote: the total bar on a phone`, JSON.stringify(r));
-    check(!r.bar || !r.fab || r.fab.bottom <= r.bar.top + 1, `${tag} quote: the WhatsApp button stays above the total bar`, JSON.stringify(r));
+    check(r.shown === 0, `${tag} quote: the floating WhatsApp button hidden while the sticky bar is on`, JSON.stringify(r));
   }
   check((await form.locator('[data-quote-badge]').textContent()) === S.quote.instant_badge, `${tag} quote: instant badge`);
   check((await form.locator('[data-submit-label]').textContent()) === S.quote.submit_instant, `${tag} quote: submit label «أكّد الحجز»`);
@@ -371,6 +378,21 @@ async function run(width, lang) {
   await form.locator('[data-band-row] label').nth(1).click();
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370 + (40 + 10) * 2), { timeout: 8000 });
   check(true, `${tag} bands: breakfast priced with the half band (2 × 20 + 10) × 2`);
+  // the buttons of a row the same height; in Arabic each age on one line; every label carries its unit (7 Dec 2026)
+  {
+    const geo = await form.locator('[data-band-row]').first().evaluate((row) =>
+      [...row.querySelectorAll('.band-box')].map((b) => {
+        const m = b.firstElementChild;
+        const cs = getComputedStyle(m);
+        const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25;
+        return { h: Math.round(b.getBoundingClientRect().height), lines: Math.round(m.getBoundingClientRect().height / lh), text: m.textContent };
+      }),
+    );
+    check(new Set(geo.map((g) => g.h)).size === 1, `${tag} bands: the buttons of a row the same height`, JSON.stringify(geo));
+    if (L === 'ar') check(geo.every((g) => g.lines === 1), `${tag} bands: each age on one line`, JSON.stringify(geo));
+    const want = L === 'ar' ? ['حتى 6 سنوات', '7–12 سنة', '13 سنة فأكثر'] : ['Up to 6 years', '7–12 years', '13 years and over'];
+    check(JSON.stringify(geo.map((g) => g.text.replace(/ /g, ' '))) === JSON.stringify(want), `${tag} bands: the ages with their unit`, JSON.stringify(geo.map((g) => g.text)));
+  }
   const lastQ = rpcCalls.at(-1) ?? {};
   check(JSON.stringify(lastQ.p_children_bands) === '[1]' || JSON.stringify(lastQ.p_children_ages) === '[12]', `${tag} bands: sent to quote_stay (the band, or the age it stands for)`, JSON.stringify(lastQ));
   // the plan card: the price for all guests, labelled «لليلة، لكل الضيوف»
@@ -383,6 +405,40 @@ async function run(width, lang) {
   await form.locator('input[name="children"]').dispatchEvent('blur');
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
   check(await form.locator('[data-bands]').isHidden(), `${tag} bands: hidden again without meals`);
+  // ── plans not offered for the dates are hidden (7 Dec 2026, Ahmed): never «غير متاحة»; a plan alone takes the full width;
+  // no plan at all → no meals question, the stay is room only ──
+  const shownPlans = () => form.evaluate((f) => [...f.querySelectorAll('[data-plan]')].filter((c) => !c.classList.contains('hidden')).map((c) => c.dataset.plan));
+  const nudge = async () => {
+    // the plans are asked again on any change of the party: one adult more, then back
+    await form.locator('[data-stepper="adults"] [data-step="1"]').click();
+    await page.waitForTimeout(400);
+    await form.locator('[data-stepper="adults"] [data-step="-1"]').click();
+    await page.waitForTimeout(900);
+  };
+  mode.plans = ['room_only', 'bed_and_breakfast', 'half_board'];
+  await breakfast(form, 'with');
+  await page.waitForFunction(() => document.querySelector('[data-plan="lunch_only"]')?.classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
+  check(JSON.stringify(await shownPlans()) === '["bed_and_breakfast","half_board"]', `${tag} plans: only the offered plans shown`, JSON.stringify(await shownPlans()));
+  {
+    const planText = await form.locator('[data-plans]').evaluate((x) => x.innerText);
+    check(Object.values(S.form.plan_unavailable).every((v) => !planText.includes(v)), `${tag} plans: no «غير متاحة» text`, planText);
+  }
+  mode.plans = ['room_only', 'half_board'];
+  await nudge();
+  check(JSON.stringify(await shownPlans()) === '["half_board"]', `${tag} plans: one plan offered → shown alone`, JSON.stringify(await shownPlans()));
+  check(await form.locator('[data-plan="half_board"]').evaluate((x) => x.classList.contains('col-span-2')), `${tag} plans: a plan alone takes the full width`);
+  check(!(await form.locator('input[name="meal_plan"][value="bed_and_breakfast"]').isChecked()), `${tag} plans: a hidden plan is unselected`);
+  mode.plans = ['room_only'];
+  await nudge();
+  check(await form.locator('[data-meals]').isHidden(), `${tag} plans: none offered → no meals question`);
+  check(await form.locator('input[name="meals"][value="none"]').isChecked(), `${tag} plans: none offered → the stay is room only`);
+  check(await form.locator('input[name="name"]').isVisible(), `${tag} plans: none offered → the guest's details open`);
+  mode.plans = null;
+  await nudge();
+  check(await form.locator('[data-meals]').isVisible(), `${tag} plans: offered again → the meals question is back`);
+  check(!(await form.locator('input[name="meals"][value="none"]').isChecked()), `${tag} plans: offered again → the question unanswered (it was answered for the guest)`);
+  await breakfast(form, 'without');
+  await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
   // extra bed → request with the reason
   await form.locator('select[name="room"]').selectOption('two-bedroom-suite');
   await form.locator('input[name="extra_beds"]').fill('1');
@@ -616,6 +672,31 @@ async function run(width, lang) {
     await p2.waitForFunction((t) => { const b = document.querySelector('[data-quote-badge]'); return b && !b.classList.contains('hidden') && b.textContent === t; }, S.quote.instant_badge, { timeout: 8000 });
     check((await p2.evaluate(() => (window.dataLayer || []).filter((e) => e.event === 'no_availability').length)) === 2, `${tag} no_availability: an available search pushes nothing`);
     await p2.close();
+  }
+
+  // ── the preselection counts the children (Ahmed, 7 Dec 2026): two adults and two children → a room type for four guests
+  // (capacity + extra beds); the guests included in the room price stay the room's own; a room the guest picked stays ──
+  {
+    const p4 = await ctx.newPage();
+    p4.on('pageerror', (e) => fails.push(`${tag} preselect page error: ${e.message}`));
+    await p4.goto(`${BASE}${pre}/booking/?branch=airport-road`, { waitUntil: 'networkidle' });
+    await p4.waitForSelector('form[data-booking-ready]');
+    const f6 = p4.locator('form[data-booking-form]').first();
+    const fit = (slug) => ROOM_FIT.get(`airport-road/${slug}`) ?? (slug === 'two-bedroom-suite' ? { capacity: 4, beds: 1 } : null);
+    const r2 = await f6.locator('select[name="room"]').inputValue();
+    for (let i = 0; i < 2; i++) await f6.locator('[data-stepper="children"] [data-step="1"]').click();
+    await p4.waitForTimeout(500);
+    const r4 = await f6.locator('select[name="room"]').inputValue();
+    const g = fit(r4);
+    check(!!r4 && !!g && g.capacity + g.beds >= 4 && !r4.includes('accessible'), `${tag} preselect: 2 adults + 2 children → a room type for four guests`, `${r2} → ${r4} ${JSON.stringify(g)}`);
+    const hint = (await f6.locator('[data-room-guests]').textContent())?.trim();
+    check(!!g && hint === S.form.room_guests_hint.replace('{n}', String(g.capacity)), `${tag} preselect: the guests included in the price stay the room's own`, hint);
+    // the guest picks the king room: more children never replace it
+    await f6.locator('select[name="room"]').selectOption('king-room');
+    await f6.locator('[data-stepper="children"] [data-step="1"]').click();
+    await p4.waitForTimeout(500);
+    check((await f6.locator('select[name="room"]').inputValue()) === 'king-room', `${tag} preselect: a room the guest picked stays when the guests change`);
+    await p4.close();
   }
 
   // ── children's age bands required (27 Nov 2026 for ages; bands 7 Dec 2026): the submit is blocked on the first child

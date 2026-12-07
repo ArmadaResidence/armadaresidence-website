@@ -399,13 +399,13 @@
         },
         "adults": {
           "one": "بالغ واحد",
-          "two": "{n} بالغين",
+          "two": "بالغان",
           "few": "{n} بالغين",
           "many": "{n} بالغًا"
         },
         "children": {
           "one": "طفل واحد",
-          "two": "{n} طفلين",
+          "two": "طفلان",
           "few": "{n} أطفال",
           "many": "{n} طفلًا"
         }
@@ -1395,7 +1395,7 @@
       "band_half": "Half price",
       "band_pct": "{pct}% of the price",
       "band_adult": "Adult price",
-      "plan_all_guests": "per night, all guests",
+      "plan_all_guests": "per night for all guests",
       "plan_loading": "Calculating meal prices…",
       "plan_pick_dates": "Choose the property and dates to see meal prices.",
       "plan_unavailable": {"off": "Not offered at this property", "unpriced": "Not available on your dates", "unknown": "Not available"},

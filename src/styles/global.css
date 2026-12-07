@@ -1494,17 +1494,29 @@ body.has-room-bar .cookie-banner {
     opacity var(--motion-base) var(--ease-out),
     transform var(--motion-base) var(--ease-out);
 }
-/* the plan cards (7 Dec 2026): «شامل الإفطار» first, full width and set apart by a bronze edge; the band buttons wrap to
-   two lines (the ages, then the share of the adult price) */
+/* the plan cards (7 Dec 2026): «شامل الإفطار» first, full width and set apart by a bronze edge; the band buttons: the ages
+   on one line, the share of the adult price under it, every button of a row the same height */
 .plan-featured .plan-box {
   border-color: var(--color-bronze);
   border-width: 2px;
 }
+.band-row .choice {
+  display: flex;
+}
 .band-box {
+  flex: 1;
   flex-direction: column;
   gap: 0.125rem;
-  padding-inline: 0.375rem;
+  padding-inline: 0.25rem;
   line-height: 1.25;
+}
+.band-box > :first-child {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+/* English labels are longer («13 years and over»): they may wrap, the buttons stay the same height */
+[lang='en'] .band-box > :first-child {
+  white-space: normal;
 }
 .band-row.is-invalid .choice-box {
   border-color: var(--color-error-line);
@@ -1774,9 +1786,12 @@ body.has-room-bar .cookie-banner {
 [data-theme='dark'] .room-bar {
   background: var(--dk-surface);
 }
-/* the booking form's total bar on phones (6 Dec 2026): the WhatsApp button rises above it (transform only) */
+/* the booking form's sticky total bar on phones (7 Dec 2026, Ahmed): the floating WhatsApp button is hidden while the
+   bar is on screen — it covered the price box; the form has its own «أرسل الطلب عبر واتساب» button */
 html[data-total-bar-on] .wa-fab {
-  translate: 0 calc(-1 * (max(var(--total-bar-h, 0px), var(--consent-h, 0px)) + 0.75rem));
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 body.has-room-bar .wa-fab {
   bottom: calc(4.75rem + env(safe-area-inset-bottom));

@@ -6037,8 +6037,10 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   button → under it the pay-at-the-hotel line, then the approved short cancellation sentence
   (`policies.json → cancellation.short_*`, «إلغاء مجاني حتى 2:00 ظهرًا يوم الوصول») — **not** «حتى 24 ساعة قبل الوصول»,
   which contradicts the unified policy of 6 Nov 2026 and is a qa.py forbidden string. The WhatsApp hand-off stays.
-- **Room preselect.** Once a branch is set, the smallest room type of that branch that takes the ADULTS (capacity +
-  extra_beds_max; children never counted — 23 Oct 2026) is preselected: lowest capacity, then smallest size, then the
+- **Room preselect.** Once a branch is set, the smallest room type of that branch that takes every GUEST — adults and
+  children (Ahmed, 7 Dec 2026, his second message: children count toward the preselection, never toward the price or the
+  «عدد البالغين المشمولين في سعر الغرفة» line, which stays the room's own) — with the same fit rule (capacity +
+  extra_beds_max) is preselected: lowest capacity, then smallest size, then the
   catalog order; never the accessible room; none fits → «أي غرفة متاحة». It follows the branch and the adults until the
   guest (or a link that names a room) picks one; a chosen room the branch or the dashboard drops → «أي غرفة متاحة» with
   the note, kept until the guest picks again.
@@ -6049,7 +6051,19 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
 - **New strings (ui.json `form`), English awaiting Ahmed's approval:** `child_n` "Child {n}", `band_upto` "Up to {years}",
   `band_range` "{from}–{years}", `band_over` "{years} and over", `band_free` "Free", `band_half` "Half price",
   `band_pct` "{pct}% of the price", `band_adult` "Adult price", `plan_all_guests` "per night, all guests",
-  `errors.children_bands` "Choose each child's age group to price the meals." (Arabic in the same keys.)
+  `errors.children_bands` "Choose each child's age group to price the meals." (Arabic in the same keys.) **Approved by
+  Ahmed, 7 Dec 2026 in chat, with one change: `plan_all_guests` "per night for all guests".** The bands carry their unit
+  ("Up to 6 years", "7–12 years", "13 years and over"; «حتى 6 سنوات»، «7–12 سنة»، «13 سنة فأكثر»).
+- **Ahmed's fixes after the screenshots (7 Dec 2026 in chat):** the floating WhatsApp button is hidden while the phone's
+  sticky booking bar is on screen (the form has its own «أرسل الطلب عبر واتساب»); a plan not offered for the dates is
+  hidden (never «غير متاحة في تواريخ إقامتك»), a plan offered alone takes the full width, and with no plan offered the
+  meals question disappears and the stay is room only (it comes back unanswered when a plan is offered again — the plans
+  are now asked for as soon as the branch and the dates are set); the age buttons of a row are the same height, each age
+  on one line in Arabic at 390 px; the Arabic counts follow the one / two / few / many rule — «بالغ واحد / بالغان /
+  3 بالغين / 11 بالغًا», «طفل واحد / طفلان / 3 أطفال / 11 طفلًا» (`ui.json → form.plural`, read by the form's summary line
+  and the booking emails; the dashboard's `format.ts → ADULT / CHILD` already did). The cancellation line is the approved
+  short sentence (Ahmed confirmed: the 24-hour wording was his mistake). Migration `20261207600000_child_bands` applied
+  to production on Ahmed's OK (dry run listed only it), then the dashboard deploy.
 - **Dashboard.** The booking details, list and print show «الفئات: حتى 6 سنوات، 7–12 سنة…» for a booking made by band
   (`format.ts → childBandsText`), the ages otherwise.
 - **Checks.** `booking-instant-check` (the order, the preselect, the bands, the 422, the plan card), `booking-whatsapp-check`,
