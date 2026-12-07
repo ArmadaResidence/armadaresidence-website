@@ -84,8 +84,13 @@ for (const vp of [{ w: 390, h: 844, mobile: true }, { w: 1440, h: 1000 }]) {
       await f.locator('[data-phone-input]').blur();
       await page.waitForTimeout(500);
       // the whole form
-      const box = await f.boundingBox();
-      await page.screenshot({ path: `${OUT}/${c.key}-${vp.w}.png`, fullPage: true, ...(box ? { clip: { x: 0, y: Math.max(0, box.y - 24), width: vp.w, height: box.height + 48 } } : {}) });
+      // the header and the sticky bar flow with the page for the full-page capture only (otherwise they are painted again
+      // at the capture's scroll position)
+      const flat = await page.addStyleTag({ content: 'header,[data-submit-bar],.wa-fab{position:static!important;top:auto!important;bottom:auto!important}' });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${OUT}/${c.key}-${vp.w}.png`, fullPage: true });
+      await flat.evaluate((el) => el.remove());
+      await page.waitForTimeout(300);
       if (vp.mobile) {
         // the screen at the name field: the sticky total and confirm button at the bottom
         await f.locator('input[name="name"]').scrollIntoViewIfNeeded();
