@@ -110,6 +110,8 @@ const REVIEW_CASES = {
   'Review — the name asked again': 'ask_again_name',
   'Review — a document, a video or a file (once)': 'media_ask_text',
   "Review — «عندي حجز»: the booking on the guest's number": 'booking_found',
+  "Review — «عندي حجز»: several upcoming bookings on the guest's number": 'booking_found_many',
+  "Review — «عندي حجز»: one line of {others} (each on its own line)": 'booking_found_other',
   "Review — «عندي حجز»: no booking on the guest's number": 'booking_not_found',
 };
 const MEAL_CASES = {

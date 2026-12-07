@@ -25,7 +25,7 @@ import {
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
-import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags } from './context.ts';
+import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags, pickBooking } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import {
@@ -486,6 +486,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
       return !!last && last.author === 'us' && [fixed('media_ask_text', 'ar'), fixed('media_ask_text', 'en')].some((x) => String(last.body ?? '').includes(x));
     })(),
+    // Ahmed, 7 Dec 2026: our last message listed the guest's upcoming bookings (booking_found_many) — the reply picks one
+    prev_booking_many: (() => {
+      const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
+      const head = (k: 'ar' | 'en') => fixed('booking_found_many', k, { ref: '\u0000', branch_name: '', check_in: '', check_out: '', others: '' }).split('\u0000')[0].trim();
+      return !!last && last.author === 'us' && (['ar', 'en'] as const).some((k) => String(last.body ?? '').includes(head(k)));
+    })(),
     prev_booking_lookup: (() => {
       const last = ((claim.history ?? []) as Json[]).slice(-1)[0];
       return !!last && last.author === 'us' && [fixed('booking_not_found', 'ar'), fixed('booking_not_found', 'en')].some((x) => String(last.body ?? '').includes(x));
@@ -528,7 +534,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         // H11: a photo request is read from the guest's own words only — never from an image's reading
         flags: texts.length ? (() => {
           const f = turnFlags(texts);
-          return { ...f, ...(kinds.includes('image') ? { photos: false } : {}), auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts) };
+          return { ...f, ...(kinds.includes('image') ? { photos: false } : {}), auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts),
+            // Ahmed, 7 Dec 2026: the booking the guest's reply names (a ref, a branch, dates) after booking_found_many
+            ...(ctx.prev_booking_many ? { booking_pick: pickBooking(texts, (claim.bookings ?? []) as Json[], u, String(claim.today ?? '')) } : {}) };
         })() : null,
         voice: media && kinds.length > 0 && kinds.every((k) => k === 'audio'),
         media: prep.route ? { reason: prep.route.reason, ...(prep.route.priority ? { priority: prep.route.priority } : {}), ...(prep.route.ack ? { ack: true } : {}) } : null };
@@ -860,6 +868,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             // the website's booking link again, with «التحدث مع موظف» (copy.md §4.0)
             const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
             push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
+          }
+          else if (a.key === 'booking_found_many' && a.vars) {
+            // Ahmed, 7 Dec 2026 (§4.12, booking_found_many): the nearest arrival, then each other booking on its own line with
+            // its ref, branch and dates; the guest's next reply is matched to one of them (context.ts → pickBooking)
+            const list = (a.vars.bookings ?? []) as Json[];
+            const line = (b: Json) => fixed('booking_found_other', L, { ref: String(b.ref ?? ''), branch_name: branchLabel(deps.content, String(b.branch ?? unit.branch ?? 'airport-road'), L),
+              check_in: stayDate(String(b.check_in), L), check_out: stayDate(String(b.check_out), L) });
+            const first = list[0] ?? {};
+            push(fixed('booking_found_many', L, { ref: String(first.ref ?? ''), branch_name: branchLabel(deps.content, String(first.branch ?? unit.branch ?? 'airport-road'), L),
+              check_in: stayDate(String(first.check_in), L), check_out: stayDate(String(first.check_out), L), others: '\n' + list.slice(1).map((b) => `• ${line(b)}`).join('\n') }));
           }
           else if (a.key === 'booking_found' && a.vars) {
             // the review of 7 Dec 2026 (bc369395): the guest's own booking, by the WhatsApp number
@@ -1244,9 +1262,15 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 // the review of 7 Dec 2026: what fits the party — a type with its extra bed (a request: reception confirms the
                 // bed), else two rooms; never a vague hand-off
                 const n = partySize(f);
-                const nm = (r: { name_ar: string; name_en: string }) => (L === 'en' ? r.name_en : r.name_ar);
-                const roomsWithCount = (list: [{ name_ar: string; name_en: string }, number][]) =>
-                  list.map(([r, c]) => `${c} × ${nm(r)}`).join(L === 'en' ? ' and ' : ' و');
+                // Ahmed, 7 Dec 2026: the names of content/rooms.json (the functions' content), the dashboard's only when a type
+                // is not there; a count of 1 is the name alone, «2 ×» from two
+                const siteRooms = ((deps.content as Json).rooms ?? []) as Json[];
+                const nm = (r: { key?: string; name_ar: string; name_en: string }) => {
+                  const s = siteRooms.find((x) => x.slug === r.key && x.branch === String(f.branch ?? unit.branch));
+                  return L === 'en' ? String(s?.name_en ?? r.name_en) : String(s?.name_ar ?? r.name_ar);
+                };
+                const roomsWithCount = (list: [{ key?: string; name_ar: string; name_en: string }, number][]) =>
+                  list.map(([r, c]) => (c > 1 ? `${c} × ${nm(r)}` : nm(r))).join(L === 'en' ? ' and ' : ' و');
                 const withBed = types.filter((r) => r.extra_beds_max > 0 && r.capacity + 1 >= n);
                 if (withBed.length) {
                   // 7 Dec 2026 (check b): one option, with its count — exactly what is proposed

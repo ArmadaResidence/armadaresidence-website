@@ -129,6 +129,8 @@ export type Event =
 
 /** H10: read by code from the guest's words (engine.ts → turnFlags), never by the model alone */
 export interface TurnFlags {
+  /** Ahmed, 7 Dec 2026: the booking ref the guest reply names after booking_found_many (context.ts pickBooking) */
+  booking_pick?: string | null;
   /** a payment question: method, bank transfer, account details, refunds, deposits, payment confirmation */
   payment?: boolean;
   /** an invoice or receipt */
@@ -199,6 +201,8 @@ export interface Context {
   prev_media_ask?: boolean;
   /** the review of 7 Dec 2026: our last message said no booking is on this number and asked for its details */
   prev_booking_lookup?: boolean;
+  /** Ahmed, 7 Dec 2026: our last message listed the guest's upcoming bookings (booking_found_many) */
+  prev_booking_many?: boolean;
   /** H11: the guest's booking request still waiting for reception (status request, not ended): its ref */
   pending_request?: string | null;
   unit_branch: string;
@@ -872,9 +876,28 @@ function decideCore(input: DecideInput): Decision {
     t.push('T20');
     return out({ next: 'human', actions: [handoff('booking_change', 'change_cancel', note(has('booking_cancel') ? 'booking_cancel' : 'booking_change'))], reason: 'booking_change', failed: 'reset' });
   }
+  // 7 Dec 2026 (Ahmed's step 5): a question about the guest's own booking is an ordinary answer, never «mixed» — a reply the
+  // guard refuses or one with no source goes to the team (a mixed answer is dropped silently, as no hand-off follows here)
   // the review of 7 Dec 2026 (bc369395 — "I already have a reservation…" got dates asked and room cards): a booking the
   // guest says they have is looked up by the number — answered in its context, never a new stay's questions; the team only
   // when a person must act (a staff request) or the booking is not on this number and the guest gives its details
+  // Ahmed, 7 Dec 2026: the reply after the list of the guest's bookings is matched to ONE of them (a ref, a branch, dates —
+  // context.ts → pickBooking); a reply that does not single one out goes to reception (a bare acknowledgement excepted)
+  if (ctx.prev_booking_many && !(kind === 'small_talk' && u.ack_only)) {
+    const today = ctx.today ?? '';
+    const own = ctx.bookings.filter((b) => (b.status === 'confirmed' || b.status === 'request') && (!today || b.check_out >= today));
+    const b = own.find((x) => x.ref === ev.flags?.booking_pick);
+    const next = state === 'new' ? 'inquiry' : state;
+    if (b) {
+      t.push('T57');
+      const topics = answerTopics(u).filter((k) => !ROOM_PRICE_TOPICS.has(k) || k === 'price');
+      const asks = topics.length > 0 && (u.intents.some((i) => QUESTION_ONLY.includes(i) || i === 'booking_status') || ev.flags?.question === true);
+      if (asks) return out({ next, actions: [{ type: 'answer', topics, intents: u.intents, branch: b.branch }], reason: 'own_booking', failed: 'reset' });
+      return out({ next, actions: [{ type: 'fixed', key: 'booking_found', vars: { ref: b.ref, branch: b.branch, check_in: b.check_in, check_out: b.check_out } }], reason: 'own_booking', failed: 'reset' });
+    }
+    t.push('T21');
+    return out({ next: 'human', actions: [handoff('booking_lookup', 'handoff', { intent: 'booking_status', slots: noteSlots(u), stopped: state })], reason: 'booking_lookup', failed: 'reset' });
+  }
   if (ctx.prev_booking_lookup && kind !== 'small_talk' && (u.booking_ref || u.guest_name || !ev.flags?.has_booking)) {
     t.push('T21');
     return out({ next: 'human', actions: [handoff('booking_lookup', 'handoff', { intent: 'booking_status', slots: noteSlots(u), stopped: state })], reason: 'booking_lookup', failed: 'reset' });
@@ -888,7 +911,11 @@ function decideCore(input: DecideInput): Decision {
       t.push('T57');
       const topics = answerTopics(u).filter((k) => !ROOM_PRICE_TOPICS.has(k) || k === 'price');
       const asks = topics.length > 0 && (u.intents.some((i) => QUESTION_ONLY.includes(i) || i === 'booking_status') || ev.flags?.question === true);
-      if (asks) return out({ next, actions: [{ type: 'answer', topics, intents: u.intents, branch: own[0].branch, mixed: true }], reason: 'own_booking', failed: 'reset' });
+      if (asks) return out({ next, actions: [{ type: 'answer', topics, intents: u.intents, branch: own[0].branch }], reason: 'own_booking', failed: 'reset' });
+      // Ahmed, 7 Dec 2026: several upcoming bookings → the nearest, then the others, and «عن أي حجز تسأل؟» (copy.md §4.12)
+      if (own.length > 1) {
+        return out({ next, actions: [{ type: 'fixed', key: 'booking_found_many', vars: { bookings: own.slice(0, 5).map((b) => ({ ref: b.ref, branch: b.branch, check_in: b.check_in, check_out: b.check_out })) } as never }], reason: 'own_booking', failed: 'reset' });
+      }
       return out({ next, actions: [{ type: 'fixed', key: 'booking_found', vars: { ref: own[0].ref, branch: own[0].branch, check_in: own[0].check_in, check_out: own[0].check_out } }], reason: 'own_booking', failed: 'reset' });
     }
     // a booking of this number that ended or was cancelled: the booking-status flow below answers from it (H10)

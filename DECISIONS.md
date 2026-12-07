@@ -5982,3 +5982,31 @@ clause is from his brief of the same day («the same price for non-guests», his
 Checks: `hub-review7-check` (a–d, the 8 lines word for word, the card), `hub-booking-check`, `hub-price-flow-check`,
 `hub-quote-live-check` (the model stubs no longer include the breakfast turn — it is code now), `hub-media-check` (the new
 media line). No lab run.
+
+
+## 2026-12-07 — Guest Hub: the breakfast card's ages from the Settings; several bookings; room names (Ahmed, 7 Dec 2026 in chat)
+
+- **The ages and amounts come from the dashboard Settings — nothing typed (Ahmed, 7 Dec 2026).** The Settings are right
+  (breakfast free up to 6, half price 7–12); the «5 / 6–12» of his earlier brief came from an old copy of the site files and is
+  dropped. Under the 6 Dec 2026 rule for copy.md §4.9 every amount and age comes from the Settings. Knowledge cards are not
+  filled from the Settings (only the FAQ answers are, by `internal.hub_fill_fees` inside the knowledge read — filling cards
+  would change that database function), so the Shafa Road card (k-59deaafa6f) carries Ahmed's own text with no age and no
+  amount: «يُقدَّم بوفيه الإفطار يوميًا من 7:00 إلى 10:30 صباحًا في الطابق السفلي، وهو اختياري برسوم للشخص، والسعر نفسه
+  للنزلاء ولغير النزلاء، وللأطفال أسعار مخفّضة حسب العمر.» The assistant gets the exact children's tiers from §4.9 line 5.
+  Migration `20261207500000_guest_hub_breakfast_card` (data only) — its production push approved by Ahmed, 7 Dec 2026 in chat.
+- **Several upcoming bookings (copy.md §4.12 `booking_found_many`, approved by Ahmed, 7 Dec 2026 in chat, in his wording).**
+  «عندي حجز» with more than one upcoming booking on the number → the nearest arrival, then each other booking on its own line
+  with its ref, branch and dates (`booking_found_other`, the session's line format), «عن أي حجز تسأل؟». The guest's next reply
+  — a ref (whole or its last part), a branch, dates — is matched to one booking (`context.ts → pickBooking`) and answered as
+  `booking_found` (or the question answered on that booking's branch); a reply that does not single one out goes to reception
+  (`booking_lookup`). The §4.12a pending block is gone.
+- **Room names (Ahmed, 7 Dec 2026).** `fit_extra_bed` and `two_rooms` name each type by `name_ar` / `name_en` of
+  content/rooms.json (the functions' content), a count of 1 as the name alone, «2 ×» from two. (Production's dashboard names
+  already equal rooms.json; «غرفة كينج» was only a test stub's name.)
+- **The silent turn after the release (Ahmed's step 5).** Not a bug: the turn finished at 12:19 UTC sent the room cards and the
+  breakfast buttons (both delivered) — the session's earlier read-only query filtered `hub_messages.direction` on 'outbound'
+  where the value is 'out'. The later silent turns were a reaction and a sticker (expected). Found while testing: an answer
+  about the guest's own booking (T57) went out as a «mixed» answer, which drops a guard-refused or source-less reply with no
+  hand-off — the guest got nothing. Fixed: it is an ordinary answer, so such a reply goes to the team with its notice.
+
+Engine mark e36. Checks: `hub-review7-check` (174). No lab run.

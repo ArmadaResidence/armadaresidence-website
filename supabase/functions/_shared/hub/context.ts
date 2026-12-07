@@ -178,6 +178,37 @@ export function scriptLang(texts: string[]): 'ar' | 'en' | null {
   return (last.match(/[A-Za-z]/g) ?? []).length >= 4 ? 'en' : null;
 }
 
+/** Ahmed, 7 Dec 2026 (copy.md §4.12 booking_found_many): the guest's reply after we listed their upcoming bookings — a ref
+ *  (whole, or its last part), a branch named, or dates (the understanding's, already resolved in code) — matched to ONE of
+ *  those bookings; anything that does not single one out → null (the conversation goes to reception) */
+export function pickBooking(texts: string[], bookings: Record<string, unknown>[], u: { check_in?: string | null; check_out?: string | null; branch?: string | null } | null, today: string): string | null {
+  const own = bookings.filter((b) => (b.status === 'confirmed' || b.status === 'request') && (!today || String(b.check_out ?? '') >= today));
+  if (!own.length) return null;
+  const raw = texts.join(' ');
+  const flat = raw.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).toUpperCase().replace(/\s+/g, '');
+  const byRef = own.filter((b) => {
+    const ref = String(b.ref ?? '').toUpperCase();
+    const tail = ref.split('-').pop() ?? '';
+    return (ref && flat.includes(ref)) || (tail.length >= 3 && new RegExp(`(^|[^A-Z0-9])${tail}($|[^A-Z0-9])`).test(raw.toUpperCase()));
+  });
+  if (byRef.length === 1) return String(byRef[0].ref);
+  if (byRef.length > 1) return null;
+  const t = normalize(raw);
+  const branch = /المطار/.test(t) || /airport/i.test(raw) ? 'airport-road' : /الشفا/.test(t) || /shafa/i.test(raw) ? 'shafa-road' : (u?.branch ?? null);
+  let left = own;
+  let named = false;
+  if (branch === 'airport-road' || branch === 'shafa-road') {
+    left = left.filter((b) => b.branch === branch);
+    named = true;
+  }
+  const ci = u?.check_in ?? null;
+  if (ci) {
+    left = left.filter((b) => String(b.check_in) === ci || (String(b.check_in) <= ci && ci < String(b.check_out)));
+    named = true;
+  }
+  return named && left.length === 1 ? String(left[0].ref) : null;
+}
+
 /** what code reads in the guest's own words this turn */
 export function turnFlags(texts: string[]): TurnFlags {
   const raw = texts.join('\n');

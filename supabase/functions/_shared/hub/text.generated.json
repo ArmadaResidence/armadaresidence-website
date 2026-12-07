@@ -825,6 +825,14 @@
    "ar": "وجدنا حجزك رقم {ref} في {branch_name}، من {check_in} إلى {check_out}. كيف يمكننا مساعدتك فيه؟",
    "en": "We found your booking {ref} at {branch_name}, from {check_in} to {check_out}. How can we help you with it?"
   },
+  "booking_found_many": {
+   "ar": "وجدنا على رقم جوالك أكثر من حجز قادم. أقربها حجزك رقم {ref} في {branch_name}، من {check_in} إلى {check_out}، والحجوزات الأخرى: {others}. عن أي حجز تسأل؟",
+   "en": "We found more than one upcoming booking on your mobile number. The nearest is {ref} at {branch_name}, from {check_in} to {check_out}; the others: {others}. Which booking are you asking about?"
+  },
+  "booking_found_other": {
+   "ar": "رقم {ref} في {branch_name}، من {check_in} إلى {check_out}",
+   "en": "{ref} at {branch_name}, from {check_in} to {check_out}"
+  },
   "booking_not_found": {
    "ar": "لم نجد حجزًا قادمًا مسجّلًا على رقم جوالك. إذا كان الحجز مسجّلًا برقم جوال آخر أو تمّ عبر أحد مواقع الحجز، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.",
    "en": "We could not find an upcoming booking registered to your mobile number. If the booking is registered with another mobile number or was made through a booking site, write us the booking number and the name on it and we will check."
