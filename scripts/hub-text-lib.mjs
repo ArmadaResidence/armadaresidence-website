@@ -94,7 +94,7 @@ const COPY_CASES = {
 };
 
 // copy.md §4.10 (6 Dec 2026): cancelling in the chat and instant chat bookings — approved by Ahmed 6 Dec 2026 in chat (cancel_refund awaiting)
-// copy.md §4.11 (7 Dec 2026 — awaiting Ahmed's approval): meal plans in the chat
+// copy.md §4.11 (7 Dec 2026 — approved by Ahmed, 7 Dec 2026 in chat): meal plans in the chat
 const MEAL_CASES = {
   "Meals — after the room-only prices (the plans' choices)": 'meals_offer',
   "Meals — the room picked, no meal choice yet (the plans' choices; also when a plan typed was unclear, once)": 'meals_ask',

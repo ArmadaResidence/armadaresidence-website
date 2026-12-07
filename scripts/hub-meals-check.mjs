@@ -19,6 +19,7 @@
 //   K. a lunch or dinner price asked outside a stay → reception (meal_price), never a price; breakfast keeps its fact;
 //   L. the pure helpers: matchPlan, planChoices, plansFromQuote, the form's arguments = the assistant's.
 //   node scripts/hub-meals-check.mjs
+import { readFileSync } from 'node:fs';
 import { runItem } from '../supabase/functions/_shared/hub/eval.ts';
 import { mealEff } from '../supabase/functions/_shared/hub/booking.ts';
 import { matchPlan, namedPlan, offered, planButtonForText, planChoices, plansFromQuote, legacy } from '../supabase/functions/_shared/hub/meals.ts';
@@ -188,7 +189,7 @@ const formArgs = (st, plan, ages) => {
   check(total(king(f)) === '600', `B King 600 (${total(king(f))})`);
   const pm = planMsg(f);
   check(!!pm && msgs(f).indexOf(pm) > msgs(f).indexOf(cards(f).at(-1)), 'B the plans come after the cards');
-  check(!!pm && pm.body.includes(['الأسعار أعلاه للإقامة بدون وجبات.', 'خطط الوجبات المتاحة لإقامتك، لليلة شاملة الضريبة:'].join(String.fromCharCode(10))), `B … with the meals lines (${pm?.body})`);
+  check(!!pm && pm.body.includes(['الأسعار أعلاه للإقامة بدون وجبات.', 'خطط الوجبات المتاحة لإقامتك، والسعر لليلة شامل الضريبة:'].join(String.fromCharCode(10))), `B … with the meals lines (${pm?.body})`);
   // the form's own figures per night for 2 adults: B&B 2 × 25, half 2 × 85, full 2 × 140, lunch 2 × 55, dinner 2 × 60
   for (const [nm, amt] of [['شامل الإفطار', '50 ريالًا'], ['نصف إقامة', '170 ريالًا'], ['إقامة كاملة', '280 ريالًا'], ['الغداء فقط', '110 ريالات'], ['العشاء فقط', '120 ريالًا']]) {
     check(!!pm && pm.body.includes(`• ${nm}: ${amt} لليلة`), `B the plan line «${nm}: ${amt} لليلة» (${pm?.body})`);
@@ -359,6 +360,22 @@ const formArgs = (st, plan, ages) => {
   check(legacy(pl) && offered(pl).length === 1, 'L a 2026 stay: breakfast only → legacy');
 }
 
+// ── M. copy.md §4.11 as Ahmed approved it (7 Dec 2026 in chat): his three changes and the English twins ──
+{
+  const T = JSON.parse(readFileSync('supabase/functions/_shared/hub/text.generated.json', 'utf8')).copy;
+  const NL = String.fromCharCode(10);
+  const HEAD_AR = 'خطط الوجبات المتاحة لإقامتك، والسعر لليلة شامل الضريبة:', HEAD_EN = 'Meal plans available for your stay; the price is per night, VAT included:';
+  check(T.meals_offer?.ar === ['الأسعار أعلاه للإقامة بدون وجبات.', HEAD_AR, '{plans_list}', 'هل تريد إضافة خطة وجبات؟'].join(NL)
+    && T.meals_offer?.en === ['The prices above are for your stay without meals.', HEAD_EN, '{plans_list}', 'Would you like to add a meal plan?'].join(NL), `M1 meals_offer as approved (${JSON.stringify(T.meals_offer)})`);
+  check(T.meals_ask?.ar === [HEAD_AR, '{plans_list}', 'اختر الخطة التي تناسبك، أو اختر «بدون وجبات».'].join(NL)
+    && T.meals_ask?.en === [HEAD_EN, '{plans_list}', 'Choose the plan that suits you, or choose “No meals”.'].join(NL), `M2 meals_ask as approved (${JSON.stringify(T.meals_ask)})`);
+  check(T.meals_lite?.ar === [HEAD_AR, '{plans_list}', 'يمكنك اختيار الخطة عند إكمال الحجز.'].join(NL)
+    && T.meals_lite?.en === [HEAD_EN, '{plans_list}', 'You can choose the plan when you complete the booking.'].join(NL), `M3 meals_lite as approved (${JSON.stringify(T.meals_lite)})`);
+  check(!JSON.stringify(T).includes('لليلة شاملة الضريبة') && !JSON.stringify(T).includes('تختار الخطة'), 'M4 no line keeps the wording Ahmed replaced');
+  const md = readFileSync('docs/guest-hub/copy.md', 'utf8');
+  const s411 = md.slice(md.indexOf('**4.11 Meal plans in the chat'), md.indexOf('## 5. Notices'));
+  check(s411.includes('**Approved by Ahmed, 7 Dec 2026 in chat**') && !/Awaiting approval/i.test(s411), 'M5 §4.11 recorded as approved by Ahmed, 7 Dec 2026 in chat');
+}
 if (fails.length) {
   console.error(`hub-meals-check: ${fails.length} of ${n} checks failed`);
   for (const x of fails) console.error(`  ✗ ${x}`);

@@ -5886,3 +5886,15 @@ plans the same). A plan switched off and a plan discount do not exist on product
 (`supabase/tests/guest_hub_meal_plans.sql`, CI on a local database: A1–A7 the totals and the offered sets incl. the 10 %
 discount and lunch-only off; B1–B5 the stored plan, meals and total, declining → room_only, the 6 Dec flow →
 bed_and_breakfast, a switched-off plan refused) and offline (`scripts/hub-meals-check.mjs`, FAST_CHECKS, 85 checks).
+
+## 2026-12-07 — Guest Hub: the meal-plan lines approved (Ahmed, 7 Dec 2026 in chat)
+
+copy.md §4.11 **approved by Ahmed, 7 Dec 2026 in chat**, with three changes (the English twins to match); every other line
+as written:
+1. The header, in every line that has it: «خطط الوجبات المتاحة لإقامتك، والسعر لليلة شامل الضريبة:» / "Meal plans available
+   for your stay; the price is per night, VAT included:" (was «… لليلة شاملة الضريبة:»).
+2. «اختر الخطة التي تناسبك، أو اختر «بدون وجبات».» / "Choose the plan that suits you, or choose “No meals”."
+3. «يمكنك اختيار الخطة عند إكمال الحجز.» / "You can choose the plan when you complete the booking."
+
+`text.generated.json` rebuilt; `hub-meals-check` pins the approved wording (M1–M5); engine mark e33 (the texts are part of
+the lab's configuration hash). Redeployed: hub-agent and hub-admin (the two functions that send these lines).
