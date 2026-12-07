@@ -114,9 +114,10 @@ select pg_temp._check('B2 by age (the WhatsApp assistant, an older page): no ban
 select pg_temp._fails('B3 a band the Settings tiers do not have is refused (children_bands)',
   $$select pg_temp._book('AR-20991231-QB03', '{"meal_plan": "half_board", "children": "1", "children_bands": ["7"]}')$$, 'children_bands');
 select pg_temp._save('b4', pg_temp._book('AR-20991231-QB04', '{"meal_plan": "half_board", "children": "2", "children_bands": ["1"]}'));
-select pg_temp._check('B4 one band for two children: nothing priced for them, a request (needs_ages), no bands kept',
-  (select fallback_reason = 'needs_ages' and children_bands is null and children_ages is null from public.reservations where ref = 'AR-20991231-QB04'),
-  (select row(fallback_reason, children_bands, children_ages)::text from public.reservations where ref = 'AR-20991231-QB04'));
+select pg_temp._check('B4 one band for two children: a request, nothing priced for them (no meals total, no total), no bands kept',
+  (select status = 'request' and meals_total is null and total is null and children_bands is null and children_ages is null
+     from public.reservations where ref = 'AR-20991231-QB04'),
+  (select row(status, fallback_reason, meals_total, total, children_bands, children_ages)::text from public.reservations where ref = 'AR-20991231-QB04'));
 select pg_temp._save('b5', pg_temp._book('AR-20991231-QB05', '{"meal_plan": "room_only", "children": "1"}'));
 select pg_temp._check('B5 room only with a child: the child counted, no band asked',
   (select children = 1 and children_bands is null and children_ages is null and meal_plan = 'room_only' from public.reservations where ref = 'AR-20991231-QB05'));

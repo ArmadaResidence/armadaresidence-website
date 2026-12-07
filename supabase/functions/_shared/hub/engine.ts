@@ -872,7 +872,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           else if (a.key === 'booking_found_many' && a.vars) {
             // Ahmed, 7 Dec 2026 (§4.12, booking_found_many): the nearest arrival, then each other booking on its own line with
             // its ref, branch and dates; the guest's next reply is matched to one of them (context.ts → pickBooking)
-            const list = (a.vars.bookings ?? []) as Json[];
+            const list = (a.vars.bookings ?? []) as unknown as Json[];
             const line = (b: Json) => fixed('booking_found_other', L, { ref: String(b.ref ?? ''), branch_name: branchLabel(deps.content, String(b.branch ?? unit.branch ?? 'airport-road'), L),
               check_in: stayDate(String(b.check_in), L), check_out: stayDate(String(b.check_out), L) });
             const first = list[0] ?? {};
