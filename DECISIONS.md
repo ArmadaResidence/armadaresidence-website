@@ -6068,3 +6068,11 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   (`format.ts → childBandsText`), the ages otherwise.
 - **Checks.** `booking-instant-check` (the order, the preselect, the bands, the 422, the plan card), `booking-whatsapp-check`,
   `booking-nav-check` (a branch link → the preselected room), `meals-e2e-shots`; screenshots `scripts/booking-form-shots.mjs`.
+- **Extra beds under the room type (Ahmed, 7 Dec 2026 in chat).** The «أسرّة إضافية» stepper (with its fee line and the
+  automatic-bed note) moved from the guests to directly under «نوع الغرفة», and shows only when the chosen room type takes
+  one (`extra_beds_max > 0`): hidden — and 0 — with «أي غرفة متاحة» and for a room that takes none. The server keeps its
+  limits (`rules.ts`: the room's maximum, or the branch's with no room). Checked by `booking-instant-check` (the order and
+  the three cases). Same message: booking-request, booking-admin and hub-agent redeployed (one at a time, approved by
+  Ahmed, 7 Dec 2026 in chat) so the emails carry the new count words; `offers-engine-check` asserts them («بالغ واحد»،
+  «بالغان · طفلان»، «3 بالغين · طفل واحد»، «11 بالغًا · 11 طفلًا» and the English twins) in the request-received and
+  the confirmed email, offline — no booking made, no email sent.

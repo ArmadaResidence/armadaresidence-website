@@ -150,15 +150,13 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
     />
     <p class="sm:col-span-2 -mt-2 text-sm text-ink-muted hidden" data-nights aria-live="polite"></p>
 
-    {/* 3. Guests: steppers, digits only — adults and children (children have no business limit, 23 Oct 2026). Extra beds:
-        0–2 per room type, hidden when the room (or, with «أي غرفة متاحة», the whole branch) takes none; the fee sentence
-        comes from pricing.json (the one allowed price line). */}
+    {/* 3. Guests: steppers, digits only — adults and children (children have no business limit, 23 Oct 2026). */}
     <fieldset id={id('guests-step')} class="sm:col-span-2" data-guests aria-describedby={`${err('adults')} ${id('capacity-note')}`}>
       <legend class="text-sm font-semibold text-midnight mb-2">{f.guests}</legend>
       <div class="grid gap-4 grid-cols-2">
         {
-          [stepper('adults', 2, 1), stepper('children', 0, 0), stepper('extra_beds', 0, 0)].map((s) => (
-            <div class:list={['stepper', s.name === 'extra_beds' ? 'col-span-2 sm:col-span-1 hidden' : '']} data-stepper={s.name}>
+          [stepper('adults', 2, 1), stepper('children', 0, 0)].map((s) => (
+            <div class="stepper" data-stepper={s.name}>
               <label for={id(s.name)} class="block text-xs text-ink-muted mb-1">{s.label}</label>
               <div class="flex items-stretch border border-line rounded bg-white h-12" dir="ltr">
                 <button type="button" class="stepper-btn" data-step="-1" aria-controls={id(s.name)} aria-label={f.guests_dec.replace('{field}', s.label)}>
@@ -174,10 +172,10 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
                   maxlength="2"
                   value={String(s.value)}
                   data-min={s.min}
-                  data-max={s.name === 'extra_beds' ? '0' : '20'}
+                  data-max="20"
                   lang="en"
                   class="latin w-full min-w-0 text-center bg-transparent text-midnight font-semibold focus:outline-none"
-                  aria-describedby={s.name === 'adults' ? err('adults') : s.name === 'extra_beds' ? `${id('extra-beds-note')} ${err('extra_beds')}` : undefined}
+                  aria-describedby={s.name === 'adults' ? err('adults') : undefined}
                 />
                 <button type="button" class="stepper-btn" data-step="1" aria-controls={id(s.name)} aria-label={f.guests_inc.replace('{field}', s.label)}>
                   <Icon name="plus" size={18} />
@@ -188,9 +186,6 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
         }
       </div>
       <p id={err('adults')} class="field-error hidden" data-error-for="adults"></p>
-      <p id={err('extra_beds')} class="field-error hidden" data-error-for="extra_beds"></p>
-      <p class="hidden mt-2 text-sm text-midnight bg-porcelain rounded px-3 py-2" data-beds-auto aria-live="polite"></p>
-      <p id={id('extra-beds-note')} class="hidden mt-2 text-xs text-ink-muted" data-beds-fee>{extraBedFeeLine(locale)}</p>
       <p id={id('capacity-note')} class="hidden mt-2 text-sm text-ink-muted" data-capacity-note></p>
     </fieldset>
 
@@ -211,6 +206,46 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p id={id('room-note')} class="hidden mt-2 text-sm text-ink-muted" data-room-note aria-live="polite"></p>
       <p id={id('room-guests')} class="hidden mt-2 text-xs text-ink-muted" data-room-guests></p>
     </div>
+
+    {/* 4b. Extra beds (Ahmed, 7 Dec 2026): right under the room type, shown only when the chosen room takes one
+        (rooms.json → extra_beds_max > 0) — hidden with «أي غرفة متاحة» and for a room that takes none (the value is then
+        0). The fee sentence comes from pricing.json (the one allowed price line). */}
+    {(() => {
+      const s = stepper('extra_beds', 0, 0);
+      return (
+        <div class="sm:col-span-2 hidden" data-beds-wrap>
+          <div class="stepper sm:w-1/2" data-stepper="extra_beds">
+            <label for={id(s.name)} class="block text-xs text-ink-muted mb-1">{s.label}</label>
+            <div class="flex items-stretch border border-line rounded bg-white h-12" dir="ltr">
+              <button type="button" class="stepper-btn" data-step="-1" aria-controls={id(s.name)} aria-label={f.guests_dec.replace('{field}', s.label)}>
+                <Icon name="minus" size={18} />
+              </button>
+              <input
+                id={id(s.name)}
+                name={s.name}
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                autocomplete="off"
+                maxlength="2"
+                value={String(s.value)}
+                data-min={s.min}
+                data-max="0"
+                lang="en"
+                class="latin w-full min-w-0 text-center bg-transparent text-midnight font-semibold focus:outline-none"
+                aria-describedby={`${id('extra-beds-note')} ${err('extra_beds')}`}
+              />
+              <button type="button" class="stepper-btn" data-step="1" aria-controls={id(s.name)} aria-label={f.guests_inc.replace('{field}', s.label)}>
+                <Icon name="plus" size={18} />
+              </button>
+            </div>
+          </div>
+          <p id={err('extra_beds')} class="field-error hidden" data-error-for="extra_beds"></p>
+          <p class="hidden mt-2 text-sm text-midnight bg-porcelain rounded px-3 py-2" data-beds-auto aria-live="polite"></p>
+          <p id={id('extra-beds-note')} class="hidden mt-2 text-xs text-ink-muted" data-beds-fee>{extraBedFeeLine(locale)}</p>
+        </div>
+      );
+    })()}
 
     {/* 5. Meals (Ahmed, 6 Dec 2026): a required choice with no default. «مع وجبات» → each child's age band (with
         children), then the plan cards. Hidden parts are disabled (left out of the form data and of the checks). Motion:

@@ -76,6 +76,29 @@ for (const [who, mail] of [['reception request', bookingNotification(content, re
 const reqCode = { ...booking, offer: null, promoCode: 'QA-TEN' };
 check(plain(bookingNotification(content, reqCode).html).includes('QA-TEN'), 'a request without a priced room still carries the promo code to reception');
 
+// the guests line in the guest emails (Ahmed, 7 Dec 2026): Arabic counts agree with their number — «بالغ واحد / بالغان /
+// 3 بالغين / 11 بالغًا», «طفل واحد / طفلان / 3 أطفال / 11 طفلًا» — in the request-received and the confirmed email alike
+// (the functions' content.generated.json, built from ui.json → form.plural). Offline: nothing is sent.
+const GUESTS = [
+  [1, 0, 'بالغ واحد', '1 adult'],
+  [2, 0, 'بالغان', '2 adults'],
+  [2, 2, 'بالغان · طفلان', '2 adults · 2 children'],
+  [3, 1, '3 بالغين · طفل واحد', '3 adults · 1 child'],
+  [4, 3, '4 بالغين · 3 أطفال', '4 adults · 3 children'],
+  [11, 11, '11 بالغًا · 11 طفلًا', '11 adults · 11 children'],
+];
+const noBreaks = (t) => t.replace(/ /g, ' ');
+for (const [adults, children, ar, en] of GUESTS) {
+  const d = { ...booking, adults, children, quote: cases[5][1], confirmedBy: null };
+  for (const [who, mail] of [['request received', bookingConfirmation(content, d)], ['confirmed', bookingConfirmed(content, d)]]) {
+    for (const [L, want] of [['ar', ar], ['en', en]]) {
+      check(noBreaks(plain(mail.html)).includes(want), `guests ${adults} + ${children}: ${who} email (${L}) reads «${want}»`);
+      check(noBreaks(mail.text).includes(want), `guests ${adults} + ${children}: ${who} text/plain (${L}) reads «${want}»`);
+    }
+    check(!noBreaks(plain(mail.html)).includes('2 بالغين') && !noBreaks(plain(mail.html)).includes('2 أطفال'), `guests ${adults} + ${children}: ${who} email never «2 بالغين» / «2 أطفال»`);
+  }
+}
+
 console.log(`${checks} checks`);
 if (fails.length) {
   console.log(`FAIL (${fails.length})`);

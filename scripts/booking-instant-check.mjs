@@ -300,10 +300,10 @@ async function run(width, lang) {
   // the order (7 Dec 2026): branch → dates → guests → room type; the guests are asked before the meals
   check(await form.locator('[data-stepper="children"]').isVisible(), `${tag} order: the children asked with the guests, before the meals`);
   const order = await form.evaluate((f) => {
-    const els = ['select[name="branch"]', '[data-nights]', '[data-guests]', 'select[name="room"]', '[data-meals]', '[data-bands]', '[data-plans]', '[data-quote]', 'input[name="name"]', '[data-submit]', '[data-quote-pay]', '[data-cancel-line]'].map((q) => f.querySelector(q));
+    const els = ['select[name="branch"]', '[data-nights]', '[data-guests]', 'select[name="room"]', '[data-beds-wrap]', '[data-meals]', '[data-bands]', '[data-plans]', '[data-quote]', 'input[name="name"]', '[data-submit]', '[data-quote-pay]', '[data-cancel-line]'].map((q) => f.querySelector(q));
     return els.every(Boolean) && els.every((el, i) => i === 0 || !!(els[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
   });
-  check(order, `${tag} order: branch, dates, guests, room, meals, bands, plans, price, details, confirm, pay line, cancellation`);
+  check(order, `${tag} order: branch, dates, guests, room, extra beds, meals, bands, plans, price, details, confirm, pay line, cancellation`);
   check(((await form.locator('[data-cancel-line]').textContent()) ?? '').replace(/\u00a0/g, ' ').includes(policies.cancellation[`short_${L}`]), `${tag} order: the approved short cancellation sentence under the pay line`, await form.locator('[data-cancel-line]').textContent());
   await pickRange(page, form, CI, CO);
   await page.waitForTimeout(500);
@@ -440,8 +440,19 @@ async function run(width, lang) {
   check(!(await form.locator('input[name="meals"][value="none"]').isChecked()), `${tag} plans: offered again → the question unanswered (it was answered for the guest)`);
   await breakfast(form, 'without');
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
+  // extra beds (Ahmed, 7 Dec 2026): right under the room type, only for a room that takes one
+  check(await form.evaluate((f) => f.querySelector('select[name="room"]').closest('.field')?.nextElementSibling === f.querySelector('[data-beds-wrap]')), `${tag} beds: the extra beds come right after the room type`);
+  await form.locator('select[name="room"]').selectOption('');
+  await page.waitForTimeout(200);
+  check(await form.locator('[data-beds-wrap]').isHidden(), `${tag} beds: hidden with «أي غرفة متاحة»`);
+  check((await form.locator('input[name="extra_beds"]').inputValue()) === '0', `${tag} beds: 0 with «أي غرفة متاحة»`);
+  await form.locator('select[name="room"]').selectOption('king-room');
+  await page.waitForTimeout(200);
+  check(await form.locator('[data-beds-wrap]').isHidden(), `${tag} beds: hidden for a room that takes none`);
   // extra bed → request with the reason
   await form.locator('select[name="room"]').selectOption('two-bedroom-suite');
+  await page.waitForTimeout(200);
+  check(await form.locator('[data-beds-wrap]').isVisible(), `${tag} beds: shown for a room that takes one`);
   await form.locator('input[name="extra_beds"]').fill('1');
   await form.locator('input[name="extra_beds"]').dispatchEvent('blur');
   await page.waitForFunction((t) => document.querySelector('[data-quote-badge]')?.textContent?.includes(t), S.quote.reasons.extra_beds, { timeout: 8000 });

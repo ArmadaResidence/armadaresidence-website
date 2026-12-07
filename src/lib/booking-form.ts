@@ -15,7 +15,6 @@ import { initDateRange } from '@lib/daterange';
 import {
   bedsNeeded,
   branchMaxAdults,
-  branchMaxExtraBeds,
   childBands,
   isMealPlan,
   nightsBetween,
@@ -130,7 +129,7 @@ function initForm(form: HTMLFormElement) {
   const adultsIn = el('adults');
   const childrenIn = el('children');
   const bedsIn = el('extra_beds');
-  const bedsWrap = form.querySelector<HTMLElement>('[data-stepper="extra_beds"]')!;
+  const bedsWrap = form.querySelector<HTMLElement>('[data-beds-wrap]')!;
   const bedsAutoNote = form.querySelector<HTMLElement>('[data-beds-auto]')!;
   const bedsFee = form.querySelector<HTMLElement>('[data-beds-fee]')!;
   const nameIn = el('name');
@@ -570,8 +569,9 @@ function initForm(form: HTMLFormElement) {
     const adults = Number(adultsIn.value || 0);
     const kids = Number(childrenIn.value || 0);
     const room = data.rooms.find((r) => r.slug === roomSel.value && r.branch === branchSel.value);
-    // extra beds: allowed up to the room's extra_beds_max, or the branch's highest with «أي غرفة متاحة»
-    const bedsMax = room ? room.extra_beds_max : branchSel.value ? branchMaxExtraBeds(data.rooms, branchSel.value) : 0;
+    // extra beds: up to the chosen room's extra_beds_max; the stepper shows only for a room that takes one — never with
+    // «أي غرفة متاحة» (Ahmed, 7 Dec 2026)
+    const bedsMax = room ? room.extra_beds_max : 0;
     bedsIn.dataset.max = String(bedsMax);
     bedsWrap.classList.toggle('hidden', bedsMax === 0);
     bedsFee.classList.toggle('hidden', bedsMax === 0);
