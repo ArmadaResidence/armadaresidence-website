@@ -20,7 +20,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pickRange } from './datepicker-helpers.mjs';
-import { validateBooking } from '../supabase/functions/booking-request/rules.ts';
+import { childBands, validateBooking } from '../supabase/functions/booking-request/rules.ts';
 import { noteTurnstile, stubTurnstile, turnstileProblem } from './turnstile-stub.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:4330').replace(/\/$/, '');
@@ -88,6 +88,26 @@ const check = (ok, label, detail = '') => {
   check(!bad.ok && bad.errors.meal_plan === 'meal_plan', 'rules: an unknown plan → meal_plan');
   const none = plan({ meal_plan: '' });
   check(!none.ok && none.errors.meal_plan === 'required', 'rules: no plan and no breakfast → meal_plan required');
+  // children by age band (7 Dec 2026): the form sends one band per child (Settings → meal_child_tiers) instead of an age
+  const band = (p) => {
+    const r = validateBooking({ ...good, ...p }, ctx);
+    return r.ok ? 'ok' : r.errors.children_bands ?? r.errors.children_ages ?? `other:${Object.keys(r.errors).join(',')}`;
+  };
+  check(band({ children: '2', children_bands: ['0', '2'] }) === 'ok', 'rules: 2 children + both bands → ok');
+  check(band({ children: '2', children_bands: ['0', ''] }) === 'required', 'rules: 2 children + one band and an empty one → required');
+  check(band({ children: '2', children_bands: ['0', '1', '2'] }) === 'children_bands', 'rules: more bands than children → children_bands');
+  check(band({ children: '1', children_bands: ['x'] }) === 'children_bands', 'rules: a band that is not an index → children_bands');
+  check(band({ children: '1', children_bands: ['1'], children_ages: ['30'] }) === 'ok', 'rules: bands win over ages');
+  const bd = validateBooking({ ...good, children: '2', children_bands: ['0', '2'] }, ctx);
+  check(bd.ok && bd.data.children_bands.join() === '0,2' && bd.data.children_ages.length === 0, 'rules: the bands kept as numbers, no ages', JSON.stringify(bd.ok ? bd.data : bd.errors));
+  const nb = validateBooking({ ...good, children: '1', meal_plan: 'room_only', children_bands: ['1'] }, ctx);
+  check(nb.ok && nb.data.children_bands.length === 0 && nb.data.children === 1, 'rules: room only → no band kept, the child counted');
+  check(
+    JSON.stringify(childBands([{ max_age: 12, pct: 50 }, { max_age: 6, pct: 0 }])) ===
+      JSON.stringify([{ index: 0, from: 0, to: 6, pct: 0 }, { index: 1, from: 7, to: 12, pct: 50 }, { index: 2, from: 13, to: null, pct: 100 }]),
+    'rules: childBands — one band per tier (sorted), then the adult price',
+  );
+  check(childBands([{ max_age: 6, pct: 0 }, { max_age: 17, pct: 50 }]).length === 2, 'rules: childBands — no adult band after a tier ending at 17');
 }
 
 /** quote_stay answer for the stub, from the request body (prices like the seed: king 185, two-bedroom 240). */

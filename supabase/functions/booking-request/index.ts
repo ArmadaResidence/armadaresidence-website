@@ -77,6 +77,8 @@ interface Payload {
   adults: string | number;
   children?: string | number;
   children_ages?: Array<string | number>;
+  /** one age band per child (7 Dec 2026 — the booking form); exact ages above still accepted */
+  children_bands?: Array<string | number>;
   extra_beds?: string | number;
   room?: string;
   breakfast?: string;
@@ -480,6 +482,8 @@ interface Row {
   /** NULL when the guest was not asked (room only, 6 Dec 2026) */
   children: number | null;
   childrenAges: number[];
+  /** the age bands the form sent (7 Dec 2026), else [] */
+  childrenBands: number[];
   extraBeds: number;
   needsCoordination: boolean;
   capacity: number;
@@ -562,6 +566,7 @@ function validate(p: Payload, test = false, live: LiveRoom[] | null = null, inte
         adults: p.adults,
         children: p.children,
         children_ages: Array.isArray(p.children_ages) ? p.children_ages : undefined,
+        children_bands: Array.isArray(p.children_bands) ? p.children_bands : undefined,
         extra_beds: p.extra_beds,
         breakfast: p.breakfast,
         meal_plan: p.meal_plan,
@@ -586,7 +591,7 @@ function validate(p: Payload, test = false, live: LiveRoom[] | null = null, inte
     const d: ValidBooking = r.data;
     return {
       ok: true,
-      row: { locale, requestType, branch: d.branch, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, childrenAges: d.children_ages, extraBeds: d.extra_beds, needsCoordination: d.needs_coordination, capacity: d.capacity, room: d.room, breakfast: d.breakfast, mealPlan: d.meal_plan, name: d.name, phone: d.phone, email: d.email, notes: d.notes, page, organisation: '', roomsRequested: null, meals: '', promoCode: d.promo_code,
+      row: { locale, requestType, branch: d.branch, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, childrenAges: d.children_ages, childrenBands: d.children_bands, extraBeds: d.extra_beds, needsCoordination: d.needs_coordination, capacity: d.capacity, room: d.room, breakfast: d.breakfast, mealPlan: d.meal_plan, name: d.name, phone: d.phone, email: d.email, notes: d.notes, page, organisation: '', roomsRequested: null, meals: '', promoCode: d.promo_code,
         // an internal device (a valid team token, 11 Nov 2026): never a marketing consent — staff do not consent for a guest
         marketingConsent: !internal && (p.marketing_consent === true || p.marketing_consent === 'true' || p.marketing_consent === 'yes'),
         consentVersion: String(p.consent_version ?? ''),
@@ -621,6 +626,7 @@ function validate(p: Payload, test = false, live: LiveRoom[] | null = null, inte
       adults,
       children: 0,
       childrenAges: [],
+      childrenBands: [],
       extraBeds: 0,
       needsCoordination: false,
       capacity: 0,
@@ -679,7 +685,7 @@ async function storePartner(ref: string, d: Row, test: boolean): Promise<boolean
 
 /** What public.submit_booking answers (phase 2a). */
 interface Outcome {
-  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site' | 'meal_plan';
+  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site' | 'meal_plan' | 'children_bands';
   id?: string;
   ref?: string;
   reason?: string | null;
@@ -710,6 +716,8 @@ async function submitBooking(ref: string, d: Row, ua: string, quoted: string | n
           adults: d.adults,
           children: d.children,
           children_ages: d.childrenAges,
+          // one band per child (7 Dec 2026): the database prices each through Settings → meal_child_tiers
+          children_bands: d.childrenBands.length ? d.childrenBands : null,
           extra_beds: d.extraBeds,
           breakfast: d.breakfast,
           meal_plan: d.mealPlan ?? null,
@@ -743,6 +751,8 @@ async function submitBooking(ref: string, d: Row, ua: string, quoted: string | n
       if (/"message"\s*:\s*"not_on_site"/.test(text)) return { status: 'not_on_site' };
       // a meal plan not offered at the branch for every night of the stay (6 Dec 2026): nothing stored
       if (/"message"\s*:\s*"meal_plan"/.test(text)) return { status: 'meal_plan' };
+      // a child's age band the Settings tiers no longer have (7 Dec 2026): nothing stored, the guest picks again
+      if (/"message"\s*:\s*"children_bands"/.test(text)) return { status: 'children_bands' };
       console.error('submit_booking failed', ref, res.status, text);
       return null;
     }
@@ -909,6 +919,9 @@ Deno.serve(async (req) => {
     }
     if (outcome?.status === 'meal_plan') {
       return json(req, 422, { ok: false, error: 'meal plan not offered', fields: { meal_plan: 'meal_plan' } });
+    }
+    if (outcome?.status === 'children_bands') {
+      return json(req, 422, { ok: false, error: 'age band not offered', fields: { children_bands: 'children_bands' } });
     }
     if (outcome?.status === 'promo_invalid') {
       return json(req, 422, { ok: false, error: 'invalid promo code', fields: { promo_code: outcome.promo?.status ?? 'unknown' } });

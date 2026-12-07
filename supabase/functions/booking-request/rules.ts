@@ -168,6 +168,9 @@ export interface BookingInput {
   meal_plan?: string;
   /** one age (0–17) per child — asked only when children > 0 and the plan has meals (6 Dec 2026; breakfast before) */
   children_ages?: Array<string | number>;
+  /** one age band per child (7 Dec 2026 — the booking form): an index into Settings → meal_child_tiers (childBands);
+   *  sent instead of children_ages; an older page and the WhatsApp assistant still send exact ages */
+  children_bands?: Array<string | number>;
   name: string;
   phone: string;
   country?: string;
@@ -190,6 +193,7 @@ export type FieldError =
   | 'children'
   | 'extra_beds'
   | 'children_ages'
+  | 'children_bands'
   | 'breakfast'
   | 'meal_plan'
   | 'name'
@@ -228,6 +232,8 @@ export interface ValidBooking {
   meal_plan: MealPlan;
   /** one age per child when the plan has meals and children > 0 (meal pricing only), else [] */
   children_ages: number[];
+  /** one age band per child when the form sent bands (7 Dec 2026), else [] */
+  children_bands: number[];
   name: string;
   phone: string;
   email: string;
@@ -288,6 +294,35 @@ export function needsChildAges(children: number | null, plan: string): boolean {
   return (children ?? 0) > 0 && p !== null && p !== 'room_only';
 }
 export const CHILD_AGE_MAX = 17;
+/** the technical bound of a band index (the database checks it against the Settings tiers) */
+export const CHILD_BAND_MAX = 9;
+
+/** Settings → meal_child_tiers (6 Dec 2026): ascending max_age, each a share of the adult meal price (pct). */
+export interface ChildTier {
+  max_age: number;
+  pct: number;
+}
+/** One age band of the booking form (7 Dec 2026): ages from..to (to null = and over) priced at pct % of the adult price. */
+export interface ChildBand {
+  index: number;
+  from: number;
+  to: number | null;
+  pct: number;
+}
+/** The bands the booking form offers for each child: one per Settings tier (ascending), then the adult price above the
+ *  last tier — while that tier ends before 17 (the same rule as internal.child_band_ages in the database). The labels and
+ *  limits come from here, never typed. */
+export function childBands(tiers: ChildTier[]): ChildBand[] {
+  const sorted = [...tiers].filter((t) => Number.isInteger(t.max_age) && t.max_age >= 0 && t.max_age <= CHILD_AGE_MAX).sort((a, b) => a.max_age - b.max_age);
+  const out: ChildBand[] = [];
+  let from = 0;
+  for (const t of sorted) {
+    out.push({ index: out.length, from, to: t.max_age, pct: Number(t.pct) });
+    from = t.max_age + 1;
+  }
+  if (from <= CHILD_AGE_MAX) out.push({ index: out.length, from, to: null, pct: 100 });
+  return out;
+}
 
 /** Every field rule of the individual booking form. Returns per-field errors, or the normalised values. */
 export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; data: ValidBooking } | { ok: false; errors: Partial<Record<keyof BookingInput, FieldError>> } {
@@ -335,8 +370,22 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
   // ages required»): with children and breakfast, exactly one valid age (0–17) per child. None, fewer than the children or
   // an empty one → 'required'; more than the children or an invalid value → 'children_ages'. An older page that sends no
   // ages is refused (422 fields.children_ages) and nothing is stored, so no new request waits on reason needs_ages.
+  // Since 7 Dec 2026 the booking form sends one age BAND per child instead (children_bands — Settings → meal_child_tiers;
+  // the database prices each band through the same tiers): the same rule on the bands — none, fewer or an empty one →
+  // 'required'; more than the children or a non-index → 'children_bands'. Exact ages still work (an older page).
   let ages: number[] = [];
-  if (children !== null && plan !== null && needsChildAges(children, plan)) {
+  let bands: number[] = [];
+  const bandsSent = Array.isArray(p.children_bands) && p.children_bands.length > 0;
+  if (children !== null && plan !== null && needsChildAges(children, plan) && bandsSent) {
+    const raw = p.children_bands as Array<string | number>;
+    const given = raw.filter((a) => String(a ?? '').trim() !== '');
+    if (raw.length > children) errors.children_bands = 'children_bands';
+    else if (given.length < children) errors.children_bands = 'required';
+    else {
+      bands = raw.map((a) => intIn(a, 0, CHILD_BAND_MAX)).filter((a): a is number => a !== null);
+      if (bands.length !== children) errors.children_bands = 'children_bands';
+    }
+  } else if (children !== null && plan !== null && needsChildAges(children, plan)) {
     const raw = Array.isArray(p.children_ages) ? p.children_ages : [];
     const given = raw.filter((a) => String(a ?? '').trim() !== '');
     if (raw.length > children) errors.children_ages = 'children_ages';
@@ -382,6 +431,7 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
       breakfast: planBreakfast(plan as MealPlan),
       meal_plan: plan as MealPlan,
       children_ages: ages,
+      children_bands: bands,
       name,
       phone: e164 as string,
       email,
