@@ -5819,11 +5819,11 @@ lines) **approved as written**, with these changes:
   اختر تاريخ بدء لاحقًا.», (delete) «لا يمكن حذف سعر سارٍ أو سابق. أضف سعرًا جديدًا بتاريخ لاحق بدلًا منه.»; meal_price_key
   «لا يتغير فرع السعر أو وجبته أو تاريخ بدئه. احذفه وأضف سعرًا جديدًا.»; price «السعر من 0 إلى 9999.99 ريال، بخانتين عشريتين
   على الأكثر.»; meal «اختر وجبة: الإفطار أو الغداء أو العشاء.»; not_found «هذا السعر لم يعد موجودًا. حدّث الصفحة.» / «هذه الخطة
-  لم تعد موجودة. حدّث الصفحة.»; names «اسم الخطة من 2 إلى 40 حرفًا بالعربية وبالإنجليزية، بالأرقام الغربية.»; discount «الخصم
+  لم تعد موجودة. حدّث الصفحة.»; names «اكتب اسم الخطة بالعربية وبالإنجليزية، من 2 إلى 40 حرفًا لكل اسم، وأي أرقام فيه تكون بالأرقام الإنجليزية مثل 123.»; discount «الخصم
   نسبة أكبر من 0 وأقل من 100، أو اتركه فارغًا.»; sort «الترتيب رقم من 0 إلى 99.»; branches «حدّد لكل فرع هل تعمل الخطة فيه.»;
   room_only_always ««الغرفة فقط» تبقى متاحة في كل الفروع ولا تُوقف.»; meal_plan_fixed «وجبات الخطة ثابتة ولا تتغير.»; the
   tiers setting «الشرائح بأعمار تصاعدية من 0 إلى 17، ونسبة كل شريحة من 0 إلى 100.»; a permission refusal keeps the shared
-  «لا صلاحية…» line. These lines are the session's wording — awaiting Ahmed's approval.
+  «لا صلاحية…» line. **Approved by Ahmed, 7 Dec 2026 in chat** — as written, except the names line, which is his own wording.
 
 The FAQ question «هل تتوفر وجبات غداء وعشاء؟» / "Do you offer lunch and dinner?" and the /policies/ payment sentence «أسعار
 خطط الوجبات للشخص في اليوم، وتُضاف إلى إجمالي الحجز.» / "Meal plan prices are per person per day and are added to the
