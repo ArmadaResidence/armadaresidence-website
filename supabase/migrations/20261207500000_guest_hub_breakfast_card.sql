@@ -10,7 +10,7 @@ update public.hub_knowledge_cards
        title_en = 'Breakfast buffet — hours and fee',
        text_ar = 'يُقدَّم بوفيه الإفطار يوميًا من 7:00 إلى 10:30 صباحًا في الطابق السفلي، وهو اختياري برسوم للشخص، والسعر نفسه للنزلاء ولغير النزلاء، وللأطفال أسعار مخفّضة حسب العمر.',
        text_en = 'The breakfast buffet is served daily from 7:00 to 10:30 am downstairs. It is optional, with a fee per person; the price is the same for guests and visitors, and children have reduced prices by age.',
-       learn_short = 'بوفيه الإفطار 7:00–10:30، اختياري برسوم للشخص، والسعر نفسه لغير النزلاء، وللأطفال أسعار مخفّضة حسب العمر',
+       learn_short = 'بوفيه الإفطار 7:00–10:30، اختياري برسوم للشخص، والسعر نفسه لغير النزلاء',
        source = 'تصحيح — أحمد، 7 ديسمبر 2026 (نصّه حرفيًا؛ المبالغ والأعمار من الإعدادات وحدها)',
        source_date = date '2026-12-07',
        live = live || jsonb_build_object(

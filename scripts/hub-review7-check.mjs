@@ -368,6 +368,8 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
     "1 the card = Ahmed's text word for word (the column and live), the hours of pricing.json");
   check(!/سنوات|سنة|\d+\s*(?:ريال|SAR)|years|SAR/.test(card.replace(/7:00|10:30|2026-12-07|7 ديسمبر 2026|20261207/g, '')),
     '1 the card types no age and no amount (the Settings are the source)');
+  const short = /learn_short = '([^']*)'/.exec(card)?.[1] ?? '';
+  check(short.length > 0 && [...short].length <= 80, `1 the card's learn_short fits its 80-character check (${[...short].length})`);
   check(!/يمكنكم|تواصلوا|اكتبوا|لديكم/.test(s412.replace(/«عندي حجز»/g, '')), '11 §4.12 addresses the guest in the singular');
   for (const k of ['stays_split', 'stay_next', 'fit_extra_bed', 'two_rooms', 'ask_again_dates', 'ask_again_departure', 'ask_again_adults', 'ask_again_ages', 'ask_again_breakfast', 'ask_again_branch', 'ask_again_name', 'media_ask_text', 'booking_found', 'booking_not_found']) {
     const V = { check_in: 'x', check_out: 'y', nights_text: 'z', rooms: 'r', ref: 'AR-20991231-QAQA', branch_name: 'b' };
