@@ -384,6 +384,10 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
     else {
       bands = raw.map((a) => intIn(a, 0, CHILD_BAND_MAX)).filter((a): a is number => a !== null);
       if (bands.length !== children) errors.children_bands = 'children_bands';
+      // the ages the bands stand for, sent beside them (the form): kept when there is one valid age per child — the
+      // database reads them only until it takes bands (migration 20261207600000), then the bands win
+      const sentAges = (Array.isArray(p.children_ages) ? p.children_ages : []).map((a) => intIn(a, 0, CHILD_AGE_MAX));
+      if (sentAges.length === children && sentAges.every((a) => a !== null)) ages = sentAges as number[];
     }
   } else if (children !== null && plan !== null && needsChildAges(children, plan)) {
     const raw = Array.isArray(p.children_ages) ? p.children_ages : [];

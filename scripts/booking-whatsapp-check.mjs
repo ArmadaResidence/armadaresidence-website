@@ -106,14 +106,21 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 375, height: 812, mobil
       // 2. fill everything
       // dates through the calendar picker (no typing since 23 Oct 2026)
       await pickRange(page, form, CHECK_IN, CHECK_OUT, { mobile: !!vp.mobile });
-      // the step form (6 Dec 2026): «مع وجبات» → «شامل الإفطار» first; the guests and the children appear after it
-      await form.locator('label:has(input[name="meals"][value="with"])').click();
-      await form.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
-      await form.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
+      // the order (7 Dec 2026): the guests after the dates (the room type follows them), then «مع وجبات» → «شامل الإفطار»
       const inc = form.locator('[data-stepper="adults"] [data-step="1"]');
       await inc.click();
       await form.locator('[data-stepper="children"] [data-step="1"]').click();
+      await form.locator('label:has(input[name="meals"][value="with"])').click();
+      await form.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
+      await form.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
       const ADULTS = await form.locator('input[name="adults"]').inputValue();
+      // 3 adults in a preselected room for 2 → the extra bed the form suggests (7 Dec 2026)
+      const BEDS = await form.locator('input[name="extra_beds"]').inputValue();
+      // a link that names a room keeps it; otherwise the smallest room type that fits is preselected (or «أي غرفة متاحة»)
+      const ROOM = await form.locator('select[name="room"]').inputValue();
+      const ROOM_NAME = ROOM ? (await form.locator('select[name="room"] option:checked').textContent())?.trim() : S.any_room;
+      checks++;
+      if (c.room && ROOM !== c.room) fails.push(`${tag}: the room of the link replaced by ${ROOM}`);
       const NAME = c.lang === 'ar' ? 'سارة العتيبي' : 'Sara Al-Otaibi';
       await form.locator('input[name="name"]').fill(NAME);
       await form.locator('input[name="email"]').fill('guest@example.com');
@@ -140,13 +147,13 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 375, height: 812, mobil
 
       const expected = [
         branchName(branch, c.lang),
-        c.room ? roomName(branch, c.room, c.lang) : S.any_room,
+        ROOM_NAME,
         CHECK_IN,
         CHECK_OUT,
         c.lang === 'ar' ? '3 ليالٍ' : '3 nights',
         `${S.adults}: ${ADULTS}`,
         `${S.children}: 1`,
-        `${S.extra_beds}: 0`,
+        `${S.extra_beds}: ${BEDS}`,
         S.meal_plans.bed_and_breakfast,
         NAME,
         '+966501234567',
@@ -172,8 +179,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 375, height: 812, mobil
       await verify('hand-off', await clickWa());
 
       // 6. failed submit → error line, then the same button still hands off. The hand-off above went without the
-      // child's age (WhatsApp never needs it); the submit does since 27 Nov 2026 (children + breakfast), so it is chosen
-      await form.locator('[data-ages] select').first().selectOption('5');
+      // child's age band (WhatsApp never needs it); the submit does (children + meals — bands since 7 Dec 2026), so one is chosen
+      await form.locator('[data-band-row="0"] label').first().click();
       await form.locator('[data-submit]').click();
       await page.waitForTimeout(1200);
       checks++;

@@ -69,6 +69,9 @@ export interface QuoteParams {
   adults: number;
   children: number;
   children_ages: number[] | null;
+  /** one age band per child (7 Dec 2026 — Settings → meal_child_tiers); children_ages then carries the ages they stand
+   *  for, used only while the database does not take bands yet (withBands) */
+  children_bands?: number[] | null;
   extra_beds: number;
   /** the meal plan code (6 Dec 2026) — or the former with / without; '' = room only */
   breakfast: string;
@@ -91,12 +94,30 @@ async function rpc<T>(s: Supa, fn: string, args: Record<string, unknown>, signal
   return (await res.json()) as T;
 }
 
+/** The children's age bands (7 Dec 2026): the two quotes take p_children_bands once migration 20261207600000 is on the
+ *  database. Until then the RPC refuses the unknown argument, and the same quote is asked again with the ages the bands
+ *  stand for (the oldest age of each band, which the database prices as that band) — so the form works before and after
+ *  the migration, and stops retrying on this page once it knows. */
+let bandsArg: boolean | null = null;
+async function withBands<T>(fn: string, args: Record<string, unknown>, bands: number[] | null | undefined, ages: number[] | null, s: Supa, signal?: AbortSignal): Promise<T> {
+  if (bands && bandsArg !== false) {
+    try {
+      const out = await rpc<T>(s, fn, { ...args, p_children_ages: null, p_children_bands: bands }, signal);
+      bandsArg = true;
+      return out;
+    } catch (e) {
+      if (signal?.aborted || bandsArg === true) throw e;
+      bandsArg = false;
+    }
+  }
+  return rpc<T>(s, fn, { ...args, p_children_ages: ages }, signal);
+}
+
 /** Price of one stay, or null when the service cannot be reached (the form then shows no price, never an error). */
 export async function quoteStay(s: Supa, p: QuoteParams, signal?: AbortSignal): Promise<QuoteResult | null> {
   if (!s.url || !s.key) return null;
   try {
-    return await rpc<QuoteResult>(
-      s,
+    return await withBands<QuoteResult>(
       'quote_stay',
       {
         p_branch: p.branch,
@@ -105,11 +126,13 @@ export async function quoteStay(s: Supa, p: QuoteParams, signal?: AbortSignal): 
         p_check_out: p.check_out,
         p_adults: p.adults,
         p_children: p.children,
-        p_children_ages: p.children_ages,
         p_extra_beds: p.extra_beds,
         p_breakfast: p.breakfast || 'without',
         ...(p.promo_code ? { p_promo_code: p.promo_code } : {}),
       },
+      p.children_bands,
+      p.children_ages,
+      s,
       signal,
     );
   } catch {
@@ -135,19 +158,23 @@ export interface MealPlansResult {
   ok: boolean;
   prices?: boolean;
   plans?: MealPlanPrice[];
+  /** Settings → meal_child_tiers (when prices are shown): the children's age bands */
+  child_tiers?: { max_age: number; pct: number }[] | null;
 }
 /** The plans a branch offers for a stay, priced for the party; null when the service cannot be reached. */
 export async function mealPlansQuote(
   s: Supa,
-  p: { branch: string; check_in: string; check_out: string; adults: number; children: number; children_ages: number[] | null },
+  p: { branch: string; check_in: string; check_out: string; adults: number; children: number; children_ages: number[] | null; children_bands?: number[] | null },
   signal?: AbortSignal,
 ): Promise<MealPlansResult | null> {
   if (!s.url || !s.key) return null;
   try {
-    return await rpc<MealPlansResult>(
-      s,
+    return await withBands<MealPlansResult>(
       'meal_plans_quote',
-      { p_branch: p.branch, p_check_in: p.check_in, p_check_out: p.check_out, p_adults: p.adults, p_children: p.children, p_children_ages: p.children_ages },
+      { p_branch: p.branch, p_check_in: p.check_in, p_check_out: p.check_out, p_adults: p.adults, p_children: p.children },
+      p.children_bands,
+      p.children_ages,
+      s,
       signal,
     );
   } catch {

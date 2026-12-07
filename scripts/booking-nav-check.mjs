@@ -36,6 +36,12 @@ const availabilityOf = (r) => resolved?.rooms?.[`${r.branch}/${r.slug}`] ?? r.av
 for (const r of roomsJson.rooms) r.availability = availabilityOf(r);
 const ROOMS = roomsJson.rooms.filter((r) => r.show_on_site && r.availability !== 'sold_out');
 const SOLD_OUT = roomsJson.rooms.filter((r) => r.show_on_site && r.availability === 'sold_out');
+// a link with a branch and no room (7 Dec 2026): the smallest room type of the branch that takes the default 2 adults
+// (capacity + extra_beds_max), then the smallest size, then the catalog order — never the accessible room
+const preselected = (branch, adults = 2) =>
+  ROOMS.map((r, i) => ({ r, i }))
+    .filter(({ r }) => r.branch === branch && !r.slug.includes('accessible') && adults <= r.capacity + (r.extra_beds_max ?? 0))
+    .sort((x, y) => x.r.capacity - y.r.capacity || (x.r.size_m2 ?? 1e6) - (y.r.size_m2 ?? 1e6) || x.i - y.i)[0]?.r.slug ?? '';
 // pages without a branch / room: their header and footer booking links stay empty
 const OTHER_PAGES = ['/', '/offers/', '/contact/', '/policies/', '/blog/', '/blog/where-to-stay-in-taif/'];
 const BRANCHES = branchesJson.branches.map((b) => b.slug);
@@ -106,7 +112,7 @@ async function run(vp, lang) {
   /** Compare a form state with the expected values (FormData + visible option text). */
   function verify(label, s, exp) {
     checks++;
-    const want = { branch: exp.branch ?? '', room: exp.room ?? '', check_in: exp.dates ? CHECK_IN : '', check_out: exp.dates ? CHECK_OUT : '' };
+    const want = { branch: exp.branch ?? '', room: exp.room ?? (exp.branch ? preselected(exp.branch) : ''), check_in: exp.dates ? CHECK_IN : '', check_out: exp.dates ? CHECK_OUT : '' };
     const got = { branch: s.branch, room: s.room, check_in: s.check_in, check_out: s.check_out };
     const bad = Object.keys(want).filter((k) => want[k] !== got[k]);
     if (bad.length) fails.push(`${tag} ${label} @ ${here()}: submits ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);

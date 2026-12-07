@@ -104,6 +104,8 @@ export interface Reservation {
   /** NULL when the guest was not asked (room only in the step form, 6 Dec 2026) — shown «—», never 0 */
   children: number | null;
   children_ages: number[] | null;
+  /** the age bands the booking form sent (7 Dec 2026): indexes into pricing → meals → child_tiers; NULL = exact ages */
+  children_bands?: number[] | null;
   extra_beds: number;
   breakfast: 'with' | 'without';
   /** the meal plan (6 Dec 2026) and its meals total; the per-night meal prices and child tiers are in pricing → meals */

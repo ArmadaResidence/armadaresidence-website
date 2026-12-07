@@ -9,6 +9,7 @@ import { daysWord, durationText, hoursWord, inventoryAlertText, measureWord, NIG
 import { arabicAuth, arabicError, CONNECTION, GENERIC } from '../admin/src/lib/errors.ts';
 import { MEAL_ERRORS, mealError } from '../admin/src/lib/meal-errors.ts';
 import { attemptsWord, changesWord, codesWord, devicesWord, minutesWord, secondsWord, YEAR } from '../admin/src/lib/format.ts';
+import { childBandsText, childrenAgesNote } from '../admin/src/lib/format.ts';
 import { BACKUP_TEXT, CODE_TEXT, SECURITY_TEXT } from '../admin/src/lib/secondStep.ts';
 import { deviceLabel, maskEmail } from '../admin/src/lib/device.ts';
 import { PASSWORD_LEAK_NOTE, PASSWORD_MATCH, PASSWORD_RULES, PASSWORD_WEAK, passwordChecks, passwordOk, passwordProblem, passwordRefusal } from '../admin/src/lib/password.ts';
@@ -303,6 +304,16 @@ for (const m of [CONNECTION, GENERIC]) {
   E('the warning: Arabic, Western digits, the value and the aim, what to do', /[؀-ۿ]/.test(w) && !/[٠-٩]/.test(w) && w.includes('91%') && w.includes('60%') && w.includes('نقطة التركيز') && w.includes('خلف نص الواجهة'), w);
   E('the warning names the card and the phone card', brightWarning(0.7, 'card').includes('«فرعانا»') && brightWarning(0.7, 'card-phone').includes('على الجوال'));
 })();
+
+// the children's age bands of a booking (7 Dec 2026): ranges of the tiers stored with it, the ages for an older booking
+{
+  const pricing = { meals: { child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] } };
+  eq('childBandsText 0,1,2', childBandsText([0, 1, 2], pricing), 'حتى 6 سنوات، 7–12 سنة، 13 سنة فأكثر');
+  eq('childBandsText other tiers', childBandsText([0, 2], { meals: { child_tiers: [{ max_age: 5 }, { max_age: 11 }] } }), 'حتى 5 سنوات، 12 سنة فأكثر');
+  eq('childBandsText none', childBandsText(null, pricing), null);
+  eq('childrenAgesNote bands', childrenAgesNote({ children_ages: [6, 13], children_bands: [0, 2], pricing }), ' (الفئات: حتى 6 سنوات، 13 سنة فأكثر)');
+  eq('childrenAgesNote ages', childrenAgesNote({ children_ages: [3, 14], children_bands: null, pricing }), ' (الأعمار: 3، 14)');
+}
 
 // «الوجبات والخطط»: every server refusal of the card has a short Arabic line in its context (Ahmed, 7 Dec 2026)
 (() => {

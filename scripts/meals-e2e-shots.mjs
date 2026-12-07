@@ -4,8 +4,8 @@
 // with the quote the page showed), so no booking, email or WhatsApp is ever made. GTM, the pixels and wa.me are
 // aborted. Both branches, AR, 1440 and 375 px:
 //   room only (no children asked) · adults above the room's beds · a 2026 stay (lunch / dinner plans unavailable) ·
-//   a 2027 stay with each plan · a stay across 31 Dec (breakfast 20 then 25) · children 3, 8 and 14 on full board ·
-//   meals switched off and on again (children cleared) · contact → submit → the success page with the plan's lines
+//   a 2027 stay with each plan · a stay across 31 Dec (breakfast 20 then 25) · children in the three age bands on full board ·
+//   meals switched off and on again (the bands hidden, the children kept) · contact → submit → the success page with the plan's lines
 // Screenshots: screenshots/meals/<branch>-<width>-<step>.png (gitignored).
 //   node scripts/meals-e2e-shots.mjs [BASE_URL]
 import { chromium } from 'playwright';
@@ -79,7 +79,8 @@ for (const branch of Object.keys(ROOMS)) {
       await f.locator('label:has(input[name="meals"][value="none"])').click();
       const t1 = await quoteTotal(f);
       check(!!t1, `${tag}: room only — a total`, t1);
-      check(await f.locator('[data-stepper="children"]').isHidden(), `${tag}: room only — no children asked`);
+      // the order (7 Dec 2026): the guests come before the meals; room only asks no age band
+      check(await f.locator('[data-bands]').isHidden(), `${tag}: room only — no age band asked`);
       await shot('2-room-only');
       // 2. adults above the room's beds
       const inc = f.locator('[data-stepper="adults"] [data-step="1"]');
@@ -107,18 +108,17 @@ for (const branch of Object.keys(ROOMS)) {
       await pick(f, 'full_board');
       for (let i = 0; i < 3; i++) await f.locator('[data-stepper="children"] [data-step="1"]').click();
       await page.waitForTimeout(400);
-      const ages = f.locator('[data-ages] select');
-      check((await ages.count()) === 3, `${tag}: three age selects`, String(await ages.count()));
-      await ages.nth(0).selectOption('3');
-      await ages.nth(1).selectOption('8');
-      await ages.nth(2).selectOption('14');
+      // one row of age bands per child (7 Dec 2026): up to 6, 7–12, 13 and over — as ages 3, 8 and 14
+      const rows = f.locator('[data-band-row]');
+      check((await rows.count()) === 3, `${tag}: three band rows`, String(await rows.count()));
+      for (let i = 0; i < 3; i++) await rows.nth(i).locator('label').nth(i).click();
       await page.waitForTimeout(1500);
       const tk = await quoteTotal(f);
       await shot('6-children-3-8-14');
       // 5. meals off, then on again: the children are cleared
       await f.locator('label:has(input[name="meals"][value="none"])').click();
       await page.waitForTimeout(600);
-      check(await f.locator('[data-stepper="children"]').isHidden() && (await f.locator('input[name="children"]').inputValue()) === '0', `${tag}: meals off — children cleared`);
+      check(await f.locator('[data-bands]').isHidden() && (await f.locator('input[name="children"]').inputValue()) === '3', `${tag}: meals off — no bands, the children kept`);
       await shot('7-meals-off');
       await f.locator('label:has(input[name="meals"][value="with"])').click();
       await plansReady(f);

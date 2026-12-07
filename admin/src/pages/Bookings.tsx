@@ -17,7 +17,7 @@ import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import type { Reservation, RoomType, StatusHistory, CalendarCell, WhatsAppMessage } from '../lib/api';
 import { useSession } from '../lib/session';
-import { childrenText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
+import { childrenAgesNote, childrenText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
 import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
@@ -499,7 +499,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         <dt className="text-ink-muted">نوع الغرفة</dt><dd className="font-semibold">{(r.room_name_ar ?? rtName(r.room_type_id))}</dd>
         <dt className="text-ink-muted">الوصول</dt><dd className="font-semibold">{longDate(r.check_in)}</dd>
         <dt className="text-ink-muted">المغادرة</dt><dd className="font-semibold">{longDate(r.check_out)} · {nightsWord(r.nights)}</dd>
-        <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
+        <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
         <dt className="text-ink-muted">أسرّة إضافية</dt><dd className="font-semibold">{r.extra_beds}{r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}</dd>
         <dt className="text-ink-muted">خطة الوجبات</dt><dd className="font-semibold" data-meal-plan>{mealPlanName(r)}</dd>
         {r.offer && (<><dt className="text-ink-muted">العرض</dt><dd className="font-semibold" data-offer>{r.offer.title_ar}{r.discount_total ? ` · خصم ${sar(r.discount_total)}` : ''}</dd></>)}
@@ -949,7 +949,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
         {row('الوصول', longDate(r.check_in))}
         {row('المغادرة', `${longDate(r.check_out)} · ${nightsWord(r.nights)}`)}
         {row('نوع الغرفة', room)}
-        {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : ''}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}`)}
+        {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}`)}
         {row('أسرّة إضافية', `${r.extra_beds}${r.extra_beds && r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}`)}
         {row('خطة الوجبات', mealPlanName(r))}
         {r.offer && row('العرض', r.offer.title_ar)}

@@ -28,7 +28,8 @@ const PRE = new URL(BASE).pathname.replace(/\/$/, '');
 const ui = JSON.parse(readFileSync('content/ui.json', 'utf8'));
 const seo = JSON.parse(readFileSync('content/seo.json', 'utf8'));
 const club = JSON.parse(readFileSync('content/club.json', 'utf8'));
-const cookieVersion = JSON.parse(readFileSync('content/policies.json', 'utf8')).cookie_consent.version;
+const policies = JSON.parse(readFileSync('content/policies.json', 'utf8'));
+const cookieVersion = policies.cookie_consent.version;
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 // «انضم إلى إياب» (9 Nov 2026): the signed invite the booking function returns for a guest who is not a member
 const INVITE = `11111111-2222-4333-8444-555555555555.${'a'.repeat(32)}`;
@@ -100,6 +101,8 @@ const check = (ok, label, detail = '') => {
   check(band({ children: '1', children_bands: ['1'], children_ages: ['30'] }) === 'ok', 'rules: bands win over ages');
   const bd = validateBooking({ ...good, children: '2', children_bands: ['0', '2'] }, ctx);
   check(bd.ok && bd.data.children_bands.join() === '0,2' && bd.data.children_ages.length === 0, 'rules: the bands kept as numbers, no ages', JSON.stringify(bd.ok ? bd.data : bd.errors));
+  const ba = validateBooking({ ...good, children: '2', children_bands: ['0', '2'], children_ages: ['6', '13'] }, ctx);
+  check(ba.ok && ba.data.children_bands.join() === '0,2' && ba.data.children_ages.join() === '6,13', 'rules: the ages the bands stand for are kept beside them (an older database reads them)');
   const nb = validateBooking({ ...good, children: '1', meal_plan: 'room_only', children_bands: ['1'] }, ctx);
   check(nb.ok && nb.data.children_bands.length === 0 && nb.data.children === 1, 'rules: room only → no band kept, the child counted');
   check(
@@ -116,11 +119,12 @@ function quoteFor(args, mode) {
   const n = Math.round((Date.parse(args.p_check_out) - Date.parse(args.p_check_in)) / 86400000);
   const nights = Array.from({ length: n }, (_, i) => ({ night: addDays(args.p_check_in, i), price: nightly, label: null }));
   const kids = args.p_children || 0;
-  const ages = args.p_children_ages;
+  // children by age band (7 Dec 2026): a band is priced as the oldest age it covers (Settings tiers 6 / 12 → 6, 12, 13)
+  const ages = Array.isArray(args.p_children_bands) ? args.p_children_bands.map((b) => [6, 12, 13][b]) : args.p_children_ages;
   // the meal plan (6 Dec 2026): the form sends a plan code; an older page with / without — breakfast plans price breakfast
   const hasBf = ['with', 'bed_and_breakfast', 'half_board', 'full_board'].includes(args.p_breakfast);
   const needsAges = hasBf && kids > 0 && !(Array.isArray(ages) && ages.length === kids);
-  const bf = hasBf && !needsAges ? (args.p_adults * 20 + (ages || []).reduce((s, a) => s + (a <= 5 ? 0 : a <= 12 ? 10 : 20), 0)) * n : hasBf ? null : 0;
+  const bf = hasBf && !needsAges ? (args.p_adults * 20 + (ages || []).reduce((s, a) => s + (a <= 6 ? 0 : a <= 12 ? 10 : 20), 0)) * n : hasBf ? null : 0;
   const beds = (args.p_extra_beds || 0) * 50 * n;
   const room_total = nightly * n;
   let total = bf === null ? null : room_total + bf + beds;
@@ -189,7 +193,7 @@ async function run(width, lang) {
     noteTurnstile(body);
     const ref = `AR-20991231-T${submits.length}`.padEnd(16, 'X').slice(0, 16);
     if (mode.submit === 'price_changed') {
-      const q = quoteFor({ p_room: body.room, p_check_in: body.check_in, p_check_out: body.check_out, p_adults: Number(body.adults), p_children: Number(body.children), p_children_ages: body.children_ages?.map(Number), p_extra_beds: Number(body.extra_beds), p_breakfast: body.breakfast }, { prices: true }).quote;
+      const q = quoteFor({ p_room: body.room, p_check_in: body.check_in, p_check_out: body.check_out, p_adults: Number(body.adults), p_children: Number(body.children), p_children_ages: body.children_ages?.map(Number), p_children_bands: body.children_bands?.map(Number), p_extra_beds: Number(body.extra_beds), p_breakfast: body.breakfast }, { prices: true }).quote;
       q.nights = q.nights.map((n) => ({ ...n, price: n.price + 15 }));
       q.room_total += 15 * q.count;
       q.total += 15 * q.count;
@@ -197,9 +201,11 @@ async function run(width, lang) {
     }
     // an older page that sends no ages (27 Nov 2026): the server refuses with 422 fields.children_ages, nothing stored
     if (mode.submit === 'ages_422') return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'invalid', fields: { children_ages: 'required' } }) });
+    // a band the Settings tiers no longer have (7 Dec 2026): 422 fields.children_bands, nothing stored
+    if (mode.submit === 'bands_422') return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'age band not offered', fields: { children_bands: 'children_bands' } }) });
     if (mode.submit === 'sold_out') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref, stored: true, status: 'request', reason: 'sold_out', quote: null, whatsapp_sent: mode.wa, ...(body.marketing_consent ? {} : { eyab_invite: INVITE }) }) });
     // confirmed at exactly the quoted total (the real server refuses any other): the nightly rate follows it
-    const q = quoteFor({ p_room: body.room, p_check_in: body.check_in, p_check_out: body.check_out, p_adults: Number(body.adults), p_children: Number(body.children), p_children_ages: body.children_ages?.map(Number), p_extra_beds: Number(body.extra_beds), p_breakfast: body.breakfast }, { prices: true }).quote;
+    const q = quoteFor({ p_room: body.room, p_check_in: body.check_in, p_check_out: body.check_out, p_adults: Number(body.adults), p_children: Number(body.children), p_children_ages: body.children_ages?.map(Number), p_children_bands: body.children_bands?.map(Number), p_extra_beds: Number(body.extra_beds), p_breakfast: body.breakfast }, { prices: true }).quote;
     const quoted = Number(body.quoted_total);
     if (Number.isFinite(quoted) && quoted > 0) {
       const room = quoted - (q.breakfast_total || 0) - q.extra_beds_total;
@@ -284,9 +290,29 @@ async function run(width, lang) {
   const form = page.locator('form[data-booking-form]').first();
   const quoteBox = form.locator('[data-quote]');
   check(await quoteBox.isHidden(), `${tag} quote: hidden before dates`);
+  // the order (7 Dec 2026): branch → dates → guests → room type; the guests are asked before the meals
+  check(await form.locator('[data-stepper="children"]').isVisible(), `${tag} order: the children asked with the guests, before the meals`);
+  const order = await form.evaluate((f) => {
+    const els = ['select[name="branch"]', '[data-nights]', '[data-guests]', 'select[name="room"]', '[data-meals]', '[data-bands]', '[data-plans]', '[data-quote]', 'input[name="name"]', '[data-submit]', '[data-quote-pay]', '[data-cancel-line]'].map((q) => f.querySelector(q));
+    return els.every(Boolean) && els.every((el, i) => i === 0 || !!(els[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  check(order, `${tag} order: branch, dates, guests, room, meals, bands, plans, price, details, confirm, pay line, cancellation`);
+  check(((await form.locator('[data-cancel-line]').textContent()) ?? '').replace(/\u00a0/g, ' ').includes(policies.cancellation[`short_${L}`]), `${tag} order: the approved short cancellation sentence under the pay line`, await form.locator('[data-cancel-line]').textContent());
   await pickRange(page, form, CI, CO);
   await page.waitForTimeout(500);
+  // the smallest room type of the branch that takes 2 adults is preselected — never the accessible room
+  const pre0 = await form.locator('select[name="room"]').inputValue();
+  check(!!pre0 && !pre0.includes('accessible'), `${tag} room: the smallest room type that fits preselected`, pre0);
+  check(await form.locator('[data-room-guests]').isVisible(), `${tag} room: its included guests shown`);
+  await form.locator('select[name="room"]').selectOption('');
+  await page.waitForTimeout(500);
   check((await quoteBox.isVisible()) && (await form.locator('[data-quote-note]').textContent()) === S.quote.pick_room, `${tag} quote: «أي غرفة متاحة» → pick-room hint, no price`);
+  await form.locator('input[name="adults"]').fill('3');
+  await form.locator('input[name="adults"]').dispatchEvent('blur');
+  await page.waitForTimeout(300);
+  check((await form.locator('select[name="room"]').inputValue()) === '', `${tag} room: a room the guest chose («أي غرفة متاحة» too) is never replaced by the preselection`);
+  await form.locator('input[name="adults"]').fill('2');
+  await form.locator('input[name="adults"]').dispatchEvent('blur');
   // «أي غرفة متاحة» quotes nothing for the guest; the availability check behind it (no_availability, 19 Nov 2026)
   // asks each room type of the branch by name — never a quote without one
   check(rpcCalls.every((c) => c.p_room), `${tag} quote: no quote without a room type`, JSON.stringify(rpcCalls.map((c) => c.p_room)));
@@ -324,28 +350,39 @@ async function run(width, lang) {
   check((await form.locator('[data-quote-badge]').textContent()) === S.quote.instant_badge, `${tag} quote: instant badge`);
   check((await form.locator('[data-submit-label]').textContent()) === S.quote.submit_instant, `${tag} quote: submit label «أكّد الحجز»`);
   check(await form.locator('[data-quote-pay]').isVisible(), `${tag} quote: pay-at-hotel note`);
-  // breakfast with a child → ages asked, no total until set
-  await breakfast(form, 'with');
+  // meals with a child → one row of age bands per child (Settings → meal_child_tiers), no total until each has one
   await form.locator('input[name="children"]').fill('1');
   await form.locator('input[name="children"]').dispatchEvent('blur');
+  await page.waitForTimeout(400);
+  check(await form.locator('[data-bands]').isHidden(), `${tag} bands: not asked without meals`);
+  await breakfast(form, 'with');
   await page.waitForTimeout(600);
-  check(await form.locator('[data-ages]').isVisible(), `${tag} ages: asked with children + breakfast`);
-  check((await form.locator('[data-ages] select').count()) === 1, `${tag} ages: one select per child`);
-  check((await form.locator('[data-ages-hint]').isVisible()) && (await form.locator('[data-ages-hint]').textContent()) === S.quote.ages_hint, `${tag} ages: the hint says why the ages are needed`);
-  check((await form.locator('[data-ages] select').first().evaluate((x) => x.required && (x.getAttribute('aria-describedby') || '').split(' ').every((id) => document.getElementById(id)))), `${tag} ages: the select is required and described by the hint and its error line`);
+  check(await form.locator('[data-bands]').isVisible(), `${tag} bands: asked with children + meals`);
+  check((await form.locator('[data-band-row]').count()) === 1, `${tag} bands: one row per child`);
+  check((await form.locator('[data-band-row] legend').textContent()) === S.form.child_n.replace('{n}', '1'), `${tag} bands: the row is «الطفل 1»`, await form.locator('[data-band-row] legend').textContent());
+  const bandTexts = await form.locator('[data-band-row] .band-box').allTextContents();
+  check(bandTexts.length === 3, `${tag} bands: one button per Settings tier and the adult price (3)`, JSON.stringify(bandTexts));
+  check(bandTexts[0].includes(S.form.band_free) && bandTexts[1].includes(S.form.band_half) && bandTexts[2].includes(S.form.band_adult), `${tag} bands: free, half, adult — from the tiers`, JSON.stringify(bandTexts));
+  check((await form.locator('[data-bands-hint]').textContent()) === S.quote.ages_hint, `${tag} bands: the hint says why`);
+  check(await form.locator('[data-band-row] input').first().evaluate((x) => x.required && x.type === 'radio'), `${tag} bands: required radios`);
   await page.waitForFunction(() => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === '—', null, { timeout: 8000 });
-  check((await form.locator('[data-submit-label]').textContent()) === S.form.submit, `${tag} ages: no instant without the ages`);
-  check(await form.locator('[data-quote-badge]').isHidden(), `${tag} ages: no badge (neither instant nor «طلب حجز») while an age is missing`);
-  await form.locator('[data-ages] select').first().selectOption('8');
+  check((await form.locator('[data-submit-label]').textContent()) === S.form.submit, `${tag} bands: no instant without the bands`);
+  check(await form.locator('[data-quote-badge]').isHidden(), `${tag} bands: no badge while a band is missing`);
+  await form.locator('[data-band-row] label').nth(1).click();
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370 + (40 + 10) * 2), { timeout: 8000 });
-  check(true, `${tag} ages: breakfast priced with the child tier (2 × 20 + 10) × 2`);
-  check(rpcCalls.at(-1)?.p_children_ages?.[0] === 8, `${tag} ages: sent to quote_stay`);
-  // back to a simple instant stay
+  check(true, `${tag} bands: breakfast priced with the half band (2 × 20 + 10) × 2`);
+  const lastQ = rpcCalls.at(-1) ?? {};
+  check(JSON.stringify(lastQ.p_children_bands) === '[1]' || JSON.stringify(lastQ.p_children_ages) === '[12]', `${tag} bands: sent to quote_stay (the band, or the age it stands for)`, JSON.stringify(lastQ));
+  // the plan card: the price for all guests, labelled «لليلة، لكل الضيوف»
+  check((await form.locator('[data-plan="bed_and_breakfast"] [data-plan-per]').isVisible()) && (await form.locator('[data-plan="bed_and_breakfast"] [data-plan-per]').textContent()) === S.form.plan_all_guests, `${tag} plans: «لليلة، لكل الضيوف» under the price`);
+  check(await form.locator('[data-plan="bed_and_breakfast"]').evaluate((x) => x.classList.contains('col-span-2')), `${tag} plans: «شامل الإفطار» full width`);
+  // back to a simple instant stay: no meals → no bands, the child stays counted
   await breakfast(form, 'without');
-  // «بدون وجبات» clears the plan, the children and their ages (6 Dec 2026)
-  check(await form.locator('[data-stepper="children"]').isHidden(), `${tag} meals: no children asked without meals`);
+  check(await form.locator('[data-stepper="children"]').isVisible(), `${tag} meals: the children stay with the guests without meals`);
+  await form.locator('input[name="children"]').fill('0');
+  await form.locator('input[name="children"]').dispatchEvent('blur');
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
-  check(await form.locator('[data-ages]').isHidden(), `${tag} ages: hidden again without breakfast`);
+  check(await form.locator('[data-bands]').isHidden(), `${tag} bands: hidden again without meals`);
   // extra bed → request with the reason
   await form.locator('select[name="room"]').selectOption('two-bedroom-suite');
   await form.locator('input[name="extra_beds"]').fill('1');
@@ -581,52 +618,54 @@ async function run(width, lang) {
     await p2.close();
   }
 
-  // ── children's ages required (27 Nov 2026): the submit is blocked on the first empty age; the server's 422 shows on the
-  // ages; complete ages → the normal (instant) decision ──
+  // ── children's age bands required (27 Nov 2026 for ages; bands 7 Dec 2026): the submit is blocked on the first child
+  // without a band; the server's 422 shows on the bands; complete bands → the normal (instant) decision ──
   {
     const p3 = await ctx.newPage();
-    p3.on('pageerror', (e) => fails.push(`${tag} ages page error: ${e.message}`));
+    p3.on('pageerror', (e) => fails.push(`${tag} bands page error: ${e.message}`));
     await p3.goto(`${BASE}${pre}/booking/?branch=airport-road&room=king-room`, { waitUntil: 'networkidle' });
     await p3.waitForSelector('form[data-booking-ready]');
     const f5 = p3.locator('form[data-booking-form]').first();
     await pickRange(p3, f5, CI, CO);
+    await f5.locator('input[name="children"]').fill('2');
+    await f5.locator('input[name="children"]').dispatchEvent('blur');
     await f5.locator('label:has(input[name="meals"][value="with"])').click();
     await f5.locator('input[name="meal_plan"][value="bed_and_breakfast"]:not([disabled])').waitFor({ state: 'attached', timeout: 8000 });
     await f5.locator('label:has(input[name="meal_plan"][value="bed_and_breakfast"])').click();
-    await f5.locator('input[name="children"]').fill('2');
-    await f5.locator('input[name="children"]').dispatchEvent('blur');
     await f5.locator('input[name="name"]').fill('تجربة النظام');
     await f5.locator('[data-phone-input]').fill('0500000000');
-    await p3.waitForFunction(() => document.querySelectorAll('form[data-booking-form] [data-ages] select').length === 2, null, { timeout: 8000 });
+    await p3.waitForFunction(() => document.querySelectorAll('form[data-booking-form] [data-band-row]').length === 2, null, { timeout: 8000 });
     await p3.waitForFunction(() => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === '—', null, { timeout: 8000 });
-    check(await f5.locator('[data-quote-badge]').isHidden(), `${tag} ages required: no badge before the ages`);
+    check(await f5.locator('[data-quote-badge]').isHidden(), `${tag} bands required: no badge before the bands`);
     const n0 = submits.length;
     await f5.locator('[data-submit]').click();
     await p3.waitForTimeout(400);
-    const ageErr = f5.locator('[data-error-for="children_ages"]');
-    check(submits.length === n0, `${tag} ages required: nothing sent without the ages`);
-    check((await p3.evaluate(() => document.activeElement?.getAttribute('name') === 'children_ages' && document.activeElement?.id.endsWith('-age-0'))), `${tag} ages required: focus on the first empty age`);
-    check((await ageErr.isVisible()) && (await ageErr.textContent()) === S.form.errors.children_ages, `${tag} ages required: the inline error`, await ageErr.textContent());
-    check((await f5.locator('[data-ages] select[aria-invalid="true"]').count()) === 2, `${tag} ages required: both empty ages marked aria-invalid`);
-    await f5.locator('[data-ages] select').first().selectOption('8');
+    const bandErr = f5.locator('[data-error-for="children_bands"]');
+    const focusRow = () => p3.evaluate(() => document.activeElement?.closest('[data-band-row]')?.getAttribute('data-band-row') ?? null);
+    check(submits.length === n0, `${tag} bands required: nothing sent without the bands`);
+    check((await focusRow()) === '0', `${tag} bands required: focus on the first child without a band`, String(await focusRow()));
+    check((await bandErr.isVisible()) && (await bandErr.textContent()) === S.form.errors.children_bands, `${tag} bands required: the inline error`, await bandErr.textContent());
+    check((await f5.locator('[data-band-row].is-invalid').count()) === 2, `${tag} bands required: both rows marked`);
+    await f5.locator('[data-band-row="0"] label').nth(1).click();
     await f5.locator('[data-submit]').click();
     await p3.waitForTimeout(400);
-    check(submits.length === n0 && (await p3.evaluate(() => document.activeElement?.id.endsWith('-age-1'))), `${tag} ages required: one age left → focus on the second, nothing sent`);
-    check((await f5.locator('[data-ages] select[aria-invalid="true"]').count()) === 1, `${tag} ages required: only the empty age stays marked`);
-    await f5.locator('[data-ages] select').nth(1).selectOption('3');
+    check(submits.length === n0 && (await focusRow()) === '1', `${tag} bands required: one left → focus on the second child, nothing sent`);
+    check((await f5.locator('[data-band-row].is-invalid').count()) === 1, `${tag} bands required: only the empty row stays marked`);
+    await f5.locator('[data-band-row="1"] label').nth(0).click();
     await p3.waitForFunction((t) => { const b = document.querySelector('form[data-booking-form] [data-quote-badge]'); return b && !b.classList.contains('hidden') && b.textContent === t; }, S.quote.instant_badge, { timeout: 8000 });
-    check(await ageErr.isHidden(), `${tag} ages required: the error clears once every age is chosen`);
-    // the server refuses the ages (an older page's request, or a stale form): shown on the ages, nothing navigates
-    mode.submit = 'ages_422';
+    check(await bandErr.isHidden(), `${tag} bands required: the error clears once every child has a band`);
+    // the server refuses a band (the Settings tiers changed under the page): shown on the bands, nothing navigates
+    mode.submit = 'bands_422';
     await f5.locator('[data-submit]').click();
-    await p3.waitForFunction(() => !document.querySelector('form[data-booking-form] [data-error-for="children_ages"]')?.classList.contains('hidden'), null, { timeout: 10000 });
-    check(p3.url().includes('/booking/') && (await ageErr.textContent()) === S.form.errors.children_ages, `${tag} ages required: the server's 422 shown inline on the ages`);
-    check(await p3.evaluate(() => document.activeElement?.getAttribute('name') === 'children_ages'), `${tag} ages required: focus moved to the ages after the 422`);
-    check(JSON.stringify(submits.at(-1)?.children_ages) === '["8","3"]', `${tag} ages required: the ages were sent`, JSON.stringify(submits.at(-1)?.children_ages));
+    await p3.waitForFunction(() => !document.querySelector('form[data-booking-form] [data-error-for="children_bands"]')?.classList.contains('hidden'), null, { timeout: 10000 });
+    check(p3.url().includes('/booking/') && (await bandErr.textContent()) === S.form.errors.children_bands, `${tag} bands required: the server's 422 shown inline on the bands`);
+    check((await focusRow()) !== null, `${tag} bands required: focus moved to the bands after the 422`);
+    const sentB = submits.at(-1) ?? {};
+    check(JSON.stringify(sentB.children_bands) === '["1","0"]' && JSON.stringify(sentB.children_ages) === '["12","6"]', `${tag} bands required: the bands sent, with the ages they stand for`, JSON.stringify({ b: sentB.children_bands, a: sentB.children_ages }));
     mode.submit = 'confirmed';
     await f5.locator('[data-submit]').click();
     await p3.waitForURL(/\/booking\/success\//, { timeout: 15000 });
-    check(new URL(p3.url()).searchParams.get('s') === 'confirmed', `${tag} ages required: complete ages → instant booking`, p3.url());
+    check(new URL(p3.url()).searchParams.get('s') === 'confirmed', `${tag} bands required: complete bands → instant booking`, p3.url());
     await p3.close();
   }
 

@@ -7,7 +7,7 @@
  * (28 Oct 2026 — the same component and behaviour as the partners enquiry wizard). `prefix` keeps ids unique when
  * two forms share a page.
  */
-import { branchContact, branchShort, branches, extraBedFeeLine, L, localePath, marketingConsent, rooms, ui, type Locale } from '@lib/content';
+import { branchContact, branchShort, branches, cancellationText, extraBedFeeLine, fees, L, localePath, marketingConsent, rooms, ui, type Locale } from '@lib/content';
 import { promoCodesLive } from '@lib/offers-data';
 import Icon from './Icon.astro';
 import DateRangeField from './DateRangeField.astro';
@@ -51,7 +51,12 @@ const clientData = {
   consentVersion: marketingConsent.version,
   partnersPath: localePath(locale, '/partners/enquiry/'),
   branches: branches.map((b) => ({ slug: b.slug, name: L(locale, b, 'name'), short: branchShort(locale, b.slug), whatsapp: branchContact(b.slug).whatsapp })),
-  rooms: bookable.map((r) => ({ slug: r.slug, branch: r.branch, name: L(locale, r, 'name'), capacity: r.capacity, extra_beds_max: r.extra_beds_max ?? 0, availability: r.availability })),
+  // size and the accessible flag (7 Dec 2026): the smallest type that takes the adults is preselected — never the accessible
+  // room, which is for the guests who need it
+  rooms: bookable.map((r) => ({ slug: r.slug, branch: r.branch, name: L(locale, r, 'name'), capacity: r.capacity, extra_beds_max: r.extra_beds_max ?? 0, availability: r.availability, size: typeof r.size_m2 === 'number' ? r.size_m2 : null, accessible: r.slug.includes('accessible') })),
+  /** the children's age bands (7 Dec 2026): Settings → meal_child_tiers as the build read them (each tier's share = its
+   *  breakfast price ÷ the adult's); the runtime meal_plans_quote answer replaces them when they differ */
+  childTiers: (fees.breakfast_child_tiers ?? []).map((t) => ({ max_age: t.max_age, pct: fees.breakfast_adult > 0 ? Math.round((t.price / fees.breakfast_adult) * 100) : 0 })),
   /** the meal plans (6 Dec 2026): names and meals for the cards; prices only at runtime (meal_plans_quote) */
   plans: MEAL_PLANS.filter((k) => k !== 'room_only').map((k) => ({ code: k, name: f.meal_plans[k], meals: f.meal_plan_meals[k] })),
   strings: {
@@ -78,6 +83,14 @@ const clientData = {
     mealNames: f.meal_names,
     mealPlans: f.meal_plans,
     mealsNone: f.meals_none,
+    childN: f.child_n,
+    bandUpto: f.band_upto,
+    bandRange: f.band_range,
+    bandOver: f.band_over,
+    bandFree: f.band_free,
+    bandHalf: f.band_half,
+    bandPct: f.band_pct,
+    bandAdult: f.band_adult,
     planAddon: f.plan_addon,
     planAddonAdults: f.plan_addon_adults,
     planLoading: f.plan_loading,
@@ -111,6 +124,9 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p id={err('booking_source')} class="field-error hidden" data-error-for="booking_source"></p>
     </div>
 
+    {/* The order (Ahmed, 7 Dec 2026 — DECISIONS.md «Booking form: the new order and children by age band»): branch → dates →
+        guests → room type (the smallest that fits, preselected) → meals → each child's age band → the plan → the price →
+        the details → confirm. */}
     {/* 1. Branch first */}
     <div class="sm:col-span-2 field field-select">
       <select id={id('branch')} name="branch" required autocomplete="off" class={inputClass} aria-describedby={err('branch')}>
@@ -121,24 +137,8 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p id={err('branch')} class="field-error hidden" data-error-for="branch"></p>
     </div>
 
-    {/* 2. Room type: with no branch chosen every bookable room, grouped by branch (25 Oct 2026, Ahmed) — picking one
-        selects its branch; with a branch only that branch's group. Shared slugs stay branch-specific (data-branch). */}
-    <div class="sm:col-span-2 field field-select">
-      <select id={id('room')} name="room" autocomplete="off" class={inputClass} aria-describedby={`${err('room')} ${id('room-note')}`}>
-        <option value="">{f.any_room}</option>
-        {branches.map((b) => (
-          <optgroup label={branchShort(locale, b.slug)} data-branch={b.slug}>
-            {bookable.filter((r) => r.branch === b.slug).map((r) => <option value={r.slug} data-branch={r.branch} data-capacity={r.capacity}>{L(locale, r, 'name')}</option>)}
-          </optgroup>
-        ))}
-      </select>
-      <label for={id('room')} class="field-label">{f.room_type}</label>
-      <p id={err('room')} class="field-error hidden" data-error-for="room"></p>
-      <p id={id('room-note')} class="hidden mt-2 text-sm text-ink-muted" data-room-note aria-live="polite"></p>
-    </div>
-
-    {/* 3. Dates: calendar range picker, no typing (decision 23 Oct 2026); ISO values in hidden inputs; no past days
-        (Asia/Riyadh), departure after arrival, up to the end of next year */}
+    {/* 2. Dates: calendar range picker, no typing (decision 23 Oct 2026); ISO values in hidden inputs; no past days
+        (Asia/Riyadh), departure after arrival, up to the end of next year; the length of stay under it */}
     <DateRangeField
       locale={locale}
       variant="booking"
@@ -150,53 +150,15 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
     />
     <p class="sm:col-span-2 -mt-2 text-sm text-ink-muted hidden" data-nights aria-live="polite"></p>
 
-    {/* 4. Meals (Ahmed, 6 Dec 2026 — the step form): a required choice with no default. «بدون وجبات» → the adults only,
-        prefilled with the room's included guests (no children, no ages); «مع وجبات» → the plan cards (each with its
-        add-on per night for the party, read at runtime), then adults and children, then one age per child. Hidden
-        parts are disabled (left out of the form data and of the checks). Motion: transform / opacity only (§3b). */}
-    <fieldset class="sm:col-span-2" data-meals aria-describedby={err('meal_plan')}>
-      <legend class="text-sm font-semibold text-midnight mb-2">{f.meals_question}</legend>
-      <div class="grid grid-cols-2 gap-3">
-        {
-          (['none', 'with'] as const).map((v) => (
-            <label class="choice">
-              <input type="radio" name="meals" value={v} class="sr-only peer" required aria-controls={v === 'none' ? id('guests-step') : `${id('plans-step')} ${id('guests-step')}`} />
-              <span class="choice-box">{v === 'none' ? f.meals_none : f.meals_with}</span>
-            </label>
-          ))
-        }
-      </div>
-      <p id={err('meal_plan')} class="field-error hidden" data-error-for="meal_plan"></p>
-    </fieldset>
-
-    <fieldset id={id('plans-step')} class="sm:col-span-2 hidden step-reveal" data-plans>
-      <legend class="text-sm font-semibold text-midnight mb-2">{f.meal_plan_choose}</legend>
-      <p class="hidden text-sm text-ink-muted mb-2" data-plans-note aria-live="polite"></p>
-      <div class="grid gap-3 sm:grid-cols-2" data-plan-list>
-        {
-          MEAL_PLANS.filter((k) => k !== 'room_only').map((k) => (
-            <label class="choice plan-card" data-plan={k}>
-              <input type="radio" name="meal_plan" value={k} class="sr-only peer" disabled aria-describedby={id(`plan-${k}-price`)} />
-              <span class="choice-box plan-box">
-                <span class="block font-semibold text-midnight">{f.meal_plans[k]}</span>
-                <span class="block text-xs font-normal text-ink-muted">{f.meal_plan_meals[k]}</span>
-                <span id={id(`plan-${k}-price`)} class="block text-sm font-semibold text-bronze-text mt-1 min-h-5" data-plan-price aria-live="polite"></span>
-              </span>
-            </label>
-          ))
-        }
-      </div>
-    </fieldset>
-
-    {/* 5. Guests: steppers, digits only. Adults ≤ room capacity + extra beds (rooms.json); children (meals only) are not
-        limited beyond a technical bound. Extra beds: 0–2 per room type, hidden when the room (or, with «أي غرفة متاحة»,
-        the whole branch) takes none; the fee sentence comes from pricing.json (the one allowed price line). */}
-    <fieldset id={id('guests-step')} class="sm:col-span-2 hidden step-reveal" data-guests aria-describedby={`${err('adults')} ${id('capacity-note')}`}>
+    {/* 3. Guests: steppers, digits only — adults and children (children have no business limit, 23 Oct 2026). Extra beds:
+        0–2 per room type, hidden when the room (or, with «أي غرفة متاحة», the whole branch) takes none; the fee sentence
+        comes from pricing.json (the one allowed price line). */}
+    <fieldset id={id('guests-step')} class="sm:col-span-2" data-guests aria-describedby={`${err('adults')} ${id('capacity-note')}`}>
       <legend class="text-sm font-semibold text-midnight mb-2">{f.guests}</legend>
       <div class="grid gap-4 grid-cols-2">
         {
           [stepper('adults', 2, 1), stepper('children', 0, 0), stepper('extra_beds', 0, 0)].map((s) => (
-            <div class:list={['stepper', s.name === 'extra_beds' ? 'col-span-2 sm:col-span-1 hidden' : '', s.name === 'children' ? 'hidden' : '']} data-stepper={s.name}>
+            <div class:list={['stepper', s.name === 'extra_beds' ? 'col-span-2 sm:col-span-1 hidden' : '']} data-stepper={s.name}>
               <label for={id(s.name)} class="block text-xs text-ink-muted mb-1">{s.label}</label>
               <div class="flex items-stretch border border-line rounded bg-white h-12" dir="ltr">
                 <button type="button" class="stepper-btn" data-step="-1" aria-controls={id(s.name)} aria-label={f.guests_dec.replace('{field}', s.label)}>
@@ -215,7 +177,7 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
                   data-max={s.name === 'extra_beds' ? '0' : '20'}
                   lang="en"
                   class="latin w-full min-w-0 text-center bg-transparent text-midnight font-semibold focus:outline-none"
-                  aria-describedby={s.name === 'adults' ? `${err('adults')} ${id('room-guests')}` : s.name === 'extra_beds' ? `${id('extra-beds-note')} ${err('extra_beds')}` : undefined}
+                  aria-describedby={s.name === 'adults' ? err('adults') : s.name === 'extra_beds' ? `${id('extra-beds-note')} ${err('extra_beds')}` : undefined}
                 />
                 <button type="button" class="stepper-btn" data-step="1" aria-controls={id(s.name)} aria-label={f.guests_inc.replace('{field}', s.label)}>
                   <Icon name="plus" size={18} />
@@ -225,7 +187,6 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
           ))
         }
       </div>
-      <p id={id('room-guests')} class="hidden mt-2 text-xs text-ink-muted" data-room-guests></p>
       <p id={err('adults')} class="field-error hidden" data-error-for="adults"></p>
       <p id={err('extra_beds')} class="field-error hidden" data-error-for="extra_beds"></p>
       <p class="hidden mt-2 text-sm text-midnight bg-porcelain rounded px-3 py-2" data-beds-auto aria-live="polite"></p>
@@ -233,13 +194,75 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
       <p id={id('capacity-note')} class="hidden mt-2 text-sm text-ink-muted" data-capacity-note></p>
     </fieldset>
 
-    {/* 5a. Children's ages (Q2, 24 Oct 2026; required since 27 Nov 2026): only with a meal plan and children > 0 — they price
-        the children's meals and nothing else; one select per child, filled by the script */}
-    <fieldset class="sm:col-span-2 hidden" data-ages aria-describedby={`${id('ages-hint')} ${err('children_ages')}`}>
+    {/* 4. Room type: the branch's group only (with no branch every group — picking a room selects its branch, 25 Oct 2026).
+        Once the guests are set the smallest type of the branch that takes the adults (capacity + extra_beds_max) is
+        preselected until the guest picks one; «أي غرفة متاحة» stays an option. Shared slugs stay branch-specific. */}
+    <div class="sm:col-span-2 field field-select">
+      <select id={id('room')} name="room" autocomplete="off" class={inputClass} aria-describedby={`${err('room')} ${id('room-note')} ${id('room-guests')}`}>
+        <option value="">{f.any_room}</option>
+        {branches.map((b) => (
+          <optgroup label={branchShort(locale, b.slug)} data-branch={b.slug}>
+            {bookable.filter((r) => r.branch === b.slug).map((r) => <option value={r.slug} data-branch={r.branch} data-capacity={r.capacity}>{L(locale, r, 'name')}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <label for={id('room')} class="field-label">{f.room_type}</label>
+      <p id={err('room')} class="field-error hidden" data-error-for="room"></p>
+      <p id={id('room-note')} class="hidden mt-2 text-sm text-ink-muted" data-room-note aria-live="polite"></p>
+      <p id={id('room-guests')} class="hidden mt-2 text-xs text-ink-muted" data-room-guests></p>
+    </div>
+
+    {/* 5. Meals (Ahmed, 6 Dec 2026): a required choice with no default. «مع وجبات» → each child's age band (with
+        children), then the plan cards. Hidden parts are disabled (left out of the form data and of the checks). Motion:
+        transform / opacity only (§3b). */}
+    <fieldset class="sm:col-span-2" data-meals aria-describedby={err('meal_plan')}>
+      <legend class="text-sm font-semibold text-midnight mb-2">{f.meals_question}</legend>
+      <div class="grid grid-cols-2 gap-3">
+        {
+          (['none', 'with'] as const).map((v) => (
+            <label class="choice">
+              <input type="radio" name="meals" value={v} class="sr-only peer" required aria-controls={v === 'none' ? id('contact-step') : `${id('bands-step')} ${id('plans-step')}`} />
+              <span class="choice-box">{v === 'none' ? f.meals_none : f.meals_with}</span>
+            </label>
+          ))
+        }
+      </div>
+      <p id={err('meal_plan')} class="field-error hidden" data-error-for="meal_plan"></p>
+    </fieldset>
+
+    {/* 6. Each child's age band (7 Dec 2026): only with «مع وجبات» and children > 0 — one row per child, one button per
+        band of Settings → meal_child_tiers (the labels and limits from there, never typed: rules.ts → childBands). They
+        price the children's meals and nothing else. Rows are written by the script. */}
+    <fieldset id={id('bands-step')} class="sm:col-span-2 hidden step-reveal" data-bands aria-describedby={`${id('bands-hint')} ${err('children_bands')}`}>
       <legend class="text-sm font-semibold text-midnight mb-1">{t.quote.ages_heading}</legend>
-      <p id={id('ages-hint')} class="text-xs text-ink-muted mb-2" data-ages-hint>{t.quote.ages_hint}</p>
-      <div class="grid gap-3 grid-cols-2 sm:grid-cols-3" data-ages-list></div>
-      <p id={err('children_ages')} class="field-error hidden" data-error-for="children_ages"></p>
+      <p id={id('bands-hint')} class="text-xs text-ink-muted mb-2" data-bands-hint>{t.quote.ages_hint}</p>
+      <div class="grid gap-3" data-bands-list></div>
+      <p id={err('children_bands')} class="field-error hidden" data-error-for="children_bands"></p>
+    </fieldset>
+
+    {/* 7. The plan (6 Dec 2026; the grid 7 Dec 2026): «شامل الإفطار» first, full width and highlighted; the other four in a
+        2 × 2 grid. Each card: the price per night for every guest of this booking (adults and the children's bands), read
+        at runtime from meal_plans_quote. One plan for the whole booking. */}
+    <fieldset id={id('plans-step')} class="sm:col-span-2 hidden step-reveal" data-plans>
+      <legend class="text-sm font-semibold text-midnight mb-2">{f.meal_plan_choose}</legend>
+      <p class="hidden text-sm text-ink-muted mb-2" data-plans-note aria-live="polite"></p>
+      <div class="grid gap-3 grid-cols-2" data-plan-list>
+        {
+          MEAL_PLANS.filter((k) => k !== 'room_only').map((k) => (
+            <label class:list={['choice plan-card', k === 'bed_and_breakfast' && 'col-span-2 plan-featured']} data-plan={k}>
+              <input type="radio" name="meal_plan" value={k} class="sr-only peer" disabled aria-describedby={id(`plan-${k}-price`)} />
+              <span class="choice-box plan-box">
+                <span class="block font-semibold text-midnight">{f.meal_plans[k]}</span>
+                <span class="block text-xs font-normal text-ink-muted">{f.meal_plan_meals[k]}</span>
+                <span id={id(`plan-${k}-price`)} class="block mt-1 min-h-5" aria-live="polite">
+                  <span class="block text-sm font-semibold text-bronze-text" data-plan-price></span>
+                  <span class="hidden block text-xs font-normal text-ink-muted" data-plan-per>{f.plan_all_guests}</span>
+                </span>
+              </span>
+            </label>
+          ))
+        }
+      </div>
     </fieldset>
 
     {/* 5b. Promo code («العروض», 2 Nov 2026): only while a live offer has one. Upper case, checked by quote_stay with the
@@ -275,7 +298,6 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
         <summary class="cursor-pointer">{t.quote.per_night}</summary>
         <ul class="mt-1 grid gap-0.5" data-quote-nights-list></ul>
       </details>
-      <p class="hidden mt-2 text-xs text-ink-muted" data-quote-pay>{t.quote.pay_at_hotel}</p>
       <p class="hidden mt-2 text-sm font-semibold text-red-800" data-quote-changed role="status">{t.quote.price_changed}</p>
     </div>
 
@@ -330,24 +352,31 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
   <p class="hidden text-sm font-semibold text-midnight bg-porcelain rounded px-4 py-3" data-summary aria-live="polite"></p>
   <p class="hidden bg-porcelain border border-line text-sm text-red-800 rounded px-4 py-3" data-form-error role="alert"></p>
 
-  {/* the total on phones (6 Dec 2026): sticky at the bottom of the form while a price is shown; the button opens the
-      breakdown right in the bar */}
-  <div class="sm:hidden sticky bottom-0 z-10 -mx-1 hidden rounded-t border border-line bg-white px-4 py-3 shadow-lg total-bar" data-total-bar>
-    <div id={id('total-panel')} class="hidden mb-2 text-sm" data-total-panel></div>
-    <div class="flex items-center justify-between gap-3">
-      <span class="text-sm"><span class="text-ink-muted">{f.total_bar}</span> <strong class="text-midnight" dir="auto" data-total-value></strong></span>
-      <button type="button" class="text-sm font-semibold link-bronze underline min-h-11 px-1" aria-expanded="false" aria-controls={id('total-panel')} data-total-toggle>{f.total_bar_open}</button>
+  {/* The confirm block (7 Dec 2026): on phones, once a price exists, the total and the confirm button stay in a bar at the
+      bottom of the screen (sticky inside the form, class is-sticky); «عرض التفاصيل» opens the breakdown in the bar. Directly
+      under the button: the pay-at-hotel line, then the cancellation line (policies.json → cancellation.short_*). */}
+  <div class="submit-bar" data-submit-bar>
+    <div class="sm:hidden hidden mb-3" data-total-bar>
+      <div id={id('total-panel')} class="hidden mb-2 text-sm" data-total-panel></div>
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-sm"><span class="text-ink-muted">{f.total_bar}</span> <strong class="text-midnight" dir="auto" data-total-value></strong></span>
+        <button type="button" class="text-sm font-semibold link-bronze underline min-h-11 px-1" aria-expanded="false" aria-controls={id('total-panel')} data-total-toggle>{f.total_bar_open}</button>
+      </div>
     </div>
-  </div>
-
-  <div class="flex flex-wrap items-center gap-3">
-    <button type="submit" class="inline-flex items-center gap-2 bg-bronze-deep text-white font-semibold px-6 py-3 rounded hover:bg-bronze-text transition-colors disabled:opacity-70" data-submit>
+    <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-bronze-deep text-white font-semibold px-6 py-3 rounded hover:bg-bronze-text transition-colors disabled:opacity-70" data-submit>
       <span class="spinner hidden" aria-hidden="true" data-spinner></span>
       <span data-submit-label>{f.submit}</span>
       <Icon name="arrow" size={18} class="icon-arrow rtl:rotate-180" />
     </button>
-    {/* WhatsApp hand-off (23 Oct 2026): a real button, always offered; it validates like the submit, then opens wa.me
-        from inside the click handler (popup blockers allow it) and never navigates this page. */}
+  </div>
+  <div class="-mt-4 space-y-1 text-xs text-ink-muted">
+    <p data-quote-pay>{t.quote.pay_at_hotel}</p>
+    <p data-cancel-line>{cancellationText(locale, 'short')}</p>
+  </div>
+
+  {/* WhatsApp hand-off (23 Oct 2026): a real button, always offered; it validates like the submit, then opens wa.me
+      from inside the click handler (popup blockers allow it) and never navigates this page. */}
+  <div>
     <button type="button" class="inline-flex items-center gap-2 border border-midnight text-midnight font-semibold px-5 py-3 rounded hover:bg-midnight hover:text-white transition-colors" data-wa-send>
       <Icon name="whatsapp" size={18} />
       <span>{f.whatsapp_fallback}</span>

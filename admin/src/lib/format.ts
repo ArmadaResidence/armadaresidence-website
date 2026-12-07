@@ -241,6 +241,23 @@ export const childrenWord = (n: number) => countWord(n, CHILD);
 export const AGE_YEAR: CountNoun = { zero: 'أقل من سنة', one: 'سنة واحدة', two: 'سنتان', few: 'سنوات', many: 'سنة', gen: 'سنة' };
 export const childAgeLabel = (n: number) => countWord(n, AGE_YEAR);
 export const CHILD_AGE_MAX = 17;
+/** The children's age bands a booking was made with (7 Dec 2026 — the booking form asks a band per child instead of an
+ *  age): each band as a range of the tiers stored with the booking (pricing → meals → child_tiers, Settings at booking
+ *  time) — «حتى 6 سنوات»، «7–12 سنة»، «13 سنة فأكثر». null without bands. */
+export function childBandsText(bands: number[] | null | undefined, pricing: Record<string, unknown> | null | undefined): string | null {
+  if (!bands?.length) return null;
+  const meals = (pricing?.meals ?? null) as { child_tiers?: { max_age: number }[] } | null;
+  const max = (meals?.child_tiers ?? [{ max_age: 6 }, { max_age: 12 }]).map((t) => Number(t.max_age)).filter(Number.isInteger).sort((a, b) => a - b);
+  const label = (b: number) =>
+    b < max.length ? (b === 0 ? `حتى ${childAgeLabel(max[0])}` : `${max[b - 1] + 1}–${childAgeLabel(max[b])}`) : `${childAgeLabel((max[max.length - 1] ?? -1) + 1)} فأكثر`;
+  return bands.map(label).join('، ');
+}
+/** the children's line in the booking details and the print sheet: the bands when the guest picked bands, else the ages */
+export const childrenAgesNote = (r: { children_ages: number[] | null; children_bands?: number[] | null; pricing: Record<string, unknown> | null }): string => {
+  const bands = childBandsText(r.children_bands, r.pricing);
+  if (bands) return ` (الفئات: ${bands})`;
+  return r.children_ages?.length ? ` (الأعمار: ${r.children_ages.join('، ')})` : '';
+};
 /** a request still waiting for its children's ages (stored before 27 Nov 2026): children with meals and no ages */
 export const needsAgesNow = (r: { status: string; children: number | null; breakfast: string; meal_plan?: string | null; children_ages: number[] | null }) =>
   r.status === 'request' && (r.children ?? 0) > 0 && (r.meal_plan ? r.meal_plan !== 'room_only' : r.breakfast === 'with') && (r.children_ages?.length ?? 0) !== r.children;

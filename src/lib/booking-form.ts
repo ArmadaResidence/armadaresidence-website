@@ -16,14 +16,15 @@ import {
   bedsNeeded,
   branchMaxAdults,
   branchMaxExtraBeds,
-  CHILD_AGE_MAX,
+  childBands,
   isMealPlan,
-  needsChildAges,
   nightsBetween,
   plural,
   riyadhToday,
   validateBooking,
   type BookingInput,
+  type ChildBand,
+  type ChildTier,
   type FieldError,
 } from '../../supabase/functions/booking-request/rules.ts';
 import { mealPlansQuote, money, quoteStay, siteRoomTypes, time12, type MealPlanPrice, type Quote, type QuoteResult } from '@lib/prices';
@@ -70,7 +71,8 @@ type Data = {
   consentVersion: string;
   partnersPath: string;
   branches: { slug: string; name: string; short: string; whatsapp: string }[];
-  rooms: { slug: string; branch: string; name: string; capacity: number; extra_beds_max: number; availability: string }[];
+  rooms: { slug: string; branch: string; name: string; capacity: number; extra_beds_max: number; availability: string; size?: number | null; accessible?: boolean }[];
+  childTiers: ChildTier[];
   plans: { code: string; name: string; meals: string }[];
   strings: {
     anyRoom: string;
@@ -96,6 +98,14 @@ type Data = {
     mealNames: Record<string, string>;
     mealPlans: Record<string, string>;
     mealsNone: string;
+    childN: string;
+    bandUpto: string;
+    bandRange: string;
+    bandOver: string;
+    bandFree: string;
+    bandHalf: string;
+    bandPct: string;
+    bandAdult: string;
     planAddon: string;
     planAddonAdults: string;
     planLoading: string;
@@ -135,21 +145,22 @@ function initForm(form: HTMLFormElement) {
   const summary = form.querySelector<HTMLElement>('[data-summary]')!;
   const nightsLine = form.querySelector<HTMLElement>('[data-nights]')!;
   const capNote = form.querySelector<HTMLElement>('[data-capacity-note]')!;
-  const agesWrap = form.querySelector<HTMLElement>('[data-ages]')!;
-  const agesList = form.querySelector<HTMLElement>('[data-ages-list]')!;
+  // the children's age bands (7 Dec 2026): one row per child, one radio per band of Settings → meal_child_tiers
+  const bandsWrap = form.querySelector<HTMLElement>('[data-bands]')!;
+  const bandsList = form.querySelector<HTMLElement>('[data-bands-list]')!;
+  let bands: ChildBand[] = childBands(data.childTiers);
   const quoteBox = form.querySelector<HTMLElement>('[data-quote]')!;
-  // the step form (6 Dec 2026): meals → plans → guests → details
+  // the order (7 Dec 2026): branch → dates → guests → room → meals → the children's bands → the plan → price → details
   const mealsSet = form.querySelector<HTMLElement>('[data-meals]')!;
   const plansSet = form.querySelector<HTMLElement>('[data-plans]')!;
   const plansNote = form.querySelector<HTMLElement>('[data-plans-note]')!;
-  const guestsSet = form.querySelector<HTMLElement>('[data-guests]')!;
   const contactSet = form.querySelector<HTMLElement>('[data-contact]')!;
-  const childrenWrap = form.querySelector<HTMLElement>('[data-stepper="children"]')!;
   const roomGuests = form.querySelector<HTMLElement>('[data-room-guests]')!;
   const totalBar = form.querySelector<HTMLElement>('[data-total-bar]');
   const totalValue = form.querySelector<HTMLElement>('[data-total-value]');
   const totalPanel = form.querySelector<HTMLElement>('[data-total-panel]');
   const totalToggle = form.querySelector<HTMLButtonElement>('[data-total-toggle]');
+  const submitBar = form.querySelector<HTMLElement>('[data-submit-bar]');
   const planRadios = () => Array.from(form.querySelectorAll<HTMLInputElement>('input[name="meal_plan"]'));
   const mealsNow = () => form.querySelector<HTMLInputElement>('input[name="meals"]:checked')?.value ?? '';
   /** the plan of the form as it stands: room only, a picked plan, or '' (meals not answered / no plan picked yet) */
@@ -159,8 +170,9 @@ function initForm(form: HTMLFormElement) {
     if (m === 'with') return form.querySelector<HTMLInputElement>('input[name="meal_plan"]:checked')?.value ?? '';
     return '';
   };
-  /** the adults stepper follows the room's included guests until the guest sets it (6 Dec 2026) */
-  let adultsTouched = false;
+  /** the room the guest (or the link that opened the form) chose — until then the smallest type that takes the adults is
+   *  preselected (7 Dec 2026) */
+  let roomTouched = false;
   const promoIn = form.querySelector<HTMLInputElement>('input[name="promo_code"]');
   const promoStatus = form.querySelector<HTMLElement>('[data-promo-status]');
   /** the last promo status the quote gave for the typed code (null = not checked yet) */
@@ -235,8 +247,10 @@ function initForm(form: HTMLFormElement) {
   }
   branchSel.addEventListener('change', () => {
     const kept = filterRooms();
-    roomNote.textContent = kept ? '' : S.roomCleared;
-    roomNote.classList.toggle('hidden', kept);
+    // a room the new branch does not have is cleared: one the guest chose → «أي غرفة متاحة» with the note (kept until
+    // they pick again); a preselected one → the preselection picks again for the new branch
+    roomNote.textContent = kept || !roomTouched ? '' : S.roomCleared;
+    roomNote.classList.toggle('hidden', !roomNote.textContent);
     bedsTouched = false;
     refresh();
   });
@@ -251,7 +265,7 @@ function initForm(form: HTMLFormElement) {
     }
     roomNote.classList.add('hidden');
     bedsTouched = false;
-    adultsTouched = false;
+    roomTouched = true;
     refresh();
   });
 
@@ -264,7 +278,6 @@ function initForm(form: HTMLFormElement) {
     const key = wrap.dataset.stepper === 'extra_beds' ? 'extra_beds' : 'adults';
     const changed = () => {
       if (key === 'extra_beds') bedsTouched = true;
-      if (wrap.dataset.stepper === 'adults') adultsTouched = true;
       touched.add(key);
       refresh();
       validateField('adults');
@@ -309,8 +322,10 @@ function initForm(form: HTMLFormElement) {
     filterRooms();
     roomNote.classList.add('hidden');
     form.dataset.prefillRoom = p.room ?? '';
-    if (p.room) selectRoom(p.room);
-    else roomSel.selectedIndex = 0;
+    // a link that names a room keeps it; without one the smallest type that takes the adults is preselected
+    roomTouched = !!p.room && selectRoom(p.room);
+    if (!p.room) roomSel.selectedIndex = 0;
+    lastPreselect = '';
     const iso = /^\d{4}-\d{2}-\d{2}$/;
     if (p.check_in && p.check_out && iso.test(p.check_in) && iso.test(p.check_out)) {
       prefilling = true;
@@ -337,20 +352,22 @@ function initForm(form: HTMLFormElement) {
   const collect = (): BookingInput => {
     const fd = new FormData(form);
     const v = (k: string) => String(fd.get(k) ?? '').trim();
-    // ages (Q2): required since 27 Nov 2026 — every shown select is sent as it is (an empty one included), so
-    // validateBooking (rules.ts) refuses a missing age here exactly as the server does
-    const ages = agesWrap.classList.contains('hidden') ? [] : fd.getAll('children_ages').map((a) => String(a).trim());
+    // the children's bands (7 Dec 2026): one entry per row as it is (an empty one included), so validateBooking (rules.ts)
+    // refuses a missing band here exactly as the server does
+    const childBandsNow = bandsWrap.classList.contains('hidden') ? [] : bandValues();
     return {
       branch: v('branch'),
       room: v('room'),
       check_in: v('check_in'),
       check_out: v('check_out'),
       adults: v('adults'),
-      // room only asks no children: the field is left out and stored NULL (6 Dec 2026)
-      children: mealsNow() === 'with' ? v('children') || '0' : '',
+      // the children are asked with the guests, before the meals (7 Dec 2026)
+      children: v('children') || '0',
       extra_beds: v('extra_beds') || '0',
       meal_plan: planNow(),
-      children_ages: ages,
+      children_bands: childBandsNow,
+      // the ages the bands stand for — read by the database only until it takes bands (migration 20261207600000)
+      children_ages: childBandsNow.every((x) => x !== '') ? childBandsNow.map((x) => String(bandAge(Number(x)))) : [],
       name: v('name'),
       phone: v('phone'),
       country: v('country'),
@@ -367,6 +384,7 @@ function initForm(form: HTMLFormElement) {
     if (code === 'booking_source') return e.booking_source ?? e.required;
     if (field === 'meal_plan') return mealsNow() === 'with' ? e.meal_plan : e.meals;
     if (field === 'children_ages') return e.children_ages;
+    if (field === 'children_bands') return e.children_bands ?? e.children_ages;
     const map: Partial<Record<FieldError, string>> = {
       required: e.required, branch: e.required, room: e.required, date_format: e.date_format, past: e.past, dates: e.dates,
       adults: e.adults, children: e.adults, extra_beds: e.extra_beds, children_ages: e.children_ages, breakfast: e.breakfast, name: e.name, phone: e.phone, email: e.email,
@@ -378,9 +396,11 @@ function initForm(form: HTMLFormElement) {
     if (field === 'meal_plan')
       return mealsNow() === 'with' ? planRadios().find((r) => !r.disabled) ?? null : form.querySelector<HTMLElement>('input[name="meals"]');
     if (field === 'phone') return phoneIn;
-    if (field === 'children_ages') {
-      const sels = Array.from(agesList.querySelectorAll<HTMLSelectElement>('select'));
-      return sels.find((x) => !x.value) ?? sels[0] ?? null;
+    if (field === 'children_bands') {
+      // the first radio of the first child without a band (of the first child when the bands themselves are wrong)
+      const rows = Array.from(bandsList.querySelectorAll<HTMLElement>('[data-band-row]'));
+      const row = rows.find((r) => !r.querySelector('input:checked')) ?? rows[0];
+      return row?.querySelector<HTMLElement>('input') ?? null;
     }
     if (dateBtn[field]) return dateBtn[field];
     return form.elements.namedItem(field) as HTMLElement | null;
@@ -400,20 +420,21 @@ function initForm(form: HTMLFormElement) {
     } else if (field === 'adults') {
       [adultsIn, childrenIn].forEach((i) => i.closest('.stepper')?.classList.toggle('is-invalid', !!msg));
       adultsIn.setAttribute('aria-invalid', msg ? 'true' : 'false');
-    } else if (field === 'children_ages') {
-      // every empty age is marked (all of them when the values themselves are wrong)
-      const sels = Array.from(agesList.querySelectorAll<HTMLSelectElement>('select'));
-      const empty = sels.some((x) => !x.value);
-      sels.forEach((x) => x.setAttribute('aria-invalid', msg && (!empty || !x.value) ? 'true' : 'false'));
+    } else if (field === 'children_bands') {
+      // every child without a band is marked (all of them when the bands themselves are wrong)
+      const rows = Array.from(bandsList.querySelectorAll<HTMLElement>('[data-band-row]'));
+      const empty = rows.some((r) => !r.querySelector('input:checked'));
+      rows.forEach((r) => {
+        const bad = !!msg && (!empty || !r.querySelector('input:checked'));
+        r.classList.toggle('is-invalid', bad);
+        r.querySelectorAll('input').forEach((x) => x.setAttribute('aria-invalid', bad ? 'true' : 'false'));
+      });
     } else control(field)?.setAttribute('aria-invalid', msg ? 'true' : 'false');
   }
-  const ALL_FIELDS = ['booking_source', 'branch', 'room', 'check_in', 'check_out', ...(promoIn ? ['promo_code'] : []), 'meal_plan', 'adults', 'extra_beds', 'children_ages', 'name', 'phone', 'email'];
+  const ALL_FIELDS = ['booking_source', 'branch', 'room', 'check_in', 'check_out', ...(promoIn ? ['promo_code'] : []), 'adults', 'extra_beds', 'meal_plan', 'children_bands', 'name', 'phone', 'email'];
   const CONTACT = ['name', 'phone', 'email'];
   /** hidden steps are left out of the checks (the details appear once the meals question is answered) */
-  const fieldsNow = () =>
-    ALL_FIELDS.filter(
-      (f) => (!CONTACT.includes(f) || !contactSet.classList.contains('hidden')) && (!['adults', 'extra_beds'].includes(f) || !guestsSet.classList.contains('hidden')),
-    );
+  const fieldsNow = () => ALL_FIELDS.filter((f) => !CONTACT.includes(f) || !contactSet.classList.contains('hidden'));
   function errorsNow() {
     const r = validateBooking(collect(), ctx());
     return r.ok ? {} : (r.errors as Record<string, FieldError>);
@@ -456,12 +477,8 @@ function initForm(form: HTMLFormElement) {
   phoneIn.addEventListener('input', () => touched.has('phone') && validateField('phone'));
   form.querySelectorAll<HTMLInputElement>('input[name="meals"]').forEach((r) =>
     r.addEventListener('change', () => {
-      // «بدون وجبات» clears the plan, the children and their ages (6 Dec 2026)
-      if (r.value === 'none') {
-        planRadios().forEach((x) => (x.checked = false));
-        childrenIn.value = '0';
-        agesList.replaceChildren();
-      }
+      // «بدون وجبات» clears the plan (6 Dec 2026); the children stay — they are asked with the guests (7 Dec 2026)
+      if (r.value === 'none') planRadios().forEach((x) => (x.checked = false));
       if (r.value === 'with' && !planNow()) {
         // «مع وجبات» just opened the plan cards: no error before the guest had a chance to pick one (the submit asks)
         touched.delete('meal_plan');
@@ -510,25 +527,40 @@ function initForm(form: HTMLFormElement) {
     return room ? room.capacity : 2;
   }
   let lastMeals = '';
-  let lastPlan = '';
   function syncSteps() {
     const meals = mealsNow();
-    const plan = planNow();
-    const byGuest = meals !== lastMeals || plan !== lastPlan;
-    if (!adultsTouched && meals) adultsIn.value = String(includedGuests());
-    setStep(plansSet, meals === 'with', byGuest && meals === 'with' && meals !== lastMeals);
-    const guests = meals === 'none' || (meals === 'with' && !!plan);
-    setStep(guestsSet, guests, byGuest && guests && (meals !== lastMeals || !lastPlan));
-    childrenWrap.classList.toggle('hidden', meals !== 'with');
-    childrenIn.disabled = meals !== 'with';
-    if (meals !== 'with') childrenIn.value = '0';
-    roomGuests.textContent = meals ? S.roomGuests.replace('{n}', String(includedGuests())) : '';
-    roomGuests.classList.toggle('hidden', !meals);
+    const kids = Number(childrenIn.value || 0);
+    const opened = meals !== lastMeals && meals === 'with';
+    // «مع وجبات»: each child's band first (with children), then the plan cards (7 Dec 2026)
+    setStep(bandsWrap, meals === 'with' && kids > 0, opened);
+    setStep(plansSet, meals === 'with', opened && kids === 0);
+    const room = data.rooms.find((r) => r.slug === roomSel.value && r.branch === branchSel.value);
+    roomGuests.textContent = room ? S.roomGuests.replace('{n}', String(includedGuests())) : '';
+    roomGuests.classList.toggle('hidden', !room);
     setStep(contactSet, !!meals);
     lastMeals = meals;
-    lastPlan = plan;
+  }
+  /** The smallest room type of the branch that takes the adults (capacity + extra_beds_max; children are never counted —
+   *  23 Oct 2026), preselected until the guest picks a room (7 Dec 2026): the lowest capacity, then the smallest size,
+   *  then the dashboard's order; never the accessible room; none fits → «أي غرفة متاحة» (the capacity note says why). */
+  let lastPreselect = '';
+  function preselectRoom() {
+    const b = branchSel.value;
+    const adults = Math.max(1, Number(adultsIn.value || 0));
+    const key = `${b}|${adults}|${data.rooms.length}`;
+    if (roomTouched || !b || key === lastPreselect) return;
+    lastPreselect = key;
+    const offered = new Set(Array.from(roomSel.options).filter((o) => o.value && !o.disabled && o.dataset.branch === b).map((o) => o.value));
+    const fit = data.rooms
+      .map((r, i) => ({ r, i }))
+      .filter(({ r }) => r.branch === b && offered.has(r.slug) && !r.accessible && r.availability !== 'sold_out' && adults <= r.capacity + r.extra_beds_max)
+      .sort((x, y) => x.r.capacity - y.r.capacity || (x.r.size ?? 1e6) - (y.r.size ?? 1e6) || x.i - y.i);
+    if (fit.length) selectRoom(fit[0].r.slug);
+    else roomSel.selectedIndex = 0;
+    bedsTouched = false;
   }
   function refresh() {
+    preselectRoom();
     syncSteps();
     const n = nightsNow();
     nightsLine.textContent = n ? S.stayLength.replace('{nights}', plural(P.nights, n)) : '';
@@ -595,63 +627,104 @@ function initForm(form: HTMLFormElement) {
     summary.textContent = parts.join(' · ');
     summary.classList.toggle('hidden', !b);
 
-    syncAges(kids, plan);
+    syncBands(kids);
     scheduleQuote();
     schedulePlans();
   }
 
-  // ── children's ages (Q2): one select per child, shown only with children > 0 and breakfast = with ──────
-  function syncAges(kids: number, plan: string) {
-    const show = needsChildAges(kids, plan);
-    agesWrap.classList.toggle('hidden', !show);
+  // ── the children's age bands (7 Dec 2026): with «مع وجبات» and children > 0, one row per child — «الطفل 1» … — with one
+  // button per band of Settings → meal_child_tiers (rules.ts → childBands: the labels and the limits from there) ─────────
+  const yearsText = (n: number) => plural(Q.age_years, n);
+  function bandLabel(band: ChildBand): { main: string; share: string } {
+    const main =
+      band.to === null
+        ? S.bandOver.replace('{years}', yearsText(band.from))
+        : band.from === 0
+          ? S.bandUpto.replace('{years}', yearsText(band.to))
+          : S.bandRange.replace('{from}', String(band.from)).replace('{years}', yearsText(band.to));
+    const share = band.to === null || band.pct >= 100 ? S.bandAdult : band.pct === 0 ? S.bandFree : band.pct === 50 ? S.bandHalf : S.bandPct.replace('{pct}', String(band.pct));
+    return { main, share };
+  }
+  /** the age a band stands for: its oldest age (the adult band: its first) — the database's internal.child_band_ages */
+  const bandAge = (i: number): number => {
+    const b = bands[i];
+    return b ? (b.to ?? b.from) : 0;
+  };
+  /** each child's band as the form stands ('' for a child without one) */
+  function bandValues(): string[] {
+    return Array.from(bandsList.querySelectorAll<HTMLElement>('[data-band-row]')).map((r) => r.querySelector<HTMLInputElement>('input:checked')?.value ?? '');
+  }
+  let bandsKey = '';
+  function syncBands(kids: number) {
+    const show = mealsNow() === 'with' && kids > 0;
     if (!show) {
-      // no breakfast or no children: no ages asked, no requirement left behind
-      showError('children_ages', null);
-      touched.delete('children_ages');
-      return;
+      // no meals or no children: no band asked, no requirement left behind
+      showError('children_bands', null);
+      touched.delete('children_bands');
     }
-    const current = Array.from(agesList.querySelectorAll<HTMLSelectElement>('select'));
-    for (let i = current.length; i < kids; i++) {
-      const wrap = document.createElement('div');
-      wrap.className = 'field field-select';
-      const sel = document.createElement('select');
-      sel.name = 'children_ages';
-      sel.id = `${form.id}-age-${i}`;
-      sel.autocomplete = 'off';
-      sel.required = true;
-      sel.className = 'field-input w-full border border-line rounded bg-white';
-      // the hint (why the ages are needed) and the one error line of the ages
-      const hintId = agesWrap.querySelector<HTMLElement>('[data-ages-hint]')?.id ?? '';
-      const errId = agesWrap.querySelector<HTMLElement>('[data-error-for="children_ages"]')?.id ?? '';
-      sel.setAttribute('aria-describedby', `${hintId} ${errId}`.trim());
-      const first = document.createElement('option');
-      first.value = '';
-      first.textContent = Q.age_choose;
-      sel.append(first);
-      for (let a = 0; a <= CHILD_AGE_MAX; a++) {
-        const o = document.createElement('option');
-        o.value = String(a);
-        o.textContent = a === 0 ? Q.age_under1 : plural(Q.age_years, a);
-        sel.append(o);
+    // the rows are rebuilt only when the bands themselves change (Settings read again at runtime); a child added keeps the
+    // bands already picked for the others
+    const key = JSON.stringify(bands);
+    if (key !== bandsKey) {
+      bandsKey = key;
+      bandsList.replaceChildren();
+    }
+    const hintId = bandsWrap.querySelector<HTMLElement>('[data-bands-hint]')?.id ?? '';
+    const errId = bandsWrap.querySelector<HTMLElement>('[data-error-for="children_bands"]')?.id ?? '';
+    for (let i = bandsList.children.length; i < kids; i++) {
+      const row = document.createElement('fieldset');
+      row.className = 'band-row';
+      row.dataset.bandRow = String(i);
+      row.setAttribute('aria-describedby', `${hintId} ${errId}`.trim());
+      const legend = document.createElement('legend');
+      legend.className = 'text-xs font-semibold text-midnight mb-1';
+      legend.textContent = S.childN.replace('{n}', String(i + 1));
+      const grid = document.createElement('div');
+      grid.className = 'grid gap-2';
+      grid.style.gridTemplateColumns = `repeat(${Math.max(1, bands.length)}, minmax(0, 1fr))`;
+      for (const band of bands) {
+        const { main, share } = bandLabel(band);
+        const label = document.createElement('label');
+        label.className = 'choice';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = `child_band_${form.id}_${i}`;
+        input.value = String(band.index);
+        input.className = 'sr-only peer';
+        input.required = true;
+        input.disabled = !show;
+        input.addEventListener('change', () => {
+          touched.add('children_bands');
+          validateField('children_bands');
+          scheduleQuote();
+          schedulePlans();
+        });
+        const box = document.createElement('span');
+        box.className = 'choice-box band-box';
+        const a = document.createElement('span');
+        a.className = 'block';
+        a.textContent = main;
+        const b2 = document.createElement('span');
+        b2.className = 'block text-xs font-normal text-ink-muted';
+        b2.textContent = share;
+        box.append(a, b2);
+        label.append(input, box);
+        grid.append(label);
       }
-      const label = document.createElement('label');
-      label.htmlFor = sel.id;
-      label.className = 'field-label';
-      label.textContent = Q.age_label.replace('{n}', String(i + 1));
-      sel.addEventListener('change', () => {
-        touched.add('children_ages');
-        validateField('children_ages');
-        scheduleQuote();
-        schedulePlans();
-      });
-      sel.addEventListener('blur', () => {
-        touched.add('children_ages');
-        validateField('children_ages');
-      });
-      wrap.append(sel, label);
-      agesList.append(wrap);
+      row.append(legend, grid);
+      bandsList.append(row);
     }
-    while (agesList.children.length > kids) agesList.lastElementChild!.remove();
+    while (bandsList.children.length > kids) bandsList.lastElementChild!.remove();
+    bandsList.querySelectorAll<HTMLInputElement>('input').forEach((x) => (x.disabled = !show));
+  }
+  /** Settings read again at runtime (meal_plans_quote → child_tiers): the bands follow when they changed */
+  function takeTiers(tiers: ChildTier[] | null | undefined) {
+    if (!Array.isArray(tiers) || !tiers.length) return;
+    const next = childBands(tiers.map((t) => ({ max_age: Number(t.max_age), pct: Number(t.pct) })));
+    if (JSON.stringify(next) === JSON.stringify(bands)) return;
+    bands = next;
+    syncBands(Number(childrenIn.value || 0));
+    scheduleQuote();
   }
 
   // ── room availability (phase 2a.1, dashboard «الغرف»): the static list is the build's snapshot; at runtime a room
@@ -678,16 +751,20 @@ function initForm(form: HTMLFormElement) {
         o.dataset.capacity = String(r.capacity);
         o.textContent = data.locale === 'ar' ? r.name_ar : r.name_en;
         g.append(o);
-        data.rooms.push({ slug: r.slug, branch: r.branch, name: o.textContent, capacity: r.capacity, extra_beds_max: r.extra_beds_max, availability: 'available' });
-        if (wanted() === r.slug && !roomSel.value) selectRoom(r.slug);
+        data.rooms.push({ slug: r.slug, branch: r.branch, name: o.textContent, capacity: r.capacity, extra_beds_max: r.extra_beds_max, availability: 'available', size: null, accessible: r.slug.includes('accessible') });
+        // the room a link named, offered since the build: it replaces the preselection (never a room the guest picked)
+        if (wanted() === r.slug && (!roomSel.value || !roomTouched) && selectRoom(r.slug)) roomTouched = true;
       }
     }
     if (dropped) {
+      // a room the guest (or the link) chose → «أي غرفة متاحة» with the note, kept until they pick again; a preselected
+      // room → the preselection picks again
       roomSel.selectedIndex = 0;
-      roomNote.textContent = S.roomCleared;
-      roomNote.classList.remove('hidden');
+      roomNote.textContent = roomTouched ? S.roomCleared : '';
+      roomNote.classList.toggle('hidden', !roomTouched);
     }
     filterRooms();
+    lastPreselect = '';
     refresh();
   });
 
@@ -699,7 +776,6 @@ function initForm(form: HTMLFormElement) {
   const qTable = quoteBox.querySelector<HTMLElement>('[data-quote-table]')!;
   const qNights = quoteBox.querySelector<HTMLElement>('[data-quote-nights]')!;
   const qNightsList = quoteBox.querySelector<HTMLElement>('[data-quote-nights-list]')!;
-  const qPay = quoteBox.querySelector<HTMLElement>('[data-quote-pay]')!;
   const qChanged = quoteBox.querySelector<HTMLElement>('[data-quote-changed]')!;
   const row = (k: string) => quoteBox.querySelector<HTMLTableRowElement>(`[data-quote-row="${k}"]`)!;
   let quoteSeq = 0;
@@ -711,11 +787,12 @@ function initForm(form: HTMLFormElement) {
   const L = data.locale;
 
   function quoteParams() {
-    const kids = mealsNow() === 'with' ? Number(childrenIn.value || 0) : 0;
-    // the room's price first (step 1): room only until a plan is picked
+    const kids = Number(childrenIn.value || 0);
+    // the room's price first: room only until a plan is picked
     const breakfast = planNow() || 'room_only';
-    const ages = agesWrap.classList.contains('hidden') ? [] : Array.from(agesList.querySelectorAll<HTMLSelectElement>('select')).map((s) => s.value);
-    const complete = !needsChildAges(kids, breakfast) || (ages.length === kids && ages.every((a) => a !== ''));
+    // each child's band (7 Dec 2026) — sent once every child has one; the database prices the band through the Settings tiers
+    const picked = bandsWrap.classList.contains('hidden') ? [] : bandValues();
+    const complete = picked.length === kids && picked.every((a) => a !== '');
     return {
       branch: branchSel.value,
       room: roomSel.value,
@@ -723,7 +800,10 @@ function initForm(form: HTMLFormElement) {
       check_out: checkOut.value,
       adults: Number(adultsIn.value || 0),
       children: kids,
-      children_ages: complete && needsChildAges(kids, breakfast) ? ages.map(Number) : null,
+      // the ages the bands stand for (the oldest age of each — priced as that band): used only while the database does
+      // not take bands yet (prices.ts → withBands), and sent with the booking for the same reason
+      children_ages: complete && kids > 0 && mealsNow() === 'with' ? picked.map((b) => bandAge(Number(b))) : null,
+      children_bands: complete && kids > 0 && mealsNow() === 'with' ? picked.map(Number) : null,
       extra_beds: Number(bedsIn.value || 0),
       breakfast,
       promo_code: promoCode(),
@@ -782,7 +862,6 @@ function initForm(form: HTMLFormElement) {
     setInstant(false);
     qTable.classList.add('hidden');
     qNights.classList.add('hidden');
-    qPay.classList.add('hidden');
     qBadge.classList.add('hidden');
     qBadge.textContent = '';
     qChanged.classList.add('hidden');
@@ -868,18 +947,20 @@ function initForm(form: HTMLFormElement) {
     const prices = q.nights.map((x) => Number(x.price));
     const uniform = prices.every((x) => x === prices[0]);
     row('room').cells[1].textContent = q.room_total === null ? '—' : uniform ? `${n} × ${money(prices[0], L)} = ${money(q.room_total, L)}` : money(q.room_total, L);
-    // the meal plan (6 Dec 2026): one row per meal, adults and children together (the plan's discount inside)
+    // the meal line (7 Dec 2026): once a plan is chosen, ONE row — the plan's name and its total for every guest and night
+    // (the plan's discount inside)
     quoteBox.querySelectorAll('[data-meal-row]').forEach((x) => x.remove());
-    for (const m of q.meals?.lines ?? []) {
+    const planCode = q.meal_plan ?? planNow();
+    if (planCode && planCode !== 'room_only' && (q.meals?.lines?.length ?? 0) > 0) {
       const tr = document.createElement('tr');
-      tr.dataset.mealRow = m.meal;
+      tr.dataset.mealRow = planCode;
       const a = document.createElement('td');
       a.className = 'py-0.5';
-      a.textContent = S.mealNames[m.meal] ?? m.meal;
+      a.textContent = S.mealPlans[planCode] ?? planCode;
       const b2 = document.createElement('td');
       b2.className = 'py-0.5 text-end font-semibold';
       b2.dir = 'auto';
-      b2.textContent = m.total === null || m.total === undefined ? '—' : money(Number(m.total), L);
+      b2.textContent = q.meals_total === null || q.meals_total === undefined ? '—' : money(Number(q.meals_total), L);
       tr.append(a, b2);
       row('beds').before(tr);
     }
@@ -911,10 +992,9 @@ function initForm(form: HTMLFormElement) {
     );
     qNights.classList.toggle('hidden', uniform);
     qTable.classList.remove('hidden');
-    qPay.classList.remove('hidden');
     qNote.classList.add('hidden');
-    // breakfast for children cannot be priced without their ages (required since 27 Nov 2026): no total and no badge at
-    // all — neither instant nor request — until every age is chosen; then the normal decision applies
+    // the children's meals cannot be priced without their bands (required): no total and no badge at all — neither instant
+    // nor request — until every child has one; then the normal decision applies
     const inst = r.instant && q.total !== null && !q.needs_ages;
     const lim = r.limits ?? {};
     const reason = r.reason ? (Q.reasons[r.reason] ?? '').replace('{n}', String(lim.max_nights ?? '')).replace('{time}', time12(String(lim.same_day_cutoff ?? ''), L)) : '';
@@ -936,11 +1016,13 @@ function initForm(form: HTMLFormElement) {
     if (mealsNow() !== 'with') return;
     plansTimer = setTimeout(runPlans, 250);
   }
-  function setPlan(code: string, text: string, enabled: boolean) {
+  /** a card's price line: the amount for every guest per night with «لليلة، لكل الضيوف» under it (perAll), or a note */
+  function setPlan(code: string, text: string, enabled: boolean, perAll = false) {
     const card = plansSet.querySelector<HTMLElement>(`[data-plan="${code}"]`);
     if (!card) return;
     const input = card.querySelector<HTMLInputElement>('input')!;
     card.querySelector<HTMLElement>('[data-plan-price]')!.textContent = text;
+    card.querySelector<HTMLElement>('[data-plan-per]')?.classList.toggle('hidden', !perAll || !text);
     input.disabled = !enabled;
     if (!enabled && input.checked) {
       input.checked = false;
@@ -960,9 +1042,12 @@ function initForm(form: HTMLFormElement) {
     plansNote.textContent = S.planLoading;
     plansNote.classList.remove('hidden');
     const kids = Number(childrenIn.value || 0);
-    const agesKnown = p.children_ages !== null || kids === 0;
-    const r = await mealPlansQuote(supa, { branch: p.branch, check_in: p.check_in, check_out: p.check_out, adults: Math.max(1, p.adults), children: agesKnown ? kids : 0, children_ages: agesKnown ? p.children_ages : null });
+    // every guest of the booking: the adults and each child's band (7 Dec 2026); until every child has a band, the adults'
+    // price with «and the children's meals by age»
+    const bandsKnown = p.children_bands !== null || kids === 0;
+    const r = await mealPlansQuote(supa, { branch: p.branch, check_in: p.check_in, check_out: p.check_out, adults: Math.max(1, p.adults), children: bandsKnown ? kids : 0, children_ages: bandsKnown ? p.children_ages : null, children_bands: bandsKnown ? p.children_bands : null });
     if (seq !== plansSeq) return;
+    takeTiers(r?.child_tiers);
     if (!r || !r.ok) {
       // the service cannot be reached: the cards stay open without a price (the server checks the plan on submit)
       plansNote.classList.add('hidden');
@@ -983,8 +1068,8 @@ function initForm(form: HTMLFormElement) {
       }
       any = true;
       const per = x.per_night ?? (x.meals_total != null && n ? Number(x.meals_total) / n : null);
-      const text = !r.prices || per === null ? '' : (agesKnown ? S.planAddon : S.planAddonAdults).replace('{amount}', money(per, L));
-      setPlan(pl.code, text, true);
+      const text = !r.prices || per === null ? '' : bandsKnown ? money(per, L) : S.planAddonAdults.replace('{amount}', money(per, L));
+      setPlan(pl.code, text, true, bandsKnown);
     }
     plansNote.textContent = any ? '' : S.plansNone;
     plansNote.classList.toggle('hidden', any);
@@ -995,6 +1080,8 @@ function initForm(form: HTMLFormElement) {
     if (!totalBar || !totalValue) return;
     const shown = !quoteBox.classList.contains('hidden') && !qTable.classList.contains('hidden') && quotedTotal !== null;
     totalBar.classList.toggle('hidden', !shown);
+    // on phones the total and the confirm button stay at the bottom of the screen once a price exists (7 Dec 2026)
+    submitBar?.classList.toggle('is-sticky', shown);
     totalValue.textContent = shown ? money(quotedTotal as number, L) : '';
     if (totalPanel && !totalPanel.classList.contains('hidden')) fillTotalPanel();
     liftFab();
@@ -1005,7 +1092,7 @@ function initForm(form: HTMLFormElement) {
     const root = document.documentElement;
     const on = !!totalBar && !totalBar.classList.contains('hidden') && !form.closest('dialog') && matchMedia('(max-width: 639.98px)').matches;
     root.toggleAttribute('data-total-bar-on', on);
-    if (on) root.style.setProperty('--total-bar-h', `${(totalBar as HTMLElement).offsetHeight}px`);
+    if (on) root.style.setProperty('--total-bar-h', `${(submitBar ?? (totalBar as HTMLElement)).offsetHeight}px`);
   }
   document.addEventListener('astro:before-swap', () => document.documentElement.removeAttribute('data-total-bar-on'), { once: true });
   function fillTotalPanel() {
@@ -1073,6 +1160,7 @@ function initForm(form: HTMLFormElement) {
     const filled = (f: string) => {
       if (f === 'branch' || f === 'adults' || f === 'extra_beds' || f === 'room') return true;
       if (f === 'meal_plan') return !!planNow();
+      if (f === 'children_bands') return bandValues().some((v) => v !== '');
       if (f === 'phone') return !!phoneIn.value.trim();
       if (dateBtn[f]) return !!(f === 'check_in' ? checkIn : checkOut).value;
       return !!(control(f) as HTMLInputElement | null)?.value.trim();
@@ -1152,6 +1240,8 @@ function initForm(form: HTMLFormElement) {
         // NULL when not asked (room only): an empty value the server stores as NULL
         children: d.children === null ? '' : String(d.children),
         children_ages: d.children_ages.map(String),
+        // one age band per child (7 Dec 2026): the server prices each through Settings → meal_child_tiers
+        ...(d.children_bands.length ? { children_bands: d.children_bands.map(String) } : {}),
         extra_beds: String(d.extra_beds),
         breakfast: d.breakfast,
         meal_plan: d.meal_plan,
@@ -1196,11 +1286,13 @@ function initForm(form: HTMLFormElement) {
         control('meal_plan')?.focus();
         return;
       }
-      if (res.status === 422 && json.fields?.children_ages && !agesWrap.classList.contains('hidden')) {
-        // the server refused the ages (27 Nov 2026: one age per child is required) — nothing was stored: say it on the ages
-        touched.add('children_ages');
-        showError('children_ages', message('children_ages', json.fields.children_ages as FieldError));
-        control('children_ages')?.focus();
+      if (res.status === 422 && (json.fields?.children_bands || json.fields?.children_ages) && !bandsWrap.classList.contains('hidden')) {
+        // the server refused the bands (one per child; a band the Settings no longer have) — nothing was stored: say it on
+        // the bands and read the plans (and so the tiers) again
+        touched.add('children_bands');
+        showError('children_bands', message('children_bands', (json.fields.children_bands ?? json.fields.children_ages) as FieldError));
+        schedulePlans();
+        control('children_bands')?.focus();
         return;
       }
       if (res.status === 409 && json.status === 'price_changed') {
