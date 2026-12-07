@@ -721,6 +721,58 @@
    "ar": "طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر ({fee} لليلة)، ولم يُحسب ضمن الإجمالي.",
    "en": "Your extra bed is confirmed by our reception team subject to availability ({fee} a night), and it is not included in the total."
   },
+  "meals_offer": {
+   "ar": "الأسعار أعلاه للإقامة بدون وجبات.\nخطط الوجبات المتاحة لإقامتك، لليلة شاملة الضريبة:\n{plans_list}\nهل تريد إضافة خطة وجبات؟",
+   "en": "The prices above are for your stay without meals.\nMeal plans available for your stay, per night, VAT included:\n{plans_list}\nWould you like to add a meal plan?"
+  },
+  "meals_ask": {
+   "ar": "خطط الوجبات المتاحة لإقامتك، لليلة شاملة الضريبة:\n{plans_list}\nاختر الخطة التي تناسبك، أو بدون وجبات.",
+   "en": "Meal plans available for your stay, per night, VAT included:\n{plans_list}\nChoose the plan that suits you, or no meals."
+  },
+  "meals_line": {
+   "ar": "• {plan}: {amount} لليلة",
+   "en": "• {plan}: {amount} per night"
+  },
+  "meals_line_adults": {
+   "ar": "• {plan}: {amount} لليلة للبالغين، ووجبات الأطفال حسب العمر",
+   "en": "• {plan}: {amount} per night for the adults; children's meals by age"
+  },
+  "meals_line_noprice": {
+   "ar": "• {plan}",
+   "en": "• {plan}"
+  },
+  "meals_included": {
+   "ar": "الأسعار أعلاه تشمل خطة الوجبات: {plan}.",
+   "en": "The prices above include the meal plan: {plan}."
+  },
+  "meals_ages": {
+   "ar": "كم عمر كل طفل؟ نحتاج الأعمار لحساب سعر الوجبات للأطفال.",
+   "en": "How old is each child? We need the ages to work out the children's meals."
+  },
+  "meals_none": {
+   "ar": "لا تتوفر خطط وجبات لهذه التواريخ، والأسعار أعلاه للإقامة بدون وجبات.",
+   "en": "No meal plans are available for these dates; the prices above are for your stay without meals."
+  },
+  "meals_lite": {
+   "ar": "خطط الوجبات المتاحة لإقامتك، لليلة شاملة الضريبة:\n{plans_list}\nتختار الخطة عند إكمال الحجز.",
+   "en": "Meal plans available for your stay, per night, VAT included:\n{plans_list}\nYou choose the plan when you complete the booking."
+  },
+  "summary_meals_line": {
+   "ar": "الوجبات: {meal_text}",
+   "en": "Meals: {meal_text}"
+  },
+  "meals_none_button": {
+   "ar": "بدون وجبات",
+   "en": "No meals"
+  },
+  "meals_list_button": {
+   "ar": "اختر الخطة",
+   "en": "Choose a plan"
+  },
+  "meals_visitor": {
+   "ar": "أسعار الغداء والعشاء يؤكدها لك فريق الاستقبال، وسيكمل معك أحدهم في هذه المحادثة.",
+   "en": "Lunch and dinner prices are confirmed by our reception team; one of them will continue with you in this chat."
+  },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
    "lines": [

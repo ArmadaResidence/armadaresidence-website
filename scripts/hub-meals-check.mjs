@@ -1,0 +1,367 @@
+// Guest Hub — meal plans in the chat (Ahmed, 7 Dec 2026 — DECISIONS.md 2026-12-07 «Guest Hub: meal plans in the chat").
+// OFFLINE and fast (FAST_CHECKS): the REAL engine with the model stubbed and the inventory adapter as the dashboard's data —
+// nothing stored, nothing sent, no model called. The adapter below prices the meals the way public.price_meals does (each meal
+// night by night at the price in effect that night, the child tiers, the plan's discount) so the totals can be checked; the
+// database itself is checked by supabase/tests/guest_hub_meal_plans.sql and the live comparison by
+// scripts/hub-meals-accuracy.mjs. Cases:
+//   A. a 2026 stay (breakfast the only plan offered) → the approved breakfast flow of 6 Dec 2026 exactly, no plan list;
+//   B. a 2027 stay → the room alone first, then every plan the form offers with its price per night and «بدون وجبات» (six
+//      choices → a WhatsApp list with «اختر الخطة»);
+//   C. a plan picked (half board) → the total with it, quote_stay asked with the plan's code as the form sends it;
+//   D. full board with children of 4, 9 and 14 → the ages asked once, then the total by the tiers; = the form's total;
+//   E. a branch where plans are switched off → never offered; three choices → reply buttons;
+//   F. a plan with a discount → the discounted price per night and total;
+//   G. a stay across 31 Dec → lunch / dinner unpriced on 31 Dec → breakfast only → the approved flow, 20 + 25;
+//   H. a plan typed («نصف إقامة»، "full board"، «مع الغداء») → that plan; unclear («مع وجبات») → the options once, then the team;
+//   I. the guest declines meals → never quoted with a plan, the summary says «الوجبات: بدون وجبات»;
+//   J. the booking carries the plan: the summary names it, the draft keeps breakfast with + the code, the WhatsApp
+//      confirmation's {{6}} reads «room — plan» (the existing variable);
+//   K. a lunch or dinner price asked outside a stay → reception (meal_price), never a price; breakfast keeps its fact;
+//   L. the pure helpers: matchPlan, planChoices, plansFromQuote, the form's arguments = the assistant's.
+//   node scripts/hub-meals-check.mjs
+import { runItem } from '../supabase/functions/_shared/hub/eval.ts';
+import { mealEff } from '../supabase/functions/_shared/hub/booking.ts';
+import { matchPlan, namedPlan, offered, planButtonForText, planChoices, plansFromQuote, legacy } from '../supabase/functions/_shared/hub/meals.ts';
+import { turnFlags } from '../supabase/functions/_shared/hub/context.ts';
+import { waParams } from '../supabase/functions/booking-request/whatsapp.ts';
+import { longDate } from '../supabase/functions/booking-request/email.ts';
+import { sarText } from '../supabase/functions/booking-request/rules.ts';
+import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
+
+let n = 0;
+const fails = [];
+const check = (ok, msg) => {
+  n++;
+  if (!ok) fails.push(msg);
+};
+
+// ── the dashboard's data (the meal_plans migration's seed: plans, names, dated prices, tiers) ──
+const PLAN_ROWS = [
+  ['room_only', 'الغرفة فقط', 'Room only', []], ['bed_and_breakfast', 'شامل الإفطار', 'Breakfast included', ['breakfast']],
+  ['half_board', 'نصف إقامة', 'Half board', ['breakfast', 'dinner']], ['full_board', 'إقامة كاملة', 'Full board', ['breakfast', 'lunch', 'dinner']],
+  ['lunch_only', 'الغداء فقط', 'Lunch only', ['lunch']], ['dinner_only', 'العشاء فقط', 'Dinner only', ['dinner']],
+];
+const PRICES = { breakfast: [['2026-01-01', 20], ['2027-01-01', 25]], lunch: [['2027-01-01', 55]], dinner: [['2027-01-01', 60]] };
+const TIERS = [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }];
+const r2 = (x) => Math.round(x * 100) / 100;
+const mealPrice = (meal, day) => (PRICES[meal] ?? []).filter(([d]) => d <= day).map(([, p]) => p).at(-1) ?? null;
+const childPrice = (p, age) => r2((p * (TIERS.find((t) => age <= t.max_age)?.pct ?? 100)) / 100);
+const nightsOf = (ci, co) => {
+  const out = [];
+  for (let t = Date.parse(`${ci}T00:00:00Z`); t < Date.parse(`${co}T00:00:00Z`); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+};
+/** public.price_meals, as the SQL does it */
+function priceMeals(code, ci, co, adults, kids, ages, opts) {
+  const row = PLAN_ROWS.find((x) => x[0] === code);
+  const enabled = code === 'room_only' || !(opts.off ?? []).includes(code);
+  const disc = opts.discount?.[code] ?? 0;
+  const needsAges = row[3].length > 0 && kids > 0 && (ages ?? []).length !== kids;
+  const nights = nightsOf(ci, co);
+  let total = 0;
+  let unpriced = false;
+  let uniform = true;
+  for (const meal of row[3]) {
+    const ps = nights.map((d) => mealPrice(meal, d));
+    if (ps.some((p) => p === null)) unpriced = true;
+    if (new Set(ps).size > 1) uniform = false;
+    if (unpriced || needsAges) continue;
+    const a = ps.reduce((s, p) => s + p, 0) * adults;
+    const c = ps.reduce((s, p) => s + (ages ?? []).reduce((x, age) => x + childPrice(p, age), 0), 0);
+    total += r2((a + c) * (100 - disc) / 100);
+  }
+  const ok = enabled && !unpriced;
+  return { plan: code, name_ar: row[1], name_en: row[2], meals: row[3], sort: PLAN_ROWS.indexOf(row), ok, reason: !enabled ? 'off' : unpriced ? 'unpriced' : null,
+    needs_ages: needsAges, discount_pct: disc || null, meals_total: unpriced || needsAges ? null : r2(total),
+    per_night: uniform && !unpriced && !needsAges ? r2(total / nights.length) : null };
+}
+/** public.meal_plans_quote */
+function mealPlansQuote(p, opts) {
+  const plans = PLAN_ROWS.filter((x) => x[0] === 'room_only' || !(opts.off ?? []).includes(x[0]))
+    .map((x) => priceMeals(x[0], p.p_check_in, p.p_check_out, p.p_adults, p.p_children, p.p_children_ages, opts));
+  return { ok: true, prices: true, plans, child_tiers: TIERS };
+}
+const ROOMS = [
+  ['king-room', 'غرفة بسرير كينج', 'King Room', 2], ['balcony-room', 'غرفة مع بلكونة', 'Room with Balcony', 2], ['one-bedroom-suite', 'جناح بغرفة وصالة', 'One-Bedroom Suite', 2],
+].map(([key, ar, en, cap], i) => ({ branch: 'shafa-road', key, name_ar: ar, name_en: en, size_m2: 40, bed_ar: 'سرير كينج', bed_en: 'King bed', capacity: cap, extra_beds_max: 0, bookable: true, sort: i + 1 }));
+const CAL = { 'king-room': 300, 'balcony-room': 320, 'one-bedroom-suite': 400 };
+/** quote_stay: the room night by night + the plan (p_breakfast: without / with / a plan's code) */
+function quoteStay(s, opts) {
+  const nights = nightsOf(s.check_in, s.check_out);
+  const room = CAL[s.room_type] * nights.length;
+  const code = s.breakfast === 'with' ? 'bed_and_breakfast' : s.breakfast === 'without' || !s.breakfast ? 'room_only' : s.breakfast;
+  const m = priceMeals(code, s.check_in, s.check_out, s.adults, s.children, s.child_ages, opts);
+  if (!m.ok || m.meals_total === null) return { kind: 'not_bookable', reason: 'no_rate' };
+  return { kind: 'quote', total: r2(room + m.meals_total), base_total: null, instant: true, reason: null, nights: [], offer: null, promo: null, meal_plan: code };
+}
+function adapter(opts = {}) {
+  const calls = [];
+  const planCalls = [];
+  return {
+    calls, planCalls, source: 'fixture',
+    roomTypes: async (br) => (br === 'shafa-road' ? ROOMS : []),
+    fromPrice: async () => null,
+    quote: async (s) => {
+      calls.push(s);
+      return quoteStay(s, opts);
+    },
+    // the dashboard adapter's mealPlans (adapter/index.ts) with meal_plans_quote answered here
+    mealPlans: opts.noPlans ? undefined : async (s) => {
+      const agesKnown = s.children <= 0 || (Array.isArray(s.child_ages) && s.child_ages.length === s.children);
+      const args = { p_branch: s.branch, p_check_in: s.check_in, p_check_out: s.check_out, p_adults: Math.max(1, s.adults), p_children: agesKnown ? s.children : 0, p_children_ages: agesKnown && s.children > 0 ? s.child_ages : null };
+      planCalls.push(args);
+      return plansFromQuote(mealPlansQuote(args, opts), nightsOf(s.check_in, s.check_out).length);
+    },
+    book: async () => ({ kind: 'not_bookable', reason: 'test' }),
+  };
+}
+const FEES = { breakfast: { adult: 20, child_tiers: [{ price: 0, max_age: 6 }, { price: 10, max_age: 12 }] }, extra_bed_per_night: 50 };
+const U = (o = {}) => ({ kind: 'booking', sensitive: null, ack_only: false, intents: ['stay_booking'], topics: ['booking_new'], new_topic_hint: null, branch: null, check_in: null, check_out: null,
+  nights: null, dates_text: null, dates_calendar: null, room_type: null, breakfast: null, adults: null, children: null, child_ages: null, extra_beds: null, rooms_count: null,
+  guest_name: null, booking_ref: null, language: 'ar', complaint: false, confidence: { kind: 0.95, intents: 0.95 }, ...o });
+const Q = (o = {}) => U({ kind: 'hotel_question', intents: ['facility_question'], topics: [], ...o });
+function model(script) {
+  const q = [...script];
+  return async (c) => {
+    if (c.layer === 'understand' || c.layer === 'tag') return { ok: true, text: JSON.stringify(q.shift() ?? U()), input_tokens: 10, output_tokens: 5, latency_ms: 1 };
+    if (c.layer === 'compose') return { ok: true, text: JSON.stringify({ reply: 'تفضّل.', used_card_ids: [], unanswered: [] }), input_tokens: 10, output_tokens: 5, latency_ms: 1 };
+    return { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' };
+  };
+}
+const base = claimFor({ id: 'mp', unit: 'shafa-road', language: 'ar', messages: ['x'] });
+const CTX = { unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking'] }, channel: base.channel, licences: base.licences, topics: base.topics,
+  forbidden: base.forbidden, fees: FEES, today: '2026-12-07', settings: { ...base.settings, show_prices: true, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } } };
+const clock = Date.parse('2026-12-07T09:00:00Z');
+const deps = (a, m) => ({ model: m, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b), offers: async () => [], adapter: a, content: CONTENT,
+  longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}), now: () => clock });
+const item = (messages, context = {}) => ({ key: 'mp', unit_key: 'shafa-road', language: 'ar', messages, context, expect: { action: 'conversation', steps: [] } });
+const msgs = (f) => f?.messages ?? [];
+const cards = (f) => msgs(f).filter((m) => typeof m.payload?.room_card === 'string');
+const total = (m) => /الإجمالي: ([\d,.]+)/.exec(m?.body ?? '')?.[1]?.replace(/,/g, '');
+const bodies = (f) => msgs(f).map((m) => m.body ?? '').join('\n');
+const planMsg = (f) => msgs(f).find((m) => (m.payload?.buttons ?? []).some((b) => String(b.id).startsWith('hubm:')));
+const ids = (m) => (m?.payload?.buttons ?? []).map((b) => b.id);
+const states = (fs) => fs.map((x) => `${x?.state}/${x?.reason ?? ''}`).join(' ');
+const D27 = { arrival_text: '10/01/2027', departure_text: '12/01/2027', branch: 'shafa-road' };
+const D26 = { arrival_text: '20/12/2026', departure_text: '22/12/2026', branch: 'shafa-road' };
+const king = (f) => cards(f).find((x) => x.payload.room_card === 'king-room');
+/** the booking form's quote_stay arguments for the same stay (src/lib/booking-form.ts quoteParams): the plan's code
+ *  (room_only when none); the children only with meals; their ages only when a plan with meals needs them */
+const formArgs = (st, plan, ages) => {
+  const meals = plan !== 'room_only';
+  return { ...st, children: meals ? st.children : 0, child_ages: meals && st.children > 0 ? ages : null, breakfast: plan };
+};
+
+// ── A. a 2026 stay: breakfast the only plan → the approved breakfast flow exactly ──
+{
+  const a = adapter();
+  const run = await runItem(CTX, item(['من 20/12/2026 إلى 22/12/2026 شخصين']), deps(a, model([U({ ...D26, adults: 2, children: 0 })])));
+  const f = run.finishes.at(-1);
+  check(!run.outcome.error, `A no error (${run.outcome.error})`);
+  check(a.planCalls.length >= 1, 'A the plans were read for the stay (meal_plans_quote)');
+  check(!planMsg(f), `A no plan list for a breakfast-only stay (${bodies(f)})`);
+  const bm = msgs(f).find((m) => m.body?.includes('الأسعار أعلاه للإقامة بدون إفطار'));
+  check(!!bm && JSON.stringify(ids(bm)) === '["hubb:with","hubb:without"]', `A the approved breakfast message and its two buttons (${bm?.body})`);
+  check(a.calls.every((s) => s.breakfast === 'without'), 'A the room alone first');
+  check(total(king(f)) === '600', `A King 2 × 300 = 600 (${total(king(f))})`);
+  // «مع الإفطار» → 'with' (never a plan code) in the approved flow
+  const a2 = adapter();
+  const run2 = await runItem(CTX, item(['من 20/12/2026 إلى 22/12/2026 شخصين', 'مع الإفطار']), deps(a2, model([U({ ...D26, adults: 2, children: 0 }), U({ breakfast: 'with' })])));
+  const k2 = king(run2.finishes[1]);
+  check(a2.calls.some((s) => s.breakfast === 'with') && !a2.calls.some((s) => /_/.test(String(s.breakfast))), `A «مع الإفطار» typed → quote_stay with «with», exactly as before (${a2.calls.map((s) => s.breakfast).join(',')})`);
+  check(total(k2) === '680' && /مع الإفطار/.test(k2?.body ?? ''), `A King with breakfast 600 + 2 × 2 × 20 = 680 (${total(k2)})`);
+  check(bodies(run2.finishes[1]).includes('الأسعار أعلاه شاملة الإفطار'), 'A the approved «included» line');
+  // the adapter without mealPlans (an older engine path) → the approved flow too
+  const a3 = adapter({ noPlans: true });
+  const run3 = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين']), deps(a3, model([U({ ...D27, adults: 2, children: 0 })])));
+  check(!planMsg(run3.finishes.at(-1)) && bodies(run3.finishes.at(-1)).includes('الأسعار أعلاه للإقامة بدون إفطار'), 'A plans not readable → the approved breakfast flow');
+}
+
+// ── B. a 2027 stay: the room alone, then the plans with their price per night and «بدون وجبات» ──
+{
+  const a = adapter();
+  const run = await runItem(CTX, item(['أبغى أحجز من 10/01/2027 إلى 12/01/2027 شخصين']), deps(a, model([U({ ...D27, adults: 2, children: 0 })])));
+  const f = run.finishes.at(-1);
+  check(!run.outcome.error, `B no error (${run.outcome.error})`);
+  check(cards(f).length === 3 && a.calls.filter((s) => s.room_type).every((s) => s.breakfast === 'without'), 'B the room price without meals first (three cards, quote_stay «without»)');
+  check(cards(f).every((c) => /بدون وجبات/.test(c.body)), `B … each card says «بدون وجبات» (${cards(f)[0]?.body})`);
+  check(total(king(f)) === '600', `B King 600 (${total(king(f))})`);
+  const pm = planMsg(f);
+  check(!!pm && msgs(f).indexOf(pm) > msgs(f).indexOf(cards(f).at(-1)), 'B the plans come after the cards');
+  check(!!pm && pm.body.includes(['الأسعار أعلاه للإقامة بدون وجبات.', 'خطط الوجبات المتاحة لإقامتك، لليلة شاملة الضريبة:'].join(String.fromCharCode(10))), `B … with the meals lines (${pm?.body})`);
+  // the form's own figures per night for 2 adults: B&B 2 × 25, half 2 × 85, full 2 × 140, lunch 2 × 55, dinner 2 × 60
+  for (const [nm, amt] of [['شامل الإفطار', '50 ريالًا'], ['نصف إقامة', '170 ريالًا'], ['إقامة كاملة', '280 ريالًا'], ['الغداء فقط', '110 ريالات'], ['العشاء فقط', '120 ريالًا']]) {
+    check(!!pm && pm.body.includes(`• ${nm}: ${amt} لليلة`), `B the plan line «${nm}: ${amt} لليلة» (${pm?.body})`);
+  }
+  check(!!pm && !pm.body.includes('الغرفة فقط'), 'B «الغرفة فقط» is the «بدون وجبات» choice, never a plan line');
+  check(JSON.stringify(ids(pm)) === '["hubm:bed_and_breakfast","hubm:half_board","hubm:full_board","hubm:lunch_only","hubm:dinner_only","hubm:none"]', `B six choices, «بدون وجبات» last (${JSON.stringify(ids(pm))})`);
+  check(pm?.payload?.list_button === 'اختر الخطة', `B more than three → a WhatsApp list with «اختر الخطة» (${pm?.payload?.list_button})`);
+  check(!bodies(f).includes('سعر الإفطار في اليوم'), 'B no breakfast list beside the plans');
+  check(f?.state !== 'human', 'B no hand-off');
+}
+
+// ── C. a plan picked → the total with it, quote_stay asked with the plan's code ──
+{
+  const a = adapter();
+  const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', '[button:hubm:half_board]']), deps(a, model([U({ ...D27, adults: 2, children: 0 })])));
+  const f = run.finishes[1];
+  check(f?.decision?.transitions?.includes('T55'), `C the plan's button is routed by id (T55) (${f?.decision?.transitions})`);
+  const half = a.calls.filter((s) => s.breakfast === 'half_board');
+  check(half.length >= 1, `C quote_stay asked with «half_board» as the form sends it (${a.calls.map((s) => s.breakfast).join(',')})`);
+  const k = king(f);
+  check(total(k) === '940' && /نصف إقامة/.test(k?.body ?? ''), `C King with half board: 600 + 2 nights × 2 × (25 + 60) = 940, the card names the plan (${total(k)} ${k?.body})`);
+  const st = { branch: 'shafa-road', room_type: 'king-room', check_in: '2027-01-10', check_out: '2027-01-12', adults: 2, children: 0, extra_beds: 0 };
+  check(quoteStay(formArgs(st, 'half_board', null), {}).total === Number(total(k)), 'C = the form\'s total for the same stay and plan');
+  check(bodies(f).includes('الأسعار أعلاه تشمل خطة الوجبات: نصف إقامة.'), `C the line naming the plan (${bodies(f)})`);
+  check(!planMsg(f), 'C the plans are not offered again');
+}
+
+// ── D. full board with children of 4, 9 and 14: the ages asked once, then the total by the tiers ──
+{
+  const a = adapter();
+  const m = model([U({ ...D27, adults: 2, children: 3 }), U({ child_ages: [4, 9, 14] })]);
+  const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين و3 أطفال', '[button:hubm:full_board]', 'أعمارهم 4 و9 و14']), deps(a, m));
+  const f = run.finishes;
+  check(!run.outcome.error, `D no error (${run.outcome.error})`);
+  const pm = planMsg(f[0]);
+  check(!!pm && pm.body.includes('• إقامة كاملة: 280 ريالًا لليلة للبالغين، ووجبات الأطفال حسب العمر'), `D the ages unknown → the adults' add-on, as the form says it (${pm?.body})`);
+  check(a.planCalls[0]?.p_children === 0 && a.planCalls[0]?.p_children_ages === null, 'D meal_plans_quote asked as the form does without the ages (children 0)');
+  check(bodies(f[1]).includes('كم عمر كل طفل؟ نحتاج الأعمار لحساب سعر الوجبات للأطفال.'), `D full board picked → the ages asked once (${bodies(f[1])})`);
+  check(!a.calls.some((s) => s.breakfast === 'full_board' && s.child_ages === null), 'D never quoted with the plan before the ages');
+  const k = king(f[2]);
+  // 600 + 2 nights × [2 × 140 + (4: free) + (9: 50 % → 70) + (14: adult → 140)] = 600 + 2 × 490 = 1580
+  check(total(k) === '1580', `D King with full board: 600 + 2 × (280 + 0 + 70 + 140) = 1580 (${total(k)})`);
+  const st = { branch: 'shafa-road', room_type: 'king-room', check_in: '2027-01-10', check_out: '2027-01-12', adults: 2, children: 3, extra_beds: 0 };
+  check(quoteStay(formArgs(st, 'full_board', [4, 9, 14]), {}).total === Number(total(k)), 'D = the form\'s total for the same party, ages and plan');
+  const q = a.calls.find((s) => s.breakfast === 'full_board');
+  const fa = formArgs(st, 'full_board', [4, 9, 14]);
+  check(!!q && q.children === fa.children && JSON.stringify(q.child_ages) === JSON.stringify(fa.child_ages) && q.adults === fa.adults, `D the assistant's quote_stay arguments = the form's (${JSON.stringify(q)})`);
+  check(!bodies(f[2]).includes('كم عمر كل طفل'), 'D the ages are not asked again');
+}
+
+// ── E. a branch where plans are switched off: never offered; three choices → reply buttons ──
+{
+  const a = adapter({ off: ['full_board', 'lunch_only', 'half_board'] });
+  const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين']), deps(a, model([U({ ...D27, adults: 2, children: 0 })])));
+  const pm = planMsg(run.finishes.at(-1));
+  check(JSON.stringify(ids(pm)) === '["hubm:bed_and_breakfast","hubm:dinner_only","hubm:none"]', `E only the plans on at the branch (${JSON.stringify(ids(pm))})`);
+  check(!!pm && !pm.payload.list_button, 'E three choices → reply buttons, no list');
+  check(!!pm && !/نصف إقامة|إقامة كاملة|الغداء فقط/.test(pm.body), 'E a plan switched off is never named');
+  // a plan typed that the branch does not offer → the options again, never quoted with it
+  const a2 = adapter({ off: ['full_board'] });
+  const run2 = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', 'إقامة كاملة']), deps(a2, model([U({ ...D27, adults: 2, children: 0 })])));
+  check(!a2.calls.some((s) => s.breakfast === 'full_board'), 'E a plan switched off typed → never quoted');
+  check(ids(planMsg(run2.finishes[1])).includes('hubm:half_board'), `E … the options shown again (${bodies(run2.finishes[1])})`);
+}
+
+// ── F. a plan with a discount ──
+{
+  const a = adapter({ discount: { half_board: 10 } });
+  const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', '[button:hubm:half_board]']), deps(a, model([U({ ...D27, adults: 2, children: 0 })])));
+  const pm = planMsg(run.finishes[0]);
+  check(!!pm && pm.body.includes('• نصف إقامة: 153 ريالًا لليلة'), `F the discounted price per night (170 less 10 % = 153) (${pm?.body})`);
+  const k = king(run.finishes[1]);
+  check(total(k) === '906', `F King with half board less 10 %: 600 + 306 = 906 (${total(k)})`);
+  const st = { branch: 'shafa-road', room_type: 'king-room', check_in: '2027-01-10', check_out: '2027-01-12', adults: 2, children: 0, extra_beds: 0 };
+  check(quoteStay(formArgs(st, 'half_board', null), { discount: { half_board: 10 } }).total === 906, 'F = the form\'s total');
+}
+
+// ── G. a stay across 31 Dec: lunch and dinner unpriced on 31 Dec → breakfast only → the approved flow ──
+{
+  const a = adapter();
+  const run = await runItem(CTX, item(['من 31/12/2026 إلى 02/01/2027 شخصين', '[button:hubb:with]']), deps(a, model([U({ arrival_text: '31/12/2026', departure_text: '02/01/2027', branch: 'shafa-road', adults: 2, children: 0 }), U({ breakfast: 'with' })])));
+  const f = run.finishes;
+  check(!planMsg(f[0]) && bodies(f[0]).includes('الأسعار أعلاه للإقامة بدون إفطار'), `G only breakfast offered across 31 Dec → the approved breakfast flow (${bodies(f[0])})`);
+  const k = king(f[1]);
+  check(total(k) === '690', `G King with breakfast: 600 + 2 × 20 (31 Dec) + 2 × 25 (1 Jan) = 690 (${total(k)})`);
+  const st = { branch: 'shafa-road', room_type: 'king-room', check_in: '2026-12-31', check_out: '2027-01-02', adults: 2, children: 0, extra_beds: 0 };
+  check(quoteStay(formArgs(st, 'bed_and_breakfast', null), {}).total === 690, 'G = the form\'s total (bed_and_breakfast)');
+}
+
+// ── H. a plan typed; unclear → the options once, then the team ──
+{
+  for (const [text, code] of [['نصف إقامة', 'half_board'], ['full board', 'full_board'], ['مع الغداء', 'lunch_only'], ['فطور وعشاء', 'half_board'], ['بدون وجبات', 'none']]) {
+    const a = adapter();
+    const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', text]), deps(a, model([U({ ...D27, adults: 2, children: 0 })])));
+    const f = run.finishes[1];
+    check(f?.decision?.transitions?.includes('T55'), `H «${text}» → read as the plan's button (${f?.decision?.transitions})`);
+    if (code === 'none') check(!a.calls.some((s) => s.breakfast !== 'without'), 'H «بدون وجبات» → never quoted with meals');
+    else check(a.calls.some((s) => s.breakfast === code), `H «${text}» → quoted with ${code} (${a.calls.map((s) => s.breakfast).join(',')})`);
+  }
+  // a plan named inside a longer message (by the understanding's path)
+  const a = adapter();
+  const run = await runItem(CTX, item(['أبغى أحجز من 10/01/2027 إلى 12/01/2027 شخصين نصف إقامة لو سمحت']), deps(a, model([U({ ...D27, adults: 2, children: 0, breakfast: 'with' })])));
+  check(a.calls.some((s) => s.breakfast === 'half_board') && !planMsg(run.finishes.at(-1)), `H a plan named with the stay → quoted with it at once (${a.calls.map((s) => s.breakfast).join(',')})`);
+  // unclear: the options once, then the team
+  const a2 = adapter();
+  const run2 = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', 'مع وجبات', 'مع الإفطار والغداء']), deps(a2, model([U({ ...D27, adults: 2, children: 0 })])));
+  const f2 = run2.finishes;
+  check(ids(planMsg(f2[1])).length === 6 && bodies(f2[1]).startsWith('خطط الوجبات المتاحة لإقامتك'), `H unclear → the options shown again once (${bodies(f2[1])})`);
+  check(f2[2]?.state === 'human' && f2[2]?.reason === 'ask_repeat', `H unclear again → the team (ask_repeat) (${states(f2)})`);
+  // «نعم» to «هل تريد إضافة خطة وجبات؟» → the options
+  const a3 = adapter();
+  const run3 = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', 'نعم']), deps(a3, model([U({ ...D27, adults: 2, children: 0 })])));
+  check(ids(planMsg(run3.finishes[1])).length === 6, `H «نعم» → the options (${bodies(run3.finishes[1])})`);
+}
+
+// ── I. the guest declines meals ──
+{
+  const a = adapter();
+  const m = model([U({ ...D27, adults: 2, children: 0 }), U({ guest_name: 'سالم أحمد' })]);
+  const run = await runItem(CTX, item(['من 10/01/2027 إلى 12/01/2027 شخصين', '[tap:book:1]', '[button:hubm:none]', 'سالم أحمد']), deps(a, m));
+  const f = run.finishes;
+  check(!run.outcome.error, `I no error (${run.outcome.error})`);
+  check(!a.calls.some((s) => s.breakfast !== 'without'), 'I «بدون وجبات» → never quoted with a plan');
+  check(ids(planMsg(f[1])).includes('hubm:none') && f[2]?.state !== 'human' && !planMsg(f[2]), `I «احجز» → the plans asked; «بدون وجبات» → no hand-off, the plans not offered again (${states(f)})`);
+  const sum = msgs(f.at(-1)).find((x) => x.payload?.summary);
+  check(!!sum && sum.body.includes('الوجبات: بدون وجبات') && !sum.body.includes('الإفطار:'), `I the summary: «الوجبات: بدون وجبات» (${sum?.body ?? bodies(f.at(-1))})`);
+}
+
+// ── J. the booking carries the plan: the summary, the draft, the WhatsApp confirmation's {{6}} ──
+{
+  const a = adapter();
+  const m = model([U({ ...D27, adults: 2, children: 0, room_type: 'king-room', guest_name: 'سالم أحمد' })]);
+  const run = await runItem(CTX, item(['أبغى غرفة بسرير كينج من 10/01/2027 إلى 12/01/2027 شخصين باسم سالم أحمد', '[button:hubm:half_board]']), deps(a, m));
+  const f = run.finishes;
+  const sum = msgs(f.at(-1)).find((x) => x.payload?.summary);
+  check(!!sum && sum.body.includes('الوجبات: نصف إقامة') && /الإجمالي: 940/.test(sum.body), `J the summary names the plan with its total (${sum?.body ?? bodies(f.at(-1))})`);
+  const fl = [...f].reverse().find((x) => x?.draft?.fields)?.draft?.fields ?? {};
+  check(fl.breakfast === 'with' && fl.meal_plan === 'half_board' && mealEff(fl) === 'half_board', `J the draft: breakfast with + half_board (hub_book_draft passes it as meal_plan) (${JSON.stringify({ b: fl.breakfast, p: fl.meal_plan })})`);
+  // the WhatsApp confirmation: the existing {{6}} «room — plan» from the stored quote (no new template)
+  const p = waParams(CONTENT, 'booking_confirmed', { ref: 'AR-20991231-TEST', locale: 'ar', branch: 'shafa-road', room: 'king-room', roomName: { ar: 'غرفة بسرير كينج', en: 'King Room' },
+    check_in: '2027-01-10', check_out: '2027-01-12', name: 'سالم', phone: '+966500000000', quote: { total: 940, meal_plan: 'half_board', meal_plan_name_ar: 'نصف إقامة', meal_plan_name_en: 'Half board' } }, 'booking_confirmed_v2');
+  check(p[5] === 'غرفة بسرير كينج — نصف إقامة', `J the confirmation's room line names the plan («${p[5]}»)`);
+}
+
+// ── K. a lunch or dinner price outside a stay → reception; breakfast keeps its fact ──
+{
+  const a = adapter();
+  const run = await runItem(CTX, item(['كم سعر الغداء عندكم؟']), deps(a, model([Q()])));
+  const f = run.finishes.at(-1);
+  check(f?.state === 'human' && f?.reason === 'meal_price', `K a lunch price → reception (meal_price) (${f?.state}/${f?.reason})`);
+  check(bodies(f).includes('أسعار الغداء والعشاء يؤكدها لك فريق الاستقبال') && !/\d/.test(bodies(f)), `K … with the meals line, no price (${bodies(f)})`);
+  const run2 = await runItem(CTX, item(['how much is dinner for visitors?']), deps(adapter(), model([Q({ language: 'en' })])));
+  check(run2.finishes.at(-1)?.reason === 'meal_price', 'K a dinner price in English → reception');
+  check(!turnFlags(['أصل غدًا كم السعر؟']).meal_price && turnFlags(['بكم العشاء']).meal_price, 'K «غدًا» (tomorrow) is no lunch; «بكم العشاء» is');
+}
+
+// ── L. the pure helpers ──
+{
+  check(matchPlan('أصل غدًا', null) === null && matchPlan('مع الإفطار والغداء', null) === 'unclear' && matchPlan('بدون إفطار', null) === 'none', 'L matchPlan: tomorrow is no lunch; an unknown set is unclear; «بدون إفطار» = no meals');
+  check(matchPlan('نصف إقامة', ['bed_and_breakfast']) === 'unclear', 'L matchPlan: a plan not offered → unclear');
+  check(namedPlan('أبغى غرفة بس') === null && matchPlan('الغرفة فقط', null) === 'none', 'L «غرفة بس» elsewhere is no meal choice; «الغرفة فقط» as the answer is');
+  check(planButtonForText(['كم سعر نصف إقامة'], { kind: 'stay', fields: { _plans: [{ c: 'half_board' }] } }, 'quoted') === null, 'L a price question is no tap');
+  check(planButtonForText(['نصف إقامة'], { kind: 'stay', fields: {} }, 'quoted') === null, 'L no plans shown → no tap');
+  const ch = planChoices([{ c: 'bed_and_breakfast', ar: 'شامل الإفطار', en: 'Breakfast included' }], 'en');
+  check(JSON.stringify(ch) === '{"buttons":[{"id":"hubm:bed_and_breakfast","title":"Breakfast included"},{"id":"hubm:none","title":"No meals"}]}', `L planChoices in English (${JSON.stringify(ch)})`);
+  check(plansFromQuote({ ok: true, prices: false, plans: [] }, 2) === null && plansFromQuote(null, 2) === null, 'L prices hidden or no answer → null (the approved flow)');
+  const pl = plansFromQuote(mealPlansQuote({ p_check_in: '2026-12-20', p_check_out: '2026-12-22', p_adults: 2, p_children: 0, p_children_ages: null }, {}), 2);
+  check(legacy(pl) && offered(pl).length === 1, 'L a 2026 stay: breakfast only → legacy');
+}
+
+if (fails.length) {
+  console.error(`hub-meals-check: ${fails.length} of ${n} checks failed`);
+  for (const x of fails) console.error(`  ✗ ${x}`);
+  process.exit(1);
+}
+console.log(`hub-meals-check: ${n} checks passed`);

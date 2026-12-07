@@ -7,6 +7,7 @@
  * matcher (spec §2.5 rule 12). No I/O.
  */
 import { COPY, fill, type Lang } from './copy.ts';
+import { mealChosen, PLAN_CODE, planName, plansFlow } from './meals.ts';
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -93,12 +94,20 @@ export const agesComplete = (f: Record<string, unknown>): boolean => {
 };
 /** the price flow (Ahmed, 6 Dec 2026): the breakfast a quote is priced with — «with» only once the guest chose it AND every
  *  child's age is known (the ages price it); otherwise the room alone, the breakfast prices stated beside it */
-export const breakfastEff = (f: Record<string, unknown>): 'with' | 'without' => (f.breakfast === 'with' && agesComplete(f) ? 'with' : 'without');
+export const breakfastEff = (f: Record<string, unknown>): 'with' | 'without' => (mealEff(f) === 'without' ? 'without' : 'with');
+/** meal plans in the chat (Ahmed, 7 Dec 2026): what a quote is priced with — 'without' until a meal choice is made with
+ *  every child's age known; 'with' = breakfast in the approved flow of 6 Dec 2026 (no plan code); else the plan's code, sent
+ *  to quote_stay exactly as the booking form sends it (p_breakfast takes a plan code) */
+export const mealEff = (f: Record<string, unknown>): string =>
+  f.breakfast === 'with' && mealChosen(f) && agesComplete(f) ? (typeof f.meal_plan === 'string' && PLAN_CODE.test(f.meal_plan) ? f.meal_plan : 'with') : 'without';
+/** the meal words of a card: the plan's name (or «بدون وجبات») in the plans flow; the breakfast words otherwise */
+export const mealText = (f: Record<string, unknown>, L: Lang, eff = true): string =>
+  plansFlow(f) ? ((eff ? mealEff(f) === 'without' : f.breakfast !== 'with') ? String(COPY.meals_none_button[L]) : planName(f, L)) : breakfastText(eff ? breakfastEff(f) : f.breakfast, L);
 
 /** the fields a quote depends on (breakfast as it is priced — breakfastEff: not chosen and «بدون إفطار» quote the same) */
 export const QUOTE_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'breakfast', 'extra_beds', 'room_type'] as const;
 export const quoteKey = (f: Record<string, unknown>): string =>
-  JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? breakfastEff(f) : k === 'child_ages' && breakfastEff(f) === 'without' ? null : f[k] ?? null)));
+  JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? mealEff(f) : k === 'child_ages' && mealEff(f) === 'without' ? null : f[k] ?? null)));
 
 // ── the breakfast prices (Ahmed, 6 Dec 2026): ALWAYS the dashboard Settings (breakfast.adult, breakfast.child_tiers) as the
 // claim hands them over — never a typed amount; the same prices for hotel guests and for visitors (item 4) ──
@@ -237,7 +246,7 @@ export function cardBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt:
       continue;
     }
     out.push(fill(line, {
-      room_name: L === 'en' ? c.name_en : c.name_ar, breakfast_text: breakfastText(breakfastEff(f), L), nights_text: nightsText(nightsOf(f), L),
+      room_name: L === 'en' ? c.name_en : c.name_ar, breakfast_text: mealText(f, L), nights_text: nightsText(nightsOf(f), L),
       // H9 fix 3: the stay's dates on every card (weekday, Gregorian, Hijri — fmt.longDate)
       check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L),
       total, badge: badge(fmt.content, c, L, fmt.limits),
@@ -268,6 +277,11 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
   const pending = pendingBedLine(c, L, fmt);
   for (const raw of String(COPY.summary[L]).split('\n')) {
     const opt = /^\[(.*)\]$/.exec(raw);
+    // meal plans (7 Dec 2026): the plans flow names the plan on its own line («الوجبات: …»); the breakfast line otherwise
+    if (raw.includes('{breakfast_text}') && plansFlow(f)) {
+      out.push(fill(COPY.summary_meals_line[L], { meal_text: mealText(f, L, false) }));
+      continue;
+    }
     if (opt) {
       if (raw.includes('{extra_beds_text}') && c.extra_beds <= 0) continue;
       if (raw.includes('{discount}') && !discount) continue;

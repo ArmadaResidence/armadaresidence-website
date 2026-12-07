@@ -5845,3 +5845,44 @@ switch is the user's own branch's. One fault of the dashboard itself, fixed: «�
 grid, so with the 2027 rates a pair just saved was not yet suggested — the overrides now load with the grid
 (`Calendar.tsx`).
 
+
+## 2026-12-07 — Guest Hub: meal plans in the chat (Ahmed, 7 Dec 2026 — brief in chat)
+
+Decided (Ahmed's brief): the assistant quotes meals exactly as the website booking form does, on every channel where it
+quotes (WhatsApp, Instagram, Messenger, «المحاكي», the test lab).
+
+- The room price WITHOUT meals first (the 6 Dec price flow, unchanged); then the plans the form would show for the same
+  branch, dates and party, each with its price per night incl. VAT — from `public.meal_plans_quote`, called with the form's
+  own arguments (adults at least 1; the children and their ages only once every age is known, else the adults' add-on and
+  «ووجبات الأطفال حسب العمر»). Nothing hard-coded: names, prices and ages come from «الوجبات والخطط». A plan the form does
+  not show (switched off at the branch, or unpriced on a night — e.g. lunch and dinner across 31 Dec) is never offered.
+- When breakfast is the only plan (a 2026 stay, a stay across 31 Dec) or the plans cannot be read, the approved breakfast
+  flow of 6 Dec 2026 runs exactly as before (its buttons and lines). With no plan at all: «لا تتوفر خطط وجبات…».
+- Reply buttons up to three choices, a WhatsApp list above that («اختر الخطة»; a list also when a title is over 20
+  characters); «بدون وجبات» always among them. Ids `hubm:<code>` / `hubm:none` (routed by id, never by the model).
+- A plan picked with children → their ages asked once, then the total with the plan. A typed plan («نصف إقامة»، «مع
+  الغداء»، "full board", «نعم» to the offer) is matched in code (`meals.ts → matchPlan`); unclear → the options once, a
+  second time the team (`ask_repeat`). «غدا» (tomorrow) is never lunch.
+- A chat booking stores the plan like the form: `hub_book_draft` passes the draft's `meal_plan` to
+  `submit_booking_sourced` (migration `20261207300000_guest_hub_meal_plans` — no UPDATE / DELETE, no price or plan
+  change); the summary shows «الوجبات: {plan}»; the WhatsApp confirmation shows the plan next to the room in its existing
+  variable {{6}} (no new template). A plan switched off since the quote → not_bookable, nothing stored.
+- Visitors (not staying): breakfast keeps the 6 Dec rule (the same price as guests). Lunch and dinner prices are never
+  stated to a visitor — reception (reason `meal_price`, copy.md `meals_visitor`).
+- Not changed: meal prices and plans, WhatsApp templates, booking emails, the conversation-alert switch (OFF).
+
+The new guest lines are copy.md §4.11, **awaiting approval** (the session's wording, the guest in the singular).
+
+Built: `supabase/functions/_shared/hub/meals.ts` (pure: plansFromQuote, the choices, the lines, the typed match),
+`booking.ts` (mealEff — the quote's p_breakfast is the plan's code —, mealText, the summary's meals line),
+`adapter/index.ts` (`mealPlans`), `machine.ts` (the plan taps, the ages, the visitor's lunch / dinner price),
+`context.ts` (the `meal_price` flag), `engine.ts` (the plan mode legacy | plans | none per party, the offer, the ask, the
+summary gate, the lite path); engine mark e32.
+
+Accuracy (the assistant's total = the form's): `node scripts/hub-meals-accuracy.mjs --production` — read-only, the public
+RPCs only, the real adapter and booking code against the form's arguments — 34 / 34 equal on both branches (a 2026 stay, a
+2027 stay with all six plans, across 31 Dec, full board with children 4 / 9 / 14, a guest who declines meals; the offered
+plans the same). A plan switched off and a plan discount do not exist on production, so they are proved in SQL
+(`supabase/tests/guest_hub_meal_plans.sql`, CI on a local database: A1–A7 the totals and the offered sets incl. the 10 %
+discount and lunch-only off; B1–B5 the stored plan, meals and total, declining → room_only, the 6 Dec flow →
+bed_and_breakfast, a switched-off plan refused) and offline (`scripts/hub-meals-check.mjs`, FAST_CHECKS, 85 checks).

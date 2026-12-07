@@ -9,6 +9,7 @@
  * (staff only, spec §2.5).
  */
 import { BOOKING_LIMIT_WINDOW_SECONDS, BOOKING_PHONE_LIMIT } from '../../../booking-request/limits.ts';
+import { plansFromQuote, type PlanOption } from '../meals.ts';
 
 export interface RoomType {
   branch: string;
@@ -32,8 +33,18 @@ export interface Stay {
   children: number;
   child_ages: number[] | null;
   extra_beds: number;
-  breakfast: 'with' | 'without';
+  /** 'with' / 'without' (the breakfast choice of 6 Dec 2026) or a meal plan's code (7 Dec 2026) — quote_stay's p_breakfast */
+  breakfast: string;
   promo_code?: string | null;
+}
+/** the party a meal-plan list is priced for — as the booking form sends it to meal_plans_quote */
+export interface PlanStay {
+  branch: string;
+  check_in: string;
+  check_out: string;
+  adults: number;
+  children: number;
+  child_ages: number[] | null;
 }
 export interface QuoteLine {
   date: string;
@@ -69,6 +80,9 @@ export interface InventoryAdapter {
   /** 6 Dec 2026 (meal plans): the breakfast prices in effect on a day at a branch, in the shape of site_fees' breakfast
    *  ({adult, child_tiers [{max_age, price}]}) — from public.meal_plans_quote; null when it cannot be read or prices are hidden */
   breakfastOn?(branch: string, day: string): Promise<{ adult: number; child_tiers: { max_age: number; price: number }[] } | null>;
+  /** meal plans in the chat (Ahmed, 7 Dec 2026): the plans the booking form offers for this branch, stay and party —
+   *  public.meal_plans_quote, the form's own source; null when it cannot be read or the branch shows no prices */
+  mealPlans?(stay: PlanStay): Promise<PlanOption[] | null>;
   book(draft: { id: string; version: number; ref: string }): Promise<AdapterResult>;
   /** 6 Dec 2026: the nearest arrival dates (same nights, at most 3) with a room of that type open and priced —
    *  public.hub_alt_dates_for; [] when none or the read fails */
@@ -130,6 +144,19 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
         if (!r?.ok || !r.prices || !plan?.ok || !Number.isFinite(adult) || adult <= 0) return null;
         const tiers = (Array.isArray(r.child_tiers) ? r.child_tiers : []).map((t: Json) => ({ max_age: Number(t?.max_age), price: Math.round(adult * Number(t?.pct) / 100 * 100) / 100 }));
         return { adult, child_tiers: tiers.filter((t: { max_age: number; price: number }) => Number.isInteger(t.max_age) && Number.isFinite(t.price)) };
+      } catch {
+        return null;
+      }
+    },
+    async mealPlans(s) {
+      try {
+        // the form's arguments (src/lib/booking-form.ts runPlans): adults at least 1; the children with their ages only once
+        // every age is known, else none (the adults' add-on)
+        const agesKnown = s.children <= 0 || (Array.isArray(s.child_ages) && s.child_ages.length === s.children);
+        const r = await rpc('meal_plans_quote', { p_branch: s.branch, p_check_in: s.check_in, p_check_out: s.check_out, p_adults: Math.max(1, s.adults),
+          p_children: agesKnown ? Math.max(0, s.children) : 0, p_children_ages: agesKnown && s.children > 0 ? s.child_ages : null });
+        const n = Math.round((Date.parse(`${s.check_out}T00:00:00Z`) - Date.parse(`${s.check_in}T00:00:00Z`)) / 86_400_000);
+        return plansFromQuote(r, n);
       } catch {
         return null;
       }

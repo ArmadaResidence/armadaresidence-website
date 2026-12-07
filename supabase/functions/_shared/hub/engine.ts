@@ -22,8 +22,9 @@ import type { AdapterResult, InventoryAdapter, Stay } from './adapter/index.ts';
 import {
   bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
-  typedSummaryButton, type DraftQuote, type Fmt, type QuoteCard,
+  typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
 } from './booking.ts';
+import { brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, roomWords, sentLines, turnFlags } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
@@ -334,7 +335,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && !x.startsWith('hubb:')) ??
     (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null) ??
     // 1 Dec 2026: «أصل الآن» / «مساء اليوم» typed while the after-midnight question waits
-    (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null);
+    (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null) ??
+    // 7 Dec 2026 (Ahmed): a meal plan typed while the plans are shown («نصف إقامة»، «مع الغداء»، "full board", «بدون وجبات»)
+    // is the plan's own button; a plan named unclearly shows the options again once (hubm:ask)
+    planButtonForText(texts, claim.draft, String(conv.state));
   // H8: a booking button (a room card's «احجز», «غرف أخرى», the summary's three) by its id — or a summary button's title
   // typed while the summary waits for it
   const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0]) : null;
@@ -483,6 +487,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const ph = phoneFromText(texts.join(' '));
     if (ph) u = { ...u, phone: ph } as Understanding;
   }
+  // 7 Dec 2026: a meal plan inside a longer message — by its name, or by the meals named when the understanding read a meal
+  // choice — rides on the understanding (breakfast 'with' + the plan's code; «بدون وجبات» = 'without'); a plan not offered for
+  // the stay is dropped when the stay is quoted (syncPlans) and the options are shown
+  if (u && texts.length && !buttonId && !tapped) {
+    const words = texts.join(' ');
+    const codes = claim.draft?.kind === 'stay' && Array.isArray(claim.draft.fields?._plans) ? (claim.draft.fields._plans as Json[]).map((x) => String(x?.c)) : null;
+    const hit = namedPlan(words) ?? (u.breakfast ? matchPlan(words, codes) : null);
+    if (hit === 'none') u = { ...u, breakfast: 'without' };
+    else if (hit && hit !== 'unclear') u = { ...u, breakfast: 'with', meal_plan: hit } as Understanding;
+  }
   const draft: Draft | null = claim.draft ? { id: claim.draft.id, kind: claim.draft.kind, version: claim.draft.version, fields: claim.draft.fields ?? {}, quote: claim.draft.quote } : null;
   const ev: Event = tapped
     ? { type: 'tap', button: tapped.button, draft_id: tapped.draft_id, version: tapped.version, ...(tapped.room ? { room: tapped.room } : {}), ...(tapped.page !== undefined ? { page: tapped.page } : {}) }
@@ -543,6 +557,53 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     }
     return breakfastFees(claim.fees);
   };
+  /** meal plans in the chat (Ahmed, 7 Dec 2026): the plans the booking form offers for this stay — meal_plans_quote for the
+   *  branch, the dates and the party (the children with their ages once all are known) — read once per stay and party;
+   *  null when it cannot be read: the approved breakfast flow */
+  const plansMemo = new Map<string, Promise<PlanOption[] | null>>();
+  const stayPlans = (f: Record<string, unknown>): Promise<PlanOption[] | null> => {
+    const branch = String(f.branch ?? unit.branch ?? '');
+    const ci = typeof f.check_in === 'string' ? f.check_in : '';
+    const co = typeof f.check_out === 'string' ? f.check_out : '';
+    if (!deps.adapter.mealPlans || !/^\d{4}-\d{2}-\d{2}$/.test(ci) || !/^\d{4}-\d{2}-\d{2}$/.test(co) || !(branch === 'airport-road' || branch === 'shafa-road')) return Promise.resolve(null);
+    const kids = Math.max(0, Number(f.children ?? 0));
+    const ages = kids > 0 && agesComplete(f) && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null;
+    const key = JSON.stringify([branch, ci, co, Number(f.adults ?? 1), kids, ages]);
+    if (!plansMemo.has(key)) {
+      plansMemo.set(key, deps.adapter.mealPlans({ branch, check_in: ci, check_out: co, adults: Math.max(1, Number(f.adults ?? 1)), children: kids, child_ages: ages }).catch(() => null));
+    }
+    return plansMemo.get(key)!;
+  };
+  /** the plans flow's mode for a stay: 'legacy' (the plans cannot be read, or only breakfast is offered — the approved flow
+   *  of 6 Dec 2026 exactly), 'plans', or 'none' (no plan at all: the stay without meals) */
+  const planMode = (pl: PlanOption[] | null): 'legacy' | 'plans' | 'none' => (!pl || legacy(pl) ? 'legacy' : offered(pl).length ? 'plans' : 'none');
+  /** the draft's meal fields for the stay as it is now: the plans shown (_plans), a plan no longer offered dropped (the
+   *  options are shown again), «بدون وجبات» when no plan exists; breakfast in the approved flow stays 'with' (no code) */
+  const syncPlans = async (f: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const pl = await stayPlans(f);
+    const mode = planMode(pl);
+    const next: Record<string, unknown> = { ...f, _plans: mode === 'plans' ? brief(pl!) : null };
+    if (mode === 'none') return { ...next, breakfast: 'without', meal_plan: null };
+    if (f.breakfast === 'with' && typeof f.meal_plan === 'string') {
+      // the approved flow knows breakfast only: «شامل الإفطار» stays 'with' (no code); any other plan is asked again
+      if (mode === 'legacy') {
+        next.meal_plan = null;
+        if (f.meal_plan !== 'bed_and_breakfast') next.breakfast = null;
+      } else if (!offered(pl).some((x) => x.code === f.meal_plan)) {
+        next.breakfast = null;
+        next.meal_plan = null;
+      }
+    }
+    return next;
+  };
+  const samePlanFields = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    ['_plans', 'breakfast', 'meal_plan'].every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+  /** the plans message's body and choices (meals_offer after the cards, meals_ask once a room is picked) */
+  const plansMessage = (key: 'meals_offer' | 'meals_ask', pl: PlanOption[], f: Record<string, unknown>) => {
+    const kids = Number(f.children ?? 0);
+    const body = fixed(key, L, { plans_list: planLines(pl, L, deps.sarText, kids > 0 && !agesComplete(f)) });
+    return { body, payload: planChoices(pl, L) };
+  };
   // H9 fix 3: every stay date the guest reads (the summary, the cards, a question) shows the weekday, the Gregorian date and
   // the Umm al-Qura date: «الخميس 19 نوفمبر 2026 (9 جمادى الآخرة 1448)»
   const stayDate = (iso: string, LL: Lang) => stayDateText(deps.longDate, iso, LL);
@@ -573,8 +634,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         const beds = 0;
         const pending = Math.min(r.extra_beds_max, asked);
         const stay: Stay = { branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults, children: Number(f.children ?? 0),
-          // the price flow (Ahmed, 6 Dec 2026): breakfast only once chosen with every child's age known; else the room alone
-          child_ages: breakfastEff(f) === 'with' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: breakfastEff(f) };
+          // the price flow (Ahmed, 6 Dec 2026): breakfast only once chosen with every child's age known; else the room alone.
+          // 7 Dec 2026: the meal plan's code as the booking form sends it (mealEff — 'with' in the approved breakfast flow)
+          child_ages: mealEff(f) !== 'without' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: mealEff(f) };
         let q = await deps.adapter.quote(stay).catch((): AdapterResult => ({ kind: 'error', error: 'quote' }));
         let code: string | null = null;
         for (const c of memberCodes) {
@@ -1024,6 +1086,32 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // the price flow (Ahmed, 6 Dec 2026): breakfast and the children's ages are asked by code, with the breakfast prices
           // from the dashboard Settings — breakfast with its two buttons (never a model-written question asked again)
           if (a.slots.length === 1 && (a.slots[0] === 'breakfast' || a.slots[0] === 'child_ages')) {
+            // 7 Dec 2026 (meal plans): when the form offers more than breakfast for this stay, the plans with their price per
+            // night and «بدون وجبات» (buttons up to three, a list above); the children's ages for the plan's meals; no plan at
+            // all → the stay without meals. Breakfast alone offered → the approved flow below, exactly
+            {
+              const f0 = fieldsOf(dec);
+              const synced = await syncPlans(f0);
+              const pl = await stayPlans(f0);
+              const mode = planMode(pl);
+              if (mode !== 'legacy' && !samePlanFields(synced, f0)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f0), ...synced } };
+              if (mode === 'none' && a.slots[0] === 'breakfast') {
+                push(fixed('meals_none', L));
+                lastAction = 'لا تتوفر خطط وجبات';
+                break;
+              }
+              if (mode === 'plans' && a.slots[0] === 'breakfast') {
+                const m = plansMessage('meals_ask', pl!, synced);
+                push(m.body, { kind: 'interactive', payload: m.payload });
+                lastAction = 'سؤال عن خطة الوجبات';
+                break;
+              }
+              if (a.slots[0] === 'child_ages' && plansFlow(synced)) {
+                push(fixed('meals_ages', L));
+                lastAction = 'سؤال عن أعمار الأطفال';
+                break;
+              }
+            }
             const bf = await stayBreakfast(fieldsOf(dec));
             const isBf = a.slots[0] === 'breakfast';
             const body = bf ? breakfastLine(isBf ? 'bf_ask' : 'bf_ages', bf, L, deps.sarText) : fixed(isBf ? 'ask_breakfast' : 'ask_child_ages', L);
@@ -1087,7 +1175,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 }
               }
             }
-            const cards = await quoteCards(f, a.exclude ?? []);
+            // 7 Dec 2026 (meal plans): the plans of this stay first — a plan no longer offered dropped, the plans shown kept
+            {
+              const synced = await syncPlans(f);
+              if (!samePlanFields(synced, f)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f), ...synced } };
+            }
+            const cards = await quoteCards(fieldsOf(dec), a.exclude ?? []);
             if (!cards.length) {
               // H10: no single type takes this many ADULTS (its beds and its one extra bed) — more than one unit is a request
               // reception arranges (the 2–4 rooms hand-off of copy.md §5); children are never counted
@@ -1110,7 +1203,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             }
             // 6 Dec 2026: the type the guest named has no room for these dates — said so, then the types that do (copy.md §4.10)
             if (quoteMiss.named && AVAIL_MISS.includes(quoteMiss.named.reason)) push(fixed('no_avail_named', L, { room_name: quoteMiss.named.room }));
-            draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards, chosen: null };
+            draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(fieldsOf(dec)), cards, chosen: null };
             quoteChanged = true;
             lastAction = 'أُرسلت بطاقات الغرف';
             break;
@@ -1133,7 +1226,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             break;
           }
           // the price flow (6 Dec 2026): the room prices without breakfast, then the breakfast prices in the same message
-          const bfl = await stayBreakfast(f);
+          // 7 Dec 2026: the meal plans the form offers for the stay (chosen on the website), else the approved breakfast line
+          const plL = await stayPlans(f);
+          const bfl = planMode(plL) === 'legacy' ? await stayBreakfast(f) : null;
+          if (planMode(plL) === 'plans') lines.push(fixed('meals_lite', L, { plans_list: planLines(plL!, L, deps.sarText, Number(f.children ?? 0) > 0 && !agesComplete(f)) }));
           if (bfl) lines.push(breakfastLine('bf_offer', bfl, L, deps.sarText));
           push(`${fixed('booking_quote_head', L, { check_in: deps.longDate(String(f.check_in), L), check_out: deps.longDate(String(f.check_out), L), nights_text: nightsText(nightsBetweenIso(String(f.check_in), String(f.check_out)), L) })}\n${lines.join('\n')}`, { payload: { quote: true } });
           const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
@@ -1215,15 +1311,37 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               room: room ? `${L === 'en' ? ', ' : '، '}${L === 'en' ? room.name_en : room.name_ar}` : '',
             }));
           }
+          // 7 Dec 2026 (meal plans): the form offers more than breakfast for this stay → the plans after the room-only cards
+          // (each with its price per night, «بدون وجبات»); a plan chosen and priced → the line naming it; no plan at all → the
+          // stay without meals; breakfast alone offered → the approved breakfast lines below, exactly
+          const pl = await stayPlans(f);
+          const mode = planMode(pl);
+          let planPayload: Record<string, unknown> | null = null;
+          if (mode !== 'legacy') {
+            const synced = await syncPlans(f);
+            if (!samePlanFields(synced, f)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f), ...synced } };
+            if (mode === 'none' && f.breakfast !== 'without') lines.push(fixed('meals_none', L));
+            else if (mode === 'plans' && mealEff(synced) !== 'without') lines.push(fixed('meals_included', L, { plan: planName(synced, L) }));
+            else if (mode === 'plans' && !mealChosen(synced)) {
+              const m = plansMessage('meals_offer', pl!, synced);
+              lines.push(m.body);
+              planPayload = m.payload;
+            }
+          }
           const chosen = f.breakfast === 'with' || f.breakfast === 'without';
-          if (bf && breakfastEff(f) === 'with') lines.push(breakfastLine('bf_included', bf, L, deps.sarText));
-          else if (bf && !chosen) lines.push(breakfastLine('bf_offer', bf, L, deps.sarText));
+          if (mode === 'legacy' && bf && breakfastEff(f) === 'with') lines.push(breakfastLine('bf_included', bf, L, deps.sarText));
+          else if (mode === 'legacy' && bf && !chosen) lines.push(breakfastLine('bf_offer', bf, L, deps.sarText));
           if (typed) {
             const base = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
             lines.push(fixed('typed_link', L, { url: prefilledUrl(base, f) }));
-            dec.draft_patch = { kind: 'stay', fields: { ...f, _typed_shown: true } };
+            dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f), _typed_shown: true } };
           }
           if (!lines.length) break;
+          if (mode !== 'legacy') {
+            push(lines.join('\n'), planPayload ? { kind: 'interactive', payload: planPayload } : {});
+            lastAction = planPayload ? 'أُرسلت خطط الوجبات' : 'أُرسل سطر الوجبات';
+            break;
+          }
           push(lines.join('\n'), bf && !chosen ? { kind: 'interactive', payload: { buttons: breakfastButtons(L) } } : {});
           lastAction = 'أُرسلت أسعار الإفطار';
           break;
@@ -1231,6 +1349,21 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         case 'send_summary': {
           // H8: the summary (copy.md §4.1) from a FRESH quote of the chosen room, with «تأكيد الحجز» / «تعديل» / «ليس الآن»
           if (noCardsLink) break;
+          // 7 Dec 2026 (meal plans): the plans of this stay first — a summary only once the meal choice is made (a plan no
+          // longer offered, or «مع وجبات» without the plan, shows the options instead)
+          {
+            const f0 = fieldsOf(dec);
+            const synced = await syncPlans(f0);
+            if (!samePlanFields(synced, f0)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f0), ...synced } };
+            const pl = await stayPlans(f0);
+            if (planMode(pl) === 'plans' && !mealChosen(synced)) {
+              const m = plansMessage('meals_ask', pl!, synced);
+              push(m.body, { kind: 'interactive', payload: m.payload });
+              overrideNext = 'collecting';
+              lastAction = 'سؤال عن خطة الوجبات';
+              break;
+            }
+          }
           const f = fieldsOf(dec);
           const room = String(f.room_type ?? '');
           const fresh = (await quoteCards({ ...f, room_type: room }, [])).find((c) => c.room === room) ?? null;

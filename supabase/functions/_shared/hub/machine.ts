@@ -18,6 +18,7 @@ import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
 import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, type DraftQuote, type TapButton } from './booking.ts';
 import { addDaysIso } from './dates.ts';
+import { mealChosen, parsePlanTap } from './meals.ts';
 
 export type State = 'none' | 'new' | 'inquiry' | 'collecting' | 'quoted' | 'awaiting_confirmation' | 'booked' | 'awaiting_payment' | 'human' | 'closed';
 export const ASSISTANT_STATES: State[] = ['new', 'inquiry', 'collecting', 'quoted', 'awaiting_confirmation', 'booked'];
@@ -153,6 +154,8 @@ export interface TurnFlags {
   price_objection?: boolean;
   /** the message holds a question (a question mark, or a question word) */
   question?: boolean;
+  /** 7 Dec 2026 (Ahmed): a lunch or dinner price asked (context.ts) — outside a stay's meal plans, reception's */
+  meal_price?: boolean;
 }
 /** H10: a booking the guest's phone holds, with what the claim knows of it (the context of every reply) */
 export interface GuestBooking {
@@ -351,6 +354,10 @@ function mergeFields(f: Record<string, unknown>, u: Understanding, unitBranch: s
                    'organisation', 'layout', 'coffee_break'] as const) {
     if (u[k] !== null && u[k] !== undefined) out[k] = u[k];
   }
+  // 7 Dec 2026: a meal plan typed (engine.ts matchPlan sets it beside breakfast 'with'); «بدون» clears it
+  const mp = (u as unknown as { meal_plan?: string | null }).meal_plan;
+  if (typeof mp === 'string' && /^[a-z][a-z_]{2,29}$/.test(mp)) out.meal_plan = mp;
+  if (u.breakfast === 'without') out.meal_plan = null;
   // 30 Nov 2026: an arrival read from relative words waits for its departure, then the whole stay is confirmed (copy.md §2.1)
   if (u.dates_rel) out._dates_rel = true;
   else if (u.check_in && u.check_out) out._dates_rel = null;
@@ -638,6 +645,25 @@ function decideCore(input: DecideInput): Decision {
       t.push('T53');
       return stayIntent(input, state, t, out, null, { fields: { ...base, breakfast: ev.button_id === 'hubb:with' ? 'with' : 'without' } });
     }
+    // meal plans in the chat (Ahmed, 7 Dec 2026): a plan picked (hubm:<code>), «بدون وجبات» (hubm:none) — or the same typed
+    // (engine.ts matchPlan) — set by code, then the stay continues as after the breakfast choice (the ages once, the total,
+    // the name, the summary); a plan typed unclearly (hubm:ask) shows the options again ONCE, then the team
+    const planTap = parsePlanTap(ev.button_id);
+    if (planTap && input.draft?.kind === 'stay' && state !== 'booked') {
+      const base = input.draft.fields;
+      if (planTap === 'ask') {
+        if (base._plans_reasked) {
+          t.push('T21');
+          return out({ next: 'human', actions: [handoff('ask_repeat', 'handoff', { intent: 'stay_booking', slots: publicSlots(base), stopped: state })], reason: 'ask_repeat', failed: 'reset' });
+        }
+        t.push('T55');
+        return out({ next: state, actions: [{ type: 'ask', slots: ['breakfast'] }], draft_patch: { kind: 'stay', fields: { ...base, _plans_reasked: true } }, failed: 'reset' });
+      }
+      t.push('T55');
+      return stayIntent(input, state, t, out, null, { fields: planTap === 'none'
+        ? { ...base, breakfast: 'without', meal_plan: null, _last_ask: null }
+        : { ...base, breakfast: 'with', meal_plan: planTap, _last_ask: null } });
+    }
     // H9 fix 3: the dates confirm question (copy.md §2.1) — «نعم» takes the dates shown, «تواريخ أخرى» asks again
     const pend = pendingDates(input.draft);
     if (ev.button_id === 'hubd:yes' && pend) {
@@ -720,6 +746,11 @@ function decideCore(input: DecideInput): Decision {
   // H11c (Ahmed, 24 Nov 2026 — replaces the H11b Shafa Road rule: reception is 0 from the room phone at both branches):
   // an extension of a department no card gives (room service, housekeeping, maintenance…) goes to the team, never invented
   if (ev.flags?.other_extension) return H('room_phone', 'handoff', 'question');
+  // 7 Dec 2026 (Ahmed): a lunch or dinner price asked outside a stay's meal plans (a visitor, or a question with no stay) is
+  // reception's — never a price stated; breakfast keeps the Settings' fact for guests and visitors alike (6 Dec 2026)
+  // (a room asked with it, or the stay's dates or guests, keeps the booking conversation — the plans of that stay answer it)
+  if (ev.flags?.meal_price && !ev.flags.room_price && !(input.draft?.kind === 'stay' && ['collecting', 'quoted', 'awaiting_confirmation'].includes(state))
+      && !u.check_in && !u.dates_read?.check_in && !u.adults && !u.room_type) return H('meal_price', 'meals_visitor', 'price_question');
   if (has('compensation_request')) return H('compensation', 'handoff', 'compensation_request', 'high');
   // H10 (Ahmed, 18 Nov 2026): a payment question — method, bank transfer, account details, refunds, deposits, payment
   // confirmation — goes to the team at once with the hand-off notice; no payment policy is ever stated without a card
@@ -1101,12 +1132,13 @@ export function bookingMissing(f: Record<string, unknown>, unitKind: 'branch' | 
 /** what the summary still needs once a room is picked (6 Dec 2026): the breakfast choice, the children's ages with breakfast,
  *  then the guest's name (and the mobile number on Instagram / Messenger) */
 export function preSummary(f: Record<string, unknown>, ctx: { needs_phone?: boolean }): 'breakfast' | 'child_ages' | 'guest_name' | 'phone' | null {
-  if (f.breakfast !== 'with' && f.breakfast !== 'without') return 'breakfast';
+  // 7 Dec 2026: in the plans flow «مع وجبات» without the plan is not yet a choice (meals.ts mealChosen)
+  if (!mealChosen(f)) return 'breakfast';
   if (agesNeeded(f)) return 'child_ages';
   return contactMissing(f, ctx);
 }
 /** breakfast chosen with children whose ages are not all known */
-export const agesNeeded = (f: Record<string, unknown>): boolean => f.breakfast === 'with' && Number(f.children ?? 0) > 0 && !agesComplete(f);
+export const agesNeeded = (f: Record<string, unknown>): boolean => f.breakfast === 'with' && mealChosen(f) && Number(f.children ?? 0) > 0 && !agesComplete(f);
 /** the stay's own details (6 Dec 2026): a question asked again with none of these changed is a repeated question */
 const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'room_type', 'guest_name', 'phone'];
 const sameDetails = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>

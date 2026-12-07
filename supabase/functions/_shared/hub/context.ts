@@ -15,6 +15,7 @@ import templates from '../../booking-request/whatsapp-templates.json' with { typ
 import { normalize } from './dates.ts';
 import type { GuestBooking, TurnFlags } from './machine.ts';
 import type { Lang } from './copy.ts';
+import { lunchDinnerPrice } from './meals.ts';
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -157,6 +158,8 @@ export function turnFlags(texts: string[]): TurnFlags {
     room_phone: ROOM_PHONE.test(t),
     other_extension: ROOM_PHONE.test(t) && OTHER_DEPT.test(t),
     price_objection: OBJECT_AR.test(t) || OBJECT_EN.test(raw),
+    // 7 Dec 2026 (Ahmed): a lunch or dinner price — reception's outside a stay's meal plans (machine.ts)
+    meal_price: lunchDinnerPrice(raw),
   };
 }
 
