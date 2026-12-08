@@ -6089,3 +6089,11 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   `20261208100000_guest_hub_social_card` changes only its Instagram and Facebook links (text and `live`, both languages;
   the WHERE names the card and its current wording); `knowledge-seed.json` carries the new wording with a dated correction
   (`hub-seed-check`). The Meta App Review docs (`docs/guest-hub/app-review/`) still name @armadar25, as submitted.
+- **hub-agent v70 (8 Dec 2026, Ahmed's OK in chat):** redeployed from `38e1f3c` (`scripts/fn-release.mjs`, bundle
+  `afd3e8e45298`) so the links a teaching may use (`learn.ts → confirmedLinks`, from `contact.json → social`) carry
+  @armada.residence and facebook.com/armadar25. Against v69 (`8d97bcf`) the only change was `content/contact.json`. The
+  deployed bundle, downloaded back: both new links, no `instagram.com/ArmadaR25`, no `profile.php`. Rollback:
+  `node scripts/fn-release.mjs --rollback 8d97bcf hub-agent`. No «تعلّم:» message was sent on production to test it.
+- **wa-automation held at v51 (`44287e6`):** a redeploy from main would also carry what landed since 44287e6 — the age-band
+  rules of `booking-request/rules.ts` and the `ui.json` labels and count words («بالغان»، «طفلان») of 7 Dec 2026, which
+  booking-request, booking-admin and hub-agent already run — so it waits for Ahmed's word.
