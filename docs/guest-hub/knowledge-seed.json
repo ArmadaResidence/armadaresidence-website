@@ -19,6 +19,15 @@
     "text_ar": "في كل وحدات فرع طريق المطار: واي فاي، وتلفاز 65 بوصة، وخزنة، وتكييف، وغلاية، وثلاجة، وكواية. لا توجد غسالات في الغرف، وفي الفرع مغسلة مركزية.",
     "text_en": "Every unit at the Airport Road branch has Wi-Fi, a 65-inch TV, a safe, air conditioning, a kettle, a fridge and an iron. There are no washing machines in the rooms; the branch has a central laundry."
    }
+  },
+  "k-social": {
+   "date": "2026-12-08",
+   "by": "Ahmed",
+   "why": "Instagram moved from @armadar25 to @armada.residence, and Facebook is linked by its username (the same Page); the production card was corrected by migration 20261208100000_guest_hub_social_card. The H4 migration seeded the earlier wording below and is never edited.",
+   "seeded": {
+    "text_ar": "حسابات أرمادا ريزيدنس: إنستجرام https://www.instagram.com/ArmadaR25 — تيك توك https://www.tiktok.com/@armadar25 — سناب شات https://www.snapchat.com/@armadar25 — فيسبوك https://www.facebook.com/profile.php?id=61586163807495 — إكس https://x.com/ArmadaR25 — يوتيوب https://www.youtube.com/@ArmadR25",
+    "text_en": "Armada Residence accounts: Instagram https://www.instagram.com/ArmadaR25 — TikTok https://www.tiktok.com/@armadar25 — Snapchat https://www.snapchat.com/@armadar25 — Facebook https://www.facebook.com/profile.php?id=61586163807495 — X https://x.com/ArmadaR25 — YouTube https://www.youtube.com/@ArmadR25"
+   }
   }
  },
  "cards": [
@@ -490,8 +499,8 @@
    ],
    "title_ar": "حسابات التواصل الاجتماعي",
    "title_en": "Social accounts",
-   "text_ar": "حسابات أرمادا ريزيدنس: إنستجرام https://www.instagram.com/ArmadaR25 — تيك توك https://www.tiktok.com/@armadar25 — سناب شات https://www.snapchat.com/@armadar25 — فيسبوك https://www.facebook.com/profile.php?id=61586163807495 — إكس https://x.com/ArmadaR25 — يوتيوب https://www.youtube.com/@ArmadR25",
-   "text_en": "Armada Residence accounts: Instagram https://www.instagram.com/ArmadaR25 — TikTok https://www.tiktok.com/@armadar25 — Snapchat https://www.snapchat.com/@armadar25 — Facebook https://www.facebook.com/profile.php?id=61586163807495 — X https://x.com/ArmadaR25 — YouTube https://www.youtube.com/@ArmadR25",
+   "text_ar": "حسابات أرمادا ريزيدنس: إنستجرام https://www.instagram.com/armada.residence/ — تيك توك https://www.tiktok.com/@armadar25 — سناب شات https://www.snapchat.com/@armadar25 — فيسبوك https://www.facebook.com/armadar25 — إكس https://x.com/ArmadaR25 — يوتيوب https://www.youtube.com/@ArmadR25",
+   "text_en": "Armada Residence accounts: Instagram https://www.instagram.com/armada.residence/ — TikTok https://www.tiktok.com/@armadar25 — Snapchat https://www.snapchat.com/@armadar25 — Facebook https://www.facebook.com/armadar25 — X https://x.com/ArmadaR25 — YouTube https://www.youtube.com/@ArmadR25",
    "source": "contact.json",
    "source_date": "2026-10-08",
    "expires_on": null

@@ -6085,5 +6085,7 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
 - **Facebook:** `https://www.facebook.com/armadar25` opens the same Page «Armada Residence | Taif» (profile id
   61586163807495, read 8 Dec 2026), so `social.facebook` uses the username instead of `profile.php?id=…`.
 - TikTok, Snapchat and X stay @armadar25 / ArmadaR25, YouTube @ArmadR25.
-- Left as they are: the Guest Hub knowledge card of the accounts (the applied migration and `knowledge-seed.json`, which
-  `hub-seed-check` compares) and the Meta App Review docs (`docs/guest-hub/app-review/`), which still name @armadar25.
+- The Guest Hub card of the accounts (`k-social`) follows (Ahmed, 8 Dec 2026 in chat: «أيوه حدّثها»): migration
+  `20261208100000_guest_hub_social_card` changes only its Instagram and Facebook links (text and `live`, both languages;
+  the WHERE names the card and its current wording); `knowledge-seed.json` carries the new wording with a dated correction
+  (`hub-seed-check`). The Meta App Review docs (`docs/guest-hub/app-review/`) still name @armadar25, as submitted.
