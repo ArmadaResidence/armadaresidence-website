@@ -6094,6 +6094,19 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   @armada.residence and facebook.com/armadar25. Against v69 (`8d97bcf`) the only change was `content/contact.json`. The
   deployed bundle, downloaded back: both new links, no `instagram.com/ArmadaR25`, no `profile.php`. Rollback:
   `node scripts/fn-release.mjs --rollback 8d97bcf hub-agent`. No «تعلّم:» message was sent on production to test it.
-- **wa-automation held at v51 (`44287e6`):** a redeploy from main would also carry what landed since 44287e6 — the age-band
-  rules of `booking-request/rules.ts` and the `ui.json` labels and count words («بالغان»، «طفلان») of 7 Dec 2026, which
-  booking-request, booking-admin and hub-agent already run — so it waits for Ahmed's word.
+- **wa-automation v52 (8 Dec 2026, Ahmed's OK in chat — «لازم الواتساب يبقى زيهم»):** redeployed from `0ea874e`
+  (`fn-release.mjs`, bundle `715ab3748409`; v51 = `44287e6`, bundle `27d5b47a9d35`). The deployed v51 bundle, downloaded
+  and compared file by file with main, differed in two files only: `booking-request/rules.ts` (the age bands of 7 Dec 2026 —
+  `children_bands`, `childBands`, `CHILD_BAND_MAX`) and `booking-request/content.generated.json` (the two social links; the
+  `ui.json` labels of 7 Dec 2026: the band labels, `errors.children_bands`, `plan_all_guests`, the count words «بالغان» /
+  «طفلان», `room_guests_hint`, `quote.ages_hint`, and four retired form labels). The fast checks of wa-automation passed
+  first (16). v52 downloaded back: identical to main, both new links, no old link, `rules.ts` = booking-request's deployed
+  one. **Rollback:** `fn-release.mjs --rollback` cannot rebuild v51 (its worktree lacks the gitignored
+  `content.generated.json`), so v51 is redeployed from a folder = a worktree of `44287e6` with the downloaded v51 bundle
+  copied over it, checked file by file: `npx --yes supabase@2.120.0 functions deploy wa-automation --project-ref
+  wwzxwettsuwtakwwbfly --workdir <that folder> --yes`, then the bundle hash must be `27d5b47a9d35`.
+- **Watched after the v52 deploy (17:58–18:34 UTC):** every wa-automation request answered 200 (115), every hub-agent turn
+  finished on its first attempt with no error (both branches; staff conversations tagged, payment questions handed off as
+  the rules say); one chat booking with children on Shafa Road — 2 adults, 3 children by exact age, «شامل الإفطار», one
+  night — confirmed instantly with the Settings tiers (adults 2 × 20, ages 9 and 8 at 50 %, age 3 free = 60) and its
+  `booking_confirmed` template read. No rollback.
