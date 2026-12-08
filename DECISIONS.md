@@ -6076,3 +6076,14 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   Ahmed, 7 Dec 2026 in chat) so the emails carry the new count words; `offers-engine-check` asserts them («بالغ واحد»،
   «بالغان · طفلان»، «3 بالغين · طفل واحد»، «11 بالغًا · 11 طفلًا» and the English twins) in the request-received and
   the confirmed email, offline — no booking made, no email sent.
+
+## 2026-12-08 — Instagram handle @armada.residence; Facebook by its username (Ahmed, 8 Dec 2026 in chat)
+
+- **Instagram** changed from @armadar25 to @armada.residence: `content/contact.json → social.instagram` =
+  `https://www.instagram.com/armada.residence/` (the footer «تابعنا» row, /contact/, the Organization JSON-LD `sameAs`,
+  AR + EN — all read from that one key).
+- **Facebook:** `https://www.facebook.com/armadar25` opens the same Page «Armada Residence | Taif» (profile id
+  61586163807495, read 8 Dec 2026), so `social.facebook` uses the username instead of `profile.php?id=…`.
+- TikTok, Snapchat and X stay @armadar25 / ArmadaR25, YouTube @ArmadR25.
+- Left as they are: the Guest Hub knowledge card of the accounts (the applied migration and `knowledge-seed.json`, which
+  `hub-seed-check` compares) and the Meta App Review docs (`docs/guest-hub/app-review/`), which still name @armadar25.
