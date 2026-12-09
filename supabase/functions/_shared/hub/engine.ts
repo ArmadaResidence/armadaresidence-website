@@ -652,6 +652,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // 6 Dec 2026 (Ahmed): what the last quote could not confirm instantly — the reasons and the types (sold_out / closed /
   // no_rate = no room: the nearest dates; anything else: reception). The assistant never shows or stores a request.
   let quoteMiss: { reasons: string[]; rooms: string[]; named: { room: string; reason: string } | null } = { reasons: [], rooms: [], named: null };
+  // «الأساسي» never prices a stay (Ahmed, 9 Dec 2026): how many types the last quote asked, and how many had a night without
+  // a dated rate (quote_stay reason no_rate) — all of them = the rates of these dates are not open yet
+  let rateMiss = { asked: 0, closed: 0 };
   const quoteCards = async (f: Record<string, unknown>, exclude: string[]): Promise<QuoteCard[]> => {
     const branch = String(f.branch ?? unit.branch);
     const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key));
@@ -665,6 +668,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const people = partySize(f);
     const one = async (pickedOnly: boolean): Promise<QuoteCard[]> => {
       const cand = rooms.filter((r) => people <= r.capacity && (!pickedOnly || r.key === picked));
+      rateMiss.asked += cand.length;
       const out = await Promise.all(cand.map(async (r): Promise<QuoteCard | null> => {
         const beds = 0;
         const pending = Math.min(r.extra_beds_max, asked);
@@ -681,13 +685,17 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             code = c;
           }
         }
-        if (q.kind !== 'quote') return null;
+        if (q.kind !== 'quote') {
+          if (q.kind === 'not_bookable' && q.reason === 'no_rate') rateMiss.closed++;
+          return null;
+        }
         return { room: r.key, name_ar: r.name_ar, name_en: r.name_en, size_m2: r.size_m2, bed_ar: r.bed_ar, bed_en: r.bed_en, capacity: r.capacity, extra_beds: beds,
           total: q.total, base_total: q.base_total, instant: q.instant, reason: q.reason, offer: (L === 'en' ? q.offer_en : q.offer) ?? null, promo_code: code,
           fits: adults <= r.capacity, sort: r.sort, ...(pending > 0 ? { pending_beds: pending } : {}) };
       }));
       return out.filter((x): x is QuoteCard => !!x);
     };
+    rateMiss = { asked: 0, closed: 0 };
     // only what the website confirms instantly is shown; the rest is remembered (quoteMiss) for the reply
     const miss: QuoteCard[] = [];
     const instantOnly = (cs: QuoteCard[]) => {
@@ -718,6 +726,18 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // request (T51); any other reason (the branch's instant switch, the same-day cutoff, the longest stay …) → reception (T52).
   // false = nothing was quoted at all (the caller keeps its own fallback)
   const AVAIL_MISS = ['sold_out', 'closed', 'no_rate', 'not_bookable'];
+  // 9 Dec 2026 (Ahmed): every type asked had a night without a dated rate → «لم تُفتح أسعار هذه التواريخ بعد.», no price,
+  // then the usual hand-off to the team (T55). false = some type was priced (the caller goes on)
+  const ratesClosed = (f: Record<string, unknown>): boolean => {
+    if (!rateMiss.asked || rateMiss.closed < rateMiss.asked) return false;
+    t2('T55');
+    push(fixed('rates_closed', L));
+    doHandoff({ type: 'handoff', reason: 'rates_closed', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
+    noQuote = true;
+    noQuoteReason = 'rates_closed';
+    lastAction = 'لم تُفتح أسعار هذه التواريخ — حُوّلت للفريق';
+    return true;
+  };
   const noInstant = async (f: Record<string, unknown>): Promise<boolean> => {
     if (!quoteMiss.reasons.length) return false;
     if (quoteMiss.reasons.every((x) => AVAIL_MISS.includes(x))) {
@@ -1253,6 +1273,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               if (!samePlanFields(synced, f)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f), ...synced } };
             }
             const cards = await quoteCards(fieldsOf(dec), a.exclude ?? []);
+            if (!cards.length && ratesClosed(f)) break;
             if (!cards.length) {
               // H10: no single type takes this many ADULTS (its beds and its one extra bed) — more than one unit is a request
               // reception arranges (the 2–4 rooms hand-off of copy.md §5); children are never counted
@@ -1477,6 +1498,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               push(fixed('result_sold_out', L));
             }
             const others = requoted && draftQuote?.cards.length ? draftQuote.cards : await quoteCards({ ...f, room_type: 'any' }, [room]);
+            if (!others.length && ratesClosed(f)) break;
             if (!others.length && (await noInstant(f))) break;
             if (!others.length) {
               const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);

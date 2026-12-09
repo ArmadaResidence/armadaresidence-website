@@ -43,6 +43,9 @@ function useDays() {
   return n;
 }
 
+/** «آخر تاريخ عليه أسعار» turns amber when the last dated night is less than this many days away (Ahmed, 9 Dec 2026) */
+const RATES_END_WARN_DAYS = 60;
+
 export default function Calendar({ mode }: { mode: Mode }) {
   const { me } = useSession();
   const toast = useToast();
@@ -61,6 +64,8 @@ export default function Calendar({ mode }: { mode: Mode }) {
   // the physical units per room type (Nazeel mapping) — information only; a failed read just shows nothing
   const [units, setUnits] = useState<Map<string, PhysicalUnits>>(new Map());
   const [multiplier, setMultiplier] = useState(10);
+  // «آخر تاريخ عليه أسعار» (9 Dec 2026): per branch, the last night with a dated rate — undefined until read
+  const [ratesEnd, setRatesEnd] = useState<Record<string, string | null> | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<{ rt: RoomType; cell: CalendarCell } | null>(null);
   const [bulk, setBulk] = useState(false);
@@ -84,6 +89,7 @@ export default function Calendar({ mode }: { mode: Mode }) {
       setTypes(t);
       setCells(c);
       if (o) setOverridesList(o);
+      if (mode === 'rates') api.ratesUntil().then(setRatesEnd).catch(() => setRatesEnd(undefined));
       api.physicalUnits(branch).then((u) => setUnits(new Map(u.types.map((x) => [x.room_type_id, x])))).catch(() => setUnits(new Map()));
     } catch (e) {
       setError((e as Error).message);
@@ -132,6 +138,16 @@ export default function Calendar({ mode }: { mode: Mode }) {
         </div>
         {editable && <button type="button" className="btn btn-primary" onClick={() => setBulk(true)} data-action="bulk" data-tour="cal-bulk">{mode === 'rates' ? 'سعر لفترة' : 'تعديل جماعي'}</button>}
       </div>
+      {mode === 'rates' && ratesEnd !== undefined && (() => {
+        // «الأساسي» never prices a stay: after this night the site takes no booking — amber when less than 60 days away
+        const until = ratesEnd[branch] ?? null;
+        const soon = until === null || daysBetween(today, until) < RATES_END_WARN_DAYS;
+        return (
+          <p className={soon ? 'note-amber text-sm mb-3' : 'text-sm text-ink-muted mb-3'} data-rates-until={until ?? ''} data-soon={soon} role={soon ? 'status' : undefined}>
+            آخر تاريخ عليه أسعار: <span className="num-ar">{until ? longDate(until) : 'لا أسعار مؤرّخة'}</span>
+          </p>
+        );
+      })()}
       <ErrorBox error={error} />
       {cells === null ? (
         <Loading />

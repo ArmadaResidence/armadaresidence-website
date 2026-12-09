@@ -6335,3 +6335,50 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
 - **For Ahmed (nothing changed):** the night label the guest now sees for 2027 is «أسعار الموقع 2027» / "Website rates
   2027" (in the per-night list of the form and the emails, shown when the nights differ in price). It is not a reception name, but it is a working name too; renaming it
   is his call.
+
+## 2026-12-09 — No price without a dated rate; «سعر الليلة» (Ahmed, 9 Dec 2026 in chat)
+
+- **Decision (Ahmed, 9 Dec 2026 in chat):** «الأساسي» is an internal reference for the dashboard rate warnings only and
+  never prices a stay. It answers the point left open in «The VAT labels approved…» above. Reason: the dated rates end on
+  31 Dec 2027 in both branches, and from 1 Jan 2027 the site calendar's default last departure moves to 31 Dec 2028
+  (`src/lib/daterange.ts → defaultMax`) — a 2028 stay would have been quoted at «الأساسي».
+- **Server (migration `20261209500000_no_base_rate_pricing`):**
+  - `internal.rate_on` returns the night's dated rate only (the latest active override); no `coalesce` with
+    `room_types.base_rate`. Every pricing path goes through it: `quote_stay` (reason `no_rate`, no price),
+    `submit_booking` / `submit_booking_sourced` (the website and the assistant's `hub_book_draft`),
+    `staff_confirm_reservation` and `staff_set_children_ages` (their re-price is incomplete → `no_rate`),
+    `offer_from_prices`, «يبدأ من» (`internal.room_from_rows`). `internal.night_rate_ok` (the assistant's nearest dates)
+    no longer counts «الأساسي». The rate warnings (`add_rate_override`'s sanity flag) still compare with it.
+  - `submit_booking`: a stay with one night without a dated rate for the chosen type — or, with «أي غرفة متاحة», a night
+    after the branch's last dated night — raises `rates_closed`: nothing quoted, booked or stored as a request.
+    `booking-request` answers 422 `{ error: 'rates_closed', fields: { check_in: 'rates_closed' } }`; `hub_book_draft`
+    turns it into `not_bookable`.
+  - `internal.rates_until(branch)` / `public.rates_until()` (anon, authenticated, service role): per branch, the last night
+    with a dated rate (its weekdays counted) for a room type offered on the site (active, bookable, on the site, visible in
+    «المحتوى والظهور», not a test type).
+- **Site:** the booking form reads `rates_until` when it starts (`src/lib/prices.ts → ratesUntil`) and sets the date
+  field's runtime limit (`data-dr-max`, read by `src/lib/daterange.ts → maxOf`): the last departure is the day after the
+  branch's last dated night, never later than the calendar's own default; another branch, another limit. Dates past it (an
+  old link, dates set before) and a quote or a submit refused by the server show «لم تُفتح أسعار هذه التواريخ بعد. تواصل
+  مع الفرع عبر واتساب.» / "Rates for these dates aren't open yet. Message the branch on WhatsApp." (Ahmed's wording,
+  `ui.json → form.rates_closed`) on the dates and above the WhatsApp hand-off; nothing is sent. The read failing leaves
+  the default calendar (the server still refuses).
+- **Assistant:** when every type quoted for a stay has a night without a dated rate → «لم تُفتح أسعار هذه التواريخ بعد.» /
+  "Rates for these dates aren't open yet." (Ahmed's wording, copy.md §4.10 `rates_closed`), no price, no card, no link,
+  then the usual hand-off notice and the team (T55, reason `rates_closed`). Engine mark e37.
+- **Dashboard «الأسعار»:** per branch «آخر تاريخ عليه أسعار: {date}» above the grid, amber (`note-amber`) when less than
+  60 days away (or none). `BASE_NOTE` now says «الأساسي» never prices a booking.
+- **The guest label:** every rate carrying «أسعار الموقع 2027» / "Website rates 2027" (both branches) renamed «سعر الليلة» /
+  "Nightly rate" by an audited UPDATE of `label` / `label_en` in one batch, actor «أحمد — 9 ديسمبر 2026: تسمية السعر للضيف
+  «سعر الليلة»» — undoable from «السجل» (`revert_batch` restores a rate override's label). No price, date, inventory or
+  setting changed; Airport Road's closed 2027 inventory untouched.
+- **Read before (production, 9 Dec 2026):** no open request or booking has a night after 31 Dec 2027 or the reason
+  `no_rate`; every type offered on the site has a dated rate every night to 31 Dec 2027 (no gap). Last dated night: Airport
+  Road 31 Dec 2027, Shafa Road 31 Dec 2027.
+- **Checks:** SQL `supabase/tests/no-base-rate.sql` (server-checks: every path refuses / prices nothing without a dated
+  rate, rates_until, the label); the SQL tests that priced their fixture from «الأساسي» now give it a dated rate a day
+  older than their own (`from-prices.sql` T2 expects no price from «الأساسي» alone); `booking-instant-check` (browser: the
+  calendar stops the day after the last dated night per branch, an old link, the server's no_rate and 422, the nights list
+  «سعر الليلة» / "Nightly rate"); `hub-rates-closed-check` (FAST: a 2028 stay in the assistant, Arabic and English).
+  Not in CI and not updated: phase2a*.sql / phase2b.sql / room-types.sql (preview-branch suites) still assume «الأساسي»
+  prices a night.

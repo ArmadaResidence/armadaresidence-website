@@ -47,7 +47,8 @@ function adapter(opts = {}) {
     fromPrice: async () => 300,
     quote: async (s) => {
       calls.push(['quote', s]);
-      if (opts.none) return { kind: 'not_bookable', reason: 'no_rate' };
+      // 9 Dec 2026: no_rate is «لم تُفتح أسعار هذه التواريخ» (hub-rates-closed-check); nothing quotable for another reason keeps the link
+      if (opts.none) return { kind: 'not_bookable', reason: 'not_bookable' };
       const i = ROOMS.findIndex((r) => r.key === s.room_type);
       const nights = Math.round((Date.parse(s.check_out) - Date.parse(s.check_in)) / 86400000);
       let total = (300 + i * 50) * nights + (s.breakfast === 'with' ? 25 * s.adults * nights : 0) + s.extra_beds * 50 * nights;

@@ -99,8 +99,15 @@ export function initDateRange(root: HTMLElement): void {
 
   let today = riyadhToday();
   const defaultMax = () => `${Number(today.slice(0, 4)) + 1}-12-31`;
+  /** the last day the field offers: the component's max (else 31 December of next year), capped by a runtime limit the
+   *  page sets on the root (data-dr-max — the booking form: the day after the branch's last dated rate, 9 Dec 2026) */
+  const maxOf = () => {
+    const base = S.max && ISO.test(S.max) ? S.max : defaultMax();
+    const cap = root.dataset.drMax;
+    return cap && ISO.test(cap) && cap < base ? (cap < minDate ? minDate : cap) : base;
+  };
   let minDate = S.min && ISO.test(S.min) ? S.min : today;
-  let maxDate = S.max && ISO.test(S.max) ? S.max : defaultMax();
+  let maxDate = maxOf();
   let start: string | null = null;
   let end: string | null = null;
   let picking: Which = 'start';
@@ -354,7 +361,7 @@ export function initDateRange(root: HTMLElement): void {
     if (dialog.open) return;
     today = riyadhToday();
     minDate = S.min && ISO.test(S.min) ? S.min : today;
-    maxDate = S.max && ISO.test(S.max) ? S.max : defaultMax();
+    maxDate = maxOf();
     sync();
     // the arrival field always starts a new range (first tap = arrival); the departure field edits the departure
     picking = !single && which === 'end' && start ? 'end' : 'start';

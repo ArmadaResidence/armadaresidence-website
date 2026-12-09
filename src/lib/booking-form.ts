@@ -28,7 +28,7 @@ import {
   type ChildTier,
   type FieldError,
 } from '../../supabase/functions/booking-request/rules.ts';
-import { mealPlansQuote, money, quoteStay, siteRoomTypes, time12, type MealPlanPrice, type Quote, type QuoteResult } from '@lib/prices';
+import { mealPlansQuote, money, quoteStay, ratesUntil, siteRoomTypes, time12, type MealPlanPrice, type Quote, type QuoteResult } from '@lib/prices';
 import { latinDigits, loadPhoneLib, phoneToE164 } from '@lib/phone';
 import { initCountrySelect } from '@lib/country-select';
 
@@ -80,6 +80,7 @@ type Data = {
   strings: {
     anyRoom: string;
     roomCleared: string;
+    ratesClosed: string;
     sending: string;
     submit: string;
     errors: Record<string, string>;
@@ -255,6 +256,7 @@ function initForm(form: HTMLFormElement) {
     roomNote.textContent = kept || !roomTouched ? '' : S.roomCleared;
     roomNote.classList.toggle('hidden', !roomNote.textContent);
     bedsTouched = false;
+    applyRatesMax();
     refresh();
   });
   roomSel.addEventListener('change', () => {
@@ -736,6 +738,35 @@ function initForm(form: HTMLFormElement) {
   // turned off disappears (its selection clears to «أي غرفة متاحة» with the note) and a room turned on since the last
   // build is added to its branch's group, so the form follows the dashboard without waiting for the rebuild ──────
   const supa = { url: data.supabaseUrl, key: data.anonKey };
+  // «الأساسي» never prices a stay (Ahmed, 9 Dec 2026): per branch, the last night with a dated rate (public.rates_until).
+  // The calendar's last departure is the day after it (never later than its own default); dates past it — an old link, a
+  // value set before — show «لم تُفتح أسعار هذه التواريخ بعد…» and are never sent (the server refuses them too)
+  let ratesEnd: Record<string, string | null> | null = null;
+  const dateRoot = form.querySelector<HTMLElement>('[data-daterange]');
+  const dayAfter = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  /** the last departure the branch's rates allow ('' = unknown: the calendar's own default) */
+  function branchMaxDeparture(): string {
+    const b = branchSel.value;
+    if (!ratesEnd || !b || !(b in ratesEnd)) return '';
+    const until = ratesEnd[b];
+    return until ? dayAfter(until) : riyadhToday();
+  }
+  function applyRatesMax() {
+    if (!dateRoot) return;
+    const m = branchMaxDeparture();
+    if (m) dateRoot.dataset.drMax = m;
+    else delete dateRoot.dataset.drMax;
+  }
+  /** a stay that reaches past the branch's last dated night */
+  function ratesClosedNow(): boolean {
+    const m = branchMaxDeparture();
+    return Boolean(m) && nightsNow() > 0 && checkOut.value > m;
+  }
+  ratesUntil(supa).then((r) => {
+    ratesEnd = r;
+    applyRatesMax();
+    if (r) scheduleQuote();
+  });
   const wanted = () => new URLSearchParams(location.search).get('room') || form.dataset.prefillRoom || '';
   siteRoomTypes(supa).then((rows) => {
     if (!rows) return;
@@ -880,6 +911,7 @@ function initForm(form: HTMLFormElement) {
     const p = quoteParams();
     const n = nightsNow();
     if (!supa.url || !supa.key || !p.branch || !n) return hideQuote();
+    if (ratesClosedNow()) return hideQuote(S.ratesClosed);
     if (!p.room) {
       hideQuote(Q.pick_room);
       quoteTimer = setTimeout(checkProperty, 600);
@@ -943,7 +975,8 @@ function initForm(form: HTMLFormElement) {
     showPromo(r?.promo, r?.quote?.offer ? (L === 'en' ? r.quote.offer.title_en : r.quote.offer.title_ar) : '');
     if (!r || !r.ok || !r.prices || !r.quote) {
       // off, unreachable or nothing priced: no price, the request flow as before (no reason shown unless set)
-      hideQuote(r && r.ok && r.reason && r.reason !== 'instant_off' ? Q.unavailable : undefined);
+      // a night without a dated rate (quote_stay reason no_rate, 9 Dec 2026): the rates are not open yet
+      hideQuote(r && r.ok && r.reason === 'no_rate' ? S.ratesClosed : r && r.ok && r.reason && r.reason !== 'instant_off' ? Q.unavailable : undefined);
       return;
     }
     const q = r.quote;
@@ -1253,6 +1286,13 @@ function initForm(form: HTMLFormElement) {
     const r = validateBooking(p, ctx());
     if (!r.ok) return;
     const d = r.data;
+    if (ratesClosedNow()) {
+      // past the branch's last dated night: never sent — the branch on WhatsApp (the hand-off below the form)
+      showError('check_in', S.ratesClosed);
+      showFallback(S.ratesClosed);
+      dateBtn.check_in?.focus();
+      return;
+    }
     if (promoIn && d.promo_code && promoState && !PROMO_OK.includes(promoState)) {
       showError('promo_code', Q.promo[promoState] ?? Q.promo.unknown);
       promoIn.focus();
@@ -1337,6 +1377,13 @@ function initForm(form: HTMLFormElement) {
         showError('children_bands', message('children_bands', (json.fields.children_bands ?? json.fields.children_ages) as FieldError));
         schedulePlans();
         control('children_bands')?.focus();
+        return;
+      }
+      if (res.status === 422 && json.fields?.check_in === 'rates_closed') {
+        // the server found a night without a dated rate (9 Dec 2026): nothing was stored
+        showError('check_in', S.ratesClosed);
+        showFallback(S.ratesClosed);
+        hideQuote(S.ratesClosed);
         return;
       }
       if (res.status === 409 && json.status === 'price_changed') {

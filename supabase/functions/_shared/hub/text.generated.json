@@ -717,6 +717,10 @@
    "ar": "للأسف، لا تتوفر غرفة في هذه التواريخ. أرسل لنا تواريخ أخرى لنتحقق منها.",
    "en": "Sorry, there’s no room available for these dates. Send us other dates and we’ll check them."
   },
+  "rates_closed": {
+   "ar": "لم تُفتح أسعار هذه التواريخ بعد.",
+   "en": "Rates for these dates aren't open yet."
+  },
   "extra_bed_pending": {
    "ar": "طلب السرير الإضافي يؤكده لك فريق الاستقبال حسب التوافر ({fee} لليلة)، ولم يُحسب ضمن الإجمالي.",
    "en": "Your extra bed is confirmed by our reception team subject to availability ({fee} a night), and it is not included in the total."

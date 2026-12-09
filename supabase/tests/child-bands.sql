@@ -70,6 +70,10 @@ update public.settings set value = '[{"max_age": 6, "pct": 0}, {"max_age": 12, "
 insert into _res select 'rt', to_jsonb(id) from public.room_types where branch = 'airport-road' and not is_test and active order by sort, slug limit 1;
 update public.room_types set base_rate = 300, bookable = true where id = (pg_temp._j('rt') #>> '{}')::uuid;
 delete from public.rate_overrides where room_type_id = (pg_temp._j('rt') #>> '{}')::uuid;
+-- 9 Dec 2026 («الأساسي» never prices a stay — migration 20261209500000): the fixture's nights get a dated rate at its
+-- «الأساسي», a day older than any rate the test adds itself (those still win)
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active, created_at)
+select rt.id, internal.riyadh_today(), internal.riyadh_today() + 420, coalesce(rt.base_rate, 300), true, now() - interval '1 day' from public.room_types rt where rt.id = (pg_temp._j('rt') #>> '{}')::uuid;
 insert into _res select 'slug', to_jsonb(slug) from public.room_types where id = (pg_temp._j('rt') #>> '{}')::uuid;
 select pg_temp._anon();
 create function pg_temp._q(p_children int, p_ages int[], p_bands int[], p_plan text) returns jsonb language sql stable as $$

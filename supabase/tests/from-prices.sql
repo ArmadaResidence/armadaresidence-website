@@ -75,7 +75,11 @@ select pg_temp._check('N2 nights without a rate never count (only the priced nig
 delete from public.rate_overrides where room_type_id = pg_temp._id('rt');
 select pg_temp._check('T1 no priced night in 30 days → no row («السعر حسب التاريخ…» stays)', pg_temp._site() is null and pg_temp._hub() is null);
 update public.room_types set base_rate = 300 where id = pg_temp._id('rt');
-select pg_temp._check('T2 the room price itself counts (300, room only, VAT-inclusive as stored)', pg_temp._site() = 300, coalesce(pg_temp._site()::text, 'none'));
+-- 9 Dec 2026 (Ahmed — migration 20261209500000_no_base_rate_pricing): «الأساسي» never prices a night
+select pg_temp._check('T2 «الأساسي» alone never prices a night → still no row', pg_temp._site() is null and pg_temp._hub() is null,
+  coalesce(pg_temp._site()::text, 'none'));
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active) values (pg_temp._id('rt'), pg_temp._d(0), pg_temp._d(45), 300, true);
+select pg_temp._check('T2b a dated rate prices the nights (300, room only, VAT-inclusive as stored)', pg_temp._site() = 300, coalesce(pg_temp._site()::text, 'none'));
 
 update public.inventory_days set stop_sell = true where room_type_id = pg_temp._id('rt') and night between pg_temp._d(0) and pg_temp._d(29);
 select pg_temp._check('T3 every night of the 30 closed → no row', pg_temp._site() is null and pg_temp._hub() is null);

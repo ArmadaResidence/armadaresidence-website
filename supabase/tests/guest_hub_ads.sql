@@ -60,6 +60,10 @@ update public.settings set value = jsonb_set(jsonb_set(coalesce(value, '{}'::jso
 insert into _ids select 'rt', id from public.room_types where branch = 'airport-road' and not is_test and active order by sort, slug limit 1;
 update public.room_types set bookable = true, on_site = true, base_rate = 300, units = null where id = pg_temp._id('rt');
 delete from public.rate_overrides where room_type_id = pg_temp._id('rt');
+-- 9 Dec 2026 («الأساسي» never prices a stay — migration 20261209500000): the fixture's nights get a dated rate at its
+-- «الأساسي», a day older than any rate the test adds itself (those still win)
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active, created_at)
+select rt.id, pg_temp._d(0), pg_temp._d(420), coalesce(rt.base_rate, 300), true, now() - interval '1 day' from public.room_types rt where rt.id = pg_temp._id('rt');
 delete from public.inventory_days where room_type_id = pg_temp._id('rt') and night between pg_temp._d(0) and pg_temp._d(40);
 insert into public.inventory_days (room_type_id, night, rooms_to_sell, booked, stop_sell)
 select pg_temp._id('rt'), pg_temp._d(n), 2, 0, n = 5 from generate_series(0, 40) n;

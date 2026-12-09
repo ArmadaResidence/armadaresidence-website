@@ -71,6 +71,10 @@ alter table public.settings enable trigger user;
 insert into _ids select 'rt', id from public.room_types where branch = 'airport-road' and not is_test and active order by sort, slug limit 1;
 update public.room_types set base_rate = 300, bookable = true where id = pg_temp._id('rt');
 delete from public.rate_overrides where room_type_id = pg_temp._id('rt');
+-- 9 Dec 2026 («الأساسي» never prices a stay — migration 20261209500000): the fixture's nights get a dated rate at its
+-- «الأساسي», a day older than any rate the test adds itself (those still win)
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active, created_at)
+select rt.id, pg_temp._d(0), pg_temp._d(420), coalesce(rt.base_rate, 300), true, now() - interval '1 day' from public.room_types rt where rt.id = pg_temp._id('rt');
 insert into public.inventory_days (room_type_id, night, rooms_to_sell, booked, stop_sell)
 values (pg_temp._id('rt'), pg_temp._d(300), 1, 0, false), (pg_temp._id('rt'), pg_temp._d(301), 1, 0, false)
 on conflict (room_type_id, night) do update set rooms_to_sell = 1, booked = 0, stop_sell = false;

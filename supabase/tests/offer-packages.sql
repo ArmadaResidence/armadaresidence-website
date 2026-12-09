@@ -82,6 +82,10 @@ values ('airport-road', 'qa-pk-room', 'غرفة الباقات', 'Packages room'
 insert into _ids select 'room', id from public.room_types where branch = 'airport-road' and slug = 'qa-pk-room';
 insert into public.inventory_days (room_type_id, night, rooms_to_sell, booked, stop_sell)
 select pg_temp._id('room'), pg_temp._d(10 + i), 5, 0, false from generate_series(0, 4) i;
+-- 9 Dec 2026 («الأساسي» never prices a stay — migration 20261209500000): the fixture's nights get a dated rate, a day older
+-- than any rate the test adds itself (those still win)
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active, created_at)
+values (pg_temp._id('room'), pg_temp._d(0), pg_temp._d(420), 200, true, now() - interval '1 day');
 create function pg_temp._q(p_breakfast text) returns jsonb language sql stable as $$
   select internal.price_stay_offer(pg_temp._id('room'), pg_temp._d(10), pg_temp._d(13), 2, 0, null, 0, p_breakfast, null, internal.riyadh_today(), true)
 $$;

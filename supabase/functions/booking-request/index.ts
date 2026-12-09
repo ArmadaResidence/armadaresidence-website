@@ -685,7 +685,7 @@ async function storePartner(ref: string, d: Row, test: boolean): Promise<boolean
 
 /** What public.submit_booking answers (phase 2a). */
 interface Outcome {
-  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site' | 'meal_plan' | 'children_bands';
+  status: 'confirmed' | 'request' | 'price_changed' | 'promo_invalid' | 'not_on_site' | 'meal_plan' | 'children_bands' | 'rates_closed';
   id?: string;
   ref?: string;
   reason?: string | null;
@@ -753,6 +753,8 @@ async function submitBooking(ref: string, d: Row, ua: string, quoted: string | n
       if (/"message"\s*:\s*"meal_plan"/.test(text)) return { status: 'meal_plan' };
       // a child's age band the Settings tiers no longer have (7 Dec 2026): nothing stored, the guest picks again
       if (/"message"\s*:\s*"children_bands"/.test(text)) return { status: 'children_bands' };
+      // a night without a dated rate (Ahmed, 9 Dec 2026 — «الأساسي» never prices a stay): nothing stored, no request
+      if (/"message"\s*:\s*"rates_closed"/.test(text)) return { status: 'rates_closed' };
       console.error('submit_booking failed', ref, res.status, text);
       return null;
     }
@@ -922,6 +924,10 @@ Deno.serve(async (req) => {
     }
     if (outcome?.status === 'children_bands') {
       return json(req, 422, { ok: false, error: 'age band not offered', fields: { children_bands: 'children_bands' } });
+    }
+    if (outcome?.status === 'rates_closed') {
+      // the dates have no rate yet (9 Dec 2026): the form says so and offers the branch's WhatsApp
+      return json(req, 422, { ok: false, error: 'rates_closed', fields: { check_in: 'rates_closed' } });
     }
     if (outcome?.status === 'promo_invalid') {
       return json(req, 422, { ok: false, error: 'invalid promo code', fields: { promo_code: outcome.promo?.status ?? 'unknown' } });

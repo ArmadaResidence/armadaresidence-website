@@ -142,6 +142,19 @@ export async function quoteStay(s: Supa, p: QuoteParams, signal?: AbortSignal): 
   }
 }
 
+/** The last night with a dated rate per branch (public.rates_until, 9 Dec 2026 — «الأساسي» never prices a stay): the
+ *  calendar's last departure is the day after it. A branch with no dated rate answers null; null overall = unreachable
+ *  (the calendar keeps its default and the server still refuses such nights). */
+export async function ratesUntil(s: Supa): Promise<Record<string, string | null> | null> {
+  if (!s.url || !s.key) return null;
+  try {
+    const r = await rpc<Record<string, string | null>>(s, 'rates_until', {});
+    return r && typeof r === 'object' ? r : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One plan of public.meal_plans_quote (6 Dec 2026): priced for the party when the branch shows prices. */
 export interface MealPlanPrice {
   plan: string;

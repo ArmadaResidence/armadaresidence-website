@@ -19,7 +19,7 @@
 import { chromium } from 'playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { pickRange } from './datepicker-helpers.mjs';
+import { openPicker, pickRange, press, tapDay } from './datepicker-helpers.mjs';
 import { childBands, sarText, validateBooking, VAT_RATE_PCT, vatSplit } from '../supabase/functions/booking-request/rules.ts';
 import { noteTurnstile, stubTurnstile, turnstileProblem } from './turnstile-stub.mjs';
 
@@ -120,7 +120,11 @@ const check = (ok, label, detail = '') => {
 function quoteFor(args, mode) {
   const nightly = args.p_room === 'two-bedroom-suite' ? 240 : 185;
   const n = Math.round((Date.parse(args.p_check_out) - Date.parse(args.p_check_in)) / 86400000);
-  const nights = Array.from({ length: n }, (_, i) => ({ night: addDays(args.p_check_in, i), price: nightly, label: null }));
+  // 9 Dec 2026: mode.labelled — nights at two prices carrying the renamed guest label «سعر الليلة» / "Nightly rate"
+  const nights = Array.from({ length: n }, (_, i) => ({ night: addDays(args.p_check_in, i), price: mode.labelled && i % 2 ? nightly + 15 : nightly,
+    label: mode.labelled ? 'سعر الليلة' : null, label_en: mode.labelled ? 'Nightly rate' : null }));
+  // «الأساسي» never prices a stay (9 Dec 2026): a night without a dated rate → no price, reason no_rate (quote_stay)
+  if (mode.noRate) return { ok: true, prices: false, instant: false, reason: 'no_rate', limits: {} };
   const kids = args.p_children || 0;
   // children by age band (7 Dec 2026): a band is priced as the oldest age it covers (Settings tiers 6 / 12 → 6, 12, 13)
   const ages = Array.isArray(args.p_children_bands) ? args.p_children_bands.map((b) => [6, 12, 13][b]) : args.p_children_ages;
@@ -129,7 +133,7 @@ function quoteFor(args, mode) {
   const needsAges = hasBf && kids > 0 && !(Array.isArray(ages) && ages.length === kids);
   const bf = hasBf && !needsAges ? (args.p_adults * 20 + (ages || []).reduce((s, a) => s + (a <= 6 ? 0 : a <= 12 ? 10 : 20), 0)) * n : hasBf ? null : 0;
   const beds = (args.p_extra_beds || 0) * 50 * n;
-  const room_total = nightly * n;
+  const room_total = nights.reduce((x, y) => x + y.price, 0);
   let total = bf === null ? null : room_total + bf + beds;
   // an offer the server applied (2 Nov 2026, «العروض»): 10 % of the room, its name; the total before it stays visible
   const offer = mode.offer && total !== null ? { id: 'o1', slug: 'qa-autumn-stay', title_ar: 'عرض الخريف', title_en: 'Autumn offer', kind: 'percent', promo_code: null, discount: room_total / 10 } : null;
@@ -159,7 +163,10 @@ async function run(width, lang) {
 
   // ── stubs ──
   // plans: null = every plan offered; a list = only those (the others not offered for the dates)
-  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null };
+  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null, noRate: false, labelled: false };
+  // public.rates_until (9 Dec 2026): Airport Road's last dated night 60 days ahead, Shafa Road's past the calendar's default
+  const RATES_END = { 'airport-road': addDays(riyadhToday(), 60), 'shafa-road': addDays(riyadhToday(), 900) };
+  await ctx.route(/\/rest\/v1\/rpc\/rates_until/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RATES_END) }));
   const rpcCalls = [];
   const submits = [];
   await ctx.route(/\/rest\/v1\/rpc\/quote_stay/, async (route) => {
@@ -209,6 +216,8 @@ async function run(width, lang) {
     // an older page that sends no ages (27 Nov 2026): the server refuses with 422 fields.children_ages, nothing stored
     if (mode.submit === 'ages_422') return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'invalid', fields: { children_ages: 'required' } }) });
     // a band the Settings tiers no longer have (7 Dec 2026): 422 fields.children_bands, nothing stored
+    // a night without a dated rate (9 Dec 2026): 422 fields.check_in = rates_closed, nothing stored
+    if (mode.submit === 'rates_422') return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'rates_closed', fields: { check_in: 'rates_closed' } }) });
     if (mode.submit === 'bands_422') return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'age band not offered', fields: { children_bands: 'children_bands' } }) });
     if (mode.submit === 'sold_out') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref, stored: true, status: 'request', reason: 'sold_out', quote: null, whatsapp_sent: mode.wa, ...(body.marketing_consent ? {} : { eyab_invite: INVITE }) }) });
     // confirmed at exactly the quoted total (the real server refuses any other): the nightly rate follows it
@@ -780,6 +789,97 @@ async function run(width, lang) {
     await p3.waitForURL(/\/booking\/success\//, { timeout: 15000 });
     check(new URL(p3.url()).searchParams.get('s') === 'confirmed', `${tag} bands required: complete bands → instant booking`, p3.url());
     await p3.close();
+  }
+
+  // ── «الأساسي» never prices a stay (Ahmed, 9 Dec 2026): the calendar stops the day after the branch's last dated night;
+  //    dates past it (an old link) and a server refusal show «لم تُفتح أسعار هذه التواريخ بعد…»; the renamed night label ──
+  {
+    const p4 = await ctx.newPage();
+    p4.on('pageerror', (e) => fails.push(`${tag} rates page error: ${e.message}`));
+    const U = RATES_END['airport-road'];
+    const mobile = width < 768;
+    await p4.goto(`${BASE}${pre}/booking/?branch=airport-road`, { waitUntil: 'networkidle' });
+    await p4.waitForSelector('form[data-booking-ready]');
+    const f6 = p4.locator('form[data-booking-form]').first();
+    await p4.waitForFunction(() => !!document.querySelector('form[data-booking-form] [data-daterange]')?.getAttribute('data-dr-max'), null, { timeout: 8000 }).catch(() => {});
+    check((await f6.locator('[data-daterange]').getAttribute('data-dr-max')) === addDays(U, 1), `${tag} rates: the calendar's last departure = the day after the last dated night`,
+      String(await f6.locator('[data-daterange]').getAttribute('data-dr-max')));
+    /** a day's state in the open picker after paging forward to it: enabled | disabled | absent (beyond the last month) */
+    const dayState = async (dlg, iso) => {
+      const cell = dlg.locator(`td[data-date="${iso}"]`);
+      for (let i = 0; i < 30 && !(await cell.count()); i++) {
+        const next = dlg.locator('[data-dr-next]');
+        if ((await next.getAttribute('aria-disabled')) === 'true') break;
+        await press(next, mobile);
+      }
+      if (!(await cell.count())) return 'absent';
+      return (await cell.getAttribute('aria-disabled')) === 'true' ? 'disabled' : 'enabled';
+    };
+    {
+      const dlg = await openPicker(p4, f6, 'start', { mobile });
+      await tapDay(dlg, U, { mobile });
+      const dep = await dayState(dlg, addDays(U, 1));
+      const past = await dayState(dlg, addDays(U, 2));
+      check(dep === 'enabled', `${tag} rates: the day after the last dated night can be the departure`, dep);
+      check(past !== 'enabled', `${tag} rates: no departure after it`, past);
+      await press(f6.locator('dialog[data-dr-dialog][open] [data-dr-done]'), mobile).catch(() => {});
+    }
+    // another branch, another limit: Shafa Road's rates run past the calendar's own last day
+    await f6.locator('select[name="branch"]').selectOption('shafa-road');
+    await p4.waitForTimeout(200);
+    check(!(await f6.locator('[data-daterange]').getAttribute('data-dr-max')), `${tag} rates: per branch — Shafa Road keeps the calendar's own last day`,
+      String(await f6.locator('[data-daterange]').getAttribute('data-dr-max')));
+    await p4.close();
+
+    // an old link with dates past the last dated night: the message, never a price, nothing sent
+    const p5 = await ctx.newPage();
+    await p5.goto(`${BASE}${pre}/booking/?branch=airport-road&room=king-room&check_in=${U}&check_out=${addDays(U, 3)}`, { waitUntil: 'networkidle' });
+    await p5.waitForSelector('form[data-booking-ready]');
+    const f7 = p5.locator('form[data-booking-form]').first();
+    const note = f7.locator('[data-quote-note]');
+    await p5.waitForFunction((t) => document.querySelector('form[data-booking-form] [data-quote-note]')?.textContent === t, S.form.rates_closed, { timeout: 8000 }).catch(() => {});
+    check((await note.textContent()) === S.form.rates_closed && (await note.isVisible()), `${tag} rates: an old link past the last dated night → the message`, await note.textContent());
+    check(await f7.locator('[data-quote-table]').isHidden().catch(() => true), `${tag} rates: no price shown for those dates`);
+    await f7.locator('label:has(input[name="meals"][value="none"])').click().catch(() => {});
+    await f7.locator('input[name="name"]').fill('تجربة النظام');
+    await f7.locator('[data-phone-input]').fill('0500000000');
+    const n1 = submits.length;
+    await f7.locator('[data-submit]').click();
+    await p5.waitForTimeout(500);
+    check(submits.length === n1, `${tag} rates: those dates are never sent`);
+    check((await f7.locator('[data-error-for="check_in"]').textContent()) === S.form.rates_closed && (await f7.locator('[data-form-error]').isVisible()), `${tag} rates: the message on the dates and the WhatsApp hand-off`,
+      await f7.locator('[data-error-for="check_in"]').textContent());
+    await p5.close();
+
+    // the server's quote (no_rate) and its refusal (422 rates_closed) for dates inside the calendar
+    const p6 = await ctx.newPage();
+    await p6.goto(`${BASE}${pre}/booking/?branch=airport-road`, { waitUntil: 'networkidle' });
+    await p6.waitForSelector('form[data-booking-ready]');
+    const f8 = p6.locator('form[data-booking-form]').first();
+    mode.noRate = true;
+    await pickRange(p6, f8, CI, CO, { mobile });
+    await f8.locator('select[name="room"]').selectOption('king-room');
+    await p6.waitForFunction((t) => document.querySelector('form[data-booking-form] [data-quote-note]')?.textContent === t, S.form.rates_closed, { timeout: 8000 }).catch(() => {});
+    check((await f8.locator('[data-quote-note]').textContent()) === S.form.rates_closed, `${tag} rates: quote_stay no_rate → the message, no price`, await f8.locator('[data-quote-note]').textContent());
+    await f8.locator('label:has(input[name="meals"][value="none"])').click().catch(() => {});
+    await f8.locator('input[name="name"]').fill('تجربة النظام');
+    await f8.locator('[data-phone-input]').fill('0500000000');
+    mode.submit = 'rates_422';
+    await f8.locator('[data-submit]').click();
+    await p6.waitForFunction(() => !document.querySelector('form[data-booking-form] [data-error-for="check_in"]')?.classList.contains('hidden'), null, { timeout: 10000 }).catch(() => {});
+    check(p6.url().includes('/booking/') && (await f8.locator('[data-error-for="check_in"]').textContent()) === S.form.rates_closed, `${tag} rates: the server's 422 rates_closed shown, nothing navigates`);
+    mode.submit = 'confirmed';
+    mode.noRate = false;
+
+    // the nights list of a 2027-style quote (two prices): «سعر الليلة» / "Nightly rate", never «أسعار الموقع 2027»
+    mode.labelled = true;
+    await f8.locator('select[name="room"]').selectOption('two-bedroom-suite');
+    await p6.waitForFunction(() => !document.querySelector('form[data-booking-form] [data-quote-nights]')?.classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
+    const list = (await f8.locator('[data-quote-nights-list]').textContent()) ?? '';
+    const want = L === 'en' ? 'Nightly rate' : 'سعر الليلة';
+    check(list.includes(want) && !/أسعار الموقع|Website rates/.test(list), `${tag} rates: the nights list reads «${want}»`, list);
+    mode.labelled = false;
+    await p6.close();
   }
 
   await browser.close();

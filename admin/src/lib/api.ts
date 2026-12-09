@@ -246,6 +246,14 @@ export async function calendar(branch: string, from: string, to: string): Promis
   return data as CalendarCell[];
 }
 
+/** Per branch, the last night with a dated rate for a room type offered on the site (public.rates_until, 9 Dec 2026 —
+ *  «الأساسي» never prices a stay); null for a branch with none. The site's calendar stops the day after it. */
+export async function ratesUntil(): Promise<Record<string, string | null>> {
+  const { data, error } = await supabase.rpc('rates_until');
+  if (error) fail(error, 'rates_until');
+  return (data ?? {}) as Record<string, string | null>;
+}
+
 /** The physical units of each room type, from the Nazeel mapping (9 Dec 2026 — information only, never a limit). */
 export interface PhysicalUnits {
   room_type_id: string;

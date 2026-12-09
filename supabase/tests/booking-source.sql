@@ -103,6 +103,16 @@ create function pg_temp._payload(p_ref text, p_branch text, p_extra jsonb defaul
                             'marketing_consent', false, 'consent_version', null, 'visit', null) || p_extra
 $$;
 grant execute on function pg_temp._payload(text, text, jsonb) to service_role, authenticated, anon;
+-- 9 Dec 2026 («الأساسي» never prices a stay — migration 20261209500000): «أي غرفة متاحة» is taken only up to the branch's
+-- last dated night (internal.rates_until) — each branch offers one type on the site with a dated rate over the test's dates
+update public.room_types rt set bookable = true, on_site = true
+ where rt.id in (select distinct on (x.branch) x.id from public.room_types x where x.active and not x.is_test order by x.branch, x.sort, x.slug);
+update public.site_visibility v set live_visible = true
+ where v.key in (select 'branch:' || x.branch from public.room_types x where x.bookable and x.on_site and x.active and not x.is_test)
+    or v.key in (select 'room:' || x.branch || '/' || x.slug from public.room_types x where x.bookable and x.on_site and x.active and not x.is_test);
+insert into public.rate_overrides (room_type_id, date_from, date_to, price, active, created_at)
+select x.id, pg_temp._d(0), pg_temp._d(420), coalesce(x.base_rate, 300), true, now() - interval '1 day'
+  from (select distinct on (rt.branch) rt.id, rt.base_rate from public.room_types rt where rt.active and not rt.is_test order by rt.branch, rt.sort, rt.slug) x;
 
 -- ── fixtures: staff ──
 insert into _ids values ('mgmt', gen_random_uuid()), ('nofin', gen_random_uuid()), ('rec', gen_random_uuid()), ('admin', gen_random_uuid());

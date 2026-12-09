@@ -139,6 +139,7 @@ const CANCEL_CASES = {
   'No availability — the nearest dates (`{options}`: one line per stay, «من {check_in} إلى {check_out}» / “{check_in} to {check_out}”, the dates as the cards write them)': 'no_avail_alts',
   'No availability — the type the guest named (the cards of the types that are available follow)': 'no_avail_named',
   'No availability — no nearby dates': 'no_avail_none',
+  "Rates not open yet (a night of the stay has no dated rate — «الأساسي» never prices a stay; no price, then the team hand-off notice) [**Ahmed's wording, 9 Dec 2026 in chat**]": 'rates_closed',
   'Extra bed — a pending item (under the summary and the result line)': 'extra_bed_pending',
 };
 
