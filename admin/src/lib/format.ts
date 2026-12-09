@@ -310,3 +310,10 @@ export function time12(hhmm: string): string {
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m ?? 0).padStart(2, '0')} ${h < 12 ? 'صباحًا' : 'مساءً'}`;
 }
+
+/** Google's free booking links (10 Dec 2026 — DECISIONS.md «Google free booking links: preparation»): the twin of
+ *  internal.visit_source → google_free — utm_source google + utm_medium free_booking_link (any case, trimmed); paid Google
+ *  (any other medium, or a gclid) stays «جوجل». */
+export const GOOGLE_FREE_LABEL = 'جوجل — رابط مجاني';
+export const isGoogleFreeLink = (v: { utm_source?: string; utm_medium?: string } | null | undefined): boolean =>
+  !!v && (v.utm_source ?? '').trim().toLowerCase() === 'google' && (v.utm_medium ?? '').trim().toLowerCase() === 'free_booking_link';

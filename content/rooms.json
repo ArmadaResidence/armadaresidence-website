@@ -4,6 +4,7 @@
     {
       "slug": "twin-room",
       "branch": "airport-road",
+      "type_code": "AR-TWIN",
       "name_ar": "غرفة سريرين منفصلين",
       "name_en": "Twin Room",
       "category": "standard",
@@ -68,6 +69,7 @@
     {
       "slug": "king-room",
       "branch": "airport-road",
+      "type_code": "AR-KING",
       "name_ar": "غرفة بسرير كينج",
       "name_en": "King Room",
       "category": "standard",
@@ -132,6 +134,7 @@
     {
       "slug": "one-bedroom-suite",
       "branch": "airport-road",
+      "type_code": "AR-1BR",
       "name_ar": "جناح بغرفة وصالة",
       "name_en": "One-Bedroom Suite",
       "category": "suite",
@@ -198,6 +201,7 @@
     {
       "slug": "two-bedroom-suite",
       "branch": "airport-road",
+      "type_code": "AR-2BR",
       "name_ar": "جناح بغرفتي نوم وصالة",
       "name_en": "Two-Bedroom Suite",
       "category": "suite",
@@ -262,6 +266,7 @@
     {
       "slug": "accessible-room",
       "branch": "airport-road",
+      "type_code": "AR-ACC",
       "name_ar": "غرفة مهيأة لذوي الاحتياجات الخاصة",
       "name_en": "Accessible Room",
       "category": "standard",
@@ -331,6 +336,7 @@
     {
       "slug": "king-room",
       "branch": "shafa-road",
+      "type_code": "SR-KING",
       "name_ar": "غرفة بسرير كينج",
       "name_en": "King Room",
       "category": "standard",
@@ -396,6 +402,7 @@
     {
       "slug": "balcony-room",
       "branch": "shafa-road",
+      "type_code": "SR-BALC",
       "name_ar": "غرفة مع بلكونة",
       "name_en": "Room with Balcony",
       "category": "standard",
@@ -461,6 +468,7 @@
     {
       "slug": "jacuzzi-studio",
       "branch": "shafa-road",
+      "type_code": "SR-JSTUDIO",
       "name_ar": "استديو بجاكوزي",
       "name_en": "Studio with Jacuzzi",
       "category": "deluxe",
@@ -526,6 +534,7 @@
     {
       "slug": "one-bedroom-suite",
       "branch": "shafa-road",
+      "type_code": "SR-1BR",
       "name_ar": "جناح بغرفة وصالة",
       "name_en": "One-Bedroom Suite",
       "category": "suite",
@@ -591,6 +600,7 @@
     {
       "slug": "two-bedroom-suite",
       "branch": "shafa-road",
+      "type_code": "SR-2BR",
       "name_ar": "جناح بغرفتي نوم وصالة",
       "name_en": "Two-Bedroom Suite",
       "category": "suite",
@@ -656,6 +666,7 @@
     {
       "slug": "two-bedroom-jacuzzi-suite",
       "branch": "shafa-road",
+      "type_code": "SR-2BRJ",
       "name_ar": "جناح بغرفتي نوم وجاكوزي",
       "name_en": "Two-Bedroom Suite with Jacuzzi",
       "category": "suite",
@@ -723,6 +734,7 @@
     {
       "slug": "accessible-room",
       "branch": "shafa-road",
+      "type_code": "SR-ACC",
       "name_ar": "غرفة مهيأة لذوي الاحتياجات الخاصة",
       "name_en": "Accessible Room",
       "category": "standard",

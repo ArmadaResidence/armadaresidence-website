@@ -17,8 +17,15 @@
 // never open an inert form. Fails on a wrong value, an entry point that does not open on the first tap, a full
 // reload, and any console / page error. Runs against the local build or the live site (sub-path aware); the
 // booking endpoint, wa.me and GTM are stubbed, nothing is ever sent.
+// Google free booking links (10 Dec 2026 — DECISIONS.md «Google free booking links: preparation»): /booking/ loaded with
+// ?branch=&room=&check_in=&check_out=&adults=&meal=RO|BB&utm_*= (the room by slug or by its type_code, the branch left
+// out when a code names it) shows the dates, the adults, the meal plan and the quote_stay total with NO click — the total
+// on screen equals the stubbed quote_stay answer for exactly the request the page sent (room_only / bed_and_breakfast,
+// children 0, extra beds 0); the utm values reach the visit; a missing or invalid value falls back to today's behaviour.
+// Both branches, RO and BB, AR + EN, 1440 + 375.
 //   node scripts/booking-nav-check.mjs [BASE_URL]
 import { existsSync, readFileSync } from 'node:fs';
+import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { chromium } from 'playwright';
 import { addDays, riyadhToday } from './datepicker-helpers.mjs';
 import { stubTurnstile } from './turnstile-stub.mjs';
@@ -447,8 +454,140 @@ async function failedScript(vp, lang) {
   await ctx.close();
 }
 
-// the runs are independent; run them side by side
-await Promise.all([
+/** Google free booking links (10 Dec 2026): the deep link alone shows the quote, no click. quote_stay, meal_plans_quote,
+ *  rates_until and site_room_types are stubbed (nothing reaches the project): each quote answer is computed from the
+ *  request the page sent, and the total on screen must be exactly that answer's total. */
+async function deepLink(vp, lang) {
+  const L = lang === 'en' ? '/en' : '';
+  const tag = `@${vp.width} ${lang} (deep link)`;
+  const ctx = await newContext(vp, lang);
+  const quotes = [];
+  // a deterministic nightly rate per room type, breakfast 20 per adult per night (the form never computes a price)
+  const nightly = (room) => 150 + [...String(room)].reduce((a, c) => a + c.charCodeAt(0), 0) % 97;
+  await ctx.route(/\/rest\/v1\/rpc\/quote_stay/, async (route) => {
+    const a = route.request().postDataJSON();
+    const n = Math.round((Date.parse(a.p_check_out) - Date.parse(a.p_check_in)) / 86400000);
+    const rate = nightly(`${a.p_branch}/${a.p_room}`);
+    const bb = a.p_breakfast === 'bed_and_breakfast';
+    const meals = bb ? a.p_adults * 20 * n : 0;
+    const room_total = rate * n;
+    const total = room_total + meals;
+    const nights = Array.from({ length: n }, (_, i) => ({ night: addDays(a.p_check_in, i), price: rate, label: null, label_en: null }));
+    const body = { ok: true, prices: true, instant: true, reason: null, room: { slug: a.p_room },
+      quote: { nights, count: n, room_total, breakfast: bb ? 'with' : 'without', meal_plan: bb ? 'bed_and_breakfast' : 'room_only',
+        meals: { lines: bb ? [{ meal: 'breakfast', total: meals }] : [] }, meals_total: meals, breakfast_total: meals, needs_ages: false,
+        extra_beds: a.p_extra_beds || 0, extra_bed_fee: 50, extra_beds_total: 0, total, currency: 'SAR', base_total: total, discount: 0, offer: null } };
+    quotes.push({ args: a, total });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await ctx.route(/\/rest\/v1\/rpc\/meal_plans_quote/, (route) => {
+    const P = ['room_only', 'bed_and_breakfast', 'half_board', 'full_board', 'lunch_only', 'dinner_only'];
+    // only room only and breakfast are bookable (9 Dec 2026)
+    const plans = P.map((plan, i) => ({ plan, name_ar: plan, name_en: plan, meals: [], ok: plan === 'room_only' || plan === 'bed_and_breakfast', reason: null, sort: i, per_night: plan === 'bed_and_breakfast' ? 40 : 0 }));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, prices: true, plans, child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] }) });
+  });
+  await ctx.route(/\/rest\/v1\/rpc\/rates_until/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ 'airport-road': addDays(riyadhToday(), 400), 'shafa-road': addDays(riyadhToday(), 400) }) }));
+  await ctx.route(/\/rest\/v1\/rpc\/site_room_types/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const UTM = 'utm_source=google&utm_medium=free_booking_link&utm_campaign=hotel_center';
+  const read = () =>
+    page.evaluate(() => {
+      const f = document.querySelector('form[data-booking-form]');
+      const fd = new FormData(f);
+      const t = f.querySelector('[data-quote-table]');
+      const totalRow = f.querySelector('[data-quote-row="total"]');
+      let visit = null;
+      try {
+        visit = JSON.parse(sessionStorage.getItem('armada-visit') || 'null');
+      } catch {}
+      return {
+        branch: String(fd.get('branch') ?? ''),
+        room: String(fd.get('room') ?? ''),
+        check_in: String(fd.get('check_in') ?? ''),
+        check_out: String(fd.get('check_out') ?? ''),
+        adults: f.querySelector('input[name="adults"]').value,
+        meals: f.querySelector('input[name="meals"]:checked')?.value ?? '',
+        plan: f.querySelector('input[name="meal_plan"]:checked')?.value ?? '',
+        quoteShown: !!t && !t.classList.contains('hidden') && t.getBoundingClientRect().height > 0,
+        total: totalRow?.cells[1]?.textContent.trim() ?? '',
+        dateText: f.querySelector('[data-dr-trigger="start"]')?.textContent.trim() ?? '',
+        visit,
+      };
+    });
+  // a room type of each branch, by code and by slug; a code with no branch; RO and BB
+  const pick = (branch, wantCode) => ROOMS.find((r) => r.branch === branch && !r.slug.includes('accessible') && (!wantCode || r.type_code));
+  const shafa = pick('shafa-road', true);
+  const airport = pick('airport-road', true);
+  const CASES = [
+    { label: 'Shafa Road · type_code · RO', q: `branch=shafa-road&room=${shafa.type_code}`, branch: 'shafa-road', room: shafa.slug, adults: 2, meal: 'RO' },
+    { label: 'Shafa Road · slug · BB', q: `branch=shafa-road&room=${shafa.slug}`, branch: 'shafa-road', room: shafa.slug, adults: 2, meal: 'BB' },
+    { label: 'Airport Road · type_code without branch · BB', q: `room=${airport.type_code.toLowerCase()}`, branch: 'airport-road', room: airport.slug, adults: 1, meal: 'BB' },
+    { label: 'Airport Road · slug · RO', q: `branch=airport-road&room=${airport.slug}`, branch: 'airport-road', room: airport.slug, adults: 2, meal: 'RO' },
+  ];
+  try {
+    for (const c of CASES) {
+      quotes.length = 0;
+      await ctx.clearCookies();
+      await page.goto(`${BASE}${L}/booking/?${c.q}&check_in=${CHECK_IN}&check_out=${CHECK_OUT}&adults=${c.adults}&meal=${c.meal}&${UTM}`, { waitUntil: 'load' });
+      await page.waitForSelector('form[data-booking-form][data-booking-ready]', { state: 'attached', timeout: 20000 });
+      // no click, no key: the quote must appear by itself
+      const shown = await page.waitForFunction(() => {
+        const t = document.querySelector('form[data-booking-form] [data-quote-table]');
+        return !!t && !t.classList.contains('hidden');
+      }, null, { timeout: 15000 }).then(() => true, () => false);
+      await page.waitForTimeout(700); // let a later quote (the plan cards' answer) settle
+      const s = await read();
+      checks++;
+      const want = { branch: c.branch, room: c.room, check_in: CHECK_IN, check_out: CHECK_OUT, adults: String(c.adults), meals: c.meal === 'RO' ? 'none' : 'with', plan: c.meal === 'RO' ? '' : 'bed_and_breakfast' };
+      const bad = Object.keys(want).filter((k) => want[k] !== s[k]);
+      if (bad.length) fails.push(`${tag} ${c.label}: ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, s[k]])))}, expected ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, want[k]])))}`);
+      if (!shown || !s.quoteShown) fails.push(`${tag} ${c.label}: the quote is not on screen without a click`);
+      if (!s.dateText) fails.push(`${tag} ${c.label}: the arrival date is not shown on the picker`);
+      const last = quotes.at(-1);
+      checks++;
+      if (!last) fails.push(`${tag} ${c.label}: quote_stay never asked`);
+      else {
+        const a = last.args;
+        const sent = { p_branch: a.p_branch, p_room: a.p_room, p_check_in: a.p_check_in, p_check_out: a.p_check_out, p_adults: a.p_adults, p_children: a.p_children, p_extra_beds: a.p_extra_beds, p_breakfast: a.p_breakfast };
+        const exp = { p_branch: c.branch, p_room: c.room, p_check_in: CHECK_IN, p_check_out: CHECK_OUT, p_adults: c.adults, p_children: 0, p_extra_beds: 0, p_breakfast: c.meal === 'RO' ? 'room_only' : 'bed_and_breakfast' };
+        if (JSON.stringify(sent) !== JSON.stringify(exp)) fails.push(`${tag} ${c.label}: quote_stay asked ${JSON.stringify(sent)}, expected ${JSON.stringify(exp)}`);
+        const text = sarText(last.total, lang);
+        if (s.total !== text) fails.push(`${tag} ${c.label}: the total shows «${s.total}», quote_stay answered «${text}»`);
+      }
+      checks++;
+      const v = s.visit || {};
+      if (v.utm_source !== 'google' || v.utm_medium !== 'free_booking_link' || v.utm_campaign !== 'hotel_center') fails.push(`${tag} ${c.label}: the visit kept ${JSON.stringify(v)}`);
+      await page.evaluate(() => sessionStorage.clear());
+    }
+    // a missing or invalid value falls back to today's behaviour: an unknown code (the branch's preselection), a code of
+    // the other branch (ignored), adults out of range and an unknown meal (left as they were — 2 adults, no meal answered)
+    const FALLBACK = [
+      { label: 'unknown code, bad adults and meal', q: `branch=shafa-road&room=SR-NOPE&adults=99&meal=HB`, branch: 'shafa-road' },
+      { label: 'a code of the other branch', q: `branch=shafa-road&room=${airport.type_code}&adults=x&meal=`, branch: 'shafa-road' },
+    ];
+    for (const c of FALLBACK) {
+      await page.goto(`${BASE}${L}/booking/?${c.q}&check_in=${CHECK_IN}&check_out=${CHECK_OUT}`, { waitUntil: 'load' });
+      await page.waitForSelector('form[data-booking-form][data-booking-ready]', { state: 'attached', timeout: 20000 });
+      await page.waitForTimeout(700);
+      const s = await read();
+      checks++;
+      const want = { branch: c.branch, room: preselected(c.branch), adults: '2', meals: '', plan: '' };
+      const bad = Object.keys(want).filter((k) => want[k] !== s[k]);
+      if (bad.length) fails.push(`${tag} fallback ${c.label}: ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, s[k]])))}, expected ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, want[k]])))}`);
+    }
+  } catch (e) {
+    fails.push(`${tag} aborted at ${new URL(page.url()).pathname}: ${String(e).split(/\r?\n/)[0].slice(0, 180)}`);
+  }
+  for (const e of new Set(errors)) fails.push(`${tag} page error: ${e.slice(0, 160)}`);
+  await ctx.close();
+}
+
+// the runs are independent; run them side by side. BOOKING_NAV_ONLY=deeplink runs the deep-link part alone (a quick
+// local look — the full check is what CI runs)
+const VPS = [{ width: 1440, height: 900 }, { width: 375, height: 812 }];
+await Promise.all(process.env.BOOKING_NAV_ONLY === 'deeplink' ? [] : [
   ...[{ width: 1440, height: 900 }, { width: 375, height: 812 }].flatMap((vp) => ['ar', 'en'].map((lang) => run(vp, lang))),
   failedScript({ width: 1440, height: 900 }, 'ar'),
   failedScript({ width: 375, height: 812 }, 'en'),
@@ -457,6 +596,8 @@ await Promise.all([
   groupedRooms({ width: 1440, height: 900 }, 'ar'),
   groupedRooms({ width: 375, height: 812 }, 'en'),
 ]);
+// the deep links after the runs above (the same peak load as before they were added)
+await Promise.all(VPS.flatMap((vp) => ['ar', 'en'].map((lang) => deepLink(vp, lang))));
 await browser.close();
 
 for (const n of new Set(notes)) console.log('note: ' + n);

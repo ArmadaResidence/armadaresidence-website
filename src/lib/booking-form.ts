@@ -74,7 +74,7 @@ type Data = {
   consentVersion: string;
   partnersPath: string;
   branches: { slug: string; name: string; short: string; whatsapp: string }[];
-  rooms: { slug: string; branch: string; name: string; capacity: number; extra_beds_max: number; availability: string; size?: number | null; accessible?: boolean }[];
+  rooms: { slug: string; branch: string; name: string; capacity: number; extra_beds_max: number; availability: string; size?: number | null; accessible?: boolean; code?: string | null }[];
   childTiers: ChildTier[];
   plans: { code: string; name: string; meals: string }[];
   strings: {
@@ -321,8 +321,23 @@ function initForm(form: HTMLFormElement) {
   // button opened after a room CTA used to keep that room). Dates only when the link carries both; the picker
   // re-reads its hidden inputs on `change` and drops a past or inconsistent pair. Without dates, dates already
   // picked stay.
-  type Prefill = { branch?: string | null; room?: string | null; check_in?: string | null; check_out?: string | null; promo?: string | null };
-  const prefill = (p: Prefill) => {
+  // Google free booking links (10 Dec 2026 — DECISIONS.md «Google free booking links: preparation»): the page's own link
+  // also takes ?adults= (1–20) and ?meal=RO | BB, and ?room= may be the room type's code (type_code, e.g. SR-KING) as well
+  // as its slug — a code names its branch, so ?branch= may then be left out. With branch, room, both dates, adults and
+  // the meal, the quote (quote_stay) is on screen with no click. A missing or invalid value leaves that field as it was.
+  type Prefill = { branch?: string | null; room?: string | null; check_in?: string | null; check_out?: string | null; promo?: string | null; adults?: string | null; meal?: string | null };
+  /** a ?room= value as { branch, slug }: a type_code (any case) of the site's rooms, else the slug as given */
+  const roomOf = (room: string | null | undefined, branch: string | null | undefined): { branch: string | null; slug: string | null } => {
+    const v = (room ?? '').trim();
+    if (!v) return { branch: branch ?? null, slug: null };
+    const byCode = data.rooms.find((r) => r.code && r.code.toUpperCase() === v.toUpperCase());
+    if (byCode) return branch && branch !== byCode.branch ? { branch, slug: null } : { branch: byCode.branch, slug: byCode.slug };
+    return { branch: branch ?? null, slug: v };
+  };
+  const MEALS: Record<string, string> = { RO: 'room_only', BB: 'bed_and_breakfast' };
+  const prefill = (raw: Prefill) => {
+    const rb = roomOf(raw.room, raw.branch);
+    const p = { ...raw, branch: rb.branch, room: rb.slug };
     branchSel.value = p.branch && data.branches.some((b) => b.slug === p.branch) ? p.branch : '';
     filterRooms();
     roomNote.classList.add('hidden');
@@ -330,6 +345,21 @@ function initForm(form: HTMLFormElement) {
     // a link that names a room keeps it; without one the smallest type that takes the adults is preselected
     roomTouched = !!p.room && selectRoom(p.room);
     if (!p.room) roomSel.selectedIndex = 0;
+    // the adults (1–20, digits only); anything else keeps the stepper's value
+    const ad = (raw.adults ?? '').trim();
+    if (/^\d{1,2}$/.test(ad) && Number(ad) >= 1 && Number(ad) <= Number(adultsIn.dataset.max || 20)) adultsIn.value = String(Number(ad));
+    // the meal plan: RO → «بدون وجبات»; BB → «مع وجبات» + «شامل الإفطار» (a plan the dates do not offer is cleared by the
+    // plan cards' runtime check, as when the guest picks it)
+    const meal = MEALS[(raw.meal ?? '').trim().toUpperCase()];
+    if (meal) {
+      const pick = (name: string, value: string) => {
+        const r = form.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+        if (r) r.checked = true;
+      };
+      pick('meals', meal === 'room_only' ? 'none' : 'with');
+      if (meal === 'room_only') planRadios().forEach((x) => (x.checked = false));
+      else pick('meal_plan', meal);
+    }
     lastPreselect = '';
     const iso = /^\d{4}-\d{2}-\d{2}$/;
     if (p.check_in && p.check_out && iso.test(p.check_in) && iso.test(p.check_out)) {
@@ -767,7 +797,10 @@ function initForm(form: HTMLFormElement) {
     applyRatesMax();
     if (r) scheduleQuote();
   });
-  const wanted = () => new URLSearchParams(location.search).get('room') || form.dataset.prefillRoom || '';
+  const wanted = () => {
+    const q = new URLSearchParams(location.search);
+    return roomOf(q.get('room'), q.get('branch')).slug || form.dataset.prefillRoom || '';
+  };
   siteRoomTypes(supa).then((rows) => {
     if (!rows) return;
     const groups = Array.from(roomSel.querySelectorAll<HTMLOptGroupElement>('optgroup'));
@@ -1447,7 +1480,7 @@ function initForm(form: HTMLFormElement) {
   });
 
   const q = new URLSearchParams(location.search);
-  prefill({ branch: q.get('branch'), room: q.get('room'), check_in: q.get('check_in'), check_out: q.get('check_out'), promo: q.get('promo') });
+  prefill({ branch: q.get('branch'), room: q.get('room'), check_in: q.get('check_in'), check_out: q.get('check_out'), promo: q.get('promo'), adults: q.get('adults'), meal: q.get('meal') });
   form.addEventListener('booking:prefill', (e) => prefill((e as CustomEvent<Prefill>).detail || {}));
   refresh();
   // last line: the drawer opens this form only once it is ready (src/lib/drawer.ts); `booking:ready` tells a drawer

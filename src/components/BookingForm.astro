@@ -53,7 +53,7 @@ const clientData = {
   branches: branches.map((b) => ({ slug: b.slug, name: L(locale, b, 'name'), short: branchShort(locale, b.slug), whatsapp: branchContact(b.slug).whatsapp })),
   // size and the accessible flag (7 Dec 2026): the smallest type that takes the adults is preselected — never the accessible
   // room, which is for the guests who need it
-  rooms: bookable.map((r) => ({ slug: r.slug, branch: r.branch, name: L(locale, r, 'name'), capacity: r.capacity, extra_beds_max: r.extra_beds_max ?? 0, availability: r.availability, size: typeof r.size_m2 === 'number' ? r.size_m2 : null, accessible: r.slug.includes('accessible') })),
+  rooms: bookable.map((r) => ({ slug: r.slug, branch: r.branch, name: L(locale, r, 'name'), capacity: r.capacity, extra_beds_max: r.extra_beds_max ?? 0, availability: r.availability, size: typeof r.size_m2 === 'number' ? r.size_m2 : null, accessible: r.slug.includes('accessible'), code: r.type_code ?? null })),
   /** the children's age bands (7 Dec 2026): Settings → meal_child_tiers as the build read them (each tier's share = its
    *  breakfast price ÷ the adult's); the runtime meal_plans_quote answer replaces them when they differ */
   childTiers: (fees.breakfast_child_tiers ?? []).map((t) => ({ max_age: t.max_age, pct: fees.breakfast_adult > 0 ? Math.round((t.price / fees.breakfast_adult) * 100) : 0 })),

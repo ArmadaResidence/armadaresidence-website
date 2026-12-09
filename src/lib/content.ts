@@ -186,6 +186,8 @@ export interface RoomFeatures {
 export interface Room {
   slug: string;
   branch: string;
+  /** the room type's stable code (Google free booking links, 10 Dec 2026): AR-… / SR-…, never changed once set */
+  type_code?: string;
   name_ar: string;
   name_en: string;
   category: string;

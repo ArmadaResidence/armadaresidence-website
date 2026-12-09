@@ -5,7 +5,7 @@
 // labels and the one-line «كيف نحسب» definitions shown beside each card and chart.
 import { supabase } from './supabase';
 import { fail } from './api';
-import { addDays, riyadhToday } from './format';
+import { addDays, GOOGLE_FREE_LABEL, riyadhToday } from './format';
 
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(name, args);
@@ -212,6 +212,8 @@ export function compareOf(key: CompareKey, p: Period, custom?: Period): Period |
 /** the first-touch source keys of internal.visit_source; 'utm:<value>' shows the value itself */
 export const SOURCE_LABELS: Record<string, string> = {
   google: 'جوجل',
+  // Google's free booking links (10 Dec 2026): utm_source=google + utm_medium=free_booking_link — apart from paid Google
+  google_free: GOOGLE_FREE_LABEL,
   meta: 'ميتا (فيسبوك وإنستغرام)',
   snapchat: 'سناب شات',
   tiktok: 'تيك توك',

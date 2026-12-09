@@ -22,6 +22,7 @@ import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Lo
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
 import { CANCEL_REASONS, cancelReasonStaff, guestPhrase, guestReasonOf, isCancelReasonCode } from '../lib/cancel-reasons';
+import { GOOGLE_FREE_LABEL, isGoogleFreeLink } from '../lib/format';
 
 type Status = '' | 'request' | 'confirmed' | 'cancelled';
 
@@ -892,6 +893,7 @@ function VisitLine({ v }: { v: NonNullable<Reservation['visit']> }) {
   const clicks = ([['gclid', 'جوجل'], ['gbraid', 'جوجل'], ['wbraid', 'جوجل'], ['fbclid', 'ميتا'], ['ttclid', 'تيك توك'], ['sccid', 'سناب شات']] as const).filter(([k]) => v[k]).map(([, l]) => l).filter((l, i, a) => a.indexOf(l) === i);
   return (
     <span className="grid gap-0.5">
+      {isGoogleFreeLink(v) && <span data-visit-source="google_free"><span className="text-ink-muted">المصدر: </span>{GOOGLE_FREE_LABEL}</span>}
       {utm && <span><span className="text-ink-muted">UTM: </span><span className="latin" dir="ltr">{utm}</span></span>}
       {clicks.length > 0 && <span><span className="text-ink-muted">نقرة إعلان: </span>{clicks.join('، ')}</span>}
       {v.referrer && <span><span className="text-ink-muted">جاء من: </span><span className="latin" dir="ltr">{v.referrer}</span></span>}

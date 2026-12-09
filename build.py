@@ -658,6 +658,9 @@ def room_from_catalog(row: dict, seed: dict | None, branch_seed: dict | None) ->
         "availability": "available" if row.get("bookable") else "sold_out",
         "show_home": bool(row.get("show_home")), "show_on_site": True,
     })
+    # the room type's Google room ID (10 Dec 2026): set once in the dashboard's database, never changed — ?room= takes it too
+    if row.get("type_code"):
+        base["type_code"] = row["type_code"]
     if row.get("size_m2") is not None:
         base["size_m2"] = num(row["size_m2"])
     if row.get("base_rate") is not None:

@@ -9,7 +9,7 @@ import { daysWord, durationText, hoursWord, inventoryAlertText, measureWord, NIG
 import { arabicAuth, arabicError, CONNECTION, GENERIC } from '../admin/src/lib/errors.ts';
 import { MEAL_ERRORS, mealError } from '../admin/src/lib/meal-errors.ts';
 import { attemptsWord, changesWord, codesWord, devicesWord, minutesWord, secondsWord, YEAR } from '../admin/src/lib/format.ts';
-import { childBandsText, childrenAgesNote } from '../admin/src/lib/format.ts';
+import { childBandsText, childrenAgesNote, GOOGLE_FREE_LABEL, isGoogleFreeLink } from '../admin/src/lib/format.ts';
 import { BACKUP_TEXT, CODE_TEXT, SECURITY_TEXT } from '../admin/src/lib/secondStep.ts';
 import { deviceLabel, maskEmail } from '../admin/src/lib/device.ts';
 import { PASSWORD_LEAK_NOTE, PASSWORD_MATCH, PASSWORD_RULES, PASSWORD_WEAK, passwordChecks, passwordOk, passwordProblem, passwordRefusal } from '../admin/src/lib/password.ts';
@@ -349,6 +349,19 @@ for (const m of [CONNECTION, GENERIC]) {
   E('overUnitsBulkNote some', overUnitsBulkNote(5, [{ name: 'غرفة مع بلكونة', active: 3 }, { name: 'غرفة بسرير كينج', active: 21 }, { name: 'استديو بجاكوزي', active: 2 }]),
     'العدد 5 أعلى من الوحدات الفعلية النشطة في: غرفة مع بلكونة (3)، استديو بجاكوزي (2). يمكنك التطبيق، لكن تأكّد من العدد.');
   E('overUnitsCell', overUnitsCell(6), 'أعلى من الوحدات الفعلية النشطة (6)');
+})();
+
+// Google's free booking links (10 Dec 2026): their own source in the booking details and «التقارير» — the twin of
+// internal.visit_source (supabase/tests/google-type-codes.sql V1–V7)
+(() => {
+  const E = (label, got, want) => { checks++; if (got !== want) fails.push(`${label}: got «${got}», want «${want}»`); };
+  E('google free label', GOOGLE_FREE_LABEL, 'جوجل — رابط مجاني');
+  E('google free link', isGoogleFreeLink({ utm_source: 'google', utm_medium: 'free_booking_link' }), true);
+  E('google free link, case and spaces', isGoogleFreeLink({ utm_source: ' Google ', utm_medium: 'FREE_BOOKING_LINK' }), true);
+  E('paid google is not the free link', isGoogleFreeLink({ utm_source: 'google', utm_medium: 'cpc' }), false);
+  E('google without a medium', isGoogleFreeLink({ utm_source: 'google' }), false);
+  E('another source with the medium', isGoogleFreeLink({ utm_source: 'bing', utm_medium: 'free_booking_link' }), false);
+  E('no visit', isGoogleFreeLink(null), false);
 })();
 
 if (fails.length) {

@@ -6391,3 +6391,59 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   Road king room 10–12 Feb 2028 → `prices: false, reason: no_rate`; 30 Dec 2027 – 2 Jan 2028 → `no_rate`; 1–3 Mar 2027 →
   295 a night, «سعر الليلة» / "Nightly rate". `ad-referral.sql` R1 failed in the runs at 00:04 and 00:25 Riyadh only (a
   conversation «an hour ago» falls on the day before) — not this change.
+
+## 2026-12-10 — Google free booking links: preparation (Ahmed, 10 Dec 2026 in chat)
+
+Preparation on our side only: no Adchieve credentials yet, nothing sent to Adchieve, no push, queue, cron or webhook
+(after the agreement is signed). No rate, inventory, meal price or setting was changed. The plan the brief named,
+`docs/adchieve-integration-plan.md` (27 Nov 2026), is not in the repository or anywhere on this machine; the work
+followed the brief, Adchieve's own questionnaire («Adchieve - Google Hotel Ads integration document», Ahmed's copy) and
+today's rules.
+
+**Ahmed's decisions:**
+
+- **Packages sent to Google: `RO` (room only) and `BB` (breakfast for every adult) only.** The other meal plans stay
+  switched off on the site (9 Dec 2026).
+- **Taxes:** our only tax is VAT 15 %; no other fees. In anything sent: `taxes` = the VAT part of the total,
+  `basePrice` = total − taxes, `fees` = 0; the rate lives once, `rules.ts → VAT_RATE_PCT` (the split is `vatSplit`).
+- **Free cancellation on every stay until 2:00 PM on the arrival day (Asia/Riyadh)**; after that, or a no-show, the first
+  night is charged (= `policies.json → cancellation`). Every rate is refundable.
+- **Children 0 and extra beds 0** in anything sent to Google.
+- **Accessible rooms are not sent** (closed on the site in 2027). **Airport Road is closed on the site in 2027 for now**,
+  so it has no prices to send until it reopens — expected (2026-12-09 «Airport Road closed…»).
+
+**Built:**
+
+- **Room type codes** (migration `20261210100000_google_type_codes`): `room_types.type_code` for every room type of both
+  branches — Airport Road `AR-TWIN` twin-room, `AR-KING` king-room, `AR-1BR` one-bedroom-suite, `AR-2BR`
+  two-bedroom-suite, `AR-ACC` accessible-room; Shafa Road `SR-KING` king-room, `SR-BALC` balcony-room, `SR-JSTUDIO`
+  jacuzzi-studio, `SR-1BR` one-bedroom-suite, `SR-2BR` two-bedroom-suite, `SR-2BRJ` two-bedroom-jacuzzi-suite, `SR-ACC`
+  accessible-room (the accessible rooms get a code but are not sent). **A code never changes once set** (trigger
+  `type_code_locked`), is unique, and has the shape `^(AR|SR)-[A-Z0-9]{2,12}$`; a new room type gets its code by a
+  migration. `site_room_catalog` returns it, build.py carries it, `content/rooms.json` holds it as the seed.
+- **Deep link** (`src/lib/booking-form.ts → prefill`): `/booking/` and `/en/booking/` take, beside `branch`, `room`,
+  `check_in`, `check_out` and `promo`, also `adults` (1–20) and `meal` (`RO` → «بدون وجبات», `BB` → «مع وجبات» +
+  «شامل الإفطار»); `room` may be the slug or the type_code (any case; a code names its branch, so `branch` may be left
+  out; a code of another branch than `branch` is ignored). With all present the quote (dates, adults, plan, the
+  `quote_stay` total and its VAT lines) is on screen on load with no click. A missing or invalid value leaves that field
+  as it was. `utm_*` reach the booking through the visit (`src/lib/visit.ts`, first touch) as before.
+- **The source «جوجل — رابط مجاني»:** `internal.visit_source` → `google_free` when utm_source = google and utm_medium =
+  free_booking_link (trimmed, any case), before the paid-Google rule; «التقارير» / «النظرة العامة» show it apart from
+  «جوجل» (`metrics.ts → SOURCE_LABELS`) and the booking details add «المصدر: جوجل — رابط مجاني» (`format.ts →
+  isGoogleFreeLink`, the TS twin). English name in the docs: "Google free link".
+- **Feeds and answers** (`docs/google/`): `hotel-list.csv` (from branches.json / contact.json — the phone each branch page
+  shows), `room-feed.csv` (the 10 non-accessible room types: names from the dashboard, the room pages' meta
+  descriptions, capacity without extra beds, each type's published cover from `/_room-covers.json`, read from the live
+  site 10 Dec 2026; a cover's file name changes when the photo is replaced — regenerate before sending),
+  `adchieve-questionnaire-answers.md` (English, ready to send after Ahmed's review; the open questions are this
+  session's, the plan's section g being unavailable).
+- **Price sample** (read-only `quote_stay` on production, 10 Dec 2026): Shafa Road king room, 10 March 2027, 2 adults —
+  RO 485 / 970 / 1455, BB 535 / 1070 / 1605 for 1 / 2 / 3 nights (breakfast 25 per adult per night in 2027), all instant,
+  no offer; the VAT split in the answers file.
+- **Region** is left empty in the hotel list: no content file names it; to be filled from each branch's Google Business
+  Profile with the other fields Ahmed checks there.
+- **Checks:** `booking-nav-check` (a deep-link part, after its other runs: both branches, slug and code, a code without
+  branch, RO and BB, AR + EN, 1440 + 375 — the quote on screen with no click and its total = the stubbed `quote_stay`
+  answer for exactly the request the page sent, children 0 and extra beds 0, the utm values in the visit, two fallback
+  cases; `BOOKING_NAV_ONLY=deeplink` runs that part alone); SQL `supabase/tests/google-type-codes.sql` (server-checks:
+  the codes, the lock, shape, uniqueness, the catalog, `visit_source`); `admin-format-check` (`isGoogleFreeLink`).
