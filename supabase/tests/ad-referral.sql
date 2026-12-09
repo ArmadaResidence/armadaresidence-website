@@ -69,6 +69,11 @@ create function pg_temp._d(p_days integer) returns date language sql stable as $
 grant execute on function pg_temp._d(integer) to authenticated, anon, service_role;
 create function pg_temp._today() returns date language sql stable as $$ select (now() at time zone 'Asia/Riyadh')::date $$;
 grant execute on function pg_temp._today() to authenticated, anon, service_role;
+-- a time `i` ago that stays inside today in Riyadh: in the first two hours after midnight the offsets shrink in
+-- proportion (order kept), so a run just after 00:00 Riyadh never dates «today's» rows yesterday
+create function pg_temp._ago(i interval) returns timestamptz language sql stable as $$
+  select case when now() - (pg_temp._today()::timestamp at time zone 'Asia/Riyadh') >= interval '2 hours' then now() - i
+    else now() - i * (extract(epoch from now() - (pg_temp._today()::timestamp at time zone 'Asia/Riyadh')) / 7200) end $$;
 
 -- a confirmed reservation (as postgres) with two priced nights
 create function pg_temp._res(p_ref text, p_branch text, p_price numeric, p_test boolean default false) returns uuid
@@ -127,7 +132,7 @@ select pg_temp._root();
 
 -- ══ B — carried from the conversation to the booking ══
 -- B1: the booking's own conversation started from the ad
-insert into _ids values ('c1', pg_temp._conv('airport-road', pg_temp._id('g1'), pg_temp._ad('120251549669200224', 'https://fb.me/qa'), now() - interval '1 hour', false));
+insert into _ids values ('c1', pg_temp._conv('airport-road', pg_temp._id('g1'), pg_temp._ad('120251549669200224', 'https://fb.me/qa'), pg_temp._ago(interval '1 hour'), false));
 with x as (insert into public.hub_drafts (conversation_id, kind) values (pg_temp._id('c1'), 'stay') returning id) insert into _ids select 'd1', id from x;
 insert into _ids values ('r1', pg_temp._res('AR-20991231-QAD1', 'airport-road', 300));
 update public.hub_drafts set reservation_id = pg_temp._id('r1'), status = 'confirmed' where id = pg_temp._id('d1');
@@ -139,7 +144,7 @@ select pg_temp._check('B1 the booking carries its conversation''s ad',
   coalesce(pg_temp._j('b1')::text, 'null'));
 
 -- B2: never overwritten (a booking that already carries an ad referral keeps it)
-insert into _ids values ('c2', pg_temp._conv('shafa-road', pg_temp._id('g2'), pg_temp._ad('120251548150440224', 'https://www.instagram.com/p/qa/'), now() - interval '1 hour', false));
+insert into _ids values ('c2', pg_temp._conv('shafa-road', pg_temp._id('g2'), pg_temp._ad('120251548150440224', 'https://www.instagram.com/p/qa/'), pg_temp._ago(interval '1 hour'), false));
 with x as (insert into public.hub_drafts (conversation_id, kind) values (pg_temp._id('c2'), 'stay') returning id) insert into _ids select 'd2', id from x;
 insert into _ids values ('r2', pg_temp._res('AR-20991231-QAD2', 'shafa-road', 200, true));
 update public.reservations set ad_referral = '{"ad_id": "999999999", "via": "conversation"}'::jsonb where id = pg_temp._id('r2');
@@ -149,7 +154,7 @@ select pg_temp._check('B2 an ad referral already set is never overwritten',
 
 -- B3: an earlier ad conversation of the same guest on the same number, 3 days before → via earlier_conversation
 insert into _ids values ('c3a', pg_temp._conv('shafa-road', pg_temp._id('g3'), pg_temp._ad('120251548150440224', 'https://www.instagram.com/p/qa/'), now() - interval '3 days', true));
-insert into _ids values ('c3', pg_temp._conv('shafa-road', pg_temp._id('g3'), null, now() - interval '1 hour', true));
+insert into _ids values ('c3', pg_temp._conv('shafa-road', pg_temp._id('g3'), null, pg_temp._ago(interval '1 hour'), true));
 with x as (insert into public.hub_drafts (conversation_id, kind) values (pg_temp._id('c3'), 'stay') returning id) insert into _ids select 'd3', id from x;
 insert into _ids values ('r3', pg_temp._res('AR-20991231-QAD3', 'shafa-road', 200));
 update public.hub_drafts set reservation_id = pg_temp._id('r3') where id = pg_temp._id('d3');
@@ -160,7 +165,7 @@ select pg_temp._check('B3 the guest''s ad conversation of 3 days before → earl
 
 -- B4: older than 7 days → nothing; B5: a referral that is not an ad → nothing
 update public.hub_conversations set created_at = now() - interval '8 days' where id = pg_temp._id('c3a');
-insert into _ids values ('c4', pg_temp._conv('shafa-road', pg_temp._id('g3'), null, now() - interval '30 minutes', false));
+insert into _ids values ('c4', pg_temp._conv('shafa-road', pg_temp._id('g3'), null, pg_temp._ago(interval '30 minutes'), false));
 with x as (insert into public.hub_drafts (conversation_id, kind) values (pg_temp._id('c4'), 'stay') returning id) insert into _ids select 'd4', id from x;
 insert into _ids values ('r4', pg_temp._res('AR-20991231-QAD4', 'shafa-road', 200));
 update public.hub_drafts set reservation_id = pg_temp._id('r4') where id = pg_temp._id('d4');
