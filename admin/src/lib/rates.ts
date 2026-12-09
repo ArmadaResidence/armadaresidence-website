@@ -77,3 +77,9 @@ export const rateConfirmRow = (name: string, price: number, base: number) => `${
 
 /** the log tags of a saved verdict (audit screen) */
 export const SANITY_TAG: Record<string, string> = { below_base: 'أقل من الأساسي', above_threshold: 'أعلى بكثير من الأساسي' };
+
+/** «الأساسي» (Ahmed, 9 Dec 2026 — DECISIONS.md 2026-12-09, part C): the base rate is an internal reference for the rate
+ *  warnings and never shown on the site — the site's «يبدأ من» is computed by itself from the nights' prices. It is still
+ *  the price of a night that has no dated price (internal.rate_on). One text for «الأسعار», «الغرف» and the tour. */
+export const BASE_NOTE =
+  'مرجع داخلي لتنبيهات الأسعار، ولا يظهر على الموقع: «يبدأ من» على الموقع يُحسب تلقائيًا من أقل سعر ليلة متاحة خلال 30 يومًا. يُطبَّق على أي ليلة ليس لها سعر خاص. شامل الضريبة.';

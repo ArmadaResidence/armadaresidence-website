@@ -74,7 +74,7 @@ select pg_temp._root();
 create function pg_temp._price(p jsonb, p_rt uuid) returns numeric language sql stable as $$
   select (e ->> 'price')::numeric from jsonb_array_elements(p) e where e ->> 'slug' = (select slug from public.room_types where id = p_rt) $$;
 select pg_temp._check('P1 the lowest OPEN rate of the next 30 nights (a stop-sold night and day 35 left out)', pg_temp._price(pg_temp._j('p1'), pg_temp._id('rt')) = 250, pg_temp._j('p1')::text);
-select pg_temp._check('P2 … 40 nights reach day 35', pg_temp._price(pg_temp._j('p2'), pg_temp._id('rt')) = 110, pg_temp._j('p2')::text);
+select pg_temp._check('P2 the window is the shared 30-night rule (9 Dec 2026 — migration 20261209300000): p_days 40 still stops before day 35', pg_temp._price(pg_temp._j('p2'), pg_temp._id('rt')) = 250, pg_temp._j('p2')::text);
 update public.settings set value = jsonb_set(value, '{airport-road}', 'false') where key = 'show_prices';
 select pg_temp._service();
 select pg_temp._check('P3 prices hidden at the branch → nothing', not exists (select 1 from public.hub_from_prices('airport-road', 30)));

@@ -20,7 +20,7 @@ import type { Branch, CalendarCell, LabelPairRow, PhysicalUnits, RateOverride, R
 import { useSession } from '../lib/session';
 import { DAY, ROOM_TYPE, WEEKDAY_BITS, WEEKDAY_LABELS, addDays, countWord, dayName, daysBetween, longDate, maskLabel, monthTitle, nightsWord, riyadhToday, roomsBooked, roomsLeft, sar, shortDate } from '../lib/format';
 import { overUnits, overUnitsBulkNote, overUnitsCell, overUnitsNote, unitsLine } from '../lib/units';
-import { bulkSummary, countDays, hasWarning, RATE_CONFIRM, rateConfirmRow, rateConfirmTitle, rateWarnings, rateWarningTexts, type RateWarning } from '../lib/rates';
+import { BASE_NOTE, bulkSummary, countDays, hasWarning, RATE_CONFIRM, rateConfirmRow, rateConfirmTitle, rateWarnings, rateWarningTexts, type RateWarning } from '../lib/rates';
 import { BranchSelect, CancelButton, ErrorBox, Field, Loading, Modal, NumberField, Segmented, Spinner, Stepper, useLeaveGuard, useToast } from '../components/ui';
 import DateField from '../components/DateField';
 import LabelPair from '../components/LabelPair';
@@ -194,10 +194,13 @@ function RowCells({ first, rt, units, nights, byKey, mode, today, editable, onPi
         {units && <span className="text-ink-muted num-ar block mt-0.5" data-units={units.active} data-units-total={units.total} title={units.nazeel_types.length ? `نزيل: ${units.nazeel_types.join('، ')}` : undefined}>{unitsLine(units)}</span>}
         {mode === 'rates' ? (
           editable ? (
-            <button type="button" className="text-bronze-text underline num-ar block mt-0.5" onClick={onRate} data-action="base-rate" data-tour={first ? 'base-rate' : undefined}>{rt.base_rate === null ? 'بلا سعر أساسي' : `الأساسي ${sar(rt.base_rate)}`}</button>
+            <button type="button" className="text-bronze-text underline num-ar block mt-0.5" onClick={onRate} data-action="base-rate" data-tour={first ? 'base-rate' : undefined} title={BASE_NOTE}>{rt.base_rate === null ? 'بلا سعر أساسي' : `الأساسي ${sar(rt.base_rate)}`}</button>
           ) : (
-            <span className="text-ink-muted num-ar block mt-0.5" data-tour={first ? 'base-rate' : undefined}>{rt.base_rate === null ? 'بلا سعر أساسي' : `الأساسي ${sar(rt.base_rate)}`}</span>
+            <span className="text-ink-muted num-ar block mt-0.5" data-tour={first ? 'base-rate' : undefined} title={BASE_NOTE}>{rt.base_rate === null ? 'بلا سعر أساسي' : `الأساسي ${sar(rt.base_rate)}`}</span>
           )
+        ) : null}
+        {mode === 'rates' ? (
+          <span className="text-ink-muted block" style={{ fontSize: 10 }} data-base-note>مرجع داخلي — لا يظهر على الموقع</span>
         ) : (
           <div className="flex items-center justify-between gap-1 mt-0.5">
             <span className="text-ink-muted num-ar">{rt.capacity} أشخاص{rt.extra_beds_max ? ` · +${rt.extra_beds_max} سرير` : ''}</span>
@@ -458,7 +461,7 @@ function BaseRate({ rt, onClose, onSaved }: { rt: RoomType; onClose: () => void;
   }
   return (
     <Modal open onClose={onClose} title={`السعر الأساسي — ${rt.name_ar}`} busy={busy}>
-      <p className="text-sm text-ink-muted mb-3">يُطبَّق على كل ليلة لا يغطيها استثناء. شامل الضريبة.</p>
+      <p className="text-sm text-ink-muted mb-3" data-base-note>{BASE_NOTE}</p>
       <Field label="السعر لليلة" id="base-price"><NumberField id="base-price" value={price} onChange={setPrice} decimal min={0} max={99999} /></Field>
       <ErrorBox error={error} />
       <div className="flex gap-2 justify-end mt-5">

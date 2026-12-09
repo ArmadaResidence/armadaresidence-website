@@ -128,7 +128,7 @@ const clientData = {
   import { bindOnce, onPageLoad } from '@lib/client';
   import { money, type Quote } from '@lib/prices';
   import { adUserDataGranted, type UserData } from '@lib/user-data';
-  import { plural } from '../../../../supabase/functions/booking-request/rules.ts';
+  import { plural, vatSplit, VAT_RATE_PCT } from '../../../../supabase/functions/booking-request/rules.ts';
 
   type Stash = { quote: Quote; room: string; branch: string; check_in: string; check_out: string; adults: number; children: number | null; breakfast: string; meal_plan?: string; extra_beds: number };
 
@@ -228,6 +228,12 @@ const clientData = {
         if (qu.extra_beds > 0) tr(Q.extra_beds_line.replace('{beds}', String(qu.extra_beds)), money(qu.extra_beds_total, L));
         // the offer the server applied (2 Nov 2026, «العروض»): its name and discount, then the total the guest pays
         if (qu.offer && Number(qu.discount) > 0) tr(Q.offer_line.replace('{title}', L === 'en' ? qu.offer.title_en : qu.offer.title_ar), `− ${money(Number(qu.discount), L)}`);
+        // the VAT breakdown (Ahmed, 9 Dec 2026): before VAT + VAT = the VAT-inclusive total exactly
+        if (qu.total !== null && qu.total !== undefined) {
+          const split = vatSplit(Number(qu.total));
+          tr(Q.vat_base_line, money(split.net, L));
+          tr(Q.vat_line.replace('{rate}', String(VAT_RATE_PCT)), money(split.vat, L));
+        }
         tr(Q.total_line, money(qu.total ?? 0, L), true);
         el('[data-breakdown]')!.classList.remove('hidden');
       }

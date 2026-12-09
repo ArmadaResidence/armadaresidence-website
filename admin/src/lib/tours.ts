@@ -84,7 +84,7 @@ export const PAGE_TOURS: Record<string, Tour> = {
   '/rates': {
     id: 'rates',
     steps: [
-      { target: [t('base-rate')], title: 'السعر الأساسي', text: 'السعر الذي يُستخدم لأي ليلة ليس لها سعر خاص.' },
+      { target: [t('base-rate')], title: 'السعر الأساسي', text: 'مرجع داخلي لا يظهر على الموقع: تُقارن به الأسعار للتنبيه، ويُستخدم لأي ليلة ليس لها سعر خاص. «يبدأ من» على الموقع يُحسب تلقائيًا.' },
       { target: [t('cal-bulk')], title: 'سعر لفترة', text: 'حدّد سعرًا لأيام بعينها، مثل الويكند أو موسم، لنوع غرفة أو أكثر.' },
       // the warning appears wherever a price is entered (a night of the grid or «سعر لفترة»): only for those who can edit
       { target: [t('cal-grid')], needs: (me) => canEdit(me, 'rates'), title: 'تنبيه السعر', text: 'إذا كان السعر بعيدًا عن المعتاد ستظهر لك رسالة للتأكد قبل الحفظ.' },

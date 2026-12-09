@@ -469,6 +469,21 @@ export function bedsNeeded(room: RuleRoom, adults: number): number {
 }
 
 /**
+ * VAT (Ahmed, 9 Dec 2026 — DECISIONS.md 2026-12-09 «VAT-inclusive prices, the VAT breakdown, an automatic «يبدأ من»»).
+ * Every price stays VAT-inclusive; the booking summary also shows the part before VAT and the VAT. The ONE place the
+ * rate lives: the form, the success page and the guest email fill {rate} in their copy from it — never typed in copy.
+ */
+export const VAT_RATE_PCT = 15;
+
+/** Split a VAT-inclusive total: vat = total × rate / (100 + rate), rounded to halalas, and before-VAT = total − vat, so
+ *  the two always add up to the total exactly. */
+export function vatSplit(total: number, ratePct: number = VAT_RATE_PCT): { net: number; vat: number } {
+  const cents = Math.round(Number(total) * 100);
+  const vat = Math.round((cents * ratePct) / (100 + ratePct));
+  return { net: (cents - vat) / 100, vat: vat / 100 };
+}
+
+/**
  * A SAR amount in a guest-facing sentence (24 Oct 2026). English: "SAR 470". Arabic: the number, then the noun in
  * the form the number takes — «ريالات» after 3–10, «ريال» after round hundreds/thousands and 1–2 past them (200 ريال,
  * 102 ريال), «ريالًا» otherwise (185 ريالًا). Whole amounts print without decimals, others with two.

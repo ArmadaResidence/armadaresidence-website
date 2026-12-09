@@ -21,6 +21,8 @@ import {
   plural,
   riyadhToday,
   validateBooking,
+  vatSplit,
+  VAT_RATE_PCT,
   type BookingInput,
   type ChildBand,
   type ChildTier,
@@ -38,6 +40,8 @@ type QuoteStrings = {
   breakfast_line: string;
   extra_beds_line: string;
   total_line: string;
+  vat_base_line: string;
+  vat_line: string;
   per_night: string;
   pay_at_hotel: string;
   instant_badge: string;
@@ -982,6 +986,15 @@ function initForm(form: HTMLFormElement) {
       now.textContent = money(q.total, L);
       row('total').cells[1].replaceChildren(was, now);
     } else row('total').cells[1].textContent = q.total === null ? '—' : money(q.total, L);
+    // the VAT breakdown (Ahmed, 9 Dec 2026): the total stays VAT-inclusive; before VAT + VAT = the total exactly (vatSplit)
+    const vatShown = q.total !== null;
+    const split = vatShown ? vatSplit(Number(q.total)) : null;
+    row('net').classList.toggle('hidden', !split);
+    row('vat').classList.toggle('hidden', !split);
+    row('net').cells[0].textContent = Q.vat_base_line;
+    row('net').cells[1].textContent = split ? money(split.net, L) : '';
+    row('vat').cells[0].textContent = Q.vat_line.replace('{rate}', String(VAT_RATE_PCT));
+    row('vat').cells[1].textContent = split ? money(split.vat, L) : '';
     qNightsList.replaceChildren(
       ...q.nights.map((x) => {
         const li = document.createElement('li');

@@ -21,6 +21,7 @@ import { useSiteDeploy } from '../lib/siteDeploy';
 import { barShowsDeploy, roomsNote, type RebuildAsk } from '../lib/siteDeployText';
 import type { Branch } from '../lib/api';
 import { useSession } from '../lib/session';
+import { BASE_NOTE } from '../lib/rates';
 import { BRANCH_NAMES, sar } from '../lib/format';
 import { AMENITIES, CATEGORIES, FEATURES, ROOM_MAX, blankRoom, branchUnits, missingText, notReady, pickRoom, roomLocalProblems, roomPayload, roomProblemText, roomProblems, type RoomFields, type RoomProblem, type RoomTypeAdmin } from '../lib/rooms';
 import { CancelButton, Confirm, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
@@ -359,7 +360,7 @@ function RoomForm({ room, branch, editable, canRates, busy, setBusy, onSaved }: 
       <div className="grid sm:grid-cols-3 gap-3">
         {input('capacity', 'السعة (بالغون)', { num: true })}
         {input('extra_beds_max', 'أقصى عدد للأسرّة الإضافية (0–2)', { num: true })}
-        {input('base_rate', 'السعر الأساسي لليلة (ريال، شامل الضريبة)', { num: true, disabled: rateLocked, hint: rateLocked ? 'تعديل السعر يحتاج صلاحية «الأسعار».' : undefined })}
+        {input('base_rate', 'السعر الأساسي لليلة (ريال، شامل الضريبة)', { num: true, disabled: rateLocked, hint: rateLocked ? `تعديل السعر يحتاج صلاحية «الأسعار». ${BASE_NOTE}` : BASE_NOTE })}
       </div>
       <fieldset className="grid gap-2">
         <legend className="label">المزايا</legend>

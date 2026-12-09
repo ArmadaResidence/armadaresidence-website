@@ -2,7 +2,9 @@
  * Runtime prices (phase 2a, DECISIONS.md 2026-10-25 decision 4): the site never bakes a price into HTML or JS — it
  * reads two read-only Supabase RPCs at runtime with the project's publishable key (public by design; RLS and the
  * EXECUTE grants protect everything else). `quote_stay` prices one stay for the booking form; `room_from_prices`
- * gives «يبدأ من» per room type for the room pages (lowest open rate over the next 60 nights). Both answer nothing
+ * gives «يبدأ من» per room type for the room pages — since 9 Dec 2026 the ONE rule internal.room_from_rows (migration
+ * 20261209300000): the lowest room-only rate of the next 30 nights that are open, have a room to sell and a rate, for
+ * types offered on the site; the assistant reads the same rule. Read at runtime, so it is right every day. Both answer nothing
  * while the branch's show_prices switch is off, and every caller must render fine with no price at all.
  * Pure browser module: no imports from content/ (the strings travel with the component that uses it).
  */

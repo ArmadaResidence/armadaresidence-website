@@ -71,10 +71,12 @@ export type AdapterResult =
 export interface InventoryAdapter {
   readonly source: string;
   roomTypes(branch: string): Promise<RoomType[]>;
-  /** the lowest open rate over the next 60 nights («يبدأ من»), null when none is published or prices are hidden */
+  /** «يبدأ من» — public.room_from_prices, the website's rule (9 Dec 2026: the lowest room-only rate of the next 30 open
+   *  nights with a room to sell, internal.room_from_rows), null when none or prices are hidden */
   fromPrice(branch: string, type: string): Promise<number | null>;
-  /** «السعر أولًا» (Ahmed, 27 Nov 2026): every room type of the branch with its lowest open rate over the next `days`
-   *  nights (public.hub_from_prices — the dashboard rate calendar; a type with no open night is left out) */
+  /** «السعر أولًا» (Ahmed, 27 Nov 2026): every room type of the branch with its «يبدأ من» (public.hub_from_prices — since
+   *  9 Dec 2026 the website's own rule internal.room_from_rows, 30 nights; `days` is ignored; a type with no open night
+   *  is left out) */
   fromPrices?(branch: string, days: number): Promise<{ key: string; price: number }[]>;
   quote(stay: Stay): Promise<AdapterResult>;
   /** 6 Dec 2026 (meal plans): the breakfast prices in effect on a day at a branch, in the shape of site_fees' breakfast

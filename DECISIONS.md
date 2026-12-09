@@ -6182,3 +6182,51 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   after a fixed 400 ms. Reproduced locally with the CPU throttled ×4 / ×8 (the same state; the panel always hid, at
   480–680 ms). The check now waits for the open / closed state (bounded: 1 s to open, 1.5 s to close) instead of a fixed
   sleep. The menu code is unchanged: keyboard, touch, the mobile menu and the other header menus behave as before.
+
+## 2026-12-09 — VAT-inclusive prices, the VAT breakdown, an automatic «يبدأ من» (Ahmed, 9 Dec 2026 in chat)
+
+- **A — prices stay VAT-inclusive everywhere on the site (rooms and meals).** This **supersedes** the line of 6 Dec 2026
+  («2027 website rates…»): «Excluding-VAT price display and the Google feed come later» — there will be no ex-VAT price
+  display. Reason (Ahmed): the Ministry of Commerce and ZATCA require consumer prices to include VAT; Google receives the
+  price and the tax separately and shows every partner the same way. A later Google feed sends the tax as its own field;
+  nothing on the site changes for it.
+- **B — the booking summary shows a VAT breakdown:** «السعر قبل الضريبة» / "Price before VAT", «ضريبة القيمة المضافة
+  15%» / "VAT 15%", then the total, unchanged («الإجمالي شامل الضريبة» / "Total incl. VAT").
+  - Computed from the VAT-inclusive total: VAT = total × 15 / 115 rounded to the halala, before VAT = total − VAT, so the
+    two add up to the total exactly (`rules.ts → vatSplit`). After an offer it is the total the guest pays.
+  - The rate lives ONCE: `supabase/functions/booking-request/rules.ts → VAT_RATE_PCT` (15), shared by the form, the
+    success page and the emails; the copy carries `{rate}` (`ui.json → quote.vat_line`), never the number. A constant, not
+    a dashboard setting: it is a legal rate, not an operating value staff change, and one constant reaches the site and
+    the Edge Functions without a new read path.
+  - Where: the booking form's price summary (drawer and /booking/; the phone's sticky total bar shows the same rows in
+    its details), the confirmed success page's breakdown, and the guest confirmation email «تم تأكيد حجزك» (Arabic
+    first, then English; HTML and text/plain). The reception / internal emails keep their one-page A4 print without the
+    two rows. The request-received email shows no price, so nothing is added there.
+  - Copy (the session's wording of Ahmed's English labels — **awaiting approval**): «السعر قبل الضريبة» / "Price before
+    VAT"; «ضريبة القيمة المضافة {rate}%» / "VAT {rate}%".
+- **C — «يبدأ من» is automatic.** One rule, `internal.room_from_rows` (migration `20261209300000_room_from_prices_30`):
+  per room type, the lowest room-only nightly price (VAT-inclusive as stored; no meals, no offer) over the next 30 nights
+  (Asia/Riyadh; `internal.from_price_days()`), counting only nights that are open (not stop-sold), have rooms to sell
+  ≥ 1 and have a rate, and only room types offered on the website (active, bookable, on the site, visible in «المحتوى
+  والظهور»), while the branch shows prices. No such night → no row, and the page keeps «السعر حسب التاريخ — اختر تواريخك
+  في نموذج الحجز». Before: `room_from_prices` looked 60 nights ahead and did not check on_site / visibility.
+  - **Read at runtime, not rebuilt:** `public.room_from_prices` (anon, the existing safe read-only function) is called by
+    the room page when it opens (cached 5 minutes per tab), so the price follows the calendar every day and every rate or
+    inventory change with no build. A daily rebuild would bake a price into HTML (against decision 4 of 25 Oct 2026) and
+    could be up to a day stale.
+  - **Where it shows:** room pages only (AR + EN, both branches) — the only place the public site shows «يبدأ من» for a
+    room (Q12: cards, branch pages and home stay price-free). No page used the manual base price: the static output had
+    no price before and has none now; no title, meta description, Open Graph or Twitter tag carries a price (qa.py).
+  - **The WhatsApp assistant** never used the manual base price: «السعر أولًا» read `public.hub_from_prices` (its own copy
+    of the rule over 30 nights). It now reads the same `internal.room_from_rows` (its `p_days` is ignored), so the site
+    and the assistant can never differ.
+  - **«الأساسي»** stays in the dashboard only, as the reference of the below-base / 10× warnings; «الأسعار» shows
+    «مرجع داخلي — لا يظهر على الموقع» under it and the same note (`admin/src/lib/rates.ts → BASE_NOTE`) in its dialog,
+    «الغرف» and the tour. It is still the price `internal.rate_on` uses for a night with no dated price — read 9 Dec 2026:
+    no open night of the next 30 relies on it (every one has a dated price).
+- Nothing else changed: no rate, inventory value, switch, offer or booking.
+- Checks: `offers-engine-check` (FAST — vatSplit cases and sums, the copy without a typed rate, the guest email's two
+  rows in order in both languages and text/plain, the reception email without them), `booking-instant-check` (browser —
+  the form's rows and order, the success page's rows), SQL `supabase/tests/from-prices.sql` (server-checks — the window,
+  stop-sold / no room / no rate nights, not bookable, not on the site, hidden, prices off, site = assistant, grants);
+  `guest_hub_ads.sql` P2 now asserts the shared 30-night window.

@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { bookingConfirmation, bookingConfirmed, bookingNotification, confirmedNotification, sar } from '../supabase/functions/booking-request/email.ts';
 import { waParams } from '../supabase/functions/booking-request/whatsapp.ts';
+import { VAT_RATE_PCT, vatSplit } from '../supabase/functions/booking-request/rules.ts';
 
 const content = JSON.parse(readFileSync('supabase/functions/booking-request/content.generated.json', 'utf8'));
 const fails = [];
@@ -99,10 +100,57 @@ for (const [adults, children, ar, en] of GUESTS) {
   }
 }
 
+// ── the VAT breakdown (Ahmed, 9 Dec 2026 — DECISIONS.md 2026-12-09, part B): prices stay VAT-inclusive; the guest's
+// confirmation shows the price before VAT and the VAT above the unchanged total, both from vatSplit (rules.ts — the ONE
+// place of the rate); before VAT + VAT = the total to the halala; the rate is never typed in the copy; the internal
+// emails keep their one-page print without the two rows.
+check(VAT_RATE_PCT === 15, 'VAT: the rate is 15 % (rules.ts VAT_RATE_PCT)', String(VAT_RATE_PCT));
+for (const [total, net, vat] of [[910, 791.3, 118.7], [1150, 1000, 150], [633, 550.43, 82.57], [495, 430.43, 64.57], [0.01, 0.01, 0], [200, 173.91, 26.09]]) {
+  const sp = vatSplit(total);
+  check(sp.net === net && sp.vat === vat, `VAT: vatSplit(${total}) = ${net} + ${vat}`, JSON.stringify(sp));
+}
+for (let c = 1; c <= 600000; c += 997) {
+  const total = c / 100;
+  const sp = vatSplit(total);
+  const exact = (total * VAT_RATE_PCT) / (100 + VAT_RATE_PCT);
+  if (Math.round(sp.net * 100) + Math.round(sp.vat * 100) !== c || Math.abs(sp.vat - exact) > 0.005 + 1e-9 || Math.round(sp.vat * 100) / 100 !== sp.vat) {
+    check(false, `VAT: vatSplit(${total}) adds up and rounds to the halala`, JSON.stringify(sp));
+    break;
+  }
+}
+for (const L of ['ar', 'en']) {
+  const Q = content.quote[L];
+  check(typeof Q.vat_base_line === 'string' && Q.vat_base_line.length > 0, `VAT: ui.json quote.vat_base_line (${L})`);
+  check(typeof Q.vat_line === 'string' && Q.vat_line.includes('{rate}') && !/\d/.test(Q.vat_base_line + Q.vat_line.replace('{rate}', '')), `VAT: the rate is filled from VAT_RATE_PCT, never typed (${L})`, Q.vat_line);
+}
+for (const [label, q] of cases) {
+  const d = { ...booking, breakfast: q.breakfast, quote: q, confirmedBy: null };
+  const guest = bookingConfirmed(content, d);
+  const hotel = confirmedNotification(content, d);
+  const sp = vatSplit(q.total);
+  for (const L of ['ar', 'en']) {
+    const Q = content.quote[L];
+    const netRow = `${Q.vat_base_line} ${sar(sp.net, L)}`;
+    const vatRow = `${Q.vat_line.replace('{rate}', String(VAT_RATE_PCT))} ${sar(sp.vat, L)}`;
+    const html = plain(guest.html);
+    check(html.includes(netRow) && html.includes(vatRow), `VAT ${label}: guest email (${L}) shows «${netRow}» and «${vatRow}»`);
+    check(guest.text.includes(netRow.replace(`${Q.vat_base_line} `, `${Q.vat_base_line}: `)) && guest.text.includes(vatRow.replace(' ' + sar(sp.vat, L), `: ${sar(sp.vat, L)}`)), `VAT ${label}: guest text/plain (${L}) shows both rows`);
+    const iNet = html.indexOf(netRow), iVat = html.indexOf(vatRow), iTot = html.indexOf(`${Q.total_line} ${sar(q.total, L)}`);
+    check(iNet >= 0 && iNet < iVat && iVat < iTot, `VAT ${label}: guest email (${L}) — before VAT, VAT, then the total`);
+  }
+  check(!plain(hotel.html).includes(content.quote.ar.vat_base_line), `VAT ${label}: the reception email keeps its one-page print (no VAT rows)`);
+  check(Math.round(sp.net * 100) + Math.round(sp.vat * 100) === Math.round(q.total * 100), `VAT ${label}: before VAT + VAT = ${q.total}`);
+}
+// the form and the success page compute it with the same helper and copy (the browser check booking-instant-check reads them)
+for (const f of ['src/lib/booking-form.ts', 'src/pages/[...lang]/booking/success.astro']) {
+  const src = readFileSync(f, 'utf8');
+  check(src.includes('vatSplit(') && src.includes('VAT_RATE_PCT') && src.includes('vat_base_line') && src.includes('vat_line'), `VAT: ${f} uses vatSplit, VAT_RATE_PCT and the copy`);
+}
+
 console.log(`${checks} checks`);
 if (fails.length) {
   console.log(`FAIL (${fails.length})`);
   for (const f of fails) console.log(`  - ${f}`);
   process.exit(1);
 }
-console.log('✓ offers: the same total in the quote, the stored booking (offers.sql), the guest and reception emails and WhatsApp; the offer and its discount named');
+console.log('✓ offers: the same total in the quote, the stored booking (offers.sql), the guest and reception emails and WhatsApp; the offer and its discount named; the guest confirmation VAT rows add up to the total');

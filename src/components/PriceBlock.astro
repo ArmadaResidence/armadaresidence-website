@@ -3,7 +3,8 @@
  * Renders a room's price block. Static modes (pricing.json display_mode starting_from / calendar) render the
  * «يبدأ من {base_price} ريال / الليلة — شامل الضريبة» line as before. In `runtime` mode (phase 2a, DECISIONS.md
  * 2026-10-25 decision 4) nothing is baked into the page: full mode reserves one line that the client fills from
- * `room_from_prices` — «يبدأ من {x} ريالًا لليلة شامل الضريبة» = the lowest open rate of the next 60 nights — and
+ * `room_from_prices` — «يبدأ من {x} ريالًا لليلة شامل الضريبة» = the lowest room-only rate of the next 30 open nights with a
+ * room to sell (one rule with the assistant, 9 Dec 2026 — migration 20261209300000) — and
  * shows pricing.json → display («السعر حسب التاريخ…») until / unless a price exists. Both lines share one slot of a
  * fixed height, so filling it never shifts the layout (CLS 0). Card mode stays price-free (Q12). The breakfast site
  * line from pricing.json follows (never a breakfast price — decision 9 Oct 2026). Full mode adds the final-price note

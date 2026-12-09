@@ -20,7 +20,7 @@ import { chromium } from 'playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pickRange } from './datepicker-helpers.mjs';
-import { childBands, validateBooking } from '../supabase/functions/booking-request/rules.ts';
+import { childBands, sarText, validateBooking, VAT_RATE_PCT, vatSplit } from '../supabase/functions/booking-request/rules.ts';
 import { noteTurnstile, stubTurnstile, turnstileProblem } from './turnstile-stub.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:4330').replace(/\/$/, '');
@@ -343,6 +343,18 @@ async function run(width, lang) {
   const money = (n) => (L === 'ar' ? `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'ريالات' : n % 100 === 0 || (n % 100 <= 2 && n > 100) ? 'ريال' : 'ريالًا'}` : `SAR ${n}`);
   const totalCell = () => form.locator('[data-quote-row="total"] td').nth(1).textContent();
   check((await totalCell()) === money(370), `${tag} quote: total = 2 × 185`, await totalCell());
+  // the VAT breakdown (Ahmed, 9 Dec 2026): before VAT and VAT 15 % above the unchanged total, adding up to it exactly
+  {
+    const sp = vatSplit(370);
+    const rowText = (k) => form.locator(`[data-quote-row="${k}"]`).evaluate((r) => [...r.cells].map((c) => c.textContent).join(' | '));
+    const net = await rowText('net');
+    const vat = await rowText('vat');
+    check(net === `${S.quote.vat_base_line} | ${sarText(sp.net, L)}`, `${tag} quote: «${S.quote.vat_base_line}» ${sarText(sp.net, L)}`, net);
+    check(vat === `${S.quote.vat_line.replace('{rate}', String(VAT_RATE_PCT))} | ${sarText(sp.vat, L)}`, `${tag} quote: VAT ${VAT_RATE_PCT}% ${sarText(sp.vat, L)}`, vat);
+    check((await form.locator('[data-quote-row="net"]').isVisible()) && (await form.locator('[data-quote-row="vat"]').isVisible()), `${tag} quote: both VAT rows visible`);
+    const order = await form.evaluate((f) => [...f.querySelectorAll('[data-quote-table] tr')].map((r) => r.dataset.quoteRow || '').filter((k) => ['net', 'vat', 'total'].includes(k)).join(','));
+    check(order === 'net,vat,total', `${tag} quote: before VAT, VAT, then the total`, order);
+  }
   if (width < 640) {
     // the sticky total bar on phones (7 Dec 2026, Ahmed): the floating WhatsApp button is hidden while it is on screen
     await page.waitForTimeout(500);
@@ -530,6 +542,14 @@ async function run(width, lang) {
   check((await page.locator('[data-heading]').textContent()) === S.success.confirmed_heading, `${tag} success: confirmed heading`);
   check((await page.title()) === seo.pages['booking-success'][`title_confirmed_${L}`], `${tag} success: confirmed document title`, await page.title());
   check((await page.locator('[data-rows]').textContent()).includes(money(400)), `${tag} success: breakdown total`);
+  {
+    const sp = vatSplit(400);
+    const rows = await page.locator('[data-rows] tr').evaluateAll((trs) => trs.map((r) => [...r.cells].map((c) => c.textContent).join(' | ')));
+    const iNet = rows.indexOf(`${S.quote.vat_base_line} | ${sarText(sp.net, L)}`);
+    const iVat = rows.indexOf(`${S.quote.vat_line.replace('{rate}', String(VAT_RATE_PCT))} | ${sarText(sp.vat, L)}`);
+    const iTot = rows.indexOf(`${S.quote.total_line} | ${money(400)}`);
+    check(iNet >= 0 && iVat === iNet + 1 && iTot === iVat + 1, `${tag} success: before VAT ${sarText(sp.net, L)}, VAT ${sarText(sp.vat, L)}, then the total`, JSON.stringify(rows));
+  }
   const dl = await page.evaluate(() => (window.dataLayer || []).filter((e) => e.event === 'booking_confirmed'));
   const confRef = url.searchParams.get('ref');
   check(dl.length === 1 && dl[0].value === 400 && dl[0].currency === 'SAR' && dl[0].room_type === 'king-room' && !JSON.stringify(dl[0]).includes('guest@') && !JSON.stringify(dl[0]).includes('500000000"'), `${tag} success: booking_confirmed with value, no personal data`, JSON.stringify(dl[0] ?? null));

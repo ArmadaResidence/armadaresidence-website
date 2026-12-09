@@ -9,10 +9,11 @@
  * inline here). Fonts: IBM Plex Sans Arabic / Manrope with safe fallback stacks. The only image is the logo, a 2x
  * PNG of the approved SVG (emails cannot show SVG — scripts/email-logo.mjs).
  *
- * Pure TypeScript with erasable syntax only and no runtime imports: the Edge Function (Deno) sends it and
- * scripts/email-preview.mjs (Node) renders the same output for review. Copy comes only from content/ (approved);
- * no wording is written here.
+ * Pure TypeScript with erasable syntax only; its one runtime import is rules.ts (itself import-free — the VAT rate and
+ * split, 9 Dec 2026): the Edge Function (Deno) sends it and scripts/email-preview.mjs (Node) renders the same output
+ * for review. Copy comes only from content/ (approved); no wording is written here.
  */
+import { VAT_RATE_PCT, vatSplit } from './rules.ts';
 
 // deno-lint-ignore no-explicit-any
 type Content = any;
@@ -747,8 +748,10 @@ function offerRows(c: Content, d: BookingMail, L: Locale): [string, string][] {
   return rows;
 }
 
-/** Price rows of a quote: room × nights (per-night list when the rates differ), breakfast, extra beds, total. */
-function priceRows(c: Content, q: Quote, L: Locale): [string, string, string][] {
+/** Price rows of a quote: room × nights (per-night list when the rates differ), breakfast, extra beds, total. With `vat`
+ *  (the guest's confirmation, Ahmed 9 Dec 2026) the price before VAT and the VAT sit above the total (vatSplit: the two
+ *  add up to the total exactly); the internal emails keep their one-page print without them. */
+function priceRows(c: Content, q: Quote, L: Locale, vat = false): [string, string, string][] {
   const lab = c.labels[L];
   const Q = c.quote[L];
   const nightsWord = pluralForm(lab.plural.nights, q.count);
@@ -774,6 +777,11 @@ function priceRows(c: Content, q: Quote, L: Locale): [string, string, string][] 
     const title = q.offer[`title_${L}`] || q.offer.title_ar;
     rows.push([Q.discount_line, `${sar(Number(q.discount), L)} — ${title}`, 'wide wk']);
   }
+  if (vat && q.total !== null && q.total !== undefined) {
+    const split = vatSplit(Number(q.total));
+    rows.push([Q.vat_base_line, sar(split.net, L), 'wide']);
+    rows.push([fill(Q.vat_line, { rate: String(VAT_RATE_PCT) }), sar(split.vat, L), 'wide']);
+  }
   rows.push([Q.total_line, sar(q.total, L), 'wide']);
   return rows;
 }
@@ -795,7 +803,7 @@ export function bookingConfirmed(c: Content, d: ConfirmedMail): Mail {
       ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
       [planLabel(c, L), breakfast],
     ];
-    const price = priceRows(c, d.quote, L);
+    const price = priceRows(c, d.quote, L, true);
     const waText = fill(c.wa_prefill[L].branch, { branch: b[`name_${L}`] });
     const html = section(
       L,
