@@ -28,11 +28,12 @@ grant execute on function pg_temp._id(text), pg_temp._d(integer), pg_temp._slug(
 
 -- the website's quote, read as anon (as the booking form does)
 create function pg_temp._quote(p_in integer, p_out integer) returns jsonb language plpgsql as $$
-declare v jsonb;
+declare v jsonb; v_slug text := pg_temp._slug(); v_in date := pg_temp._d(p_in); v_out date := pg_temp._d(p_out);
 begin
+  -- the slug and dates read as postgres first: anon reads no table
   perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
   perform set_config('role', 'anon', true);
-  v := public.quote_stay('airport-road', pg_temp._slug(), pg_temp._d(p_in), pg_temp._d(p_out), 2, 0, null, 0, 'room_only', null, null);
+  v := public.quote_stay('airport-road', v_slug, v_in, v_out, 2, 0, null, 0, 'room_only', null, null);
   perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true);
   return v;
