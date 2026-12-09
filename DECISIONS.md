@@ -6426,7 +6426,10 @@ today's rules.
   «شامل الإفطار»); `room` may be the slug or the type_code (any case; a code names its branch, so `branch` may be left
   out; a code of another branch than `branch` is ignored). With all present the quote (dates, adults, plan, the
   `quote_stay` total and its VAT lines) is on screen on load with no click. A missing or invalid value leaves that field
-  as it was. `utm_*` reach the booking through the visit (`src/lib/visit.ts`, first touch) as before.
+  as it was. `utm_*` reach the booking through the visit (`src/lib/visit.ts`, first touch) as before. On a full deep
+  link the first quote is scrolled into view once on the /booking/ page (`showDeepLinkPrice`: never in the drawer, never
+  after the guest touched, typed or scrolled, never animated) — at 1280 × 900 and 1440 × 900 the total sat below the fold
+  (phones keep the sticky total bar).
 - **The source «جوجل — رابط مجاني»:** `internal.visit_source` → `google_free` when utm_source = google and utm_medium =
   free_booking_link (trimmed, any case), before the paid-Google rule; «التقارير» / «النظرة العامة» show it apart from
   «جوجل» (`metrics.ts → SOURCE_LABELS`) and the booking details add «المصدر: جوجل — رابط مجاني» (`format.ts →
@@ -6447,3 +6450,10 @@ today's rules.
   answer for exactly the request the page sent, children 0 and extra beds 0, the utm values in the visit, two fallback
   cases; `BOOKING_NAV_ONLY=deeplink` runs that part alone); SQL `supabase/tests/google-type-codes.sql` (server-checks:
   the codes, the lock, shape, uniqueness, the catalog, `visit_source`); `admin-format-check` (`isGoogleFreeLink`).
+- **Applied with his OK (10 Dec 2026):** the dry run (`db push --dry-run --remote`) listed only
+  `20261210100000_google_type_codes`; CI server checks green for it (google-type-codes.sql 16/16, every other SQL test
+  green) before `db push --remote`; read back on production: the 12 codes above. Site deploy run 48422974036 green (every
+  browser shard; booking-nav-check 660 checks). Live, read-only (the real `quote_stay`, GTM and pixels aborted, nothing
+  submitted): the English and Arabic deep links of the sample show SAR 485 / 1455 (RO 1 / 3 nights) and 1070 / 535
+  (BB 2 / 1 nights), = the sample, «تأكيد فوري» / "Instant confirmation", the visit keeping utm_medium free_booking_link.
+  Dashboard deployed after it (armadaresidence-admin «Deploy dashboard» from main) for «جوجل — رابط مجاني».

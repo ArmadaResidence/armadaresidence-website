@@ -511,6 +511,13 @@ async function deepLink(vp, lang) {
         meals: f.querySelector('input[name="meals"]:checked')?.value ?? '',
         plan: f.querySelector('input[name="meal_plan"]:checked')?.value ?? '',
         quoteShown: !!t && !t.classList.contains('hidden') && t.getBoundingClientRect().height > 0,
+        // the total on screen: its row inside the viewport, or (phones) the sticky total bar
+        totalInView: (() => {
+          const r = totalRow?.getBoundingClientRect();
+          const bar = f.querySelector('[data-total-bar]');
+          const barOn = !!bar && !bar.classList.contains('hidden') && bar.getBoundingClientRect().height > 0 && getComputedStyle(bar).display !== 'none';
+          return (!!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight) || barOn;
+        })(),
         total: totalRow?.cells[1]?.textContent.trim() ?? '',
         dateText: f.querySelector('[data-dr-trigger="start"]')?.textContent.trim() ?? '',
         visit,
@@ -544,6 +551,7 @@ async function deepLink(vp, lang) {
       const bad = Object.keys(want).filter((k) => want[k] !== s[k]);
       if (bad.length) fails.push(`${tag} ${c.label}: ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, s[k]])))}, expected ${JSON.stringify(Object.fromEntries(bad.map((k) => [k, want[k]])))}`);
       if (!shown || !s.quoteShown) fails.push(`${tag} ${c.label}: the quote is not on screen without a click`);
+      else if (!s.totalInView) fails.push(`${tag} ${c.label}: the total is outside the screen on load`);
       if (!s.dateText) fails.push(`${tag} ${c.label}: the arrival date is not shown on the picker`);
       const last = quotes.at(-1);
       checks++;

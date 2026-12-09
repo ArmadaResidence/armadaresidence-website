@@ -1085,6 +1085,20 @@ function initForm(form: HTMLFormElement) {
     setInstant(inst);
     quoteBox.classList.remove('hidden');
     syncTotalBar();
+    showDeepLinkPrice();
+  }
+  /** A full deep link (Google free booking links, 10 Dec 2026): the first quote it brings is scrolled into view once on the
+   *  /booking/ page, so the total is on screen without a click — never after the guest has touched or scrolled the page,
+   *  never in the drawer, never animated. */
+  let deepLinkShow = false;
+  const stopDeepLinkShow = () => (deepLinkShow = false);
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) window.addEventListener(ev, stopDeepLinkShow, { once: true, passive: true, capture: true });
+  function showDeepLinkPrice() {
+    if (!deepLinkShow || form.closest('dialog') || quotedTotal === null) return;
+    deepLinkShow = false;
+    const r = quoteBox.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= innerHeight) return;
+    quoteBox.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }
   // ── the plan cards' prices (6 Dec 2026): meal_plans_quote for the branch, dates and party — each card its add-on per
   // night; a plan the branch does not offer on these dates is disabled with its reason; children without ages → the
@@ -1481,6 +1495,8 @@ function initForm(form: HTMLFormElement) {
 
   const q = new URLSearchParams(location.search);
   prefill({ branch: q.get('branch'), room: q.get('room'), check_in: q.get('check_in'), check_out: q.get('check_out'), promo: q.get('promo'), adults: q.get('adults'), meal: q.get('meal') });
+  // every part of an itinerary in the link (a room, both dates, the adults and the meal): its price is shown on load
+  deepLinkShow = !!(roomSel.value && roomTouched && checkIn.value && checkOut.value && q.get('adults') && MEALS[(q.get('meal') ?? '').trim().toUpperCase()]);
   form.addEventListener('booking:prefill', (e) => prefill((e as CustomEvent<Prefill>).detail || {}));
   refresh();
   // last line: the drawer opens this form only once it is ready (src/lib/drawer.ts); `booking:ready` tells a drawer
