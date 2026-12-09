@@ -6457,3 +6457,7 @@ today's rules.
   submitted): the English and Arabic deep links of the sample show SAR 485 / 1455 (RO 1 / 3 nights) and 1070 / 535
   (BB 2 / 1 nights), = the sample, «تأكيد فوري» / "Instant confirmation", the visit keeping utm_medium free_booking_link.
   Dashboard deployed after it (armadaresidence-admin «Deploy dashboard» from main) for «جوجل — رابط مجاني».
+- **Live checks:** after 792e1a8 one shard failed once — `click-id-check` (a Meta / TikTok / Snap page view of
+  /en/airport-road/ counted late, after the step had moved to /careers/; nothing on the booking page) — and emailed the
+  admins «الموقع اتنشر، لكن فحص ما بعد النشر فشل»; after 3e1c404 (the scroll) every live shard passed, deep links included
+  (run 48428073271). Not retried, not weakened.
