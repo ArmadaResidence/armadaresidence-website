@@ -827,8 +827,16 @@ async function run(width, lang) {
     // another branch, another limit: Shafa Road's rates run past the calendar's own last day
     await f6.locator('select[name="branch"]').selectOption('shafa-road');
     await p4.waitForTimeout(200);
-    check(!(await f6.locator('[data-daterange]').getAttribute('data-dr-max')), `${tag} rates: per branch — Shafa Road keeps the calendar's own last day`,
+    // (its limit is set; past the calendar's own last day the picker keeps its own — src/lib/daterange.ts → maxOf)
+    check((await f6.locator('[data-daterange]').getAttribute('data-dr-max')) === addDays(RATES_END['shafa-road'], 1), `${tag} rates: per branch — Shafa Road's own limit`,
       String(await f6.locator('[data-daterange]').getAttribute('data-dr-max')));
+    {
+      const dlg = await openPicker(p4, f6, 'start', { mobile });
+      await tapDay(dlg, U, { mobile });
+      const later = await dayState(dlg, addDays(U, 2));
+      check(later === 'enabled', `${tag} rates: per branch — Shafa Road takes a departure past Airport Road's limit`, later);
+      await press(f6.locator('dialog[data-dr-dialog][open] [data-dr-done]'), mobile).catch(() => {});
+    }
     await p4.close();
 
     // an old link with dates past the last dated night: the message, never a price, nothing sent
