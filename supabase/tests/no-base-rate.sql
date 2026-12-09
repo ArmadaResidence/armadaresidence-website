@@ -92,10 +92,12 @@ select pg_temp._check('B3 «أي غرفة متاحة» after the branch''s last 
 select pg_temp._check('B4 nothing was stored — no booking, no request', not exists (select 1 from public.reservations where ref in ('AR-20991231-NBR1', 'AR-20991231-NBR2', 'AR-20991231-NBR3')));
 select pg_temp._check('B5 «أي غرفة متاحة» ending on the day after the last dated night is a request as before',
   pg_temp._book('AR-20991231-NBR4', null, 58, 60) is null
-  and exists (select 1 from public.reservations where ref = 'AR-20991231-NBR4' and status = 'request'), (select v::text from _v where k = 'AR-20991231-NBR4'));
+  and exists (select 1 from public.reservations where ref = 'AR-20991231-NBR4' and status = 'request'),
+  coalesce((select v::text from _v where k = 'AR-20991231-NBR4'), pg_temp._book('AR-20991231-NBR4', null, 58, 60)));
 select pg_temp._check('B6 a stay with dated rates is still stored with its price (2 × 250; instant or a request by the branch switches)',
   pg_temp._book('AR-20991231-NBR5', pg_temp._slug(), 30, 32) is null
-  and exists (select 1 from public.reservations where ref = 'AR-20991231-NBR5' and room_total = 500), (select v::text from _v where k = 'AR-20991231-NBR5'));
+  and exists (select 1 from public.reservations where ref = 'AR-20991231-NBR5' and room_total = 500),
+  coalesce((select v::text from _v where k = 'AR-20991231-NBR5'), pg_temp._book('AR-20991231-NBR5', pg_temp._slug(), 30, 32)));
 
 -- ── S ──
 select pg_temp._check('S1 a staff confirm / children''s ages re-price (price_stay_offer) is incomplete → no total',
