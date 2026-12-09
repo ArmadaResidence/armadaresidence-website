@@ -6382,3 +6382,12 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   «سعر الليلة» / "Nightly rate"); `hub-rates-closed-check` (FAST: a 2028 stay in the assistant, Arabic and English).
   Not in CI and not updated: phase2a*.sql / phase2b.sql / room-types.sql (preview-branch suites) still assume «الأساسي»
   prices a night.
+- **Applied with his OK (9–10 Dec 2026):** migration `20261209500000_no_base_rate_pricing` (the dry run listed only it;
+  CI server checks on the branch green for it and every SQL test it touched); the label batch
+  `f15878e0-c000-4859-8a4a-4236b335a1e2` — 1,581 rates renamed, 0 prices changed, 0 left with the old label;
+  `booking-request` v67 → v68 and `hub-agent` v70 → v71 at commit ef0238d (`fn-release`; rollback: booking-request
+  `--rollback d3c97d0`, hub-agent `--rollback 38e1f3c`); dashboard deployed (armadaresidence-admin: build, deploy, CORS
+  verify green). Read on production after it: `rates_until()` = Airport Road 2027-12-31, Shafa Road 2027-12-31; a Shafa
+  Road king room 10–12 Feb 2028 → `prices: false, reason: no_rate`; 30 Dec 2027 – 2 Jan 2028 → `no_rate`; 1–3 Mar 2027 →
+  295 a night, «سعر الليلة» / "Nightly rate". `ad-referral.sql` R1 failed in the runs at 00:04 and 00:25 Riyadh only (a
+  conversation «an hour ago» falls on the day before) — not this change.
