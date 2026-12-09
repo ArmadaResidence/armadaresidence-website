@@ -6287,3 +6287,51 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   (`src/lib/daterange.ts → defaultMax`, also line 543); 31 Dec 2027 today, 31 Dec 2028 from 1 Jan 2027. The server sets no
   ceiling (DECISIONS.md 2026-12-09, «The VAT labels approved…»).
 - Nothing was changed: no inventory, rate, setting, booking or code (documentation only).
+
+## 2026-12-09 — The site rate between the front-desk sell price and T3; only room only and breakfast bookable (Ahmed, 9 Dec 2026 in chat)
+
+- **Decision A (Ahmed, 9 Dec 2026 in chat):** the website rate always sits between the front-desk sell price («البيع»)
+  and T3; the midpoint rule of 6 Dec 2026 («2027 website rates…») stands. The OTAs show more because their commission is
+  added on top of T3. Rate labels are shown to guests (the booking form's night lines, the emails), so an internal name
+  such as «سعر الاستقبال 2027» must never appear on the site.
+- **Decision B (Ahmed, 9 Dec 2026 in chat — at the sales manager's request):** only «الغرفة فقط» and the breakfast plan
+  («شامل الإفطار») stay bookable. Half board, full board, lunch only and dinner only are switched off in both branches
+  until the Google link, the channel manager and online payment are live. Their prices stay saved as they are (the meal
+  prices, the child tiers and the plan names unchanged).
+- **What was found (read-only, 9 Dec 2026):** «سعر الاستقبال 2027» / "Reception rate 2027" was not one batch but **73 audit
+  batches** (8 Dec 2026, 17:13–17:24 UTC, «سعر لفترة», each batch three overrides: Airport Road twin-room, king-room,
+  accessible-room) = 219 overrides covering 1 Jan – 14 Jul 2027 (195 nights × 3 = 585 room-nights; some nights covered
+  twice at a period's edge). First batch `c17f9448-508f-4252-a092-29d12f11ff3e`, last `4566b96f-b3db-48c2-a111-99a62c861ef5`.
+  Every one of the 585 room-nights had an active «أسعار الموقع 2027» override underneath, each equal to the CSV's
+  `website_price` for the Airport Road «rooms» group (checked night by night); the reception rate was 10–30 SAR above it.
+  **Spot check (Ahmed's front-desk file):** king room 14 and 15 Jan 2027 — «البيع» 320, T3 290 → 305 underneath on both
+  nights, as expected; the live rate was 320 («سعر الاستقبال 2027»).
+- **Guest texts offering the four plans:** only the FAQ question «هل تتوفر وجبات غداء وعشاء؟» (key `meal-plans`, published
+  7 Dec 2026). Kept as they are: the /policies/ payment sentence «أسعار خطط الوجبات للشخص في اليوم…» (it covers breakfast
+  too), the group catering on the partners pages and the hub card `k-groups-meals` (buffets for groups by prior agreement
+  through sales — not the booking form's plans), the booking form / dashboard plan labels (shown only for an offered plan),
+  the copy.md line handing a visitor's lunch / dinner price to reception.
+- **Applied (migration `20261209400000_site_rate_and_meal_plans`, dry run listing only it, CI server checks green first;
+  9 Dec 2026 ≈ 19:12 UTC):**
+  1. The 73 batches undone exactly as `public.revert_batch` undoes a rate-override insert — one revert batch per original
+     (`audit_log.reverts_batch`), each override deleted only while it still held what its batch wrote, and only after the
+     check that every night had a site rate underneath (one missing night → nothing). Audited as «أحمد — 9 ديسمبر 2026:
+     سعر الموقع بين سعر الاستقبال وT3» (the dashboard's own undo records no note, so the migration carries it as the
+     actor). 219 overrides removed; 0 left with that label. Airport Road's closed 2027 inventory, Shafa Road and every other
+     rate untouched.
+  2. Half board, full board, lunch only, dinner only off in both branches — what «الوجبات والخطط» saves
+     (`meal_plan_save`): one batch per plan, 8 rows, audited «أحمد — 9 ديسمبر 2026: بطلب مدير المبيعات، الغرفة فقط والإفطار
+     فقط»; undo from the dashboard by switching a plan back on. Room only and breakfast on.
+  3. The FAQ question `meal-plans` hidden and its live snapshot written (text kept), one site job.
+- **Dashboard:** «هذا الاسم يظهر للضيف في نموذج الحجز» under both rate label fields (a single night and «سعر لفترة»);
+  internal names (`الاستقبال` / reception / front desk) are never offered as label suggestions (`Calendar.tsx →
+  INTERNAL_LABEL`). The label glossary never held «سعر الاستقبال 2027». Deployed (armadaresidence-admin: build, deploy,
+  CORS verify green).
+- **Verified (read-only, no booking, no email):** `meal_plans_quote` returns room only + breakfast for both branches; the
+  booking form (a local build reading the production RPCs — no tags) shows only «شامل الإفطار» / "Breakfast included"
+  under «مع وجبات», both branches, AR + EN, 1440 and 375 (one full-width card, reads well); a full-board quote answers
+  `plan_ok: false, reason: off`; the assistant reads the same list and so takes the approved 6 Dec breakfast flow. Airport
+  Road king 14–16 Jan 2027: 2 × 305 = 610 SAR (a request — the nights are closed), no «سعر الاستقبال» anywhere on the page.
+- **For Ahmed (nothing changed):** the night label the guest now sees for 2027 is «أسعار الموقع 2027» / "Website rates
+  2027" (in the per-night list of the form and the emails, shown when the nights differ in price). It is not a reception name, but it is a working name too; renaming it
+  is his call.
