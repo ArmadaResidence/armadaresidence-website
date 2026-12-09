@@ -6443,8 +6443,9 @@ today's rules.
 - **Price sample** (read-only `quote_stay` on production, 10 Dec 2026): Shafa Road king room, 10 March 2027, 2 adults —
   RO 485 / 970 / 1455, BB 535 / 1070 / 1605 for 1 / 2 / 3 nights (breakfast 25 per adult per night in 2027), all instant,
   no offer; the VAT split in the answers file.
-- **Region** is left empty in the hotel list: no content file names it; to be filled from each branch's Google Business
-  Profile with the other fields Ahmed checks there.
+- **Region** in the hotel list: «Makkah Region» for both branches (Ahmed, 10 Dec 2026 in chat — left empty at first, no
+  content file names it). Name, address, phone, map pin and category are still to be checked by Ahmed against each
+  branch's Google Business Profile.
 - **Checks:** `booking-nav-check` (a deep-link part, after its other runs: both branches, slug and code, a code without
   branch, RO and BB, AR + EN, 1440 + 375 — the quote on screen with no click and its total = the stubbed `quote_stay`
   answer for exactly the request the page sent, children 0 and extra beds 0, the utm values in the visit, two fallback
