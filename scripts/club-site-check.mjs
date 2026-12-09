@@ -180,6 +180,23 @@ const menu = (p) =>
     const panel = document.querySelector('[data-nav-props-panel]');
     return { expanded: t?.getAttribute('aria-expanded'), visible: !!panel && getComputedStyle(panel).visibility === 'visible', focusOnToggle: document.activeElement === t, focusInPanel: !!panel?.contains(document.activeElement) };
   });
+// waits (at most `ms`) until the panel is open and shown, or closed and hidden, then returns the state as it is — a
+// panel that never gets there still fails its check with the state seen at the end
+const menuSettles = async (p, open, ms) => {
+  await p
+    .waitForFunction(
+      (open) => {
+        const t = document.querySelector('[data-nav-props-toggle]');
+        const panel = document.querySelector('[data-nav-props-panel]');
+        const shown = !!panel && getComputedStyle(panel).visibility === 'visible';
+        return t?.getAttribute('aria-expanded') === String(open) && shown === open;
+      },
+      open,
+      { timeout: ms, polling: 25 },
+    )
+    .catch(() => {});
+  return menu(p);
+};
 
 try {
   for (const form of FORMS) {
@@ -210,15 +227,15 @@ try {
           // hover
           await p.mouse.move(5, 600);
           await toggle.hover();
-          await p.waitForTimeout(80);
-          let m = await menu(p);
+          let m = await menuSettles(p, true, 1000);
           check(m.expanded === 'true' && m.visible, `${tag}: a mouse hover does not open the panel`, JSON.stringify(m));
           await p.locator('[data-nav-props-panel] a').first().hover();
           await p.waitForTimeout(250);
           check((await menu(p)).expanded === 'true', `${tag}: moving onto the panel closes it`);
           await p.mouse.move(5, 600);
-          await p.waitForTimeout(400);
-          m = await menu(p);
+          // the menu closes 150 ms after the pointer leaves and then fades for --motion-fast (200 ms) before it is
+          // hidden: 350 ms on paper, later on a busy runner — so wait for the closed state (bounded), never a fixed sleep
+          m = await menuSettles(p, false, 1500);
           check(m.expanded === 'false' && !m.visible, `${tag}: leaving does not close what the hover opened`, JSON.stringify(m));
           // click: stays when the mouse leaves
           await toggle.click();

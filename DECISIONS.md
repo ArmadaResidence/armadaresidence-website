@@ -6161,3 +6161,24 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
 - Checks: SQL `supabase/tests/nazeel-units.sql` (server-checks; the data, nothing guest-facing moved, the read's scope);
   `admin/tests/calendar-units-check.mjs` (offline, inside `admin-rooms-check`; 1280 + 375 × light + dark);
   `admin-format-check` (the unit texts).
+
+## 2026-12-09 — Airport Road accessible room closed for maintenance (Ahmed, 9 Dec 2026 in chat)
+
+- **Decision:** Nazeel unit 120, the only Airport Road accessible room, is out of service for maintenance until 5 Jan
+  2027. `airport-road / accessible-room` is closed on the website for every night from 9 Dec 2026 up to and including
+  5 Jan 2027: rooms to sell 0 and closed (`stop_sell`). Nights after 5 Jan 2027 keep the 2027 rule (closed, opened by
+  the reception managers by hand). No rate, other room type, Shafa Road night or booking was touched.
+- **State before (read 9 Dec 2026):** the type's website switch «متاحة للحجز على الموقع» (`bookable`) was already OFF;
+  9–31 Dec 2026 had 1 room to sell and were open (23 nights); 1–5 Jan 2027 were already 0 and closed; `booked` 0 on
+  every night; no reservation (any status, test included) on this type for these nights.
+- **How:** a session may not borrow a staff session to call `public.set_inventory`, so the close is the reviewed data
+  migration `20261209200000_airport_accessible_maintenance` — exactly what `set_inventory` writes for «0 + مغلق»,
+  audited by the `inventory_days` trigger in one batch `acce5520-0000-4000-8000-000000000120` (actor «إغلاق للصيانة —
+  الغرفة المهيأة، طريق المطار (وحدة 120)», 23 rows — the nights already closed wrote none). «السجل» shows it, and
+  «استرجاع هذا التغيير» undoes it. It refuses to run if a night in the range holds a booking.
+- **`club-site-check` (not a behaviour change):** its one failure on the live site (9 Dec 2026, «ar 1440 light: leaving
+  does not close what the hover opened» with `expanded: false, visible: true`) was the check, not the menu: «فروعنا»
+  closes 150 ms after the mouse leaves and fades for `--motion-fast` (200 ms) before it is hidden, and the check read it
+  after a fixed 400 ms. Reproduced locally with the CPU throttled ×4 / ×8 (the same state; the panel always hid, at
+  480–680 ms). The check now waits for the open / closed state (bounded: 1 s to open, 1.5 s to close) instead of a fixed
+  sleep. The menu code is unchanged: keyboard, touch, the mobile menu and the other header menus behave as before.
