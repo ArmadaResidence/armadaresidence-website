@@ -6230,3 +6230,23 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   the form's rows and order, the success page's rows), SQL `supabase/tests/from-prices.sql` (server-checks — the window,
   stop-sold / no room / no rate nights, not bookable, not on the site, hidden, prices off, site = assistant, grants);
   `guest_hub_ads.sql` P2 now asserts the shared 30-night window.
+
+## 2026-12-09 — The VAT labels approved; «يبدأ من» migration and booking functions live (Ahmed, 9 Dec 2026 in chat)
+
+- **Approved:** Ahmed approved the VAT labels as written (9 Dec 2026 in chat) — «السعر قبل الضريبة» / "Price before
+  VAT" and «ضريبة القيمة المضافة 15%» / "VAT 15%". They replace «awaiting approval» in the entry «VAT-inclusive prices,
+  the VAT breakdown, an automatic «يبدأ من»» above. The «15%» is not typed anywhere: the copy carries `{rate}`
+  (`ui.json → quote.vat_line`), filled from `rules.ts → VAT_RATE_PCT` by the form, the success page and `email.ts`.
+- **Applied with his OK (9 Dec 2026):** migration `20261209300000_room_from_prices_30` (the dry run listed only it);
+  `booking-request` v66 → v67 and `booking-admin` v36 → v37 at commit d3c97d0 (`fn-release`; rollback commit 8d97bcf for
+  both — docs/guest-hub/releases.jsonl).
+- **Verified on production, read-only:** `public.room_from_prices`, `internal.room_from_rows` and `public.hub_from_prices`
+  return the same price for every room type offered on the site; the live room pages (king room at both branches, AR + EN)
+  show «يبدأ من» / "From" equal to `room_from_prices` (200 at both); the guest confirmation email rendered from the
+  downloaded source of the deployed `booking-request` (and `booking-admin`, the same `email.ts` / `rules.ts`) shows the two
+  VAT rows before the total, Arabic then English, in HTML and text/plain — no booking was created and no email was sent.
+- **Open for Ahmed's decision (nothing changed):** «الأساسي» is still the price `internal.rate_on` uses for a night with no
+  dated rate. Read 9 Dec 2026: every type offered on the site has dated rates every night to 31 Dec 2027 (no gap); the
+  site's calendar stops at a departure on 31 Dec 2027, so the site never shows a base-rate price today; the server has no
+  date ceiling (a stay in 2028 is quoted at the base rate as a «closed» request), and the assistant answers closed nights
+  with «لا تتوفر غرفة» and nearby dates, never a price.
