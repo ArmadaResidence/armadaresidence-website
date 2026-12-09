@@ -6250,3 +6250,40 @@ The base for the coming channel manager and Google Hotels work. **Nothing guest-
   site's calendar stops at a departure on 31 Dec 2027, so the site never shows a base-rate price today; the server has no
   date ceiling (a stay in 2028 is quoted at the base rate as a «closed» request), and the assistant answers closed nights
   with «لا تتوفر غرفة» and nearby dates, never a price.
+
+## 2026-12-09 — Airport Road closed on the site for all of 2027, on purpose (Ahmed, 9 Dec 2026 in chat)
+
+- **Decision (Ahmed, 9 Dec 2026 in chat):** the closure found below is intentional. Airport Road is closed on the website
+  for every night of 2027; the inventory stays exactly as it is. **For Airport Road only, this supersedes** the line of
+  6 Dec 2026 («2027 website rates, inventory…»): «2027 inventory: 3 units per room type per night on the website, both
+  branches». **Shafa Road is unchanged** (3 per type, open; its accessible room closed). Airport Road 2027 is opened only by
+  hand, when Ahmed or the branch decides; no session opens it or reports it as an error.
+- **What was found (read-only, 9 Dec 2026):** the import of 6 Dec 2026 (batch `2027c0de-0000-4000-8000-000000000001`)
+  opened the four non-accessible Airport Road types at 3 per night. On **8 Dec 2026 at 17:24 UTC (20:24 Riyadh)** a dashboard
+  user with the **sales** role (all-branch scope) closed them through the dashboard inventory's bulk action
+  (`public.set_inventory`, «مغلق»): audit batch `81a33125-8f78-4383-934f-be768045b684`, 1,460 rows (twin-room, king-room,
+  one-bedroom-suite, two-bedroom-suite × 1 Jan – 31 Dec 2027), `stop_sell` false → true, `rooms_to_sell` left at 3 (booked
+  nights kept). No reason was recorded — `set_inventory` takes none. The accessible room was already closed (stop_sell, 0).
+  Nothing has reopened any of these nights since.
+- **The rates beside it (a fact, unchanged):** in the eleven minutes before the close (17:13–17:24 UTC) the same user added
+  date-range overrides labelled «سعر الاستقبال 2027» / "Reception rate 2027" for Airport Road twin-room, king-room and
+  accessible-room, 1 Jan – 14 Jul 2027 (73 per type, all active). Being newer, they win over «أسعار الموقع 2027» on those
+  nights: each of the 195 nights equals the CSV's `front_desk_sell`, 10–30 SAR (average 14.7) above its `website_price`.
+  From 15 Jul 2027, and for the one-bedroom and two-bedroom suites all year, the website rates of 6 Dec 2026 apply.
+- **Bookings touching Airport Road 2027 (read 9 Dec 2026):** three — two confirmed by staff (a one-bedroom suite in January,
+  a two-bedroom suite in February; their nights stay counted in `booked`) and one cancelled chat request. No open request.
+- **Physical units (`nazeel_units`, Airport Road):** twin-room 10, king-room 22 active of 23 (607 inactive), one-bedroom-suite
+  36 of 37 (606 inactive), two-bedroom-suite 37, accessible-room 1.
+- **Known effects (facts, not faults):**
+  - the site records an Airport Road 2027 stay as a **booking request** (quote reason `closed`, never «تأكيد فوري») at the
+    dated 2027 rate of each night — e.g. a king room 14–16 Jan 2027 is quoted 640 (2 × 320, «سعر الاستقبال 2027»);
+  - the WhatsApp assistant answers those nights with «لا تتوفر غرفة» (T51); `hub_alt_dates_for` finds no nearby open dates
+    in 2027, so no alternatives are offered;
+  - Airport Road «يبدأ من» (room pages and the assistant, `internal.room_from_rows`, 30 nights) disappears once the next
+    30 nights all fall in 2027 — the window is today + 29 nights, so on 1 Jan 2027 at the latest (earlier if the
+    remaining December 2026 nights sell out or close). On 9 Dec 2026 the king room page
+    shows «يبدأ من 200 ريال لليلة شامل الضريبة» / "From SAR 200 per night incl. VAT" (December nights).
+- **The site calendar's last departure (unchanged):** it moves with time — 31 December of the next year in Riyadh
+  (`src/lib/daterange.ts → defaultMax`, also line 543); 31 Dec 2027 today, 31 Dec 2028 from 1 Jan 2027. The server sets no
+  ceiling (DECISIONS.md 2026-12-09, «The VAT labels approved…»).
+- Nothing was changed: no inventory, rate, setting, booking or code (documentation only).
