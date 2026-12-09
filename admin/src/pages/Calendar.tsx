@@ -25,6 +25,11 @@ import { BranchSelect, CancelButton, ErrorBox, Field, Loading, Modal, NumberFiel
 import DateField from '../components/DateField';
 import LabelPair from '../components/LabelPair';
 
+// Ahmed, 9 Dec 2026 (DECISIONS.md «The site rate between the front-desk sell price and T3…»): a rate label is shown to the
+// guest in the booking form — the hint under every rate label field, and internal names are never offered as suggestions
+const LABEL_HINT = 'هذا الاسم يظهر للضيف في نموذج الحجز';
+const INTERNAL_LABEL = /الاستقبال|reception|front[ -]?desk/i;
+
 type Mode = 'rates' | 'inventory';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -110,8 +115,9 @@ export default function Calendar({ mode }: { mode: Mode }) {
     return m;
   }, [cells]);
   const visibleEditable = nights.filter((n) => n >= today);
-  // label pairs already saved on this branch, most recent first (LabelPair dedupes)
-  const labelHistory = useMemo<LabelPairRow[]>(() => overridesList.filter((o) => o.label && o.label_en).map((o) => ({ ar: o.label!, en: o.label_en! })), [overridesList]);
+  // label pairs already saved on this branch, most recent first (LabelPair dedupes); a rate label is shown to guests in the
+  // booking form, so an internal name (Ahmed, 9 Dec 2026: «سعر الاستقبال 2027») is never suggested — INTERNAL_LABEL
+  const labelHistory = useMemo<LabelPairRow[]>(() => overridesList.filter((o) => o.label && o.label_en && !INTERNAL_LABEL.test(`${o.label} ${o.label_en}`)).map((o) => ({ ar: o.label!, en: o.label_en! })), [overridesList]);
 
   return (
     <div>
@@ -431,7 +437,7 @@ function NightRate({ sel, multiplier, history, onClose, onSaved }: { sel: { rt: 
       <div className="mt-3">
         <LabelPair ar={label} en={labelEn} onChange={(a, e) => { setLabel(a); setLabelEn(e); }} history={history}
           ids={{ ar: 'night-label', en: 'night-label-en' }} labels={{ ar: 'تسمية بالعربية (اختياري)', en: 'التسمية بالإنجليزية (اختياري)' }}
-          hints={{ en: 'تظهر للضيف في الإنجليزية؛ فارغة = بلا تسمية' }} placeholders={{ ar: 'مثال: عطلة', en: 'e.g. Holiday' }} />
+          hints={{ ar: LABEL_HINT, en: `${LABEL_HINT}. فارغة = بلا تسمية` }} placeholders={{ ar: 'مثال: عطلة', en: 'e.g. Holiday' }} />
       </div>
       <ErrorBox error={error} />
       <div className="flex gap-2 justify-end mt-5">
@@ -551,7 +557,7 @@ function Bulk({ mode, types, units, multiplier, history, from, onClose, onSaved 
             <div className="sm:col-span-2">
               <LabelPair ar={label} en={labelEn} onChange={(a, e) => { setLabel(a); setLabelEn(e); }} history={history}
                 ids={{ ar: 'b-label', en: 'b-label-en' }} labels={{ ar: 'تسمية بالعربية', en: 'التسمية بالإنجليزية (اختياري)' }}
-                hints={{ ar: 'مثال: موسم الصيف، نهاية الأسبوع', en: 'للضيوف بالإنجليزية؛ فارغة = بلا تسمية' }} placeholders={{ en: 'e.g. Summer season' }} />
+                hints={{ ar: LABEL_HINT, en: `${LABEL_HINT}. فارغة = بلا تسمية` }} placeholders={{ ar: 'مثال: موسم الصيف', en: 'e.g. Summer season' }} />
             </div>
           </div>
           <RateNotes warn={warn} multiplier={multiplier} />

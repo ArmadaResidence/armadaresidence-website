@@ -11,6 +11,10 @@
 begin;
 set constraints all immediate;
 
+-- 9 Dec 2026 (DECISIONS.md «… only room only and breakfast bookable»): production keeps half board, full board, lunch only
+-- and dinner only off; this file tests the engine with every plan on (rolled back).
+update public.meal_plan_branches b set enabled = true where b.plan_code in ('half_board', 'full_board', 'lunch_only', 'dinner_only') and not b.enabled;
+
 create temp table _r (n serial primary key, test text, ok boolean, detail text);
 create temp table _res (k text primary key, j jsonb);
 grant all on _r, _res to authenticated, anon, service_role;

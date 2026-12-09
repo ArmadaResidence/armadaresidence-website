@@ -89,7 +89,13 @@ select pg_temp._check('S1 six plans in order, room only first, the meals of each
   (select string_agg(code || ':' || array_to_string(meals, '+'), ',' order by sort) from public.meal_plans)
    = 'room_only:,bed_and_breakfast:breakfast,half_board:breakfast+dinner,full_board:breakfast+lunch+dinner,lunch_only:lunch,dinner_only:dinner',
   (select string_agg(code, ',' order by sort) from public.meal_plans));
-select pg_temp._check('S2 every plan on at both branches', (select count(*) = 12 and bool_and(enabled) from public.meal_plan_branches));
+select pg_temp._check('S2 (9 Dec 2026) room only and breakfast on at both branches, the four other plans off',
+  (select count(*) = 12 and bool_and(enabled = (plan_code in ('room_only', 'bed_and_breakfast'))) from public.meal_plan_branches));
+select pg_temp._check('S2b (9 Dec 2026) the lunch / dinner FAQ question unpublished, its text kept',
+  (select f.hidden and (f.live ->> 'hidden')::boolean and f.q_ar <> '' and f.a_ar <> '' from public.faq_items f where f.key = 'meal-plans'));
+-- 9 Dec 2026 (DECISIONS.md «… only room only and breakfast bookable»): production keeps half board, full board, lunch only
+-- and dinner only off; this file tests the engine with every plan on (rolled back).
+update public.meal_plan_branches b set enabled = true where b.plan_code in ('half_board', 'full_board', 'lunch_only', 'dinner_only') and not b.enabled;
 select pg_temp._check('S3 the prices: breakfast 20 / 25 from 2027-01-01, lunch 55 and dinner 60 from 2027-01-01, both branches',
   (select count(*) = 8 from public.meal_prices)
   and internal.meal_price('shafa-road', 'breakfast', date '2026-12-31') = 20 and internal.meal_price('shafa-road', 'breakfast', date '2027-01-01') = 25
