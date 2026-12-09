@@ -6110,3 +6110,54 @@ Engine mark e36. Checks: `hub-review7-check` (174). No lab run.
   the rules say); one chat booking with children on Shafa Road — 2 adults, 3 children by exact age, «شامل الإفطار», one
   night — confirmed instantly with the Settings tiers (adults 2 × 20, ages 9 and 8 at 50 %, age 3 free = 60) and its
   `booking_confirmed` template read. No rollback.
+
+## 2026-12-09 — Nazeel unit mapping: physical units per website room type (Ahmed, 9 Dec 2026 in chat)
+
+The base for the coming channel manager and Google Hotels work. **Nothing guest-facing changes:** the website keeps its
+12 room types and its branch totals (Airport Road 106, Shafa Road 60); no rate, rate calendar value, inventory value
+(«rooms to sell»), switch, price, offer, booking or guest copy was touched.
+
+- **Step 1 — the dashboard vs `content/rooms.json` (read 9 Dec 2026):** the same 12 types (5 + 7), names, sizes, beds,
+  capacities, extra beds, categories and order. Differences, reported and left as they are (the dashboard is the source
+  of truth, rooms.json the seed): Airport Road one-bedroom-suite `show_home` true in the dashboard, false in rooms.json;
+  the Shafa Road accessible room `bookable` true in the dashboard (rooms.json `availability: sold_out`); both
+  accessible rooms are open with 1 room on the December 2026 nights and closed (stop_sell) on every 2027 night; `features` are a list in the dashboard and an object in
+  rooms.json (same meaning). `room_types.units` and `type_code` are NULL on every type.
+- **Nazeel properties:** Airport Road = `P02992` (108 units in Nazeel; 606 and 607 inactive → 106 active); Shafa Road =
+  `P01676` (60 units, all active).
+- **The mapping (Nazeel type → website type):** Airport Road — «غرفة مزدوجة» → twin-room (10); «غرفة كنج», «استوديو كنج»
+  and «غرفة كنج مع إطلالة» → king-room (23, 22 active — 607 inactive); «غرفة وصالة» → one-bedroom-suite (37, 36 active —
+  606 inactive); «غرفتين وصالة», «جناح بغرفتي نوم وصالة (٤ بالغين)» and «جناح تنفيذي» → two-bedroom-suite (37);
+  «غرفة مزدوجة لذوي الاحتياجات الخاصة» (120) → accessible-room (1); «جناح عائلي 2 حمام (4 أشخاص)» has no units and is
+  ignored. **The executive suite, the king studio and the king room with a view are sold under the website types above**
+  (no website type of their own). Shafa Road — «غرفة كنج» → king-room (21) except unit 104 → accessible-room (1); «غرفة
+  كنج مع إطلالة» → balcony-room (3); «غرفة استوديو بجاكوزي» → jacuzzi-studio (6); «غرفة وصالة» → one-bedroom-suite (8);
+  «غرفتين وصالة» → two-bedroom-suite (12); «جناح بجاكوزي» → two-bedroom-jacuzzi-suite (6). **Not sold online (reception
+  only): 302 «غرفة مفردة», 404 «استوديو تنفيذي», 409 «غرفتين».** The unit numbers per type are in the migration.
+- **Nazeel web products (Shafa Road), kept unmapped for later:** RGP0167601 غرفة وصالة, RGP0167602 غرفتين وصالة,
+  RGP0167603 غرفة كينج, RGP0167604 غرفة ديلوكس مزدوجة مع شرفة, RGP0167605 غرفة ديلوكس عائلية جاكوزي, RGP0167606 غرفة
+  ذوي الهمم.
+- **Occupancy stays the website's:** its capacity and extra-bed values are correct; Nazeel's higher maximums are group
+  set-ups and are not imported.
+- **Where it lives:** migration `20261209100000_nazeel_units` — `public.nazeel_properties` (branch, property code, Nazeel
+  unit count), `public.nazeel_units` (one row per unit: number, Nazeel type name, the website room type — NULL = not sold
+  online — and active in Nazeel; the room type must be of the unit's own branch), `public.nazeel_web_products`. RLS on, no
+  policy, no grant to anon / authenticated — the public site never reads them. The migration stops unless the counts are
+  exactly the ones above. Reads: `public.room_type_physical_units(p_branch)` (rates, inventory or rooms: view + branch
+  scope; per type total / active / inactive numbers / Nazeel type names, the units not online, the web products) and
+  `internal.room_type_active_units(room_type)` for the channel work. No write path yet (a change = a new migration).
+- **Why not `room_types.units`:** that column drives the site's branch totals (the sum over the shown types) and the hard
+  inventory guard (`rooms_to_sell + booked ≤ units`). Shafa Road sells 57 of its 60 units online, so the active counts
+  there would turn the site's 60 into 57 and BLOCK inventory edits, against this decision (warn, never block). It stays
+  NULL; the site's totals keep coming from branches.json.
+- **Dashboard «الأسعار» / «المخزون»:** each row shows «الوحدات الفعلية: N» or «الوحدات الفعلية: 22 نشطة من 23 (607 غير نشطة
+  في نزيل)» (read-only; the Nazeel type names on hover). A night whose «rooms to sell» is above the type's active units is
+  marked with an amber dashed outline (legend «المتبقي أعلى من الوحدات الفعلية النشطة (تنبيه فقط)», the cell's label says
+  why); the single-night dialog shows the active units and an amber note past them, the bulk «تحديد المتبقي» names the
+  types above N — both still save (`admin/src/lib/units.ts`; the server does not limit it either). A failed read shows
+  nothing and the grid works as before.
+- **Nights above the active units on 9 Dec 2026:** none — every type's highest «rooms to sell» (and sold + to sell) from
+  today to 31 Dec 2027 is at most 3, at or below its active units (balcony-room 3 of 3; accessible rooms 1 of 1).
+- Checks: SQL `supabase/tests/nazeel-units.sql` (server-checks; the data, nothing guest-facing moved, the read's scope);
+  `admin/tests/calendar-units-check.mjs` (offline, inside `admin-rooms-check`; 1280 + 375 × light + dark);
+  `admin-format-check` (the unit texts).

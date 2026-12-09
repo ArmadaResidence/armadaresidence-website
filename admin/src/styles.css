@@ -156,6 +156,9 @@ body {
 }
 .cal-cell[data-left="0"] { box-shadow: inset 0 -3px 0 var(--color-error); }
 .cal-cell[data-left="1"] { box-shadow: inset 0 -3px 0 var(--accent); }
+/* 9 Dec 2026: «rooms to sell» above the type's active physical units (Nazeel mapping) — a warning, never a block */
+.cal-cell[data-over-units] { outline: 2px dashed #b7791f; outline-offset: -3px; }
+:root[data-theme="dark"] .cal-cell[data-over-units] { outline-color: #f0d58a; }
 .cal-cell[data-missing="true"] { color: var(--ink-muted); opacity: 0.7; }
 .cal-cell[data-selected="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cal-sticky { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--card); }
@@ -244,6 +247,8 @@ body {
 .swatch-closed { background-image: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--ink) 10%, transparent) 6px 8px); }
 .swatch-one { box-shadow: inset 0 -3px 0 var(--accent); }
 .swatch-zero { box-shadow: inset 0 -3px 0 var(--color-error); }
+.swatch-over { outline: 2px dashed #b7791f; outline-offset: -3px; }
+:root[data-theme="dark"] .swatch-over { outline-color: #f0d58a; }
 .cal-cell[data-closed="true"] { background-image: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--ink) 10%, transparent) 6px 8px); }
 .cal-cell[data-past="true"] { opacity: 0.55; cursor: default; }
 .cal-cell[data-past="true"]:hover { background: none; }

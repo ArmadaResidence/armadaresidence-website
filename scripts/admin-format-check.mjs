@@ -16,6 +16,7 @@ import { PASSWORD_LEAK_NOTE, PASSWORD_MATCH, PASSWORD_RULES, PASSWORD_WEAK, pass
 import { WA_ERRORS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, waError } from '../admin/src/lib/format.ts';
 import { bulkSummary, countDays, PICK_AT_LEAST, rateConfirmRow, rateConfirmTitle, rateWarnings, rateWarningTexts, SANITY_TAG } from '../admin/src/lib/rates.ts';
 import { e164, E164, svgProblem, liveText, MISSING_LABELS } from '../admin/src/lib/dining.ts';
+import { overUnits, overUnitsBulkNote, overUnitsCell, overUnitsNote, UNIT, unitsLine } from '../admin/src/lib/units.ts';
 import { safeHref, sanitizeMarkdown, unsafeMarkdown } from '../src/lib/blog-md.ts';
 import { alphaFor as scrimAlpha, brightWarning, CARD_TEXTS, SCRIM_AIM } from '../admin/src/lib/scrim.ts';
 import { scrimAlphaOf } from './photos-engine.mjs';
@@ -328,6 +329,26 @@ for (const m of [CONNECTION, GENERIC]) {
   E('meal error: not_found names the price or the plan', mealError(raw('not_found'), 'delete').includes('السعر') && mealError(raw('not_found'), 'plan').includes('الخطة'));
   E('meal error: the tiers setting by its prefix', mealError(raw('settings.meal_child_tiers: ascending whole max_age (0–17) and pct 0–100'), 'tiers').includes('من 0 إلى 17'));
   E('meal error: an unknown refusal keeps the shared message', mealError(raw('not allowed'), 'price') === 'خطأ عام');
+})();
+
+// ── 9 Dec 2026: the physical units of «الأسعار» / «المخزون» (Nazeel mapping) — information and a warning, never a block ──
+(() => {
+  const E = (label, got, want) => { checks++; if (got !== want) fails.push(`${label}: got «${got}», want «${want}»`); };
+  E('unitsLine all active', unitsLine({ total: 10, active: 10, inactive_units: [] }), 'الوحدات الفعلية: 10');
+  E('unitsLine one inactive', unitsLine({ total: 23, active: 22, inactive_units: ['607'] }), 'الوحدات الفعلية: 22 نشطة من 23 (607 غير نشطة في نزيل)');
+  E('unitsLine two inactive', unitsLine({ total: 5, active: 3, inactive_units: ['606', '607'] }), 'الوحدات الفعلية: 3 نشطة من 5 (606، 607 غير نشطة في نزيل)');
+  E('overUnits above', overUnits(4, 3), true);
+  E('overUnits equal', overUnits(3, 3), false);
+  E('overUnits below', overUnits(0, 1), false);
+  E('overUnits no units recorded', overUnits(5, undefined), false);
+  E('overUnits zero active ignored', overUnits(5, 0), false);
+  E('UNIT 1 / 2 / 3 / 11 / 100', [1, 2, 3, 11, 100].map((n) => countWord(n, UNIT)).join(' | '), 'وحدة واحدة | وحدتان | 3 وحدات | 11 وحدة | 100 وحدة');
+  E('overUnitsNote one', overUnitsNote(2, 1), 'العدد 2 أعلى من الوحدات الفعلية النشطة لهذا النوع (وحدة واحدة). يمكنك الحفظ، لكن تأكّد من العدد.');
+  E('overUnitsNote three', overUnitsNote(4, 3), 'العدد 4 أعلى من الوحدات الفعلية النشطة لهذا النوع (3 وحدات). يمكنك الحفظ، لكن تأكّد من العدد.');
+  E('overUnitsBulkNote none', overUnitsBulkNote(3, [{ name: 'غرفة مع بلكونة', active: 3 }]), null);
+  E('overUnitsBulkNote some', overUnitsBulkNote(5, [{ name: 'غرفة مع بلكونة', active: 3 }, { name: 'غرفة بسرير كينج', active: 21 }, { name: 'استديو بجاكوزي', active: 2 }]),
+    'العدد 5 أعلى من الوحدات الفعلية النشطة في: غرفة مع بلكونة (3)، استديو بجاكوزي (2). يمكنك التطبيق، لكن تأكّد من العدد.');
+  E('overUnitsCell', overUnitsCell(6), 'أعلى من الوحدات الفعلية النشطة (6)');
 })();
 
 if (fails.length) {

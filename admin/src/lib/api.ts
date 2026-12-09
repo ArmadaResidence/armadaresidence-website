@@ -246,6 +246,31 @@ export async function calendar(branch: string, from: string, to: string): Promis
   return data as CalendarCell[];
 }
 
+/** The physical units of each room type, from the Nazeel mapping (9 Dec 2026 — information only, never a limit). */
+export interface PhysicalUnits {
+  room_type_id: string;
+  slug: string;
+  total: number;
+  active: number;
+  inactive_units: string[];
+  nazeel_types: string[];
+  units: string[];
+}
+export interface BranchUnits {
+  branch: string;
+  property_code: string | null;
+  nazeel_units: number | null;
+  active_units: number;
+  types: PhysicalUnits[];
+  not_online: { unit_no: string; nazeel_type_ar: string; active: boolean }[];
+  web_products: { product_code: string; name_ar: string; room_type_id: string | null }[];
+}
+export async function physicalUnits(branch: string): Promise<BranchUnits> {
+  const { data, error } = await supabase.rpc('room_type_physical_units', { p_branch: branch });
+  if (error) fail(error, 'room_type_physical_units');
+  return data as BranchUnits;
+}
+
 export async function overrides(branch: string): Promise<RateOverride[]> {
   const { data, error } = await supabase
     .from('rate_overrides')

@@ -10,12 +10,16 @@
 // الأيام» / «كل الغرف» are toggles, the summary counts the days that match the weekdays); a nightly rate is compared
 // with each affected type's base rate (amber note; a confirm before applying a flagged price; the server records the
 // verdict for the log); the label pair fields suggest glossary / history pairs and a translation (LabelPair).
+// 9 Dec 2026 (Ahmed — the Nazeel unit mapping): each row shows the type's physical units (read-only, from
+// room_type_physical_units); a night whose «rooms to sell» is above the ACTIVE units is marked amber in the grid, and the
+// single-night and bulk «تحديد المتبقي» dialogs warn — they never block (the server does not limit it either).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as api from '../lib/api';
-import type { Branch, CalendarCell, LabelPairRow, RateOverride, RoomType } from '../lib/api';
+import type { Branch, CalendarCell, LabelPairRow, PhysicalUnits, RateOverride, RoomType } from '../lib/api';
 import { useSession } from '../lib/session';
 import { DAY, ROOM_TYPE, WEEKDAY_BITS, WEEKDAY_LABELS, addDays, countWord, dayName, daysBetween, longDate, maskLabel, monthTitle, nightsWord, riyadhToday, roomsBooked, roomsLeft, sar, shortDate } from '../lib/format';
+import { overUnits, overUnitsBulkNote, overUnitsCell, overUnitsNote, unitsLine } from '../lib/units';
 import { bulkSummary, countDays, hasWarning, RATE_CONFIRM, rateConfirmRow, rateConfirmTitle, rateWarnings, rateWarningTexts, type RateWarning } from '../lib/rates';
 import { BranchSelect, CancelButton, ErrorBox, Field, Loading, Modal, NumberField, Segmented, Spinner, Stepper, useLeaveGuard, useToast } from '../components/ui';
 import DateField from '../components/DateField';
@@ -49,6 +53,8 @@ export default function Calendar({ mode }: { mode: Mode }) {
   const [types, setTypes] = useState<RoomType[]>([]);
   const [cells, setCells] = useState<CalendarCell[] | null>(null);
   const [overridesList, setOverridesList] = useState<RateOverride[]>([]);
+  // the physical units per room type (Nazeel mapping) — information only; a failed read just shows nothing
+  const [units, setUnits] = useState<Map<string, PhysicalUnits>>(new Map());
   const [multiplier, setMultiplier] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<{ rt: RoomType; cell: CalendarCell } | null>(null);
@@ -73,6 +79,7 @@ export default function Calendar({ mode }: { mode: Mode }) {
       setTypes(t);
       setCells(c);
       if (o) setOverridesList(o);
+      api.physicalUnits(branch).then((u) => setUnits(new Map(u.types.map((x) => [x.room_type_id, x])))).catch(() => setUnits(new Map()));
     } catch (e) {
       setError((e as Error).message);
       setCells([]);
@@ -138,7 +145,7 @@ export default function Calendar({ mode }: { mode: Mode }) {
               );
             })}
             {types.map((rt, k) => (
-              <RowCells key={rt.id} first={k === 0} rt={rt} nights={nights} byKey={byKey} mode={mode} today={today} editable={editable}
+              <RowCells key={rt.id} first={k === 0} rt={rt} units={units.get(rt.id)} nights={nights} byKey={byKey} mode={mode} today={today} editable={editable}
                 onPick={(cell) => editable && cell.night >= today && setSel({ rt, cell })} onRate={() => setRateEdit(rt)} onMenu={() => setRowMenu(rt)} />
             ))}
           </div>
@@ -151,6 +158,7 @@ export default function Calendar({ mode }: { mode: Mode }) {
           <span className="legend-item"><span className="swatch swatch-one" /> غرفة واحدة متبقية</span>
           <span className="legend-item"><span className="swatch swatch-zero" /> نفدت (0 متبقية)</span>
           <span className="legend-item"><span className="swatch swatch-closed" /> مغلق: لا يُباع على الموقع</span>
+          <span className="legend-item"><span className="swatch swatch-over" /> المتبقي أعلى من الوحدات الفعلية النشطة (تنبيه فقط)</span>
           <span className="legend-item text-ink-muted">الليالي الماضية للعرض فقط.</span>
         </div>
       ) : (
@@ -159,9 +167,9 @@ export default function Calendar({ mode }: { mode: Mode }) {
 
       {mode === 'rates' && editable && <OverridesList list={overridesList} types={types} onSaved={saved} />}
 
-      {sel && mode === 'inventory' && <CellEdit sel={sel} onClose={() => setSel(null)} onSaved={(msg, b) => { setSel(null); saved(msg, b); }} />}
+      {sel && mode === 'inventory' && <CellEdit sel={sel} active={units.get(sel.rt.id)?.active} onClose={() => setSel(null)} onSaved={(msg, b) => { setSel(null); saved(msg, b); }} />}
       {sel && mode === 'rates' && <NightRate sel={sel} multiplier={multiplier} history={labelHistory} onClose={() => setSel(null)} onSaved={(msg, b) => { setSel(null); saved(msg, b); }} />}
-      {bulk && <Bulk mode={mode} types={types} multiplier={multiplier} history={labelHistory} from={from >= today ? from : today} onClose={() => setBulk(false)} onSaved={(msg, b) => { setBulk(false); saved(msg, b); }} />}
+      {bulk && <Bulk mode={mode} types={types} units={units} multiplier={multiplier} history={labelHistory} from={from >= today ? from : today} onClose={() => setBulk(false)} onSaved={(msg, b) => { setBulk(false); saved(msg, b); }} />}
       {rateEdit && <BaseRate rt={rateEdit} onClose={() => setRateEdit(null)} onSaved={(msg, b) => { setRateEdit(null); saved(msg, b); }} />}
       {rowMenu && mode === 'inventory' && (
         <RowOpenClose rt={rowMenu} nights={visibleEditable} onClose={() => setRowMenu(null)} onSaved={(msg, b) => { setRowMenu(null); saved(msg, b); }} />
@@ -177,12 +185,13 @@ function cellState(c: CalendarCell): 'closed' | 'zero' | 'one' | 'open' {
   return 'open';
 }
 
-function RowCells({ first, rt, nights, byKey, mode, today, editable, onPick, onRate, onMenu }: { first?: boolean; rt: RoomType; nights: string[]; byKey: Map<string, CalendarCell>; mode: Mode; today: string; editable: boolean; onPick: (c: CalendarCell) => void; onRate: () => void; onMenu: () => void }) {
+function RowCells({ first, rt, units, nights, byKey, mode, today, editable, onPick, onRate, onMenu }: { first?: boolean; rt: RoomType; units?: PhysicalUnits; nights: string[]; byKey: Map<string, CalendarCell>; mode: Mode; today: string; editable: boolean; onPick: (c: CalendarCell) => void; onRate: () => void; onMenu: () => void }) {
   return (
     <>
       <div className="cal-sticky border-b border-line p-2 text-xs" data-row={rt.slug}>
         <div className="font-bold truncate">{rt.name_ar}</div>
         {!rt.bookable && <span className="chip chip-request mt-0.5" style={{ fontSize: 10 }}>غير متاحة على الموقع</span>}
+        {units && <span className="text-ink-muted num-ar block mt-0.5" data-units={units.active} data-units-total={units.total} title={units.nazeel_types.length ? `نزيل: ${units.nazeel_types.join('، ')}` : undefined}>{unitsLine(units)}</span>}
         {mode === 'rates' ? (
           editable ? (
             <button type="button" className="text-bronze-text underline num-ar block mt-0.5" onClick={onRate} data-action="base-rate" data-tour={first ? 'base-rate' : undefined}>{rt.base_rate === null ? 'بلا سعر أساسي' : `الأساسي ${sar(rt.base_rate)}`}</button>
@@ -200,9 +209,10 @@ function RowCells({ first, rt, nights, byKey, mode, today, editable, onPick, onR
         const c = byKey.get(`${rt.id}|${n}`) ?? { room_type_id: rt.id, night: n, price: rt.base_rate, override_id: null, override_label: null, override_label_en: null, has_row: false, rooms_to_sell: 0, booked: 0, stop_sell: false };
         const st = cellState(c);
         const past = n < today;
+        const over = mode === 'inventory' && c.has_row && overUnits(c.rooms_to_sell, units?.active);
         const label = mode === 'rates'
           ? `${rt.name_ar} ${longDate(n)}: ${c.price === null ? 'بلا سعر' : sar(c.price)}`
-          : `${rt.name_ar} ${longDate(n)}: ${st === 'closed' ? 'مغلق' : `${roomsLeft(c.rooms_to_sell)}، ${roomsBooked(c.booked)}`}`;
+          : `${rt.name_ar} ${longDate(n)}: ${st === 'closed' ? 'مغلق' : `${roomsLeft(c.rooms_to_sell)}، ${roomsBooked(c.booked)}`}${over ? `، ${overUnitsCell(units!.active)}` : ''}`;
         return (
           <button
             type="button"
@@ -216,6 +226,7 @@ function RowCells({ first, rt, nights, byKey, mode, today, editable, onPick, onR
             data-left={mode === 'inventory' && (st === 'one' || st === 'zero') ? String(c.rooms_to_sell) : undefined}
             data-past={past}
             data-off={!rt.bookable}
+            data-over-units={over || undefined}
             data-tour={first && ni === 0 ? 'cal-cell' : undefined}
             onClick={() => onPick(c)}
             disabled={past || !editable}
@@ -310,7 +321,7 @@ function RateConfirm({ warn, price, onReview, onApply }: { warn: RateWarning; pr
   );
 }
 
-function CellEdit({ sel, onClose, onSaved }: { sel: { rt: RoomType; cell: CalendarCell }; onClose: () => void; onSaved: OnSaved }) {
+function CellEdit({ sel, active, onClose, onSaved }: { sel: { rt: RoomType; cell: CalendarCell }; active?: number; onClose: () => void; onSaved: OnSaved }) {
   const { rt, cell } = sel;
   const [rooms, setRooms] = useState(cell.rooms_to_sell);
   const [state, setState] = useState<'open' | 'closed'>(cell.has_row && !cell.stop_sell ? 'open' : 'closed');
@@ -338,6 +349,8 @@ function CellEdit({ sel, onClose, onSaved }: { sel: { rt: RoomType; cell: Calend
         <Field label="الغرف المتبقية للبيع على الموقع" id="cell-rooms" hint={state === 'closed' ? 'يبقى العدد محفوظًا ويُستخدم عند إعادة الفتح.' : undefined}>
           <Stepper id="cell-rooms" value={rooms} onChange={setRooms} min={0} max={999} label="الغرف المتبقية" />
         </Field>
+        {typeof active === 'number' && <p className="text-xs text-ink-muted mt-1 num-ar" data-active-units={active}>الوحدات الفعلية النشطة لهذا النوع: {active}</p>}
+        {overUnits(rooms, active) && <p className="note-amber mt-2" role="status" data-units-note>{overUnitsNote(rooms, active!)}</p>}
       </div>
       <ErrorBox error={error} />
       <div className="flex gap-2 justify-end mt-5">
@@ -456,7 +469,7 @@ function BaseRate({ rt, onClose, onSaved }: { rt: RoomType; onClose: () => void;
   );
 }
 
-function Bulk({ mode, types, multiplier, history, from, onClose, onSaved }: { mode: Mode; types: RoomType[]; multiplier: number; history: LabelPairRow[]; from: string; onClose: () => void; onSaved: OnSaved }) {
+function Bulk({ mode, types, units, multiplier, history, from, onClose, onSaved }: { mode: Mode; types: RoomType[]; units: Map<string, PhysicalUnits>; multiplier: number; history: LabelPairRow[]; from: string; onClose: () => void; onSaved: OnSaved }) {
   // C2: nothing selected at open — the clean state of the dirty guard
   const [ids, setIds] = useState<string[]>([]);
   const [dFrom, setDFrom] = useState(from);
@@ -475,6 +488,9 @@ function Bulk({ mode, types, multiplier, history, from, onClose, onSaved }: { mo
   const allTypes = types.length > 0 && ids.length === types.length;
   const chosen = types.filter((t) => ids.includes(t.id));
   const warn = mode === 'rates' ? rateWarnings(price, chosen, multiplier) : { below: [], above: [] };
+  const unitsNote = mode === 'inventory' && op === 'set'
+    ? overUnitsBulkNote(n, chosen.flatMap((t) => (units.get(t.id) ? [{ name: t.name_ar, active: units.get(t.id)!.active }] : [])))
+    : null;
   const canApply = mask !== 0 && dayCount >= 1 && ids.length >= 1 && span >= 1 && span <= 400 && (mode !== 'rates' || (price !== null && price > 0));
 
   async function save(force = false) {
@@ -549,6 +565,7 @@ function Bulk({ mode, types, multiplier, history, from, onClose, onSaved }: { mo
               </Field>
             </div>
           )}
+          {unitsNote && <p className="note-amber mt-2" role="status" data-units-note>{unitsNote}</p>}
         </div>
       )}
       <p className="text-xs text-ink-muted mt-3 num-ar" data-bulk-summary aria-live="polite">{bulkSummary(dayCount, ids.length)}</p>
