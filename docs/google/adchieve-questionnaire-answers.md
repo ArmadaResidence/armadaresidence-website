@@ -17,8 +17,8 @@ City, Region, Country, Latitude, Longitude and Phone_number.
 
 | ID | Property |
 |---|---|
-| `airport-road` | Armada Residence – Airport Road (hotel apartments, Taif) |
-| `shafa-road` | Armada Residence – Shafa Road (hotel, Taif) |
+| `airport-road` | شقق ارمادا ريزيدنس الفندقية Armada Residence Hotel Apartments |
+| `shafa-road` | فندق ارمادا ريزيدنس Armada Residence Hotel |
 
 Both properties accept overnight guests, have a 24-hour reception and show their name and address publicly on our
 website. The ID is our own property identifier and never changes.
@@ -105,6 +105,7 @@ https://armadaresidence.com/booking/?branch={HOTEL_ID}&room={ROOM_ID}&check_in={
 - **Languages:** Arabic (default) at `/booking/`, English at `/en/booking/`. Same parameters, same prices.
 - **Countries:** no country variants.
 - **Currency:** SAR only, on every page. No currency conversion.
+- **Booking:** the guest completes the booking on this page and receives instant confirmation; payment is at the hotel.
 - **Payment:** guests pay at the hotel (no online payment yet).
 
 ## Models
@@ -160,18 +161,13 @@ https://armadaresidence.com/booking/?branch={HOTEL_ID}&room={ROOM_ID}&check_in={
 
 ## Our questions to you
 
-1. **Push API access:** the endpoint(s) for test and production, how we authenticate, and when we receive credentials.
-2. **Occupancy in the push:** your example has no field for the number of adults. How do we send prices per occupancy
-   (e.g. RO and BB for 1, 2, 3 and 4 adults)?
-3. **Not available:** how should a stay with no price (closed, sold out, no rate yet) be sent — `null` prices, a separate
-   flag, or no item at all? Does a new push replace the earlier price for the same itinerary?
-4. **Scope of each push:** how many days ahead and which lengths of stay you want; the maximum items per request and
-   requests per second; whether you expect a full refresh (and how often) in addition to pushes on every change.
-5. **Packages:** do RO and BB need to be defined anywhere (names, "breakfast included") beyond the `packageId` in the
-   push? Same for the free-cancellation deadline: per item in the push, or once per package / property?
-6. **Landing page:** do you add your own parameters to our URL (e.g. for tracking)? Do you need a placeholder for
-   language or currency, or is the `/en/` path enough?
-7. **Price accuracy:** how do we see Google's price-accuracy results for our properties, and who is alerted when a
-   property is suspended for mismatches?
-8. **Conversion tracking:** do you need a tag or a parameter on our booking confirmation page?
-9. **Commercials:** the cost of the free booking links connection (set-up and monthly), and the contract term.
+1. **Push API:** we plan to use the v2 `setPrices` endpoint (itineraries with occupancy, roomId, packageId, basePrice, taxes and fees per price). Please confirm, and share a test account ID and API key so we can validate payloads before anything reaches Google.
+2. **Authentication:** can the API key be sent in a header instead of the query string, so it never appears in URLs or logs?
+3. **Not available:** we understand that an itinerary sent with an empty prices array means nothing is available, and that a new push replaces the earlier prices for the same itinerary. Please confirm.
+4. **Scope:** how many arrival days ahead, which lengths of stay and which occupancies should we push? We propose 365 days, 1–14 nights, and 1 adult up to each room's maximum occupancy. Is a full refresh every night acceptable on top of pushes on every change, and what request rate is allowed? We will keep each request within 20,000 prices and honour Retry-After.
+5. **Failed batches:** where do we set the priceBatchFailure webhook URL, and can you add a shared secret or signature so we can verify the sender?
+6. **Landing page:** which placeholders can your template fill (hotel ID, room ID, package ID, check-in, check-out or length of stay, adults, language)? Can English-language users be sent to /en/booking/? Which parameters do you append for free booking links versus paid Hotel Ads?
+7. **Price accuracy:** our booking page renders the price with JavaScript right after it loads. Is that supported by Google's landing-page checks, what tolerance applies, and where do we see the price-accuracy results?
+8. **Hotel matching:** do you need our Google Business Profile IDs or anything else to match both properties and show the "Official site" badge on armadaresidence.com?
+9. **Packages and cancellation:** do RO and BB need names or a "breakfast included" flag anywhere beyond packageId, and how should the free-cancellation deadline be sent?
+10. **Conversion tracking:** do you need a tag or a parameter on our booking confirmation page?
