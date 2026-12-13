@@ -6521,3 +6521,66 @@ all of Ramadan) and (b) add meals and plans (e.g. iftar and suhoor sold as «ب�
   plans the form offers (a plan off at the branch is «n/a — not offered by the form»); it still fails on a real
   difference (a 1 SAR skew → 14 differences, exit 1). The session's branch `meal-periods-wip` (merged) deleted locally
   and on GitHub; no function changed.
+
+## 2026-12-13 — Seasonal meals, session 2: event meals and the meals forecast (Ahmed's request, 13 Dec 2026 in chat)
+
+Session 2 of 2 of the seasonal meals brief. **Built OFF; nothing created, switched on or priced on production by the
+session** — Ahmed adds every event, price, seat limit and switch himself.
+
+- **Event meals «وجبات المناسبات» (e.g. a New Year's Eve gala dinner):** `public.meal_events` (names ar / en, an optional
+  one-line description, `event_date` = the night it belongs to, optional own child tiers) × `public.meal_event_branches`
+  (per branch: the switch — **OFF by default** —, the price per adult incl. VAT, the seat limit, the sales cut-off as a
+  Riyadh date and time, «يحل محل عشاء الخطة في نفس الليلة»). ONE rule decides an offer (`internal.price_event`), used by
+  the form, `quote_stay`, `submit_booking(_sourced)`, the staff confirm, «تسجيل أعمار الأطفال» and the Guest Hub: the branch
+  switch on, check-in ≤ event_date < check-out, now before the cut-off, seats left ≥ the party; otherwise it is simply not
+  shown (no new "sold out" text). An optional add-on for the whole party, charged once; every adult and child is one
+  seat; **seats taken = the people of confirmed, non-test bookings carrying it** — a request holds none, a cancellation
+  gives them back, confirming a request re-checks them (`meal_event_seats` → the dashboard's staff line). The instant path
+  and the staff confirm lock the event's branch row in the booking's transaction (two bookings never take the same last
+  seats — proved with two connections in CI, `scripts/meal-events-race-local.mjs`). Children: the Settings tiers, or the
+  event's own tiers — applied to the oldest age of each Settings band the guest picked. «يحل محل عشاء الخطة»: when the
+  plan includes dinner, that night's plan dinner (per adult and child, the plan's own pricing) is taken off and shown as
+  its own line; otherwise both are charged. «بدون وجبات» + an event + children opens the age bands as «مع وجبات» does.
+  Stored in the pricing snapshot (`pricing.event`, `meal_event_id`, `meal_event_people`, `meal_event_total`) and the total;
+  cancellation follows the booking's policy; no partial removal. A chosen event no longer offered at submit answers
+  `price_changed` with `event` (nothing stored; the form drops the card) — no new guest text.
+- **Where the event shows:** the booking form (one card under the meal step «+ {amount} لكل الضيوف، مرة واحدة», the
+  adults-only line while a child's band is missing, its own quote rows and the dinner credit, the sticky bar), the success
+  page, the guest and reception emails, WhatsApp {{6}} («room — plan — event», the existing variable), the dashboard
+  details / print / CSV («وجبة المناسبة», «إجمالي المناسبة»), «التقارير» (a «وجبات المناسبات» card: people always, revenue
+  only with «الأرقام المالية»).
+- **Dashboard «الوجبات والخطط» → «وجبات المناسبات»:** upcoming / ended lists, «+ مناسبة» (every branch's switch OFF, names,
+  description, the night with the dashboard's date picker, own tiers, per branch price / seats / cut-off date + a time list /
+  the dinner option), the per-branch switch, «المحجوز {n} من {limit}»; once booked the date, the price, the dinner option and
+  the tiers are fixed (shown why) and it cannot be deleted — only switched off or given more seats. Every save one audit
+  batch → «تراجع» and «استرجاع هذا التغيير». The event's own fields need settings: edit on every branch; a branch row needs
+  that branch; reception reads its branch. RPCs `meal_event_save`, `meal_event_switch`, `meal_event_delete`; anon
+  `meal_events_quote`.
+- **«الوجبات المتوقعة» (التقارير):** `meals.serve_day` («يُقدَّم في»: «صباح اليوم التالي لليلة» / «نفس يوم الليلة»; seeds:
+  breakfast the next morning, lunch and dinner the same day; a new meal the same day; `meal_serve_day_set`, audited,
+  undoable — the report only, never a price). **The lunch serving day is a seed for Ahmed to confirm.**
+  `public.report_meals_forecast(branch, from, to)` (reports: view + branch scope; ≤ 93 days): per serving day the adults
+  and the children by the Settings bands per meal, and the people per event; confirmed, non-test bookings only; counts
+  only; on an event night that replaces the plan's dinner the dinner is not counted. The section: its own range (today + 6
+  by default), the line «من حجوزات الموقع والمساعد واللوحة فقط — لا تشمل حجوزات نزيل.», one card per branch, Excel, print
+  (one A4 page per branch).
+- **Guest Hub:** after the meal choice the event is offered once (copy.md §4.13) with its price for the party and two
+  buttons «أضف المناسبة» / «لا، شكرًا» (`hube:add:<id>` / `hube:no`, the titles typed and «نعم» while it waits); with
+  children the ages are asked; the summary names it; only the first offered event; never to a visitor. Behind the setting
+  `hub_meal_events_offer` — **OFF** (hub: assistant edit). Engine mark e39.
+- **Awaiting Ahmed's approval:** `ui.json → form.meal_event_*` (ar + en), `quote.event_dinner_credit`, the dashboard /
+  email label «وجبة المناسبة», and copy.md §4.13 (all marked AWAITING APPROVAL).
+- **Production (13 Dec 2026):** dry run listed only `20261213200000_meal_events.sql`, then applied; read-only checks: no
+  event exists, serving days breakfast = next_morning, lunch = dinner = same_day, `hub_meal_events_offer` false, the Shafa
+  Road 2027 quotes identical before and after for every offered plan (room only 605, B&B 730 — same JSON; a 3-night suite
+  1350; `meal_plans_quote` same), `hub-meals-accuracy --production` PASS. Functions released with `fn-release.mjs`:
+  booking-request v70, booking-admin v39, hub-agent v73, hub-admin v68, wa-automation v53 (rollback commits `99f8e1f` for
+  the first four, `0ea874e` for wa-automation). Other functions importing the shared email layout were not redeployed
+  (no behaviour change).
+- **Checks:** SQL `supabase/tests/meal-events.sql` 66/66 + the two-connection race (CI, local database); `hub-meals-check` O
+  (123); `booking-instant-check` (the event card, the bands from «بدون وجبات», its row and total — 754);
+  `meal-plans-ui-check` (events and «يُقدَّم في» — 223) and the new `admin/tests/meals-forecast-ui-check.mjs` (64), both in
+  `admin-audit-check`; email previews `*-event`; the 53 fast checks. The preview-branch dashboard e2e was not run (no
+  branch without Ahmed's OK).
+- **Found on the way:** `LabelPair` swallowed the first Esc in a field without a suggestion list (the dialog's dirty guard
+  never saw it) — Esc now reaches the dialog unless a list is on screen.
