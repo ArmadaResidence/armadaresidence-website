@@ -239,9 +239,11 @@ select pg_temp._check('B7 the seats gone: a booking with the event answers price
   pg_temp._j('b7') ->> 'status' = 'price_changed' and not (pg_temp._j('b7') -> 'event' ->> 'ok')::boolean
   and not exists (select 1 from public.reservations where ref = 'AR-20991231-EV04'), pg_temp._j('b7')::text);
 select pg_temp._fails('B8 a malformed event id is refused', $$select pg_temp._book('AR-20991231-EV05', '{"meal_event": "nope"}'::jsonb, false)$$, 'meal_event');
-select pg_temp._check('B9 a booking without an event is unchanged (no event columns)',
-  (pg_temp._book('AR-20991231-EV06', '{}'::jsonb) ->> 'status') = 'confirmed'
-  and (select meal_event_id is null and meal_event is null and meal_event_total is null from public.reservations where ref = 'AR-20991231-EV06'));
+select pg_temp._save('b9', pg_temp._book('AR-20991231-EV06', '{}'::jsonb));
+select pg_temp._check('B9 a booking without an event is stored as before (no event columns; the inventory decides confirmed or request)',
+  pg_temp._j('b9') ->> 'status' in ('confirmed', 'request') and not (pg_temp._j('b9') ? 'event' and pg_temp._j('b9') -> 'event' <> 'null'::jsonb)
+  and (select meal_event_id is null and meal_event is null and meal_event_total is null and meal_event_people is null from public.reservations where ref = 'AR-20991231-EV06'),
+  pg_temp._j('b9')::text);
 select pg_temp._as('admin');
 select pg_temp._save('rein', public.admin_reinstate_reservation(pg_temp._id('r1'), 'AR-20991231-EV01'));
 select pg_temp._root();
@@ -380,7 +382,7 @@ create function pg_temp._cell(p_day text, p_meal text, p_what text) returns text
   select coalesce((select d -> 'meals' -> p_meal ->> p_what from jsonb_array_elements(pg_temp._j('f') -> 'days') d where d ->> 'day' = p_day), '-')
 $$;
 create function pg_temp._kids(p_day text, p_meal text) returns text language sql stable as $$
-  select coalesce((select (d -> 'meals' -> p_meal -> 'children')::text from jsonb_array_elements(pg_temp._j('f') -> 'days') d where d ->> 'day' = p_day), '-')
+  select coalesce((select (d -> 'meals' -> p_meal -> 'children')::text from jsonb_array_elements(pg_temp._j('f') -> 'days') d where d ->> 'day' = p_day), '"-"')
 $$;
 select pg_temp._check('F1 four days, the bands of the Settings tiers (0–6, 7–12, 13–17)',
   jsonb_array_length(pg_temp._j('f') -> 'days') = 4
@@ -389,7 +391,7 @@ select pg_temp._check('F2 breakfast: none on 30 Jan (the arrival day), 31 Jan 2 
   pg_temp._cell('2027-01-30', 'breakfast', 'adults') = '-' and pg_temp._cell('2027-01-31', 'breakfast', 'adults') = '2'
   and pg_temp._cell('2027-02-01', 'breakfast', 'adults') = '3' and pg_temp._cell('2027-02-02', 'breakfast', 'adults') = '5', (pg_temp._j('f') -> 'days')::text);
 select pg_temp._check('F3 the children by band on the breakfasts (5 → 0–6, 10 → 7–12; a child without a recorded age → -1)',
-  pg_temp._kids('2027-01-31', 'breakfast') = '{"0": 1, "1": 1}' and pg_temp._kids('2027-02-02', 'breakfast') = '{"-1": 1, "0": 1, "1": 1}',
+  pg_temp._kids('2027-01-31', 'breakfast')::jsonb = '{"0": 1, "1": 1}'::jsonb and pg_temp._kids('2027-02-02', 'breakfast')::jsonb = '{"-1": 1, "0": 1, "1": 1}'::jsonb,
   pg_temp._kids('2027-02-02', 'breakfast'));
 select pg_temp._check('F4 dinner the same day: none on 31 Jan (the event replaces it), 3 on 1 Feb',
   pg_temp._cell('2027-01-31', 'dinner', 'adults') = '-' and pg_temp._cell('2027-02-01', 'dinner', 'adults') = '3');
