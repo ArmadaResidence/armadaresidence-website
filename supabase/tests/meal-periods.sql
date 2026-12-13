@@ -181,7 +181,9 @@ select pg_temp._check('A17 meal_plan_states: breakfast at Airport Road closed on
   and exists (select 1 from public.meal_plan_states('airport-road', date '2027-03-08', date '2027-03-10') s where s.plan_code = 'room_only' and s.open and s.source = 'fixed'));
 -- the status line: a stop-sell from today for 5 nights (switch on) and an opening in 3 days (switch off)
 select pg_temp._save('a18', public.meal_period_save(null, array['shafa-road'], array['half_board'], pg_temp._d(0), pg_temp._d(4), 127, 'closed', null));
+select pg_temp._root();
 update public.meal_plan_branches set enabled = false where plan_code = 'dinner_only' and branch = 'shafa-road';
+select pg_temp._as('admin');
 select pg_temp._save('a18b', public.meal_period_save(null, array['shafa-road'], array['dinner_only'], pg_temp._d(3), pg_temp._d(9), 127, 'open', null));
 select pg_temp._check('A18 the status: «مغلقة الآن حتى» the last closed night (reopens), «تفتح من» an opening date, «مفتوحة الآن»',
   internal.meal_plan_status('shafa-road', 'half_board') = jsonb_build_object('open', false, 'next_change', pg_temp._d(5), 'until', pg_temp._d(4), 'from', pg_temp._d(5), 'reopens', true)
