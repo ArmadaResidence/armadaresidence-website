@@ -6588,3 +6588,46 @@ session** — Ahmed adds every event, price, seat limit and switch himself.
   new «عرض وجبات المناسبات في المحادثة» makes six) — nothing was published; `guest_hub_units.sql` likewise counted 40 hub
   keys (now 41, the new one asserted OFF). Both fixed; ebbbadf deployed and passed every live check (one job re-run after
   a GitHub Pages 503 on /partners/enquiry/, not an assertion). The branch `meal-events-wip` was merged and deleted.
+
+## 2026-12-13 — Event meals: the texts approved; the event's own child percentages (Ahmed, 13 Dec 2026 in chat)
+
+Ahmed reviewed every new text of session 2 (the tables of ui.json, the emails / WhatsApp, copy.md §4.13 and the dashboard)
+and sent his changes. Every text below, and every text of session 2 he did not list, is **approved by Ahmed, 13 Dec 2026
+in chat** (ui.json notes and the copy.md §4.13 header say so).
+
+- **Booking form:** `form.meal_event_heading` «مناسبة خاصة خلال إقامتك» / "A special event during your stay";
+  `meal_event_night` «ليلة {date}» / "On the night of {date}"; `meal_event_add` «+ {amount} لجميع الضيوف، تُحسب مرة واحدة»
+  / "+ {amount} for all guests, charged once"; `meal_event_adults` «+ {amount} للبالغين، ويُضاف سعر الأطفال حسب أعمارهم» /
+  "+ {amount} for the adults; children are priced by age"; `meal_event_label` «المناسبة» / "Special event" (the success
+  page, the guest and reception emails, the booking details, the print sheet — «المناسبة: {name} — {date}»; the CSV columns
+  «المناسبة» / «إجمالي المناسبة»); `quote.event_dinner_credit` «خصم عشاء الخطة ليلة المناسبة» / "Plan dinner deducted on
+  the event night".
+- **WhatsApp assistant (copy.md §4.13):** the offer is four lines — «تصادف إقامتك {event} ليلة {event_night}.», the
+  description exactly as typed on its own line, «السعر {amount} لجميع الضيوف، يُحسب مرة واحدة وشامل الضريبة.», «هل تريد
+  إضافة المناسبة إلى حجزك؟» (English twins); while a child's age is missing only the price line changes («السعر {amount}
+  للبالغين، ويُضاف سعر الأطفال حسب أعمارهم، ويُحسب مرة واحدة وشامل الضريبة.»); without a description its line is removed
+  entirely (no blank line — `engine.ts`, checked both ways by `hub-meals-check` O2 / O2b / O2c). Buttons «أضف المناسبة» /
+  "Add the event" · «لا، شكرًا» / "No, thanks"; the summary «المناسبة: {event} ليلة {event_night} — {amount}» / "Special
+  event: {event}, night of {event_night} — {amount}". `hub-text-lib.mjs` reads a cell of several quoted pieces as one
+  message of several lines. Engine mark e40. The switch `hub_meal_events_offer` stays OFF (Ahmed's).
+- **Dashboard:** «يُقدَّم في» «اليوم التالي لليلة» (stored value `next_morning` unchanged); its error «اختر «اليوم التالي
+  لليلة» أو «نفس يوم الليلة».»; the events' explanation «تظهر للضيف في نموذج الحجز، وفي المساعد عند تشغيل مفتاحه، فقط عندما
+  يكون الفرع مشغَّلًا، …»; the event's delete confirm titled «حذف المناسبة» (no «حذف نهائي» — it contradicts the undo);
+  `meal_event_past` «اختر ليلة المناسبة من اليوم فصاعدًا.»; the confirm error «لا تكفي المقاعد المتبقية في «{المناسبة}»
+  لضيوف هذا الحجز. يمكن لمن يملك صلاحية «الوجبات والخطط» زيادة المقاعد، أو تواصل مع الضيف.»; the forecast's «اختر فترة لا
+  تزيد على 93 يومًا.». Lunch's serving day is left as it is — Ahmed sets it after the F&B team confirms.
+- **The event's own child percentages (a pricing fix):** an event could carry its own age limits while the form picks a
+  child's band from Settings → `meal_child_tiers` and prices it as the band's oldest age — on the event's limits that age
+  could fall in a dearer tier (a Settings band 7–12 priced as 12 on an event tier «up to 10» paid the adult price). Now an
+  event keeps exactly the Settings age limits; only each band's percentage may differ. Migration
+  `20261213300000_meal_event_tiers` (generator `scripts/meal-event-tiers-migration.mjs`, `--check`; the applied
+  `20261213200000` untouched): `internal.meal_event_tiers(p)` = the Settings tiers with the event's percentage for the same
+  `max_age` when it has one — so a later change of Settings is followed at once (a limit that no longer exists is ignored and
+  its band takes the Settings percentage); `internal.price_event` prices through it; `meal_event_save` refuses a percentage
+  for an age limit Settings does not have (`meal_event_tiers` — «نسبة كل فئة من 0 إلى 100، أو اتركها لتُستخدم نسب
+  الإعدادات.») and stores an empty list as none. The dialog lists the Settings bands read only, each with an optional
+  percentage under «نسب الأطفال الخاصة بالمناسبة (وإلا تُستخدم نسب «أسعار الأطفال»)» — no age fields, no «+ شريحة», no band
+  note; a booked event keeps its percentages. No event exists on production — nothing to migrate.
+- **Checks:** SQL `meal-events.sql` P3–P3e (the event's percentages, a band never priced on a dearer tier, an unknown limit
+  ignored, Settings changed later) and D20–D22 (refusals, storage); `hub-meals-check` 127; `meal-plans-ui-check` 259 (the
+  bands, the percentages sent, the delete confirm, the wording).

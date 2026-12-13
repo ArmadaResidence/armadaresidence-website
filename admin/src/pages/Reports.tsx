@@ -310,7 +310,7 @@ function ForecastSection({ branches, branch, onPrint }: { branches: api.Branch[]
     if (!list.length) return;
     Promise.all(list.map((b) => m.reportMealsForecast(b, range.from, range.to).then((x) => [b, x] as const)))
       .then((xs) => live && (setData(Object.fromEntries(xs)), setErr(null)))
-      .catch((e) => live && setErr((e as Error).message === 'range' ? 'اختر 93 يومًا على الأكثر.' : (e as Error).message));
+      .catch((e) => live && setErr((e as Error).message === 'range' ? 'اختر فترة لا تزيد على 93 يومًا.' : (e as Error).message));
     return () => {
       live = false;
     };

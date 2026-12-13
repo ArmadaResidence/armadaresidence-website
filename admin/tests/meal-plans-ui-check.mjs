@@ -232,6 +232,10 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
     const sel = card.locator('[data-serve-day="breakfast"]');
     check(await sel.inputValue() === 'next_morning' && await card.locator('[data-serve-day="lunch"]').inputValue() === 'same_day', `${tag}: «يُقدَّم في» seeded — breakfast the next morning, lunch the same day`);
     check(await sel.isDisabled() === !edit, `${tag}: «يُقدَّم في» editable only with settings: edit on every branch`);
+    // the approved wording (Ahmed, 13 Dec 2026 in chat): the serving day, the events' explanation, the event's own percentages
+    check((await sel.locator('option[value="next_morning"]').textContent())?.trim() === 'اليوم التالي لليلة', `${tag}: «يُقدَّم في» reads «اليوم التالي لليلة»`);
+    check((await page.locator('[data-meal-events]').innerText()).includes('تظهر للضيف في نموذج الحجز، وفي المساعد عند تشغيل مفتاحه، فقط عندما يكون الفرع مشغَّلًا، وليلتها ضمن الإقامة، وقبل آخر موعد للحجز، والمقاعد تكفي.'), `${tag}: the events' explanation as approved`);
+    check((await page.locator(`[data-event="${id(52)}"] [data-event-pcts]`).innerText()).trim() === 'نسب أطفال خاصة: حتى 6 سنوات مجانًا', `${tag}: an event's own percentage listed by its Settings band`);
     const evs = page.locator('[data-meal-events]');
     const upcoming = await evs.locator('[data-event][data-phase="upcoming"]').count();
     check(upcoming === 2, `${tag}: the upcoming events (${upcoming})`);
@@ -272,6 +276,13 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
       await ed.locator('#ev-en').fill('Eid dinner');
       check(await ed.locator('[data-action="save-event"]').isDisabled(), `${tag}: «حفظ المناسبة» waits for the price, seats and cut-off`);
       check(!/date|time/.test(await ed.locator('input').evaluateAll((xs) => xs.map((x) => x.type).join(','))), `${tag}: no native date / time input in the event dialog`);
+      // the children: the Settings bands read only, one optional percentage each (empty = the Settings one); no age, no «+ شريحة»
+      const bandsTxt = await ed.locator('[data-event-band-label]').allInnerTexts();
+      check(JSON.stringify(bandsTxt.map((x) => x.trim())) === JSON.stringify(['حتى 6 سنوات', '7–12 سنة']), `${tag}: the Settings bands listed read only (${JSON.stringify(bandsTxt)})`);
+      check((await ed.innerText()).includes('نسب الأطفال الخاصة بالمناسبة (وإلا تُستخدم نسب «أسعار الأطفال»)'), `${tag}: the percentages' heading as approved`);
+      check(await ed.locator('[id^="evt-age-"]').count() === 0 && await ed.getByRole('button', { name: '+ شريحة' }).count() === 0 && !(await ed.innerText()).includes('يختار الضيف فئة عمر'), `${tag}: no age field, no «+ شريحة», no band note`);
+      check(await ed.locator('#evt-pct-0').inputValue() === '' && await ed.locator('#evt-pct-1').inputValue() === '', `${tag}: a new event's percentages empty (the Settings ones)`);
+      check((await ed.innerText()).includes('في «أسعار الأطفال»: مجانًا') && (await ed.innerText()).includes('في «أسعار الأطفال»: 50%'), `${tag}: each band shows its Settings percentage`);
       await sane(page, `${tag} «+ مناسبة»`);
       await ed.screenshot({ path: join(SHOTS, `event-dialog-${w}-${scheme}.png`) });
       await page.keyboard.press('Escape');
@@ -292,6 +303,27 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
       check(es.p_id === id(51) && es.p_event_date === addDays(today, 10) && es.p_child_tiers === null && (es.p_branches ?? []).length === 1
         && b0.branch === 'airport-road' && b0.seats === 80 && b0.price_adult === 250 && b0.replaces_dinner === true && b0.enabled === true && b0.cutoff_at === `${addDays(today, 9)}T18:00:00+03:00`,
         `${tag}: meal_event_save as shown (${JSON.stringify(es)})`);
+      // a booked event's percentages are fixed; another event: «7–12» set to 25 % → sent beside its own «0–6»
+      await page.waitForTimeout(400);
+      const suhoor = evs.locator(`[data-event="${id(52)}"]`);
+      await suhoor.getByRole('button', { name: /^تعديل المناسبة/ }).click();
+      const se = page.locator('dialog[open]');
+      await se.waitFor();
+      check(await se.locator('#evt-pct-0').inputValue() === '0' && await se.locator('#evt-pct-1').inputValue() === '', `${tag}: an event's own percentage shown on its band, the other empty`);
+      await se.locator('#evt-pct-1').fill('25');
+      await se.locator('[data-action="save-event"]').click();
+      await page.getByRole('button', { name: 'تراجع' }).waitFor({ timeout: 5000 });
+      const es2 = calls.filter((c) => c.fn === 'meal_event_save').at(-1)?.body ?? {};
+      check(es2.p_id === id(52) && JSON.stringify(es2.p_child_tiers) === JSON.stringify([{ max_age: 6, pct: 0 }, { max_age: 12, pct: 25 }]), `${tag}: the percentages sent on the Settings limits (${JSON.stringify(es2.p_child_tiers)})`);
+      await page.waitForTimeout(400);
+      // «حذف المناسبة»: the title and the text approved, never «حذف نهائي»
+      await suhoor.getByRole('button', { name: /^حذف المناسبة/ }).click();
+      const dd = page.locator('dialog[open]');
+      await dd.waitFor();
+      const dt = await dd.innerText();
+      check(dt.includes('حذف المناسبة') && dt.includes('حذف «سحور رمضان»؟ يمكنك التراجع خلال 30 ثانية أو من «السجل».') && !dt.includes('حذف نهائي'), `${tag}: the delete confirm as approved (${dt})`);
+      await dd.getByRole('button', { name: 'إلغاء' }).click();
+      await page.waitForTimeout(300);
     }
   }
   check(errors.length === 0, `${tag}: no page error — ${errors.join(' ; ')}`);

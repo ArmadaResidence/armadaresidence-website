@@ -312,7 +312,7 @@ export function eventLines(r: EventRow): { label: string; total: number | null }
   if (!e) return [];
   const out: { label: string; total: number | null }[] = [{ label: e.name_ar, total: e.gross ?? e.total }];
   const credit = Number(e.dinner_credit?.total ?? 0);
-  if (credit > 0) out.push({ label: 'عشاء الخطة في ليلة المناسبة', total: -credit });
+  if (credit > 0) out.push({ label: 'خصم عشاء الخطة ليلة المناسبة', total: -credit });
   return out;
 }
 /** the children of a booking: «—» when the guest was not asked (room only), never 0 */

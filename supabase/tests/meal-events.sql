@@ -158,9 +158,29 @@ select pg_temp._check('P1 children with the Settings tiers (6 free, 12 half): 2 
   and (pg_temp._offer(39, 41, 2, 3, array[2, 9, 11]) -> 0 ->> 'children_total')::numeric = 200);
 select pg_temp._check('P2 children without ages: not priced yet (needs_ages, no total)', (pg_temp._offer(39, 41, 2, 2) -> 0 ->> 'needs_ages')::boolean
   and (pg_temp._offer(39, 41, 2, 2) -> 0 ->> 'total') is null);
+-- the event's own percentages (13 Dec 2026): the Settings age limits always, only each band's percentage differs
+update public.meal_events set child_tiers = '[{"max_age": 12, "pct": 25}]' where id = pg_temp._id('ev');
+select pg_temp._check('P3 the event''s own percentage for «7–12» (a quarter), «0–6» from Settings (free): ages 2, 9, 11 → 0 + 50 + 50 → 500',
+  (pg_temp._offer(39, 41, 2, 3, array[2, 9, 11]) -> 0 ->> 'total')::numeric = 500
+  and (pg_temp._offer(39, 41, 2, 3, array[2, 9, 11]) -> 0 -> 'child_tiers') = '[{"max_age": 6, "pct": 0}, {"max_age": 12, "pct": 25}]'::jsonb);
+select pg_temp._check('P3b a child picked by band is priced as the band on the event''s percentages, never a dearer tier: bands 0, 1, 1 → 0 + 50 + 50 → 500',
+  (public.meal_events_quote('airport-road', pg_temp._d(39), pg_temp._d(41), 2, 3, null, array[0, 1, 1], null) -> 'events' -> 0 ->> 'total')::numeric = 500);
 update public.meal_events set child_tiers = '[{"max_age": 3, "pct": 0}, {"max_age": 10, "pct": 25}]' where id = pg_temp._id('ev');
-select pg_temp._check('P3 the event''s own tiers (3 free, 10 a quarter): ages 2, 9, 11 → 0 + 50 + 200 → 650',
-  (pg_temp._offer(39, 41, 2, 3, array[2, 9, 11]) -> 0 ->> 'total')::numeric = 650);
+select pg_temp._check('P3c a percentage for an age limit Settings does not have is ignored (the Settings tiers): ages 2, 9, 11 → 0 + 100 + 100 → 600',
+  (pg_temp._offer(39, 41, 2, 3, array[2, 9, 11]) -> 0 ->> 'total')::numeric = 600);
+-- Settings change later: the event follows the new limits; its percentage stays only where the limit is unchanged
+update public.meal_events set child_tiers = '[{"max_age": 6, "pct": 10}, {"max_age": 12, "pct": 25}]' where id = pg_temp._id('ev');
+alter table public.settings disable trigger user;
+update public.settings set value = '[{"max_age": 5, "pct": 0}, {"max_age": 12, "pct": 50}]' where key = 'meal_child_tiers';
+alter table public.settings enable trigger user;
+select pg_temp._check('P3d Settings now 0–5 / 6–12: the event''s «12» keeps a quarter, «0–5» takes Settings (the event''s «6» is gone): ages 2, 6, 11 → 0 + 50 + 50 → 500',
+  (pg_temp._offer(39, 41, 2, 3, array[2, 6, 11]) -> 0 ->> 'total')::numeric = 500
+  and (pg_temp._offer(39, 41, 2, 3, array[2, 6, 11]) -> 0 -> 'child_tiers') = '[{"max_age": 5, "pct": 0}, {"max_age": 12, "pct": 25}]'::jsonb);
+select pg_temp._check('P3e the new bands priced safely: bands 0, 1, 2 → 0 + 50 + the adult 200 → 650',
+  (public.meal_events_quote('airport-road', pg_temp._d(39), pg_temp._d(41), 2, 3, null, array[0, 1, 2], null) -> 'events' -> 0 ->> 'total')::numeric = 650);
+alter table public.settings disable trigger user;
+update public.settings set value = '[{"max_age": 6, "pct": 0}, {"max_age": 12, "pct": 50}]' where key = 'meal_child_tiers';
+alter table public.settings enable trigger user;
 update public.meal_events set child_tiers = null where id = pg_temp._id('ev');
 select pg_temp._save('q0', public.quote_stay('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(39), pg_temp._d(41), 2, 0, null, 0, 'room_only', null, null, null));
 select pg_temp._save('q1', public.quote_stay('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(39), pg_temp._d(41), 2, 0, null, 0, 'room_only', null, null, pg_temp._id('ev')));
@@ -322,6 +342,18 @@ select pg_temp._fails('D18 a past date for a new event is refused', format($$sel
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() - interval '3 days'))), 'meal_event_past');
 select pg_temp._fails('D19 tiers out of order are refused', format($$select public.meal_event_save(null, 'عشاء', 'Dinner', null, null, %L, '[{"max_age": 12, "pct": 50}, {"max_age": 6, "pct": 0}]', %L::jsonb)$$, pg_temp._d(60),
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))), 'meal_event_tiers');
+select pg_temp._fails('D20 a percentage for an age limit Settings does not have is refused', format($$select public.meal_event_save(null, 'عشاء', 'Dinner', null, null, %L, '[{"max_age": 10, "pct": 25}]', %L::jsonb)$$, pg_temp._d(60),
+  jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))), 'meal_event_tiers');
+select pg_temp._fails('D21 a percentage over 100 is refused', format($$select public.meal_event_save(null, 'عشاء', 'Dinner', null, null, %L, '[{"max_age": 12, "pct": 120}]', %L::jsonb)$$, pg_temp._d(60),
+  jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))), 'meal_event_tiers');
+select pg_temp._save('d22', public.meal_event_save(null, 'عشاء الخميس', 'Thursday dinner', null, null, pg_temp._d(61), '[{"max_age": 12, "pct": 25}]',
+  jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))));
+select pg_temp._save('d23', public.meal_event_save(null, 'عشاء الجمعة', 'Friday dinner', null, null, pg_temp._d(62), '[]',
+  jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))));
+select pg_temp._root();
+select pg_temp._check('D22 a Settings band''s percentage is stored; an empty list is stored as none',
+  (select child_tiers = '[{"max_age": 12, "pct": 25}]'::jsonb from public.meal_events where id = (pg_temp._j('d22') ->> 'id')::uuid)
+  and (select child_tiers is null from public.meal_events where id = (pg_temp._j('d23') ->> 'id')::uuid), pg_temp._j('d22')::text);
 select pg_temp._root();
 
 -- ══ R — permissions ══

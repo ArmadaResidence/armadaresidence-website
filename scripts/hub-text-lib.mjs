@@ -480,15 +480,16 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     for (const k of Object.values(REVIEW_CASES)) if (!out[k]) throw new Error(`copy.md §4.12: the line ${k} is missing`);
   }
   {
-    // 13 Dec 2026 (seasonal meals, session 2): the event meal's offer in the chat — awaiting Ahmed's approval
+    // 13 Dec 2026 (seasonal meals, session 2): the event meal's offer in the chat — approved by Ahmed, 13 Dec 2026 in chat.
+    // A cell of several quoted pieces is one message of several lines (the offer: four lines, {event_desc} on its own)
     const s413 = md.slice(md.indexOf('**4.13 Event meals in the chat'), md.indexOf('## 5. Notices'));
     for (const r of tableRows(s413)) {
       const key = EVENT_CASES[r[0]];
       if (!key) continue;
       const ar = allQuoted(r[1], '«', '»');
       const en = allQuoted(r[2], '“', '”');
-      if (!ar.length || !en.length) throw new Error(`copy.md §4.13: ${r[0]} has no quoted text`);
-      out[key] = { ar: ar[0], en: en[0] };
+      if (!ar.length || !en.length || ar.length !== en.length) throw new Error(`copy.md §4.13: ${r[0]} has no quoted text, or the languages differ in lines`);
+      out[key] = { ar: ar.join('\n'), en: en.join('\n') };
     }
     for (const k of Object.values(EVENT_CASES)) if (!out[k]) throw new Error(`copy.md §4.13: the line ${k} is missing`);
   }

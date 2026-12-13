@@ -842,16 +842,16 @@
    "en": "We could not find an upcoming booking registered to your mobile number. If the booking is registered with another mobile number or was made through a booking site, write us the booking number and the name on it and we will check."
   },
   "event_offer": {
-   "ar": "خلال إقامتك لدينا {event} ليلة {event_night}{event_desc}، بسعر {amount} لكل الضيوف مرة واحدة شامل الضريبة. هل تريد إضافتها إلى حجزك؟",
-   "en": "During your stay we have {event} on the night of {event_night}{event_desc}, at {amount} for all guests, once, VAT included. Would you like to add it to your booking?"
+   "ar": "تصادف إقامتك {event} ليلة {event_night}.\n{event_desc}\nالسعر {amount} لجميع الضيوف، يُحسب مرة واحدة وشامل الضريبة.\nهل تريد إضافة المناسبة إلى حجزك؟",
+   "en": "Your stay coincides with {event} on the night of {event_night}.\n{event_desc}\nThe price is {amount} for all guests, charged once, VAT included.\nWould you like to add the event to your booking?"
   },
   "event_offer_adults": {
-   "ar": "خلال إقامتك لدينا {event} ليلة {event_night}{event_desc}، بسعر {amount} للبالغين شامل الضريبة، ويُحسب الأطفال حسب العمر. هل تريد إضافتها إلى حجزك؟",
-   "en": "During your stay we have {event} on the night of {event_night}{event_desc}, at {amount} for the adults, VAT included; children are priced by age. Would you like to add it to your booking?"
+   "ar": "تصادف إقامتك {event} ليلة {event_night}.\n{event_desc}\nالسعر {amount} للبالغين، ويُضاف سعر الأطفال حسب أعمارهم، ويُحسب مرة واحدة وشامل الضريبة.\nهل تريد إضافة المناسبة إلى حجزك؟",
+   "en": "Your stay coincides with {event} on the night of {event_night}.\n{event_desc}\nThe price is {amount} for the adults, with children priced by age; charged once, VAT included.\nWould you like to add the event to your booking?"
   },
   "event_add_button": {
    "ar": "أضف المناسبة",
-   "en": "Add it"
+   "en": "Add the event"
   },
   "event_no_button": {
    "ar": "لا، شكرًا",
@@ -859,7 +859,7 @@
   },
   "summary_event_line": {
    "ar": "المناسبة: {event} ليلة {event_night} — {amount}",
-   "en": "Event: {event} on the night of {event_night} — {amount}"
+   "en": "Special event: {event}, night of {event_night} — {amount}"
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",

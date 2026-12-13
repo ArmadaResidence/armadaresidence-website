@@ -1243,11 +1243,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const kids = Number(f0.children ?? 0);
             const adultsOnly = kids > 0 && (e.needs_ages === true || e.total === null || e.total === undefined);
             const desc = String((L === 'en' ? e.den : e.dar) ?? '').trim();
+            // the description exactly as typed, on its own line; without one that line is removed (no blank line)
             const body = fixed(adultsOnly ? 'event_offer_adults' : 'event_offer', L, {
               event: String(L === 'en' ? e.en : e.ar), event_night: stayDate(String(e.date), L),
-              event_desc: desc ? (L === 'en' ? `. ${desc}` : `. ${desc}`) : '',
+              event_desc: desc,
               amount: deps.sarText(Number(adultsOnly ? e.adults_total : e.total), L),
-            });
+            }).split('\n').filter((line) => line.trim() !== '').join('\n');
             push(body, { kind: 'interactive', payload: { buttons: [{ id: `hube:add:${e.id}`, title: fixed('event_add_button', L) }, { id: 'hube:no', title: fixed('event_no_button', L) }] } });
             lastAction = 'عرض وجبة المناسبة';
             break;

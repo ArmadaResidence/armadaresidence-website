@@ -155,7 +155,7 @@ export default function Bookings() {
     const cols = [
       { key: 'ref', label: 'رقم الحجز' }, { key: 'status_ar', label: 'الحالة' }, { key: 'branch_ar', label: 'الفرع' }, { key: 'room', label: 'نوع الغرفة' },
       { key: 'check_in', label: 'الوصول' }, { key: 'check_out', label: 'المغادرة' }, { key: 'nights', label: 'الليالي' }, { key: 'adults', label: 'البالغون' },
-      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'event_ar', label: 'وجبة المناسبة' }, { key: 'meal_event_total', label: 'إجمالي المناسبة' }, { key: 'guest_name', label: 'الاسم' },
+      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'event_ar', label: 'المناسبة' }, { key: 'meal_event_total', label: 'إجمالي المناسبة' }, { key: 'guest_name', label: 'الاسم' },
       { key: 'phone', label: 'الجوال' }, { key: 'email', label: 'البريد' }, { key: 'total', label: 'الإجمالي' }, { key: 'needs_coordination', label: 'يحتاج تنسيق' },
       { key: 'fallback_ar', label: 'سبب الطلب' }, { key: 'booking_source_ar', label: 'مصدر الحجز' }, { key: 'created', label: 'وقت الطلب' }, { key: 'notes', label: 'ملاحظات الضيف' }, { key: 'internal_notes', label: 'ملاحظات داخلية' },
     ];
@@ -358,7 +358,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
       const out = await api.confirmReservation(r!.id, pickRt || null);
       if (!out.ok) {
         if (out.reason === 'needs_ages') setError('أعمار الأطفال ناقصة. سجّلها من «تسجيل أعمار الأطفال» ثم أكّد الحجز.');
-        else if (out.reason === 'meal_event_seats') setError(`لا تكفي المقاعد المتبقية في «${out.event ?? 'المناسبة'}» لضيوف هذا الحجز. زِد عدد المقاعد من «الوجبات والخطط» أو تواصل مع الضيف.`);
+        else if (out.reason === 'meal_event_seats') setError(`لا تكفي المقاعد المتبقية في «${out.event ?? 'المناسبة'}» لضيوف هذا الحجز. يمكن لمن يملك صلاحية «الوجبات والخطط» زيادة المقاعد، أو تواصل مع الضيف.`);
         else setNightIssues({ reason: out.reason ?? '', nights: out.nights ?? [] });
         return;
       }
@@ -511,7 +511,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
         <dt className="text-ink-muted">أسرّة إضافية</dt><dd className="font-semibold">{r.extra_beds}{r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}</dd>
         <dt className="text-ink-muted">خطة الوجبات</dt><dd className="font-semibold" data-meal-plan>{mealPlanName(r)}</dd>
-        {r.meal_event && (<><dt className="text-ink-muted">وجبة المناسبة</dt><dd className="font-semibold" data-meal-event>{eventText(r)}</dd></>)}
+        {r.meal_event && (<><dt className="text-ink-muted">المناسبة</dt><dd className="font-semibold" data-meal-event>{eventText(r)}</dd></>)}
         {r.offer && (<><dt className="text-ink-muted">العرض</dt><dd className="font-semibold" data-offer>{r.offer.title_ar}{r.discount_total ? ` · خصم ${sar(r.discount_total)}` : ''}</dd></>)}
         {r.promo_code && (<><dt className="text-ink-muted">كود العرض</dt><dd className="font-semibold latin" dir="ltr">{r.promo_code}</dd></>)}
         <dt className="text-ink-muted">الجوال</dt><dd className="font-semibold num"><a className="underline" href={`tel:${r.phone}`}>{r.phone}</a></dd>
@@ -964,7 +964,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
         {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}`)}
         {row('أسرّة إضافية', `${r.extra_beds}${r.extra_beds && r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}`)}
         {row('خطة الوجبات', mealPlanName(r))}
-        {r.meal_event && row('وجبة المناسبة', eventText(r))}
+        {r.meal_event && row('المناسبة', eventText(r))}
         {r.offer && row('العرض', r.offer.title_ar)}
         {r.promo_code && row('كود العرض', <span dir="ltr">{r.promo_code}</span>)}
         {row('يحتاج تنسيق', r.needs_coordination ? 'نعم — عدد الضيوف أكبر من سعة الغرفة والأسرّة الإضافية' : 'لا')}

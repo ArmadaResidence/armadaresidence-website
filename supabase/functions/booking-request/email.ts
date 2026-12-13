@@ -214,7 +214,7 @@ function eventOf(d: BookingMail): EventQuote | null {
   const e = (d as Partial<ConfirmedMail>).quote?.event ?? d.mealEvent ?? null;
   return e && e.ok !== false && e.id ? e : null;
 }
-/** the summary row «وجبة المناسبة: {name} — {date}» (no row without an event) */
+/** the summary row «المناسبة: {name} — {date}» (no row without an event) */
 function eventRows(c: Content, d: BookingMail, L: Locale, amount = false): [string, string][] {
   const e = eventOf(d);
   if (!e) return [];

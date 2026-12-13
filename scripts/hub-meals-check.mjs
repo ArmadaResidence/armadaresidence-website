@@ -453,7 +453,13 @@ const formArgs = (st, plan, ages) => {
     check(!!m, `O2 the switch on → the event offered after the plan (${bodies(run.finishes.at(-1))})`);
     check(JSON.stringify(ids(m)) === `["hube:add:${EV.id}","hube:no"]`, `O2 … «أضف المناسبة» / «لا، شكرًا» by id (${JSON.stringify(ids(m))})`);
     // 2 × 150 = 300, less the half board's dinner of that night (2 × 60) = 180
-    check(!!m && m.body.includes('عشاء ليلة رأس السنة') && m.body.includes('بوفيه مفتوح') && m.body.includes('180 ريالًا') && m.body.includes('لكل الضيوف'), `O2 … its name, description and price for the party (${m?.body})`);
+    check(!!m && m.body.includes('عشاء ليلة رأس السنة') && m.body.includes('180 ريالًا') && m.body.includes('لجميع الضيوف، يُحسب مرة واحدة'), `O2 … its name, description and price for the party (${m?.body})`);
+    // copy.md §4.13 (approved by Ahmed, 13 Dec 2026 in chat): four lines, the description exactly as typed on its own line
+    const lines = (m?.body ?? '').split('\n');
+    check(lines.length === 4 && lines[0].startsWith('تصادف إقامتك عشاء ليلة رأس السنة ليلة ') && lines[1] === 'بوفيه مفتوح'
+      && lines[2] === 'السعر 180 ريالًا لجميع الضيوف، يُحسب مرة واحدة وشامل الضريبة.' && lines[3] === 'هل تريد إضافة المناسبة إلى حجزك؟',
+      `O2 … the four approved lines, the description alone on the second (${JSON.stringify(lines)})`);
+    check(!!m && (m.payload?.buttons ?? []).map((x) => x.title).join('|') === 'أضف المناسبة|لا، شكرًا', `O2 … the buttons' titles (${(m?.payload?.buttons ?? []).map((x) => x.title).join('|')})`);
     check(!msgs(run.finishes.at(-1)).find((x) => x.payload?.summary), 'O2 … the summary waits for the answer');
   }
   // O3 «أضف المناسبة» → the total with it, the summary's event line; quote_stay asked with p_meal_event
@@ -484,11 +490,28 @@ const formArgs = (st, plan, ages) => {
     const run = await runItem(ON, item(['أبغى غرفة بسرير كينج من 10/01/2027 إلى 12/01/2027 شخصين وطفل باسم سالم أحمد', '[button:hubm:none]', `[button:hube:add:${EV.id}]`, 'عمره 9']), deps(a, m));
     const f = run.finishes;
     const om = evMsg(f[1]);
-    check(!!om && om.body.includes('300 ريال') && om.body.includes('للبالغين') && om.body.includes('حسب العمر'), `O5 the adults' amount while the child's age is missing (${om?.body})`);
+    check(!!om && om.body.split('\n')[2] === 'السعر 300 ريال للبالغين، ويُضاف سعر الأطفال حسب أعمارهم، ويُحسب مرة واحدة وشامل الضريبة.', `O5 the adults' amount while the child's age is missing (${om?.body})`);
     check(/عمر/.test(bodies(f[2])), `O5 added with a child → the age asked (${bodies(f[2])})`);
     const sum = msgs(f.at(-1)).find((x) => x.payload?.summary);
     // 600 + 2 × 150 + the child of 9 at 50 % = 75 → 975
     check(!!sum && /الإجمالي: 975/.test(sum.body), `O5 the total with the event for 2 adults and a child of 9: 600 + 300 + 75 = 975 (${sum?.body ?? bodies(f.at(-1))})`);
+  }
+  // O2b an event without a description: its line removed entirely — three lines, no blank line; O2c the same in English
+  {
+    const a = adapter({ events: [{ ...EV, dar: null }] });
+    const run = await runItem(ON, item([named, '[button:hubm:half_board]']), deps(a, model([U1])));
+    const m = evMsg(run.finishes.at(-1));
+    const lines = (m?.body ?? '').split('\n');
+    check(lines.length === 3 && !/\n\s*\n/.test(m?.body ?? '') && lines[1] === 'السعر 180 ريالًا لجميع الضيوف، يُحسب مرة واحدة وشامل الضريبة.',
+      `O2b no description → the line removed, no blank line (${JSON.stringify(lines)})`);
+    const ae = adapter({ events: [{ ...EV, dar: null }] });
+    const re = await runItem(ON, { ...item(['I want a king room from 10/01/2027 to 12/01/2027 for two, name Salem Ahmed', '[button:hubm:half_board]']), language: 'en' },
+      deps(ae, model([U({ ...D27, adults: 2, children: 0, room_type: 'king-room', guest_name: 'Salem Ahmed', language: 'en' })])));
+    const me = evMsg(re.finishes.at(-1));
+    const le = (me?.body ?? '').split('\n');
+    check(!!me && (le.length === 3 && le[0].startsWith('Your stay coincides with New Year gala dinner on the night of ') && le[2] === 'Would you like to add the event to your booking?'
+      && (me.payload?.buttons ?? []).map((x) => x.title).join('|') === 'Add the event|No, thanks'),
+      `O2c English: three lines without a description, «Add the event» (${JSON.stringify(le)})`);
   }
   // O6 the event's night outside the stay → never offered; O7 «نعم» typed while offered → added
   {
