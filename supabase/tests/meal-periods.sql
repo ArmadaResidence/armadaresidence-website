@@ -185,11 +185,13 @@ select pg_temp._root();
 update public.meal_plan_branches set enabled = false where plan_code = 'dinner_only' and branch = 'shafa-road';
 select pg_temp._as('admin');
 select pg_temp._save('a18b', public.meal_period_save(null, array['shafa-road'], array['dinner_only'], pg_temp._d(3), pg_temp._d(9), 127, 'open', null));
+select pg_temp._root();
 select pg_temp._check('A18 the status: «مغلقة الآن حتى» the last closed night (reopens), «تفتح من» an opening date, «مفتوحة الآن»',
   internal.meal_plan_status('shafa-road', 'half_board') = jsonb_build_object('open', false, 'next_change', pg_temp._d(5), 'until', pg_temp._d(4), 'from', pg_temp._d(5), 'reopens', true)
   and (internal.meal_plan_status('shafa-road', 'dinner_only') ->> 'from')::date = pg_temp._d(3) and not (internal.meal_plan_status('shafa-road', 'dinner_only') ->> 'reopens')::boolean
   and (internal.meal_plan_status('airport-road', 'room_only') ->> 'open')::boolean,
   internal.meal_plan_status('shafa-road', 'half_board')::text);
+select pg_temp._as('admin');
 select pg_temp._check('A19 meal_settings carries the status per branch and the periods with their phase',
   (select (x -> 'status' -> 'shafa-road' ->> 'open')::boolean = false from jsonb_array_elements(public.meal_settings() -> 'plans') x where x ->> 'code' = 'half_board')
   and (select count(*) >= 2 from jsonb_array_elements(public.meal_settings() -> 'periods') x where x ->> 'phase' in ('current', 'upcoming')));
