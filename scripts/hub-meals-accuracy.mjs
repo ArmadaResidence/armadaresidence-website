@@ -84,8 +84,14 @@ for (const branch of ['airport-road', 'shafa-road']) {
     const sameSet = a0.mode === 'legacy' ? fp.every((p) => ['room_only', 'bed_and_breakfast'].includes(p)) : JSON.stringify(fp) === JSON.stringify(a0.offered);
     if (!sameSet) fail++;
     rows.push({ branch, sample: x.name, plan: '(offered)', form: fp.join(' '), assistant: `${a0.mode}: ${a0.offered.join(' ')}`, equal: sameSet });
+    // 13 Dec 2026 (Ahmed): only the plans the form offers for this stay are compared — a plan switched off at the branch (or
+    // closed by a period, or unpriced) is no difference; the assistant offering one the form does not is (the set above)
     const choices = x.choices === 'all' ? fp : x.choices;
     for (const plan of choices) {
+      if (!fp.includes(plan)) {
+        rows.push({ branch, sample: x.name, plan, form: '—', assistant: '—', equal: 'n/a — not offered by the form' });
+        continue;
+      }
       const formT = await formTotal(s, plan);
       const a = await assistant(s, plan);
       const eq = formT !== null && a.total !== null && Math.abs(formT - a.total) < 0.005;

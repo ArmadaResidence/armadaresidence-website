@@ -6497,12 +6497,12 @@ all of Ramadan) and (b) add meals and plans (e.g. iftar and suhoor sold as «ب�
   Settings edit + branch scope; a meal or plan needs every branch; reception reads. A period, a new meal or a new plan
   needs no rebuild (read at runtime); a price of breakfast / lunch / dinner, the tiers and a built-in plan still ask.
 - **Names from the database everywhere:** the booking form (a card per added plan from its template, its line
-  «{meals} يوميًا» / "{meals} daily" — `ui.json → form.plan_meals_daily`, **awaiting Ahmed's approval**; the six plans
+  «{meals} يوميًا» / "{meals} daily" — `ui.json → form.plan_meals_daily`, **approved by Ahmed, 13 Dec 2026 in chat**; the six plans
   keep their approved lines), the success page, the guest and reception emails, WhatsApp {{6}} (the existing variable,
   no new template), the dashboard list / details / print / CSV, «التقارير» (meals revenue per meal, `by_meal`), the Guest
   Hub (plan lines, `hubm:<code>` buttons, a plan typed by its own Arabic or English name). /policies/ and /faq/ keep only
   breakfast, lunch and dinner (qa.py unchanged). The dashboard's line for an unknown meal is now «اختر وجبة من قائمة
-  الوجبات.» (it named the three meals; approved 7 Dec 2026 — the new wording awaits Ahmed's approval).
+  الوجبات.» (it named the three meals; approved 7 Dec 2026 — the new wording approved by Ahmed, 13 Dec 2026 in chat).
 - **Found on the way:** the assistant built its plan buttons from every plan of `meal_plans_quote`, not only the
   offered ones (latent: an unpriced plan would have had a button); now `planChoices(offered(pl))`. Engine mark e38.
 - **Checks:** SQL `supabase/tests/meal-periods.sql` (69: precedence, weekdays, switch off + open, edge nights, room only
@@ -6513,3 +6513,11 @@ all of Ramadan) and (b) add meals and plans (e.g. iftar and suhoor sold as «ب�
   (offline, inside `admin-audit-check`); email previews `*-new-plan`. The preview-branch e2e `dashboard-check` was not run
   (no preview branch without Ahmed's OK). Migration `20261213100000_meal_periods` (generator
   `scripts/meal-periods-migration.mjs`).
+- **Follow-ups (13 Dec 2026, Ahmed's request the same day):** the two texts above approved by Ahmed, 13 Dec 2026 in chat
+  (ui.json notes updated). The plan-buttons bug, read-only on production from the 7 Dec release to the fix: ONE plan list
+  was sent in all (8 Dec, Shafa Road, a January 2027 stay — every plan on and priced then, so a correct list); the four
+  plans were switched off at both branches only on 9 Dec 2026 19:12 UTC; no list or button with a switched-off plan was
+  ever sent, no guest tapped a plan button, no guest was left without a reply. `hub-meals-accuracy` now compares only the
+  plans the form offers (a plan off at the branch is «n/a — not offered by the form»); it still fails on a real
+  difference (a 1 SAR skew → 14 differences, exit 1). The session's branch `meal-periods-wip` (merged) deleted locally
+  and on GitHub; no function changed.
