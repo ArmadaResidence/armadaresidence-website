@@ -83,8 +83,12 @@ select pg_temp._save('cron5', public.hub_team_cron(now() + interval '183 minutes
 select pg_temp._save('cron6', public.hub_team_cron(now() + interval '244 minutes'));
 select pg_temp._check('A4 at most 3 more', (select realerts = 3 from public.hub_handoffs where reason = 'booking_request' and reservation_id = pg_temp._id('r1'))
   and (select count(*) = 4 from public.hub_handoffs where reason = 'booking_request_late' and reservation_id = pg_temp._id('r1')));
+-- the report of the Riyadh day the alert was created on (backdated 16 minutes: just after midnight that is yesterday)
 select pg_temp._check('A5 the daily report counts the request left more than 15 minutes',
-  (internal.hub_report_data(internal.riyadh_today()) #>> '{branches,airport-road,requests_late}')::int = 1, (internal.hub_report_data(internal.riyadh_today()) #> '{branches,airport-road}')::text);
+  (internal.hub_report_data((select (h.created_at at time zone 'Asia/Riyadh')::date from public.hub_handoffs h where h.reason = 'booking_request' and h.reservation_id = pg_temp._id('r1')))
+     #>> '{branches,airport-road,requests_late}')::int = 1,
+  (internal.hub_report_data((select (h.created_at at time zone 'Asia/Riyadh')::date from public.hub_handoffs h where h.reason = 'booking_request' and h.reservation_id = pg_temp._id('r1')))
+     #> '{branches,airport-road}')::text);
 update public.reservations set status = 'confirmed', confirmation = 'staff', total = 300, confirmed_at = now() where id = pg_temp._id('r1');
 update public.hub_handoffs set realerts = 1, realert_at = now() - interval '2 hours' where reason = 'booking_request' and reservation_id = pg_temp._id('r1');
 select pg_temp._save('cron7', public.hub_team_cron(now()));
