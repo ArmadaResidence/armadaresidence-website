@@ -6631,3 +6631,9 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
 - **Checks:** SQL `meal-events.sql` P3–P3e (the event's percentages, a band never priced on a dearer tier, an unknown limit
   ignored, Settings changed later) and D20–D22 (refusals, storage); `hub-meals-check` 127; `meal-plans-ui-check` 259 (the
   bands, the percentages sent, the delete confirm, the wording).
+- **Release (13 Dec 2026):** `55afa2b` on main. Server checks on a local database: `meal-events.sql` 73/73 + the race,
+  every other SQL file passed; the 53 fast checks; `booking-instant-check` 754; `admin-audit-check` (meal plans 259,
+  forecast 64). Functions with `fn-release.mjs`: booking-request v71, booking-admin v40, hub-agent v74, hub-admin v69
+  (rollback commit `8f033ea`); `hub-meals-accuracy --production` PASS; CORS 204. Production read-only before the
+  migration: no event; the Shafa Road 2027 quotes (room only, B&B 730, `meal_plans_quote`) recorded by hash. The dry run
+  listed only `20261213300000_meal_event_tiers.sql`; applying it waits for Ahmed's OK of the push in this session.
