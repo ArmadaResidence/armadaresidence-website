@@ -636,7 +636,7 @@ begin
 
   return jsonb_build_object('status', v_status, 'id', v_id, 'ref', p ->> 'ref', 'reason', v_reason, 'is_test', v_test or v_hub_test,
                             'room', case when v_room.id is not null then jsonb_build_object('slug', v_room.slug, 'name_ar', v_room.name_ar, 'name_en', v_room.name_en) end,
-                            'quote', v_price - 'complete' - 'promo', 'promo', v_price -> 'promo', 'low', v_low);
+                            'quote', v_price - 'complete' - 'promo', 'promo', v_price -> 'promo', 'low', v_low, 'event', v_ev);
 end;
 $$;
 

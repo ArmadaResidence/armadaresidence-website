@@ -401,6 +401,8 @@ begin`);
   returning id into v_id;`, `    internal.clean_visit(p -> 'visit'), v_plan, (v_price ->> 'meals_total')::numeric,
     v_event, case when v_event is not null then v_adults + v_children end, (v_ev ->> 'total')::numeric, v_ev)
   returning id into v_id;`);
+  s = edit(s, 'submit_booking', `                            'quote', v_price - 'complete' - 'promo', 'promo', v_price -> 'promo', 'low', v_low);`,
+    `                            'quote', v_price - 'complete' - 'promo', 'promo', v_price -> 'promo', 'low', v_low, 'event', v_ev);`);
   s = orReplace(s);
 
   // the staff confirm: the event's seats checked again under the lock (a request never held them)

@@ -357,10 +357,10 @@ create function pg_temp._fx(p_ref text, p_ci date, p_co date, p_adults integer, 
                             p_status text default 'confirmed', p_test boolean default false, p_event uuid default null) returns void
 language sql as $$
   insert into public.reservations (ref, status, confirmation, source, branch, room_type_id, check_in, check_out, adults, children, children_ages, extra_beds, breakfast,
-                                   guest_name, phone, locale, is_test, total, confirmed_at, meal_plan, meal_event_id, meal_event_people, meal_event_total)
+                                   guest_name, phone, locale, is_test, total, confirmed_at, cancelled_at, meal_plan, meal_event_id, meal_event_people, meal_event_total)
   values (p_ref, p_status::public.reservation_status, case when p_status = 'confirmed' then 'staff' end, 'website', 'shafa-road', pg_temp._id('rts'), p_ci, p_co,
           p_adults, p_children, p_ages, 0, (case when p_plan in ('bed_and_breakfast', 'half_board', 'full_board') then 'with' else 'without' end)::public.breakfast_choice,
-          'QA forecast', '+966500000975', 'ar', p_test, 1000, case when p_status = 'confirmed' then now() end, p_plan,
+          'QA forecast', '+966500000975', 'ar', p_test, 1000, case when p_status = 'confirmed' then now() end, case when p_status = 'cancelled' then now() end, p_plan,
           p_event, case when p_event is not null then p_adults + p_children end, case when p_event is not null then 100 end)
 $$;
 -- A: 2 adults + 2 children (5 and 10), bed & breakfast, nights 30 Jan, 31 Jan, 1 Feb
