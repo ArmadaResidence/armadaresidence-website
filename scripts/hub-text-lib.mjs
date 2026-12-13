@@ -129,6 +129,13 @@ const MEAL_CASES = {
   "Meals — the list's button": 'meals_list_button',
   'Meals — a lunch or dinner price asked outside a stay (the hand-off notice)': 'meals_visitor',
 };
+const EVENT_CASES = {
+  'Event — the offer (once, after the meal choice)': 'event_offer',
+  "Event — the offer while a child's age is missing": 'event_offer_adults',
+  'Event — add (button)': 'event_add_button',
+  'Event — no thanks (button)': 'event_no_button',
+  "Event — the summary's line": 'summary_event_line',
+};
 const CANCEL_CASES = {
   'Cancel — the confirmation (one per booking)': 'cancel_confirm_q',
   'Cancel — done (after the official cancellation template)': 'cancel_done',
@@ -461,7 +468,7 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     for (const k of Object.values(MEAL_CASES)) if (!out[k]) throw new Error(`copy.md §4.11: the line ${k} is missing`);
   }
   {
-    const s412 = md.slice(md.indexOf('**4.12 From the conversation review'), md.indexOf('## 5. Notices'));
+    const s412 = md.slice(md.indexOf('**4.12 From the conversation review'), md.indexOf('**4.13 Event meals in the chat'));
     for (const r of tableRows(s412)) {
       const key = REVIEW_CASES[r[0]];
       if (!key) continue;
@@ -471,6 +478,19 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0], en: en[0] };
     }
     for (const k of Object.values(REVIEW_CASES)) if (!out[k]) throw new Error(`copy.md §4.12: the line ${k} is missing`);
+  }
+  {
+    // 13 Dec 2026 (seasonal meals, session 2): the event meal's offer in the chat — awaiting Ahmed's approval
+    const s413 = md.slice(md.indexOf('**4.13 Event meals in the chat'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s413)) {
+      const key = EVENT_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.13: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(EVENT_CASES)) if (!out[k]) throw new Error(`copy.md §4.13: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

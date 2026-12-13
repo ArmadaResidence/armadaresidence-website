@@ -56,12 +56,29 @@ export interface BookingMail {
   /** the offer the stay was priced with (2 Nov 2026, «العروض») and the promo code the guest entered ('' / absent = none) */
   offer?: QuoteOffer | null;
   promoCode?: string;
+  /** the event meal of the booking (13 Dec 2026, «وجبات المناسبات»): the snapshot internal.price_event wrote — a request
+   *  without a room price carries it here; a priced stay also in quote.event */
+  mealEvent?: EventQuote | null;
   /** the guest «إلغاء الحجز» only (9 Nov 2026): the guest phrase of the reason staff picked, both languages
    *  (cancel-reasons.ts → guestReason; content/policies.json → cancellation_reasons) — the row «سبب الإلغاء: …» */
   cancelReason?: { ar: string; en: string } | null;
   /** «انضم إلى إياب» (9 Nov 2026): the guest is not a member and did not tick the booking form's box — the request /
    *  confirmed email adds one line linking /club/ (ar) and /en/club/ (en) with the signed invite (club.json → invite) */
   eyabInvite?: { ar: string; en: string } | null;
+}
+
+/** An event meal as internal.price_event prices it for the party (13 Dec 2026): once for the whole party, after any offer */
+export interface EventQuote {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  date: string;
+  ok?: boolean;
+  people: number;
+  /** before the plan-dinner credit, and the credit (the plan's dinner of the event night, when the event replaces it) */
+  gross: number | null;
+  dinner_credit?: { night: string; total: number } | null;
+  total: number | null;
 }
 
 /** The offer a quote / a booking carries (public.price_stay_offer → offer). */
@@ -96,6 +113,9 @@ export interface Quote {
   base_total?: number | null;
   discount?: number | null;
   offer?: QuoteOffer | null;
+  /** the event meal (13 Dec 2026) and its total, inside total */
+  event?: EventQuote | null;
+  event_total?: number | null;
 }
 
 /** A confirmed booking (phase 2a, decision 7): instant from the website or confirmed by staff in the dashboard. */
@@ -189,6 +209,18 @@ function planText(c: Content, d: BookingMail, L: Locale): string {
   return named || (d.breakfast === 'with' ? lab.breakfast_with : lab.breakfast_without);
 }
 const planLabel = (c: Content, L: Locale): string => c.labels[L].meal_plan ?? c.labels[L].breakfast;
+/** the booking's event meal (13 Dec 2026) — the quote's when priced, else the stored snapshot; none when not offered */
+function eventOf(d: BookingMail): EventQuote | null {
+  const e = (d as Partial<ConfirmedMail>).quote?.event ?? d.mealEvent ?? null;
+  return e && e.ok !== false && e.id ? e : null;
+}
+/** the summary row «وجبة المناسبة: {name} — {date}» (no row without an event) */
+function eventRows(c: Content, d: BookingMail, L: Locale, amount = false): [string, string][] {
+  const e = eventOf(d);
+  if (!e) return [];
+  const price = amount && e.total !== null && e.total !== undefined ? ` — ${sar(Number(e.total), L)}` : '';
+  return [[c.labels[L].meal_event_label, `${(L === 'en' ? e.name_en : e.name_ar) || e.name_ar} — ${longDate(c, e.date, L)}${price}`]];
+}
 const childrenText = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : String(n));
 
 function guestsLine(c: Content, adults: number, children: number | null, L: Locale): string {
@@ -468,6 +500,7 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
     [plainLabel(lab.room_type), roomName(c, d.room, d.branch, 'ar', d.roomName)],
     ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
     [planLabel(c, L), breakfast],
+    ...eventRows(c, d, L, true),
     ...offerRows(c, d, 'ar'),
     [lab.full_name, d.name],
     [lab.phone, d.phone],
@@ -533,6 +566,7 @@ export function bookingConfirmation(c: Content, d: BookingMail): Mail {
       [plainLabel(lab.room_type), roomName(c, d.room, d.branch, L, d.roomName)],
       ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
       [planLabel(c, L), breakfast],
+      ...eventRows(c, d, L, true),
       ...offerRows(c, d, L),
     ];
     // the fee line from the request's own fee (its snapshot of Settings), through the riyal formatter (2 Nov 2026)
@@ -771,6 +805,12 @@ function priceRows(c: Content, q: Quote, L: Locale, vat = false): [string, strin
   if (meals.length) for (const m of meals) rows.push([(L === 'en' ? m.name_en : m.name_ar) || lab.meal_names?.[m.meal] || m.meal, sar(Number(m.total), L), sub]);
   else if (q.breakfast === 'with') rows.push([Q.breakfast_line, sar(q.breakfast_total, L), sub]);
   if (q.extra_beds > 0) rows.push([fill(Q.extra_beds_line, { beds: String(q.extra_beds) }), sar(q.extra_beds_total, L), sub]);
+  // the event meal (13 Dec 2026): its price for the party, then the plan's dinner of that night it replaces (as a minus)
+  const ev = q.event && q.event.ok !== false && q.event.total !== null && q.event.total !== undefined ? q.event : null;
+  if (ev) {
+    rows.push([(L === 'en' ? ev.name_en : ev.name_ar) || ev.name_ar, sar(Number(ev.gross ?? ev.total), L), 'wide']);
+    if (ev.dinner_credit && Number(ev.dinner_credit.total) > 0) rows.push([Q.event_dinner_credit, `− ${sar(Number(ev.dinner_credit.total), L)}`, 'wide']);
+  }
   // an offer (2 Nov 2026): the total before it, the offer's name, its discount, then the total the guest pays
   // (one line: the internal email of a 30-night stay still prints on one A4 page; total + discount = the total before it)
   if (q.offer && Number(q.discount) > 0) {
@@ -802,6 +842,7 @@ export function bookingConfirmed(c: Content, d: ConfirmedMail): Mail {
       [M.guests, guestsLine(c, d.adults, d.children, L)],
       ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
       [planLabel(c, L), breakfast],
+      ...eventRows(c, d, L),
     ];
     const price = priceRows(c, d.quote, L, true);
     const waText = fill(c.wa_prefill[L].branch, { branch: b[`name_${L}`] });
@@ -894,6 +935,7 @@ export function confirmedNotification(c: Content, d: ConfirmedMail): Mail {
     [lab.children, childrenText(d.children)],
     ...(d.extraBeds ? ([[lab.extra_beds, String(d.extraBeds)]] as [string, string][]) : []),
     [planLabel(c, L), breakfast],
+    ...eventRows(c, d, L),
     [lab.full_name, d.name],
     [lab.phone, d.phone],
     [plainLabel(lab.email), d.email || '—'],

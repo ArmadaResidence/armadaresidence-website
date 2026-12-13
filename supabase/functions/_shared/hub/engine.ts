@@ -18,7 +18,7 @@ import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive
 import { guard, retryReason } from './guard.ts';
 import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
-import type { AdapterResult, InventoryAdapter, Stay } from './adapter/index.ts';
+import type { AdapterResult, EventOption, InventoryAdapter, Stay } from './adapter/index.ts';
 import {
   bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
@@ -338,11 +338,24 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
 
   // ── what kind of turn: media, a /menu/ cart message, our own button, or text ──
   const kinds = msgs.filter((m) => !prep.resolved.has(m.id)).map((m) => String(m.kind));
+  function eventButtonForText(): string | null {
+    const f = claim.draft?.kind === 'stay' ? (claim.draft.fields ?? {}) : null;
+    // the offer waits: offered for the stay, the meal choice made, the guest has not answered yet (machine.ts eventPending)
+    const e = f && Array.isArray(f._events) && f.meal_event === undefined && mealChosen(f) && ['collecting', 'quoted'].includes(String(conv.state)) ? (f._events as Json[])[0] : null;
+    if (!e || texts.length !== 1) return null;
+    const n = (x: string) => x.replace(/[\u064B-\u0652،,.!؟?]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const t = n(texts[0]);
+    const yes = ['ar', 'en'].some((l) => t === n(fixedBase('event_add_button', l as Lang, {}))) || /^(نعم|ايوه|أيوه|اي|أكيد|اكيد|تمام|yes|yeah|sure|ok|okay)$/.test(t);
+    const no = ['ar', 'en'].some((l) => t === n(fixedBase('event_no_button', l as Lang, {}))) || /^(لا|لأ|no|no thanks|nope)$/.test(t);
+    return yes ? `hube:add:${e.id}` : no ? 'hube:no' : null;
+  }
   // our own button by its id — or the guest typing a button's title (H6 pass 5: the same result)
   // S1: «في أي فرع تقصد…؟»'s quick replies (hubb:<branch>) are read as the branch's name typed (the understanding)
   // 7 Dec 2026 (check c): the breakfast buttons hubb:with / hubb:without are routed by their id (machine.ts T53), never read
   // by the model; the branch quick replies hubb:<branch> stay with the understanding
   const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && (!x.startsWith('hubb:') || x === 'hubb:with' || x === 'hubb:without')) ??
+    // 13 Dec 2026: «أضف المناسبة» / «لا، شكرًا» typed (or a plain yes / no) while the event meal's offer waits — its button's id
+    eventButtonForText() ??
     (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null) ??
     // 1 Dec 2026: «أصل الآن» / «مساء اليوم» typed while the after-midnight question waits
     (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null) ??
@@ -528,6 +541,40 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     if (hit === 'none') u = { ...u, breakfast: 'without' };
     else if (hit && hit !== 'unclear') u = { ...u, breakfast: 'with', meal_plan: hit } as Understanding;
   }
+  /** 13 Dec 2026: the event meals the booking form would offer for this stay, party and plan (meal_events_quote); the draft
+   *  keeps them as _events (the first one is offered); an event no longer offered is dropped from the choice. Off → none. */
+  const eventsMemo = new Map<string, Promise<EventOption[] | null>>();
+  const stayEvents = (f: Record<string, unknown>): Promise<EventOption[] | null> => {
+    const branch = String(f.branch ?? unit.branch ?? '');
+    const ci = typeof f.check_in === 'string' ? f.check_in : '';
+    const co = typeof f.check_out === 'string' ? f.check_out : '';
+    if (set.meal_events_offer !== true || !deps.adapter.mealEvents || !/^\d{4}-\d{2}-\d{2}$/.test(ci) || !/^\d{4}-\d{2}-\d{2}$/.test(co)
+        || !(branch === 'airport-road' || branch === 'shafa-road')) return Promise.resolve(null);
+    const kids = Math.max(0, Number(f.children ?? 0));
+    const ages = kids > 0 && agesComplete(f) && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null;
+    // the plan prices only the dinner credit: room only until a meal choice is made (the offer is priced again when asked)
+    const plan = mealChosen(f) ? mealEff(f) : 'without';
+    const key = JSON.stringify([branch, ci, co, Number(f.adults ?? 1), kids, ages, plan]);
+    if (!eventsMemo.has(key)) {
+      eventsMemo.set(key, deps.adapter.mealEvents({ branch, check_in: ci, check_out: co, adults: Math.max(1, Number(f.adults ?? 1)), children: kids, child_ages: ages,
+        plan: plan === 'with' ? 'bed_and_breakfast' : plan === 'without' ? 'room_only' : plan }).catch(() => null));
+    }
+    return eventsMemo.get(key)!;
+  };
+  const syncEvents = async (f: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const ev = await stayEvents(f);
+    const next: Record<string, unknown> = { ...f };
+    const list = (ev ?? []).slice(0, 1).map((x) => ({ id: x.id, ar: x.name_ar, en: x.name_en, dar: x.description_ar, den: x.description_en, date: x.date,
+      total: x.total, adults_total: x.adults_total, needs_ages: x.needs_ages }));
+    if (list.length) next._events = list;
+    else delete next._events;
+    if (typeof next.meal_event === 'string' && !list.some((x) => x.id === next.meal_event)) delete next.meal_event;
+    if (!list.length && next.meal_event === null) delete next.meal_event;
+    return next;
+  };
+  // 13 Dec 2026 (seasonal meals, session 2): the event meals offered for the stay as it stands — read before deciding, so the
+  // machine asks once after the meal choice (preSummary → meal_event); only while «عرض وجبات المناسبات في المحادثة» is on
+  if (claim.draft?.kind === 'stay') claim.draft.fields = await syncEvents(claim.draft.fields ?? {});
   const draft: Draft | null = claim.draft ? { id: claim.draft.id, kind: claim.draft.kind, version: claim.draft.version, fields: claim.draft.fields ?? {}, quote: claim.draft.quote } : null;
   const ev: Event = tapped
     ? { type: 'tap', button: tapped.button, draft_id: tapped.draft_id, version: tapped.version, ...(tapped.room ? { room: tapped.room } : {}), ...(tapped.page !== undefined ? { page: tapped.page } : {}) }
@@ -678,7 +725,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         const stay: Stay = { branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults, children: Number(f.children ?? 0),
           // the price flow (Ahmed, 6 Dec 2026): breakfast only once chosen with every child's age known; else the room alone.
           // 7 Dec 2026: the meal plan's code as the booking form sends it (mealEff — 'with' in the approved breakfast flow)
-          child_ages: mealEff(f) !== 'without' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: mealEff(f) };
+          child_ages: (mealEff(f) !== 'without' || typeof f.meal_event === 'string') && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, extra_beds: beds, breakfast: mealEff(f),
+          // 13 Dec 2026: the event meal the guest added — the website's engine prices it into the total
+          ...(typeof f.meal_event === 'string' ? { meal_event: f.meal_event } : {}) };
         let q = await deps.adapter.quote(stay).catch((): AdapterResult => ({ kind: 'error', error: 'quote' }));
         let code: string | null = null;
         for (const c of memberCodes) {
@@ -1176,6 +1225,31 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               : a.slots.includes('adults') ? 'ask_again_adults' : a.slots.includes('branch') ? 'ask_again_branch' : 'ask_again_name';
             push(fixed(k, L));
             lastAction = 'سؤال بصيغة أخرى';
+            break;
+          }
+          // 13 Dec 2026 (seasonal meals, session 2): the event meal offered once, after the meal choice — its name, night,
+          // description and price for the whole party (copy.md §4.13), with «أضف المناسبة» / «لا، شكرًا»
+          if (a.slots.length === 1 && a.slots[0] === 'meal_event') {
+            const f0 = await syncEvents(fieldsOf(dec));
+            dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? {}), ...f0 } };
+            const evs = Array.isArray(f0._events) ? (f0._events as Json[]) : [];
+            const e = evs[0];
+            if (!e) {
+              dec.draft_patch = { kind: 'stay', fields: { ...f0, meal_event: null } };
+              push(fixed('how_help', L));
+              lastAction = 'لا توجد مناسبة متاحة';
+              break;
+            }
+            const kids = Number(f0.children ?? 0);
+            const adultsOnly = kids > 0 && (e.needs_ages === true || e.total === null || e.total === undefined);
+            const desc = String((L === 'en' ? e.den : e.dar) ?? '').trim();
+            const body = fixed(adultsOnly ? 'event_offer_adults' : 'event_offer', L, {
+              event: String(L === 'en' ? e.en : e.ar), event_night: stayDate(String(e.date), L),
+              event_desc: desc ? (L === 'en' ? `. ${desc}` : `. ${desc}`) : '',
+              amount: deps.sarText(Number(adultsOnly ? e.adults_total : e.total), L),
+            });
+            push(body, { kind: 'interactive', payload: { buttons: [{ id: `hube:add:${e.id}`, title: fixed('event_add_button', L) }, { id: 'hube:no', title: fixed('event_no_button', L) }] } });
+            lastAction = 'عرض وجبة المناسبة';
             break;
           }
           // the price flow (Ahmed, 6 Dec 2026): breakfast and the children's ages are asked by code, with the breakfast prices

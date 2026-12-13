@@ -155,7 +155,8 @@ export default function LabelPair({ ar, en, onChange, history = [], ids, labels,
         pick(listed[active]);
       }
     } else if (e.key === 'Escape') {
-      if (open === side) {
+      // only a list on screen takes Esc; otherwise it reaches the dialog (its dirty guard) — 13 Dec 2026
+      if (open === side && !alt && listed.length > 0) {
         e.preventDefault();
         e.stopPropagation();
         setOpen(null);

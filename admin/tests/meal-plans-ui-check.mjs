@@ -8,6 +8,10 @@
 //   state «إيقاف البيع» by default, the bookings line («يوجد 3 حجوزات قائمة بهذه الخطة في هذه الفترة — لن تتغير.», none at 0),
 //   Esc on an unsaved dialog → «تعديلات غير محفوظة», «حفظ الفترة» → meal_period_save, «تراجع» → revert_batch with that batch;
 //   reception (settings: view, one branch): nothing to add or edit.
+// Seasonal meals, session 2 (13 Dec 2026): «يُقدَّم في» per meal (its own «حفظ» → meal_serve_day_set, «تراجع»); «وجبات المناسبات»:
+//   upcoming / ended, «المحجوز {n} من {limit}» per branch, the per-branch switch (meal_event_switch, «تراجع»), an event with
+//   bookings: no delete, the locked line, the price and the dinner option fixed in its dialog; «+ مناسبة»: every branch's
+//   switch OFF by default, «حفظ المناسبة» waits for the price, seats and cut-off; an edit → meal_event_save as shown.
 // admin 1440 light + dark and 375, reception 1440; Western digits, no horizontal scroll, axe.
 //   node admin/tests/meal-plans-ui-check.mjs
 import { chromium } from 'playwright';
@@ -50,10 +54,10 @@ const SETTINGS = () => ({
     { id: id(2), branch: 'airport-road', meal: 'iftar', effective_from: addDays(today, 30), price: 70, created_at: '2026-12-13T00:00:00Z', created_by: 'QA', past: false },
   ],
   meals: [
-    { code: 'breakfast', name_ar: 'الإفطار', name_en: 'Breakfast', sort: 0, active: true, builtin: true, booked: true, in_plans: 3 },
-    { code: 'lunch', name_ar: 'الغداء', name_en: 'Lunch', sort: 1, active: true, builtin: true, booked: false, in_plans: 2 },
-    { code: 'dinner', name_ar: 'العشاء', name_en: 'Dinner', sort: 2, active: true, builtin: true, booked: false, in_plans: 3 },
-    { code: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', sort: 3, active: true, builtin: false, booked: false, in_plans: 1 },
+    { code: 'breakfast', name_ar: 'الإفطار', name_en: 'Breakfast', sort: 0, active: true, builtin: true, booked: true, in_plans: 3, serve_day: 'next_morning' },
+    { code: 'lunch', name_ar: 'الغداء', name_en: 'Lunch', sort: 1, active: true, builtin: true, booked: false, in_plans: 2, serve_day: 'same_day' },
+    { code: 'dinner', name_ar: 'العشاء', name_en: 'Dinner', sort: 2, active: true, builtin: true, booked: false, in_plans: 3, serve_day: 'same_day' },
+    { code: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', sort: 3, active: true, builtin: false, booked: false, in_plans: 1, serve_day: 'same_day' },
   ],
   plans: [
     PLAN('room_only', 'الغرفة فقط', 'Room only', [], 0),
@@ -67,6 +71,18 @@ const SETTINGS = () => ({
     { id: id(33), branch: 'airport-road', plan: 'half_board', start_date: '2026-11-01', end_date: '2026-11-05', weekdays: 32, state: 'closed', note: null, created_at: '2026-11-01T10:00:00Z', created_by: 'QA', phase: 'ended' },
   ],
   child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }],
+  events: [
+    { id: id(51), name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', description_ar: 'بوفيه مفتوح', description_en: 'Open buffet', event_date: addDays(today, 10),
+      child_tiers: null, created_at: '2026-12-13T10:00:00Z', phase: 'upcoming', held: true, booked: true,
+      branches: [{ id: id(61), branch: 'airport-road', enabled: true, price_adult: 250, seats: 60, cutoff_at: `${addDays(today, 9)}T18:00:00+03:00`, replaces_dinner: true, taken: 40, held: true }] },
+    { id: id(52), name_ar: 'سحور رمضان', name_en: 'Ramadan suhoor', description_ar: null, description_en: null, event_date: addDays(today, 20),
+      child_tiers: [{ max_age: 6, pct: 0 }], created_at: '2026-12-13T11:00:00Z', phase: 'upcoming', held: false, booked: false,
+      branches: [{ id: id(62), branch: 'airport-road', enabled: false, price_adult: 80, seats: 30, cutoff_at: `${addDays(today, 19)}T21:30:00+03:00`, replaces_dinner: false, taken: 0, held: false },
+                 { id: id(63), branch: 'shafa-road', enabled: false, price_adult: 80, seats: 20, cutoff_at: `${addDays(today, 19)}T21:30:00+03:00`, replaces_dinner: false, taken: 0, held: false }] },
+    { id: id(53), name_ar: 'عشاء اليوم الوطني', name_en: 'National Day dinner', description_ar: null, description_en: null, event_date: '2026-09-23',
+      child_tiers: null, created_at: '2026-09-01T10:00:00Z', phase: 'ended', held: true, booked: true,
+      branches: [{ id: id(64), branch: 'airport-road', enabled: false, price_adult: 150, seats: 50, cutoff_at: '2026-09-22T18:00:00+03:00', replaces_dinner: false, taken: 12, held: true }] },
+  ],
 });
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -116,6 +132,9 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
     if (fn === 'meal_plan_create') return ok({ ok: true, batch_id: id(903), code: 'suhoor_plan' });
     if (fn === 'meal_save') return ok({ ok: true, batch_id: id(904), code: 'suhoor' });
     if (fn === 'revert_batch') return ok({ ok: true, reverted: 1 });
+    if (fn === 'meal_serve_day_set') return ok({ ok: true, batch_id: id(905) });
+    if (fn === 'meal_event_switch') return ok({ ok: true, batch_id: id(906) });
+    if (fn === 'meal_event_save') return ok({ ok: true, batch_id: id(907), id: body?.p_id ?? id(54), created: !body?.p_id });
     if (/\/rest\/v1\/branches/.test(u)) return ok([{ slug: 'airport-road', name_ar: 'أرمادا ريزيدنس – طريق المطار', name_en: 'Airport Road', sort: 1 }, { slug: 'shafa-road', name_ar: 'أرمادا ريزيدنس – طريق الشفا', name_en: 'Shafa Road', sort: 2 }]);
     if (/\/auth\/v1\/user/.test(u)) return ok(USER);
     if (fn) return ok(null);
@@ -207,6 +226,73 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
     await page.waitForTimeout(500);
     const ms = calls.find((c) => c.fn === 'meal_save')?.body ?? {};
     check(ms.p_code === null && ms.p_name_ar === 'السحور' && ms.p_name_en === 'Suhoor' && ms.p_active === true, `${tag}: meal_save (${JSON.stringify(ms)})`);
+  }
+  // ── seasonal meals, session 2: «يُقدَّم في» and «وجبات المناسبات» ──
+  {
+    const sel = card.locator('[data-serve-day="breakfast"]');
+    check(await sel.inputValue() === 'next_morning' && await card.locator('[data-serve-day="lunch"]').inputValue() === 'same_day', `${tag}: «يُقدَّم في» seeded — breakfast the next morning, lunch the same day`);
+    check(await sel.isDisabled() === !edit, `${tag}: «يُقدَّم في» editable only with settings: edit on every branch`);
+    const evs = page.locator('[data-meal-events]');
+    const upcoming = await evs.locator('[data-event][data-phase="upcoming"]').count();
+    check(upcoming === 2, `${tag}: the upcoming events (${upcoming})`);
+    const ended = evs.locator(`[data-event="${id(53)}"]`);
+    check(await ended.count() === 1 && await ended.locator('button').count() === 0, `${tag}: an ended event listed, read only`);
+    const gala = evs.locator(`[data-event="${id(51)}"]`);
+    check((await gala.locator('[data-event-branch="airport-road"] [data-seats]').innerText()).trim() === 'المحجوز 40 من 60', `${tag}: «المحجوز 40 من 60»`);
+    check(await gala.locator('[data-event-locked]').count() === 1, `${tag}: an event with bookings says what is locked`);
+    check(await gala.getByRole('button', { name: /^حذف المناسبة/ }).count() === 0, `${tag}: an event with bookings has no delete`);
+    check((await evs.innerText()).includes('يحل محل عشاء الخطة'), `${tag}: the dinner option shown on the list`);
+    check(await evs.locator('[data-action="add-event"]').count() === (edit ? 1 : 0), `${tag}: «+ مناسبة» only with settings: edit on every branch`);
+    check(await evs.locator('[data-event-switch]').count() === (edit ? 3 : 0), `${tag}: the per-branch switch only for an editor (upcoming events only)`);
+    if (edit) {
+      // «يُقدَّم في» → one batch, «تراجع»
+      await sel.selectOption('same_day');
+      await card.locator('[data-action="save-serve-day"]').first().click();
+      await page.getByRole('button', { name: 'تراجع' }).waitFor({ timeout: 5000 });
+      const sd = calls.find((c) => c.fn === 'meal_serve_day_set')?.body ?? {};
+      check(sd.p_code === 'breakfast' && sd.p_serve_day === 'same_day', `${tag}: meal_serve_day_set (${JSON.stringify(sd)})`);
+      await page.getByRole('button', { name: 'تراجع' }).click();
+      await page.waitForTimeout(400);
+      check(calls.some((c) => c.fn === 'revert_batch' && c.body?.p_batch === id(905)), `${tag}: «يُقدَّم في» undone through revert_batch`);
+      // the per-branch switch → meal_event_switch, «تراجع»
+      await evs.locator(`[data-event="${id(52)}"] [data-event-switch="shafa-road"]`).click();
+      await page.getByRole('button', { name: 'تراجع' }).waitFor({ timeout: 5000 });
+      const sw = calls.find((c) => c.fn === 'meal_event_switch')?.body ?? {};
+      check(sw.p_event === id(52) && sw.p_branch === 'shafa-road' && sw.p_enabled === true, `${tag}: meal_event_switch (${JSON.stringify(sw)})`);
+      await page.getByRole('button', { name: 'تراجع' }).click();
+      await page.waitForTimeout(400);
+      check(calls.some((c) => c.fn === 'revert_batch' && c.body?.p_batch === id(906)), `${tag}: the switch undone through revert_batch`);
+      // «+ مناسبة»: every branch OFF by default, «حفظ المناسبة» waits
+      await evs.locator('[data-action="add-event"]').click();
+      const ed = page.locator('dialog[open]');
+      await ed.waitFor();
+      check(await ed.locator('[data-ev-enabled]').count() === 2 && (await ed.locator('[data-ev-enabled]').evaluateAll((xs) => xs.every((x) => !x.checked))), `${tag}: a new event OFF at both branches`);
+      check(await ed.locator('[data-ev-replaces]').evaluateAll((xs) => xs.every((x) => !x.checked)), `${tag}: «يحل محل عشاء الخطة» off by default`);
+      await ed.locator('#ev-ar').fill('عشاء العيد');
+      await ed.locator('#ev-en').fill('Eid dinner');
+      check(await ed.locator('[data-action="save-event"]').isDisabled(), `${tag}: «حفظ المناسبة» waits for the price, seats and cut-off`);
+      check(!/date|time/.test(await ed.locator('input').evaluateAll((xs) => xs.map((x) => x.type).join(','))), `${tag}: no native date / time input in the event dialog`);
+      await sane(page, `${tag} «+ مناسبة»`);
+      await ed.screenshot({ path: join(SHOTS, `event-dialog-${w}-${scheme}.png`) });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      check(await page.getByText('لديك تعديلات لم تُحفظ في هذه النافذة', { exact: false }).filter({ visible: true }).count() === 1, `${tag}: Esc on an unsaved event asks first (${await page.locator('dialog[open]').count()} open; focus ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))})`);
+      await page.getByRole('button', { name: 'تجاهل التعديلات والإغلاق' }).filter({ visible: true }).click();
+      await page.waitForTimeout(300);
+      // edit the booked one: the price and the dinner option fixed, the seats raised → meal_event_save as shown
+      await gala.getByRole('button', { name: /^تعديل المناسبة/ }).click();
+      const ge = page.locator('dialog[open]');
+      await ge.waitFor();
+      check(await ge.locator('#ev-price-airport-road').isDisabled() && await ge.locator('[data-ev-branch="airport-road"] [data-ev-replaces]').isDisabled(), `${tag}: a booked branch: the price and the dinner option fixed`);
+      await ge.locator('#ev-seats-airport-road').fill('80');
+      await ge.locator('[data-action="save-event"]').click();
+      await page.getByRole('button', { name: 'تراجع' }).waitFor({ timeout: 5000 });
+      const es = calls.find((c) => c.fn === 'meal_event_save')?.body ?? {};
+      const b0 = (es.p_branches ?? [])[0] ?? {};
+      check(es.p_id === id(51) && es.p_event_date === addDays(today, 10) && es.p_child_tiers === null && (es.p_branches ?? []).length === 1
+        && b0.branch === 'airport-road' && b0.seats === 80 && b0.price_adult === 250 && b0.replaces_dinner === true && b0.enabled === true && b0.cutoff_at === `${addDays(today, 9)}T18:00:00+03:00`,
+        `${tag}: meal_event_save as shown (${JSON.stringify(es)})`);
+    }
   }
   check(errors.length === 0, `${tag}: no page error — ${errors.join(' ; ')}`);
   await ctx.close();

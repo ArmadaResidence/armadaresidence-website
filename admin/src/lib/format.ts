@@ -123,6 +123,7 @@ export const ROW: CountNoun = { zero: 'لا صفوف', one: 'صف واحد', two
 export const BOOKING: CountNoun = { zero: 'لا حجوزات', one: 'حجز واحد', two: 'حجزان', few: 'حجوزات', many: 'حجزًا', gen: 'حجز' };
 export const DAY: CountNoun = { zero: 'لا أيام', one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يومًا', gen: 'يوم' };
 export const ROOM_TYPE: CountNoun = { zero: 'لا أنواع', one: 'نوع واحد', two: 'نوعان', few: 'أنواع', many: 'نوعًا', gen: 'نوع' };
+export const PERSON: CountNoun = { zero: 'لا أشخاص', one: 'شخص واحد', two: 'شخصان', few: 'أشخاص', many: 'شخصًا', gen: 'شخص' };
 
 /** The one Arabic number-agreement helper of the dashboard (Ahmed, 26 Oct 2026): «ليلة واحدة» / «ليلتان» / «3 ليالٍ» /
  * «11 ليلة»; the form follows n mod 100 like sar(), so «103 ليالٍ», «111 صفًا», «100 صف». */
@@ -296,6 +297,23 @@ export function mealLines(r: MealRow): { label: string; total: number | null }[]
   // the name the booking was priced with (13 Dec 2026: on the line), else the label of its code
   if (lines.length) return lines.map((m) => ({ label: m.name_ar || mealLabel(m.meal), total: Number(m.total) }));
   return r.breakfast === 'with' ? [{ label: 'الإفطار', total: r.breakfast_total }] : [];
+}
+/** the event meal of a booking (13 Dec 2026): «{name} — {date} · {people}» and its price lines (the event for the whole
+ *  party, then the plan's dinner of that night taken off when the event replaces it); none without an event */
+type EventRow = { meal_event?: { name_ar: string; date: string; people: number; gross: number | null; total: number | null; dinner_credit?: { total: number } | null } | null; meal_event_people?: number | null };
+export function eventText(r: EventRow): string {
+  const e = r.meal_event;
+  if (!e) return '';
+  const n = Number(r.meal_event_people ?? e.people ?? 0);
+  return `${e.name_ar} — ${longDate(e.date)} · ${countWord(n, PERSON)}`;
+}
+export function eventLines(r: EventRow): { label: string; total: number | null }[] {
+  const e = r.meal_event;
+  if (!e) return [];
+  const out: { label: string; total: number | null }[] = [{ label: e.name_ar, total: e.gross ?? e.total }];
+  const credit = Number(e.dinner_credit?.total ?? 0);
+  if (credit > 0) out.push({ label: 'عشاء الخطة في ليلة المناسبة', total: -credit });
+  return out;
 }
 /** the children of a booking: «—» when the guest was not asked (room only), never 0 */
 export const childrenText = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : String(n));

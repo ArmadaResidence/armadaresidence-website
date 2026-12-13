@@ -275,11 +275,18 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
   };
   const out: string[] = [];
   const pending = pendingBedLine(c, L, fmt);
+  // 13 Dec 2026 (seasonal meals, session 2): the event meal the guest added, on its own line after the meals (copy.md §4.13)
+  const ev = eventLine(f, L, fmt);
   for (const raw of String(COPY.summary[L]).split('\n')) {
     const opt = /^\[(.*)\]$/.exec(raw);
     // meal plans (7 Dec 2026): the plans flow names the plan on its own line («الوجبات: …»); the breakfast line otherwise
     if (raw.includes('{breakfast_text}') && plansFlow(f)) {
       out.push(fill(COPY.summary_meals_line[L], { meal_text: mealText(f, L, false) }));
+      if (ev) out.push(ev);
+      continue;
+    }
+    if (raw.includes('{breakfast_text}') && ev) {
+      out.push(fill(raw, vars), ev);
       continue;
     }
     if (opt) {
@@ -295,6 +302,14 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
   return out.join('\n');
 }
 
+/** the summary's event line «المناسبة: {event} ليلة {night} — {amount}» — only for the event the guest added (its price for
+ *  the whole party from the engine's _events; '' without one) */
+export function eventLine(f: Record<string, unknown>, L: Lang, fmt: Pick<Fmt, 'sarText' | 'longDate'>): string {
+  if (typeof f.meal_event !== 'string' || !Array.isArray(f._events)) return '';
+  const e = (f._events as Record<string, unknown>[]).find((x) => x?.id === f.meal_event);
+  if (!e || e.total === null || e.total === undefined) return '';
+  return fill(COPY.summary_event_line[L], { event: String(L === 'en' ? e.en : e.ar), event_night: fmt.longDate(String(e.date), L), amount: fmt.sarText(Number(e.total), L) });
+}
 /** 6 Dec 2026 (copy.md §4.10): the extra bed the guest asked for — confirmed by reception, outside the total; the fee from
  *  the dashboard Settings (content.extra_bed_fee, a number — never typed) */
 export function pendingBedLine(c: Pick<QuoteCard, 'pending_beds'>, L: Lang, fmt: Pick<Fmt, 'sarText' | 'content'>): string {

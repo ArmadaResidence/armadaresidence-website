@@ -141,6 +141,15 @@ function quoteFor(args, mode) {
   const beds = (args.p_extra_beds || 0) * 50 * n;
   const room_total = nights.reduce((x, y) => x + y.price, 0);
   let total = bf === null ? null : room_total + bf + beds;
+  // an event meal (13 Dec 2026, session 2): 150 per adult, the children by band (0 % / 50 % / adult), once for the party
+  const EV_ID = '11111111-2222-4333-8444-555555555555';
+  const evBands = Array.isArray(args.p_children_bands) ? args.p_children_bands : null;
+  const evNeeds = kids > 0 && !(evBands && evBands.length === kids);
+  const event = args.p_meal_event === EV_ID && mode.events ? { id: EV_ID, name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', date: args.p_check_in, ok: true,
+    people: (args.p_adults || 1) + kids, adults: args.p_adults || 1, children: kids, adult_price: 150, adults_total: 150 * (args.p_adults || 1),
+    gross: evNeeds ? null : 150 * (args.p_adults || 1) + (evBands ?? []).reduce((x, b) => x + [0, 75, 150][b], 0), dinner_credit: null, needs_ages: evNeeds,
+    total: evNeeds ? null : 150 * (args.p_adults || 1) + (evBands ?? []).reduce((x, b) => x + [0, 75, 150][b], 0) } : null;
+  if (event) total = event.total === null || total === null ? null : total + event.total;
   // an offer the server applied (2 Nov 2026, «العروض»): 10 % of the room, its name; the total before it stays visible
   const offer = mode.offer && total !== null ? { id: 'o1', slug: 'qa-autumn-stay', title_ar: 'عرض الخريف', title_en: 'Autumn offer', kind: 'percent', promo_code: null, discount: room_total / 10 } : null;
   const base_total = total;
@@ -152,7 +161,7 @@ function quoteFor(args, mode) {
     instant: mode.prices !== false && !reason && !needsAges,
     reason: mode.prices === false ? 'instant_off' : reason,
     room: { slug: args.p_room, name_ar: 'x', name_en: 'x' },
-    ...(mode.prices !== false ? { quote: { nights, count: n, room_total, breakfast: hasBf ? 'with' : 'without', meal_plan: hasBf ? 'bed_and_breakfast' : 'room_only', meals: { lines: hasBf ? [{ meal: 'breakfast', total: bf }] : [] }, meals_total: bf, breakfast_total: bf, needs_ages: needsAges, breakfast_adult: 20, extra_beds: args.p_extra_beds || 0, extra_bed_fee: 50, extra_beds_total: beds, total, currency: 'SAR', base_total, discount: offer ? offer.discount : 0, offer } } : {}),
+    ...(mode.prices !== false ? { quote: { event, event_total: event?.total ?? null, nights, count: n, room_total, breakfast: hasBf ? 'with' : 'without', meal_plan: hasBf ? 'bed_and_breakfast' : 'room_only', meals: { lines: hasBf ? [{ meal: 'breakfast', total: bf }] : [] }, meals_total: bf, breakfast_total: bf, needs_ages: needsAges, breakfast_adult: 20, extra_beds: args.p_extra_beds || 0, extra_bed_fee: 50, extra_beds_total: beds, total, currency: 'SAR', base_total, discount: offer ? offer.discount : 0, offer } } : {}),
   };
 }
 
@@ -169,7 +178,7 @@ async function run(width, lang) {
 
   // ── stubs ──
   // plans: null = every plan offered; a list = only those (the others not offered for the dates)
-  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null, noRate: false, labelled: false, closed: [], extra: false };
+  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null, noRate: false, labelled: false, closed: [], extra: false, events: false };
   // public.rates_until (9 Dec 2026): Airport Road's last dated night 60 days ahead, Shafa Road's past the calendar's default
   const RATES_END = { 'airport-road': addDays(riyadhToday(), 60), 'shafa-road': addDays(riyadhToday(), 900) };
   await ctx.route(/\/rest\/v1\/rpc\/rates_until/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RATES_END) }));
@@ -195,6 +204,20 @@ async function run(width, lang) {
     if (mode.extra) plans.push({ plan: 'ramadan_package', name_ar: 'باقة رمضان', name_en: 'Ramadan package', meals: ['iftar', 'suhoor'], ok: true, reason: null, sort: 9, per_night: 100 * (a.p_adults || 1),
       meal_names: [{ code: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar' }, { code: 'suhoor', name_ar: 'السحور', name_en: 'Suhoor' }] });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, prices: true, plans, child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] }) });
+  });
+  // event meals (13 Dec 2026, session 2): meal_events_quote — one event on the arrival night while mode.events, else none
+  const eventCalls = [];
+  await ctx.route(/\/rest\/v1\/rpc\/meal_events_quote/, async (route) => {
+    const a = route.request().postDataJSON();
+    eventCalls.push(a);
+    const kids = a.p_children || 0;
+    const bands = Array.isArray(a.p_children_bands) && a.p_children_bands.length === kids ? a.p_children_bands : null;
+    const needs = kids > 0 && !bands;
+    const events = mode.events ? [{ id: '11111111-2222-4333-8444-555555555555', name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', description_ar: 'بوفيه مفتوح', description_en: 'Open buffet',
+      date: a.p_check_in, ok: true, people: (a.p_adults || 1) + kids, adults: a.p_adults || 1, children: kids, adult_price: 150, adults_total: 150 * (a.p_adults || 1),
+      gross: needs ? null : 150 * (a.p_adults || 1) + (bands ?? []).reduce((x, b) => x + [0, 75, 150][b], 0), needs_ages: needs,
+      total: needs ? null : 150 * (a.p_adults || 1) + (bands ?? []).reduce((x, b) => x + [0, 75, 150][b], 0) }] : [];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, events }) });
   });
   await ctx.route(/\/rest\/v1\/rpc\/room_from_prices/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ branch: 'airport-road', room_slug: 'king-room', from_price: 185 }]) }),
@@ -495,6 +518,44 @@ async function run(width, lang) {
   check(!(await form.locator('input[name="meals"][value="none"]').isChecked()), `${tag} plans: offered again → the question unanswered (it was answered for the guest)`);
   await breakfast(form, 'without');
   await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 });
+  // event meals (13 Dec 2026, session 2): a card under the meal step while meal_events_quote offers one — «بدون وجبات» too;
+  // choosing it with a child opens the children's bands; its price joins the total and has its own row; unticked → as before
+  check(await form.locator('[data-events]').isHidden(), `${tag} events: none offered → no card`);
+  const kidsTo = async (n) => {
+    await form.locator('input[name="children"]').fill(String(n));
+    await form.locator('input[name="children"]').dispatchEvent('blur');
+    await page.waitForTimeout(400);
+  };
+  await kidsTo(1);
+  check(await form.locator('[data-bands]').isHidden(), `${tag} events: «بدون وجبات» with a child and no event → no bands`);
+  mode.events = true;
+  await nudge();
+  await form.locator('[data-events]').waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+  check(await form.locator('[data-events]').isVisible(), `${tag} events: offered → the card under the meal step`);
+  {
+    const card = form.locator('[data-event-list] [data-event]').first();
+    const txt = (await card.innerText().catch(() => '')) ?? '';
+    check(txt.includes(L === 'ar' ? 'عشاء ليلة رأس السنة' : 'New Year gala dinner') && txt.includes(L === 'ar' ? 'بوفيه مفتوح' : 'Open buffet'), `${tag} events: the card's name and description`, txt);
+    check(txt.includes(S.form.meal_event_adults.replace('{amount}', money(300))), `${tag} events: the adults' amount while the child's band is missing`, txt);
+    await card.click();
+    await page.waitForTimeout(500);
+    check(await form.locator('[data-bands]').isVisible(), `${tag} events: chosen with a child → the bands open with «بدون وجبات»`);
+    await form.locator('[data-band-row] label').nth(1).click();
+    await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(745), { timeout: 8000 }).catch(() => {});
+    check((await totalCell()) === money(745), `${tag} events: total = 370 + 2 × 150 + the child 75`, await totalCell());
+    const evRow = await form.locator('[data-event-row="event"]').innerText().catch(() => '');
+    check(evRow.includes(L === 'ar' ? 'عشاء ليلة رأس السنة' : 'New Year gala dinner') && evRow.includes(money(375)), `${tag} events: its own row with the party's price`, evRow);
+    check(rpcCalls.some((c) => c.p_meal_event === '11111111-2222-4333-8444-555555555555' && Array.isArray(c.p_children_bands)), `${tag} events: quote_stay asked with the event and the bands`);
+    check((await card.innerText()).includes(S.form.meal_event_add.replace('{amount}', money(375))), `${tag} events: the card's price for every guest once the band is known`, await card.innerText());
+    await card.click();
+    await page.waitForFunction((t) => document.querySelector('[data-quote-row="total"] td:nth-child(2)')?.textContent === t, money(370), { timeout: 8000 }).catch(() => {});
+    check((await totalCell()) === money(370) && (await form.locator('[data-bands]').isHidden()), `${tag} events: unticked → the total and the step as before`, await totalCell());
+  }
+  await kidsTo(0);
+  mode.events = false;
+  await nudge();
+  await page.waitForTimeout(600);
+  check(await form.locator('[data-events]').isHidden(), `${tag} events: no longer offered → the card goes`);
   // extra beds (Ahmed, 7 Dec 2026): right under the room type, only for a room that takes one
   check(await form.evaluate((f) => f.querySelector('select[name="room"]').closest('.field')?.nextElementSibling === f.querySelector('[data-beds-wrap]')), `${tag} beds: the extra beds come right after the room type`);
   await form.locator('select[name="room"]').selectOption('');

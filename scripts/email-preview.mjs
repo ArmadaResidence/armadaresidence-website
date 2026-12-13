@@ -115,6 +115,13 @@ const mails = {
   'booking-confirmed-notification-new-plan': confirmedNotification(content, { ...confirmed, quote: { ...confirmed.quote, breakfast: 'without', breakfast_total: 0, meal_plan: 'ramadan_package', meal_plan_name_ar: 'باقة رمضان', meal_plan_name_en: 'Ramadan package', meals_total: 600,
     meals: { lines: [{ meal: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', total: 420 }, { meal: 'suhoor', name_ar: 'السحور', name_en: 'Suhoor', total: 180 }] }, total: 1360 } }),
   'booking-notification-new-plan': bookingNotification(content, { ...booking, breakfast: 'without', mealPlan: 'ramadan_package', mealPlanName: { ar: 'باقة رمضان', en: 'Ramadan package' } }),
+  // seasonal meals, session 2 (13 Dec 2026): an event meal on the booking — its row, its price for the party and the plan's
+  // dinner of that night taken off (half board, the event replaces it)
+  'booking-confirmed-guest-event': bookingConfirmed(content, { ...confirmed, quote: { ...confirmed.quote, total: 1360, event_total: 280,
+    event: { id: '11111111-2222-4333-8444-555555555555', name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', date: '2026-12-31', ok: true, people: 2, gross: 400, dinner_credit: { night: '2026-12-31', total: 120 }, total: 280 } } }),
+  'booking-confirmed-notification-event': confirmedNotification(content, { ...confirmed, quote: { ...confirmed.quote, total: 1360, event_total: 280,
+    event: { id: '11111111-2222-4333-8444-555555555555', name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', date: '2026-12-31', ok: true, people: 2, gross: 400, dinner_credit: { night: '2026-12-31', total: 120 }, total: 280 } } }),
+  'booking-notification-event': bookingNotification(content, { ...booking, mealEvent: { id: '11111111-2222-4333-8444-555555555555', name_ar: 'عشاء ليلة رأس السنة', name_en: 'New Year gala dinner', date: '2026-12-31', ok: true, people: 2, gross: 400, total: 400 } }),
   'low-inventory-alert': lowInventoryAlert(content, { ref: 'AR-20261023-TEST', branch: 'airport-road', room: 'two-bedroom-suite', nights: [{ night: '2026-11-02', left: 1 }, { night: '2026-11-03', left: 0 }] }),
   'booking-cancelled': bookingCancelled(content, { ...confirmed, cancelReason: { ar: content.cancel_reasons.reasons.guest_request.guest_ar, en: content.cancel_reasons.reasons.guest_request.guest_en } }),
   'booking-notification-no-email': bookingNotification(content, { ...booking, email: '' }),

@@ -193,6 +193,9 @@ export interface BookingInput {
   /** one age band per child (7 Dec 2026 — the booking form): an index into Settings → meal_child_tiers (childBands);
    *  sent instead of children_ages; an older page and the WhatsApp assistant still send exact ages */
   children_bands?: Array<string | number>;
+  /** an event meal for the whole party (13 Dec 2026 — «وجبات المناسبات»): the event's id, '' / absent = none. The database
+   *  decides whether it is offered (internal.price_event); its children need their ages like a plan's */
+  meal_event?: string;
   name: string;
   phone: string;
   country?: string;
@@ -218,6 +221,7 @@ export type FieldError =
   | 'children_bands'
   | 'breakfast'
   | 'meal_plan'
+  | 'meal_event'
   | 'name'
   | 'organisation'
   | 'phone'
@@ -256,6 +260,8 @@ export interface ValidBooking {
   children_ages: number[];
   /** one age band per child when the form sent bands (7 Dec 2026), else [] */
   children_bands: number[];
+  /** the event meal's id (13 Dec 2026), '' = none */
+  meal_event: string;
   name: string;
   phone: string;
   email: string;
@@ -347,6 +353,9 @@ export function childBands(tiers: ChildTier[]): ChildBand[] {
 }
 
 /** Every field rule of the individual booking form. Returns per-field errors, or the normalised values. */
+/** an event meal's id (public.meal_events.id) */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; data: ValidBooking } | { ok: false; errors: Partial<Record<keyof BookingInput, FieldError>> } {
   const errors: Partial<Record<keyof BookingInput, FieldError>> = {};
   const branch = String(p.branch ?? '').trim();
@@ -395,10 +404,14 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
   // Since 7 Dec 2026 the booking form sends one age BAND per child instead (children_bands — Settings → meal_child_tiers;
   // the database prices each band through the same tiers): the same rule on the bands — none, fewer or an empty one →
   // 'required'; more than the children or a non-index → 'children_bands'. Exact ages still work (an older page).
+  // the event meal (13 Dec 2026): a well-formed id or none; its children need their ages (bands) like a plan's
+  const event = String(p.meal_event ?? '').trim();
+  if (event && !UUID.test(event)) errors.meal_event = 'meal_event';
+  const agesAsked = children !== null && plan !== null && (needsChildAges(children, plan) || (!!event && children > 0));
   let ages: number[] = [];
   let bands: number[] = [];
   const bandsSent = Array.isArray(p.children_bands) && p.children_bands.length > 0;
-  if (children !== null && plan !== null && needsChildAges(children, plan) && bandsSent) {
+  if (agesAsked && bandsSent) {
     const raw = p.children_bands as Array<string | number>;
     const given = raw.filter((a) => String(a ?? '').trim() !== '');
     if (raw.length > children) errors.children_bands = 'children_bands';
@@ -411,7 +424,7 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
       const sentAges = (Array.isArray(p.children_ages) ? p.children_ages : []).map((a) => intIn(a, 0, CHILD_AGE_MAX));
       if (sentAges.length === children && sentAges.every((a) => a !== null)) ages = sentAges as number[];
     }
-  } else if (children !== null && plan !== null && needsChildAges(children, plan)) {
+  } else if (agesAsked) {
     const raw = Array.isArray(p.children_ages) ? p.children_ages : [];
     const given = raw.filter((a) => String(a ?? '').trim() !== '');
     if (raw.length > children) errors.children_ages = 'children_ages';
@@ -458,6 +471,7 @@ export function validateBooking(p: BookingInput, ctx: RuleContext): { ok: true; 
       meal_plan: plan as MealPlan,
       children_ages: ages,
       children_bands: bands,
+      meal_event: event.toLowerCase(),
       name,
       phone: e164 as string,
       email,

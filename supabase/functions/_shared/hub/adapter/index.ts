@@ -36,6 +36,13 @@ export interface Stay {
   /** 'with' / 'without' (the breakfast choice of 6 Dec 2026) or a meal plan's code (7 Dec 2026) — quote_stay's p_breakfast */
   breakfast: string;
   promo_code?: string | null;
+  /** 13 Dec 2026 (seasonal meals, session 2): the event meal the guest added — quote_stay's p_meal_event */
+  meal_event?: string | null;
+}
+/** an event meal offered for a stay and a party (public.meal_events_quote — the booking form's own source) */
+export interface EventOption {
+  id: string; name_ar: string; name_en: string; description_ar: string | null; description_en: string | null; date: string;
+  total: number | null; adults_total: number; children: number; needs_ages: boolean;
 }
 /** the party a meal-plan list is priced for — as the booking form sends it to meal_plans_quote */
 export interface PlanStay {
@@ -85,6 +92,8 @@ export interface InventoryAdapter {
   /** meal plans in the chat (Ahmed, 7 Dec 2026): the plans the booking form offers for this branch, stay and party —
    *  public.meal_plans_quote, the form's own source; null when it cannot be read or the branch shows no prices */
   mealPlans?(stay: PlanStay): Promise<PlanOption[] | null>;
+  /** 13 Dec 2026: the event meals offered for this stay, party and plan (only those offered); [] when none, null when unread */
+  mealEvents?(stay: PlanStay & { plan: string }): Promise<EventOption[] | null>;
   book(draft: { id: string; version: number; ref: string }): Promise<AdapterResult>;
   /** 6 Dec 2026: the nearest arrival dates (same nights, at most 3) with a room of that type open and priced —
    *  public.hub_alt_dates_for; [] when none or the read fails */
@@ -163,6 +172,21 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
         return null;
       }
     },
+    async mealEvents(s) {
+      try {
+        const agesKnown = s.children <= 0 || (Array.isArray(s.child_ages) && s.child_ages.length === s.children);
+        const r = (await rpc('meal_events_quote', { p_branch: s.branch, p_check_in: s.check_in, p_check_out: s.check_out, p_adults: Math.max(1, s.adults),
+          p_children: Math.max(0, s.children), p_children_ages: agesKnown && s.children > 0 ? s.child_ages : null, p_children_bands: null, p_plan: s.plan })) as Json;
+        if (!r?.ok || !Array.isArray(r.events)) return null;
+        return (r.events as Json[]).filter((x) => x?.ok && x.id).map((x) => ({
+          id: String(x.id), name_ar: String(x.name_ar), name_en: String(x.name_en), description_ar: x.description_ar ?? null, description_en: x.description_en ?? null,
+          date: String(x.date), total: x.total === null || x.total === undefined ? null : Number(x.total), adults_total: Number(x.adults_total ?? 0),
+          children: Number(x.children ?? 0), needs_ages: x.needs_ages === true,
+        }));
+      } catch {
+        return null;
+      }
+    },
     async quote(s) {
       if (!(await all()).some((r) => r.branch === s.branch && r.key === s.room_type)) return { kind: 'not_bookable', reason: 'not_bookable' };
       let q: Json;
@@ -170,6 +194,7 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
         q = await rpc('quote_stay', {
           p_branch: s.branch, p_room: s.room_type, p_check_in: s.check_in, p_check_out: s.check_out, p_adults: s.adults, p_children: s.children,
           p_children_ages: s.child_ages, p_extra_beds: s.extra_beds, p_breakfast: s.breakfast, ...(s.promo_code ? { p_promo_code: s.promo_code } : {}),
+          ...(s.meal_event ? { p_meal_event: s.meal_event } : {}),
         });
       } catch (e) {
         return { kind: 'error', error: String((e as Error)?.message ?? e).slice(0, 80) };

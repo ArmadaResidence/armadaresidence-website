@@ -441,6 +441,18 @@ Several stays in one message are booked one by one (the first now, the next afte
 | Review — «عندي حجز»: one line of {others} (each on its own line) | «رقم {ref} في {branch_name}، من {check_in} إلى {check_out}» | “{ref} at {branch_name}, from {check_in} to {check_out}” |
 | Review — «عندي حجز»: no booking on the guest's number | «لم نجد حجزًا قادمًا مسجّلًا على رقم جوالك. إذا كان الحجز مسجّلًا برقم جوال آخر أو تمّ عبر أحد مواقع الحجز، اكتب لنا رقم الحجز واسم صاحبه لنتحقق منه.» | “We could not find an upcoming booking registered to your mobile number. If the booking is registered with another mobile number or was made through a booking site, write us the booking number and the name on it and we will check.” |
 
+**4.13 Event meals in the chat** [13 Dec 2026, Ahmed's brief (seasonal meals, session 2) — DECISIONS.md 2026-12-13 «Seasonal meals, session 2». **Awaiting approval (Ahmed)** — the session's wording, Arabic and English. The guest is addressed in the singular; the event's name, its night, its description and the amount are filled by code from «وجبات المناسبات» (`public.meal_events_quote`), never typed here]
+
+Only while «عرض وجبات المناسبات في المحادثة» (`hub_meal_events_offer`) is on, and only when the stay includes a night the booking form would offer an event for (the branch switch, the night, the cut-off, the seats): once, after the meal choice, ONE message about the first such event with two reply buttons, ids `hube:add:<event id>` and `hube:no`. The amount is for the whole party, once; while a child's age is missing, the adults' amount with the children by age. Choosing it with children asks the children's ages (as with a meal plan). Never to a visitor who is not staying: a question about an event without a stay goes to reception as today. `{event_desc}` = «. {description}» when the event has one, else empty.
+
+| Case | Arabic | English |
+|---|---|---|
+| Event — the offer (once, after the meal choice) | «خلال إقامتك لدينا {event} ليلة {event_night}{event_desc}، بسعر {amount} لكل الضيوف مرة واحدة شامل الضريبة. هل تريد إضافتها إلى حجزك؟» | “During your stay we have {event} on the night of {event_night}{event_desc}, at {amount} for all guests, once, VAT included. Would you like to add it to your booking?” |
+| Event — the offer while a child's age is missing | «خلال إقامتك لدينا {event} ليلة {event_night}{event_desc}، بسعر {amount} للبالغين شامل الضريبة، ويُحسب الأطفال حسب العمر. هل تريد إضافتها إلى حجزك؟» | “During your stay we have {event} on the night of {event_night}{event_desc}, at {amount} for the adults, VAT included; children are priced by age. Would you like to add it to your booking?” |
+| Event — add (button) | «أضف المناسبة» | “Add it” |
+| Event — no thanks (button) | «لا، شكرًا» | “No, thanks” |
+| Event — the summary's line | «المناسبة: {event} ليلة {event_night} — {amount}» | “Event: {event} on the night of {event_night} — {amount}” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |

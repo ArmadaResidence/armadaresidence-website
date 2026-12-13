@@ -820,6 +820,11 @@ body {
   .reports .report-kpi, .reports figure, .reports svg, .reports .hbars, .reports .viz-legend, .reports tr { break-inside: avoid; }
   .reports h2, .reports h3, .reports .card > div:first-child { break-after: avoid; }
   .reports .report-section + .report-section { break-before: page; }
+  /* «الوجبات المتوقعة» printed alone (Reports.tsx → printForecast): the other sections and the page's own head left out,
+     one A4 page per branch */
+  body[data-print-forecast] .reports .report-section:not([data-section="forecast"]), body[data-print-forecast] .reports > .report-print-frame > tbody > tr > td > :not([data-section="forecast"]) { display: none !important; }
+  body[data-print-forecast] .reports [data-section="forecast"] { break-before: auto; }
+  .reports .forecast-branch + .forecast-branch { break-before: page; }
   .reports .overflow-x-auto, .reports .overflow-auto { overflow: visible !important; }
   .reports thead { display: table-header-group; }
   .reports svg { max-width: 100%; height: auto; }

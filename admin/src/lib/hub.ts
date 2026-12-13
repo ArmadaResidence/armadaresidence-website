@@ -301,7 +301,7 @@ export const gateText = (g: string) => GATE_LABELS[g as GateCode] ?? g;
 export const KIND_LABELS: Record<HubUnit['kind'], string> = { branch: 'فرع', dining: 'مطعم أو مقهى' };
 export const STATUS_LABELS: Record<HubUnit['status'], string> = { active: 'ظاهرة', hidden: 'مخفية' };
 /** the switches of «المفاتيح العامة» (spec §7.1) */
-export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email'; label: string; text: string }[] = [
+export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email' | 'hub_meal_events_offer'; label: string; text: string }[] = [
   { key: 'hub_assistant_on', label: 'المساعد يعمل', text: 'المفتاح العام: عند إيقافه لا يكتب المساعد شيئًا في أي وحدة، وتبقى الرسائل التلقائية الحالية كما هي.' },
   { key: 'hub_inbox_on', label: 'تخزين المحادثات', text: 'تخزين رسائل واتساب وعرضها في «المحادثات» (نص الرسالة يُحفظ 12 شهرًا والوسائط 90 يومًا).' },
   // Ahmed, 27 Nov 2026 — from the ads analysis (docs/whatsapp-ads-analysis-2026-11-27.md)
@@ -309,6 +309,8 @@ export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_f
   { key: 'hub_package_followup', label: 'سؤال الباقة ومتابعتها', text: 'بعد قائمة الباقات يسأل المساعد عن الباقة بأزرار وعن تاريخ المناسبة. إن لم يرد الضيف تُرسل متابعة واحدة بعد 3 ساعات داخل نافذة واتساب (24 ساعة) فقط، ولا تُرسل إن كتب الضيف أو ألغى الاشتراك أو كانت المحادثة مع الفريق.' },
   // Ahmed, 28 Nov 2026: this one switch governs EVERY conversation-alert email (DECISIONS.md 2026-11-28)
   { key: 'hub_handoff_email', label: 'تنبيه التحويل بلا رد', text: 'مفتاح كل إيميلات تنبيه المحادثات. عند تشغيله: إن لم يصل محادثة محوّلة للفريق رد مكتوب خلال 15 دقيقة يُرسل إيميل واحد إلى بريد ملخص الصباح (info@armadaresidence.com)، وتُرسل إيميلات «محادثة بانتظار الرد» و«شكوى من ضيف» كالمعتاد. عند إيقافه لا يصل أي إيميل تنبيه عن المحادثات لأي بريد (الفروع وinfo@ وغيرها). التنبيهات داخل اللوحة تعمل في الحالتين، ولا يغيّر هذا المفتاح رسائل واتساب للفريق.' },
+  // 13 Dec 2026 (seasonal meals, session 2): OFF until Ahmed switches it on
+  { key: 'hub_meal_events_offer', label: 'عرض وجبات المناسبات في المحادثة', text: 'عندما تشمل الإقامة ليلة عليها وجبة مناسبة متاحة في «الوجبات والخطط» (الفرع مشغَّل، قبل آخر موعد للحجز، والمقاعد تكفي)، يعرضها المساعد مرة واحدة بعد اختيار الوجبات بسعرها لكل الضيوف، بزرّي «أضف المناسبة» و«لا، شكرًا». لا تُعرض لمن لا يقيم في الفندق.' },
 ];
 export const NOT_YET = 'في «تجربة» لا يصل شيء للضيف وتبقى المحادثة مع الفريق. «بموافقة الفريق» يحتاج آخر تشغيل كامل لأسئلة الوحدة في «مختبر الاختبار» بلا سؤال راسب إلا «فجوة معروفة»، ثم ينتظر كل رد ضغطة من الفريق. «يرد تلقائيًا» يرسل وحده فقط في المواضيع التي فعّلها مدير النظام في «التراخيص».';
 

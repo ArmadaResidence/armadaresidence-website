@@ -435,7 +435,7 @@ export function Stepper({ value, onChange, min = 0, max = 999, label, id }: { va
 }
 
 /** Numeric text field: keeps what is typed (so «20.» and an emptied field survive), reports a number or null. */
-export function NumberField({ id, value, onChange, decimal, min, max, className = '' }: { id: string; value: number | null; onChange: (n: number | null) => void; decimal?: boolean; min?: number; max?: number; className?: string }) {
+export function NumberField({ id, value, onChange, decimal, min, max, className = '', disabled }: { id: string; value: number | null; onChange: (n: number | null) => void; decimal?: boolean; min?: number; max?: number; className?: string; disabled?: boolean }) {
   const [text, setText] = useState(value === null ? '' : String(value));
   const last = useRef(value);
   useEffect(() => {
@@ -450,6 +450,7 @@ export function NumberField({ id, value, onChange, decimal, min, max, className 
       className={`field num ${className}`}
       inputMode={decimal ? 'decimal' : 'numeric'}
       value={text}
+      disabled={disabled}
       onChange={(e) => {
         const t = west(e.target.value).replace(decimal ? /[^\d.]/g : /\D/g, '');
         setText(t);

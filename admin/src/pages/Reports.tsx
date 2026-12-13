@@ -18,7 +18,7 @@ import * as api from '../lib/api';
 import * as m from '../lib/metrics';
 import { workbook, type Sheet } from '../lib/xlsx';
 import { useSession } from '../lib/session';
-import { BRANCH_NAMES, DAY, NIGHT, bookingSourceLabel, dateRange, longDate, measureWord, nightsWord, riyadhDateTimeLong, riyadhToday, sar, shortDate } from '../lib/format';
+import { BRANCH_NAMES, DAY, NIGHT, YEAR, countWord, bookingSourceLabel, dateRange, longDate, measureWord, nightsWord, riyadhDateTimeLong, riyadhToday, sar, shortDate } from '../lib/format';
 import { BranchSelect, ErrorBox, Field } from '../components/ui';
 import { cancelReasonStaff } from '../lib/cancel-reasons';
 import DateField from '../components/DateField';
@@ -38,6 +38,7 @@ const SECTIONS = [
   { id: 'cancellations', label: 'الإلغاء والرد' },
   { id: 'club', label: 'إياب والشركاء' },
   { id: 'hub', label: 'المحادثات والمساعد' },
+  { id: 'forecast', label: 'الوجبات المتوقعة' },
 ];
 /** a model or WhatsApp cost in US dollars (the budget's own currency) */
 const usd = (n: number | null | undefined) => `${Number(n ?? 0).toFixed(2)} دولار`;
@@ -72,6 +73,19 @@ export default function Reports() {
   const first = useFirstLoad(!!perf.data);
   // the time on the printout: the moment of printing (set synchronously before the print layout)
   const [printedAt, setPrintedAt] = useState(() => new Date().toISOString());
+  /** «الوجبات المتوقعة» prints alone (one A4 page per branch): its own title and range in the running header */
+  const [forecastPrint, setForecastPrint] = useState<string | null>(null);
+  const printForecast = (rangeText: string) => {
+    flushSync(() => setForecastPrint(rangeText));
+    document.body.dataset.printForecast = '1';
+    const done = () => {
+      delete document.body.dataset.printForecast;
+      setForecastPrint(null);
+      removeEventListener('afterprint', done);
+    };
+    addEventListener('afterprint', done);
+    window.print();
+  };
   useEffect(() => {
     const before = () => flushSync(() => setPrintedAt(new Date().toISOString()));
     addEventListener('beforeprint', before);
@@ -123,8 +137,8 @@ export default function Reports() {
         <div className="report-print-head-in">
           <img src={`${import.meta.env.BASE_URL}logo-bronze.svg`} alt="" className="report-print-logo" />
           <div>
-            <p className="report-print-title">تقرير الأداء</p>
-            <p className="num-ar">الفترة: {periodText}{cmpText ? ` · المقارنة: ${cmpText}` : ''} · الفرع: {scope}</p>
+            <p className="report-print-title">{forecastPrint ? 'الوجبات المتوقعة' : 'تقرير الأداء'}</p>
+            <p className="num-ar">{forecastPrint ?? <>الفترة: {periodText}{cmpText ? ` · المقارنة: ${cmpText}` : ''} · الفرع: {scope}</>}</p>
           </div>
         </div>
       </td></tr></thead>
@@ -171,6 +185,7 @@ export default function Reports() {
       <ClubSection s={cp} first={first} />
       <HubSection s={hub} money={money} first={first} />
       <CommentsSection from={period.from} to={period.to} />
+      <ForecastSection branches={branches} branch={branch} onPrint={printForecast} />
       </td></tr></tbody>
       <tfoot className="report-print-foot" aria-hidden="true" data-print-foot><tr><td>
         <div className="report-print-foot-in">
@@ -257,10 +272,112 @@ function Performance({ s, money, first, hasCmp }: { s: Sect<m.Performance>; mone
               )}
             </section>
           )}
+          {/* 13 Dec 2026: the event meals of the period — the people always, the revenue with «الأرقام المالية» only */}
+          {(d!.meals?.events ?? []).length > 0 && (
+            <section className="card p-4" aria-labelledby="perf-events-h" data-perf-events>
+              <div className="flex items-start gap-2 mb-3"><h3 id="perf-events-h" className="font-bold">وجبات المناسبات</h3><HowTip text="المناسبات التي تقع ليلتها في الفترة: الحجوزات المؤكدة التي أضافتها وعدد الأشخاص (كل بالغ وكل طفل)، والإيراد بعد خصم عشاء الخطة عندما تحل محله." /></div>
+              <DataTable caption="وجبات المناسبات"
+                data={{ head: ['المناسبة', 'الليلة', 'الحجوزات', 'الأشخاص', ...(money ? ['الإيراد'] : [])],
+                        rows: d!.meals!.events!.map((x) => [x.name_ar, longDate(x.date), x.bookings, x.people, ...(money ? [x.revenue === undefined ? '—' : sar(x.revenue)] : [])]) }} />
+            </section>
+          )}
         </>
       )}
     </section>
   );
+}
+
+// ───────────────────────── الوجبات المتوقعة ─────────────────────────
+/** the band's label from the Settings tiers («حتى 6 سنوات» / «7–12 سنة» / «13 سنة فأكثر»); -1 = no recorded age */
+function bandText(b: { key: number; from: number; to: number | null } | undefined, key: string): string {
+  if (key === '-1' || !b) return 'بلا عمر مسجَّل';
+  if (b.to === null) return `${countWord(b.from, YEAR)} فأكثر`;
+  if (b.from === 0) return `حتى ${countWord(b.to, YEAR)}`;
+  return `${b.from}–${countWord(b.to, YEAR)}`;
+}
+function ForecastSection({ branches, branch, onPrint }: { branches: api.Branch[]; branch: string; onPrint: (rangeText: string) => void }) {
+  const today = riyadhToday();
+  const [range, setRange] = useState<{ from: string; to: string }>(() => {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 6);
+    return { from: today, to: d.toISOString().slice(0, 10) };
+  });
+  const list = branch ? [branch] : branches.map((b) => b.slug);
+  const [data, setData] = useState<Record<string, m.MealsForecast>>({});
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!list.length) return;
+    Promise.all(list.map((b) => m.reportMealsForecast(b, range.from, range.to).then((x) => [b, x] as const)))
+      .then((xs) => live && (setData(Object.fromEntries(xs)), setErr(null)))
+      .catch((e) => live && setErr((e as Error).message === 'range' ? 'اختر 93 يومًا على الأكثر.' : (e as Error).message));
+    return () => {
+      live = false;
+    };
+  }, [list.join(), range.from, range.to]);
+  const rangeText = dateRange(range.from, range.to);
+  function exportXlsx() {
+    const sheets: Sheet[] = list.filter((b) => data[b]).map((b) => {
+      const f = data[b];
+      const { head, rows } = forecastTable(f);
+      return { name: `الوجبات ${bname(b)}`, blocks: [{ title: `${bname(b)} · ${rangeText} · من حجوزات الموقع والمساعد واللوحة فقط — لا تشمل حجوزات نزيل.`, rows: [head, ...rows] }] };
+    });
+    if (!sheets.length) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(workbook(sheets));
+    a.download = `armada-meals-forecast-${range.from}-${range.to}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  return (
+    <section id="forecast" aria-labelledby="forecast-h" className="grid gap-3 report-section" data-section="forecast">
+      <SectionHead id="forecast" title="الوجبات المتوقعة" />
+      <p className="text-sm text-ink-muted" data-forecast-scope>من حجوزات الموقع والمساعد واللوحة فقط — لا تشمل حجوزات نزيل.</p>
+      <div className="flex flex-wrap items-end gap-3 print:hidden" data-forecast-controls>
+        <div className="min-w-[280px]"><DateField mode="range" label="من" endLabel="إلى" start={range.from} end={range.to} min="past" id="fc-range" onChange={(a, b) => a && b && setRange({ from: a, to: b })} /></div>
+        <button type="button" className="btn btn-ghost" onClick={exportXlsx} disabled={!Object.keys(data).length} data-action="forecast-xlsx"><Icon name="download" size={18} /> Excel</button>
+        <button type="button" className="btn btn-ghost" onClick={() => onPrint(`${rangeText} · من حجوزات الموقع والمساعد واللوحة فقط — لا تشمل حجوزات نزيل.`)} data-action="forecast-print"><Icon name="print" size={18} /> طباعة</button>
+      </div>
+      <p className="text-xs text-ink-muted">الحجوزات المؤكدة فقط، بلا حجوزات التجربة. يوم كل وجبة من «يُقدَّم في» في «الوجبات والخطط»، والأطفال حسب فئات «أسعار الأطفال». أعداد فقط بلا مبالغ.</p>
+      <ErrorBox error={err} />
+      {list.filter((b) => data[b]).map((b) => {
+        const t = forecastTable(data[b]);
+        return (
+          <section key={b} className="card p-4 forecast-branch" aria-labelledby={`fc-${b}-h`} data-forecast-branch={b}>
+            <h3 id={`fc-${b}-h`} className="font-bold mb-3">{bname(b)}</h3>
+            <DataTable caption={`الوجبات المتوقعة — ${bname(b)}`} data={{ head: t.head, rows: t.rows }} />
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+/** one row per serving day: for each meal its adults and its children per band; then each event's people */
+function forecastTable(f: m.MealsForecast): { head: string[]; rows: (string | number)[][] } {
+  const keys = [...f.bands.map((b) => String(b.key))];
+  const hasUnknown = f.days.some((d) => [...Object.values(d.meals), ...Object.values(d.events)].some((c) => (c.children?.['-1'] ?? 0) > 0));
+  if (hasUnknown) keys.push('-1');
+  const meals = f.meals.filter((ml) => f.days.some((d) => d.meals[ml.code]) || ['breakfast', 'lunch', 'dinner'].includes(ml.code));
+  const head = ['اليوم'];
+  for (const ml of meals) {
+    head.push(`${ml.name_ar} · بالغون`);
+    for (const k of keys) head.push(`${ml.name_ar} · أطفال ${bandText(f.bands.find((b) => String(b.key) === k), k)}`);
+  }
+  for (const ev of f.events) head.push(`${ev.name_ar} · أشخاص`);
+  const rows = f.days.map((d) => {
+    const r: (string | number)[] = [longDate(d.day)];
+    for (const ml of meals) {
+      const c = d.meals[ml.code];
+      r.push(c?.adults ?? 0);
+      for (const k of keys) r.push(c?.children?.[k] ?? 0);
+    }
+    for (const ev of f.events) {
+      const c = d.events[ev.id];
+      r.push(c ? c.adults + Object.values(c.children ?? {}).reduce((a, n) => a + Number(n), 0) : 0);
+    }
+    return r;
+  });
+  return { head, rows };
 }
 
 // ───────────────────────── سلوك الحجز ─────────────────────────

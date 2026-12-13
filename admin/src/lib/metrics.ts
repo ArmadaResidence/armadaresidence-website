@@ -64,7 +64,20 @@ export interface MealsRevenue {
   by_plan: { plan: string; name_ar: string | null; name_en: string | null; bookings: number; revenue?: number }[];
   /** 13 Dec 2026: the same revenue per meal — every meal of «الوجبات والخطط», the new ones included (read from the snapshot) */
   by_meal?: { meal: string; name_ar: string | null; name_en: string | null; bookings: number; revenue?: number }[];
+  /** 13 Dec 2026: per event night in the period — bookings, people (counts) and revenue («الأرقام المالية» only) */
+  events?: { id: string; name_ar: string; name_en: string; date: string; bookings: number; people: number; revenue?: number }[];
 }
+/** «الوجبات المتوقعة» (13 Dec 2026 — public.report_meals_forecast): per serving day, the adults and the children by the
+ *  Settings bands for every meal, and the people of each event. Confirmed bookings only, no money. */
+export interface ForecastCell { adults: number; children: Record<string, number> }
+export interface MealsForecast {
+  ok: boolean; branch: string; from: string; to: string;
+  bands: { key: number; from: number; to: number | null }[];
+  meals: { code: string; name_ar: string; name_en: string; serve_day: 'next_morning' | 'same_day' }[];
+  events: { id: string; name_ar: string; name_en: string; date: string }[];
+  days: { day: string; meals: Record<string, ForecastCell>; events: Record<string, ForecastCell> }[];
+}
+export const reportMealsForecast = (branch: string, from: string, to: string) => rpc<MealsForecast>('report_meals_forecast', { p_branch: branch, p_from: from, p_to: to });
 export interface Behaviour {
   bookings: number; avg_los: number | null; avg_lead: number | null; same_day_share: number | null;
   weekdays: { dow: number; pct: number | null; sold: number; left: number }[];

@@ -18,3 +18,7 @@ await import('../admin/tests/cancel-control-check.mjs');
 // with «+ فترة» / «+ خطة» / «+ وجبة», «تراجع» through revert_batch, reception read only (admin/tests/meal-plans-ui-check.mjs).
 // Offline as well.
 await import('../admin/tests/meal-plans-ui-check.mjs');
+// 13 Dec 2026 (seasonal meals, session 2): the event meals and «يُقدَّم في» are inside meal-plans-ui-check; «التقارير» →
+// «الوجبات المتوقعة» (admin/tests/meals-forecast-ui-check.mjs — counts per serving day and age band, the events' people, no
+// amount, Excel, the print mark). Offline as well.
+await import('../admin/tests/meals-forecast-ui-check.mjs');

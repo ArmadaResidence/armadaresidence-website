@@ -94,6 +94,13 @@ const clientData = {
     bandAdult: f.band_adult,
     planAddon: f.plan_addon,
     planAddonAdults: f.plan_addon_adults,
+    eventNight: f.meal_event_night,
+    months: t.datepicker.months,
+    weekdays: t.datepicker.weekdays,
+    eventAdd: f.meal_event_add,
+    eventAdults: f.meal_event_adults,
+    eventLabel: f.meal_event_label,
+    eventCredit: t.quote.event_dinner_credit,
     planLoading: f.plan_loading,
     planPickDates: f.plan_pick_dates,
     planUnavailable: f.plan_unavailable,
@@ -312,6 +319,26 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
               <span class="block text-sm font-semibold text-bronze-text" data-plan-price></span>
               <span class="hidden block text-xs font-normal text-ink-muted" data-plan-per>{f.plan_all_guests}</span>
             </span>
+          </span>
+        </label>
+      </template>
+    </fieldset>
+
+    {/* 7b. Event meals («وجبات المناسبات», 13 Dec 2026 — session 2): an optional add-on for the whole party, shown only when
+        meal_events_quote offers one for this branch, these dates and this party (the switch, the night, the cut-off, the
+        seats); with «بدون وجبات» too. One at a time; choosing it with children asks each child's band. Cards written by the
+        script from the template. */}
+    <fieldset id={id('events-step')} class="sm:col-span-2 hidden step-reveal" data-events>
+      <legend class="text-sm font-semibold text-midnight mb-2">{f.meal_event_heading}</legend>
+      <div class="grid gap-3" data-event-list></div>
+      <template data-event-template>
+        <label class="choice plan-card" data-event="">
+          <input type="checkbox" name="meal_event" value="" class="sr-only peer" />
+          <span class="choice-box plan-box">
+            <span class="block font-semibold text-midnight" data-event-name></span>
+            <span class="block text-xs font-normal text-ink-muted" data-event-night></span>
+            <span class="hidden block text-xs font-normal text-ink-muted" data-event-desc></span>
+            <span class="block mt-1 text-sm font-semibold text-bronze-text" aria-live="polite" data-event-price></span>
           </span>
         </label>
       </template>

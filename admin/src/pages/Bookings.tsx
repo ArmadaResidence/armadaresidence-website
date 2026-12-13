@@ -17,7 +17,7 @@ import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import type { Reservation, RoomType, StatusHistory, CalendarCell, WhatsAppMessage } from '../lib/api';
 import { useSession } from '../lib/session';
-import { childrenAgesNote, childrenText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
+import { childrenAgesNote, childrenText, eventLines, eventText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
 import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
@@ -155,7 +155,7 @@ export default function Bookings() {
     const cols = [
       { key: 'ref', label: 'رقم الحجز' }, { key: 'status_ar', label: 'الحالة' }, { key: 'branch_ar', label: 'الفرع' }, { key: 'room', label: 'نوع الغرفة' },
       { key: 'check_in', label: 'الوصول' }, { key: 'check_out', label: 'المغادرة' }, { key: 'nights', label: 'الليالي' }, { key: 'adults', label: 'البالغون' },
-      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'guest_name', label: 'الاسم' },
+      { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'event_ar', label: 'وجبة المناسبة' }, { key: 'meal_event_total', label: 'إجمالي المناسبة' }, { key: 'guest_name', label: 'الاسم' },
       { key: 'phone', label: 'الجوال' }, { key: 'email', label: 'البريد' }, { key: 'total', label: 'الإجمالي' }, { key: 'needs_coordination', label: 'يحتاج تنسيق' },
       { key: 'fallback_ar', label: 'سبب الطلب' }, { key: 'booking_source_ar', label: 'مصدر الحجز' }, { key: 'created', label: 'وقت الطلب' }, { key: 'notes', label: 'ملاحظات الضيف' }, { key: 'internal_notes', label: 'ملاحظات داخلية' },
     ];
@@ -167,6 +167,8 @@ export default function Bookings() {
       breakfast_ar: mealPlanName(r),
       children: childrenText(r.children),
       meals_total: r.meals_total ?? '',
+      event_ar: eventText(r),
+      meal_event_total: r.meal_event_total ?? '',
       needs_coordination: r.needs_coordination ? 'نعم' : '',
       fallback_ar: r.fallback_reason ? REASON_LABELS[r.fallback_reason] ?? r.fallback_reason : '',
       booking_source_ar: bookingSourceLabel(r.booking_source),
@@ -356,6 +358,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
       const out = await api.confirmReservation(r!.id, pickRt || null);
       if (!out.ok) {
         if (out.reason === 'needs_ages') setError('أعمار الأطفال ناقصة. سجّلها من «تسجيل أعمار الأطفال» ثم أكّد الحجز.');
+        else if (out.reason === 'meal_event_seats') setError(`لا تكفي المقاعد المتبقية في «${out.event ?? 'المناسبة'}» لضيوف هذا الحجز. زِد عدد المقاعد من «الوجبات والخطط» أو تواصل مع الضيف.`);
         else setNightIssues({ reason: out.reason ?? '', nights: out.nights ?? [] });
         return;
       }
@@ -508,6 +511,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
         <dt className="text-ink-muted">أسرّة إضافية</dt><dd className="font-semibold">{r.extra_beds}{r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}</dd>
         <dt className="text-ink-muted">خطة الوجبات</dt><dd className="font-semibold" data-meal-plan>{mealPlanName(r)}</dd>
+        {r.meal_event && (<><dt className="text-ink-muted">وجبة المناسبة</dt><dd className="font-semibold" data-meal-event>{eventText(r)}</dd></>)}
         {r.offer && (<><dt className="text-ink-muted">العرض</dt><dd className="font-semibold" data-offer>{r.offer.title_ar}{r.discount_total ? ` · خصم ${sar(r.discount_total)}` : ''}</dd></>)}
         {r.promo_code && (<><dt className="text-ink-muted">كود العرض</dt><dd className="font-semibold latin" dir="ltr">{r.promo_code}</dd></>)}
         <dt className="text-ink-muted">الجوال</dt><dd className="font-semibold num"><a className="underline" href={`tel:${r.phone}`}>{r.phone}</a></dd>
@@ -578,6 +582,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
                 <tr key={n.night} className="text-ink-muted"><td className="ps-3">{longDate(n.night)}{n.label ? ` — ${n.label}` : ''}</td><td className="text-end">{sar(n.price)}</td></tr>
               ))}
               {mealLines(r).map((m) => <tr key={m.label} data-meal-line><td>{m.label}</td><td className="text-end font-semibold">{sar(m.total)}</td></tr>)}
+              {eventLines(r).map((m) => <tr key={`ev-${m.label}`} data-event-line><td>{m.label}</td><td className="text-end font-semibold">{m.total !== null && m.total < 0 ? `− ${sar(-m.total)}` : sar(m.total)}</td></tr>)}
               {r.extra_beds > 0 && <tr><td>الأسرّة الإضافية · {r.extra_beds}</td><td className="text-end font-semibold">{sar(r.extra_beds_total)}</td></tr>}
               {r.offer && Number(r.discount_total) > 0 && (
                 <>
@@ -959,6 +964,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
         {row('الضيوف', `${adultsWord(r.adults)}${r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}`)}
         {row('أسرّة إضافية', `${r.extra_beds}${r.extra_beds && r.extra_bed_fee_per_night ? ` (${sar(r.extra_bed_fee_per_night)} لليلة)` : ''}`)}
         {row('خطة الوجبات', mealPlanName(r))}
+        {r.meal_event && row('وجبة المناسبة', eventText(r))}
         {r.offer && row('العرض', r.offer.title_ar)}
         {r.promo_code && row('كود العرض', <span dir="ltr">{r.promo_code}</span>)}
         {row('يحتاج تنسيق', r.needs_coordination ? 'نعم — عدد الضيوف أكبر من سعة الغرفة والأسرّة الإضافية' : 'لا')}
@@ -982,6 +988,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
                   </tr>
                 )}
                 {mealLines(r).map((m) => <tr key={m.label}><td>{m.label}</td><td>{sar(m.total)}</td></tr>)}
+                {eventLines(r).map((m) => <tr key={`ev-${m.label}`}><td>{m.label}</td><td>{m.total !== null && m.total < 0 ? `− ${sar(-m.total)}` : sar(m.total)}</td></tr>)}
                 {r.extra_beds > 0 && <tr><td>الأسرّة الإضافية · {r.extra_beds}</td><td>{sar(r.extra_beds_total)}</td></tr>}
                 {r.offer && Number(r.discount_total) > 0 && (
                   <>

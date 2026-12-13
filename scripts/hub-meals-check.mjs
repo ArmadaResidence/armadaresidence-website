@@ -18,7 +18,9 @@
 //      confirmation's {{6}} reads «room — plan» (the existing variable);
 //   K. a lunch or dinner price asked outside a stay → reception (meal_price), never a price; breakfast keeps its fact;
 //   L. the pure helpers: matchPlan, planChoices, plansFromQuote, the form's arguments = the assistant's;
-//   N. seasonal meals (13 Dec 2026): a plan added in the dashboard offered and matched by its own names; a closed plan never.
+//   N. seasonal meals (13 Dec 2026): a plan added in the dashboard offered and matched by its own names; a closed plan never;
+//   O. event meals (13 Dec 2026, session 2): offered once after the meal choice only while the switch is on, added / declined
+//      by id or typed, priced into the total and named in the summary, the ages asked with children; never to a visitor.
 //   node scripts/hub-meals-check.mjs
 import { readFileSync } from 'node:fs';
 import { runItem } from '../supabase/functions/_shared/hub/eval.ts';
@@ -97,7 +99,10 @@ function quoteStay(s, opts) {
   const code = s.breakfast === 'with' ? 'bed_and_breakfast' : s.breakfast === 'without' || !s.breakfast ? 'room_only' : s.breakfast;
   const m = priceMeals(code, s.check_in, s.check_out, s.adults, s.children, s.child_ages, opts);
   if (!m.ok || m.meals_total === null) return { kind: 'not_bookable', reason: 'no_rate' };
-  return { kind: 'quote', total: r2(room + m.meals_total), base_total: null, instant: true, reason: null, nights: [], offer: null, promo: null, meal_plan: code };
+  // 13 Dec 2026: the event meal the guest added, priced into the total (quote_stay p_meal_event → internal.price_stay_event)
+  const e = s.meal_event ? (opts.events ?? []).find((x) => x.id === s.meal_event) : null;
+  const ev = e ? eventPrice(e, { ...s, plan: code }) : null;
+  return { kind: 'quote', total: r2(room + m.meals_total + (ev?.total ?? 0)), base_total: null, instant: true, reason: null, nights: [], offer: null, promo: null, meal_plan: code };
 }
 function adapter(opts = {}) {
   const calls = [];
@@ -118,7 +123,20 @@ function adapter(opts = {}) {
       return plansFromQuote(mealPlansQuote(args, opts), nightsOf(s.check_in, s.check_out).length);
     },
     book: async () => ({ kind: 'not_bookable', reason: 'test' }),
+    // 13 Dec 2026 (seasonal meals, session 2): meal_events_quote — the events whose night is in the stay, priced for the party
+    mealEvents: async (s) => (opts.events ?? []).filter((e) => s.check_in <= e.date && e.date < s.check_out).map((e) => eventPrice(e, s)),
   };
+}
+/** internal.price_event as the SQL does it: the adults, the children by the tiers (their ages known), less the plan's dinner of
+ *  that night when the event replaces it */
+function eventPrice(e, s) {
+  const agesKnown = s.children <= 0 || (Array.isArray(s.child_ages) && s.child_ages.length === s.children);
+  const adults = r2(e.price * s.adults);
+  const kids = agesKnown ? r2((s.child_ages ?? []).reduce((x, age) => x + childPrice(e.price, age), 0)) : null;
+  const plan = rowsOf({}).find((x) => x[0] === s.plan);
+  const credit = e.replaces && plan?.[3].includes('dinner') ? r2((mealPrice('dinner', e.date, {}) ?? 0) * s.adults) : 0;
+  return { id: e.id, name_ar: e.ar, name_en: e.en, description_ar: e.dar ?? null, description_en: null, date: e.date, adults_total: adults, children: s.children,
+    needs_ages: !agesKnown, total: kids === null ? null : r2(adults + kids - credit), credit };
 }
 const FEES = { breakfast: { adult: 20, child_tiers: [{ price: 0, max_age: 6 }, { price: 10, max_age: 12 }] }, extra_bed_per_night: 50 };
 const U = (o = {}) => ({ kind: 'booking', sensitive: null, ack_only: false, intents: ['stay_booking'], topics: ['booking_new'], new_topic_hint: null, branch: null, check_in: null, check_out: null,
@@ -409,6 +427,84 @@ const formArgs = (st, plan, ages) => {
   check(offered(plansFromQuote({ ok: true, prices: true, plans: [{ plan: 'half_board', name_ar: 'نصف إقامة', name_en: 'Half board', meals: ['breakfast', 'dinner'], ok: false, reason: 'closed', per_night: null, meals_total: null }] }, 2)).length === 0, 'N offered() drops reason closed');
   check(matchPlan('باقة رمضان', ['bed_and_breakfast'], [{ c: 'bed_and_breakfast', ar: 'شامل الإفطار', en: 'Breakfast included' }]) === null, 'N the new plan not shown → no meal choice read, never guessed');
   check(namedPlan('باقة رمضانية', [{ c: 'ramadan_package_2', ar: 'باقة رمضان', en: 'Ramadan package' }]) === null, 'N a name only as whole words');
+}
+
+// ── O. event meals (seasonal meals, session 2 — 13 Dec 2026): offered once after the meal choice, only while the switch is on;
+//    «أضف المناسبة» → priced into the total and named in the summary; «لا، شكرًا» → nothing; with children the ages asked;
+//    never when the event night is outside the stay; never to a visitor (no stay) ──
+{
+  const EV = { id: '11111111-2222-4333-8444-555555555555', ar: 'عشاء ليلة رأس السنة', en: 'New Year gala dinner', dar: 'بوفيه مفتوح', date: '2027-01-11', price: 150, replaces: true };
+  const ON = { ...CTX, settings: { ...CTX.settings, meal_events_offer: true } };
+  const evMsg = (f) => msgs(f).find((m) => (m.payload?.buttons ?? []).some((b) => String(b.id).startsWith('hube:')));
+  const named = 'أبغى غرفة بسرير كينج من 10/01/2027 إلى 12/01/2027 شخصين باسم سالم أحمد';
+  const U1 = U({ ...D27, adults: 2, children: 0, room_type: 'king-room', guest_name: 'سالم أحمد' });
+  // O1 the switch off: never offered, the summary at once
+  {
+    const a = adapter({ events: [EV] });
+    const run = await runItem(CTX, item([named, '[button:hubm:half_board]']), deps(a, model([U1])));
+    check(!run.finishes.some((f) => evMsg(f)), 'O1 the switch off → no event offered');
+    check(!!msgs(run.finishes.at(-1)).find((x) => x.payload?.summary), 'O1 … the summary as before');
+  }
+  // O2 the switch on: the offer after the plan, its name, night, description, the price for the party, two buttons
+  {
+    const a = adapter({ events: [EV] });
+    const run = await runItem(ON, item([named, '[button:hubm:half_board]']), deps(a, model([U1])));
+    const m = evMsg(run.finishes.at(-1));
+    check(!!m, `O2 the switch on → the event offered after the plan (${bodies(run.finishes.at(-1))})`);
+    check(JSON.stringify(ids(m)) === `["hube:add:${EV.id}","hube:no"]`, `O2 … «أضف المناسبة» / «لا، شكرًا» by id (${JSON.stringify(ids(m))})`);
+    // 2 × 150 = 300, less the half board's dinner of that night (2 × 60) = 180
+    check(!!m && m.body.includes('عشاء ليلة رأس السنة') && m.body.includes('بوفيه مفتوح') && m.body.includes('180 ريالًا') && m.body.includes('لكل الضيوف'), `O2 … its name, description and price for the party (${m?.body})`);
+    check(!msgs(run.finishes.at(-1)).find((x) => x.payload?.summary), 'O2 … the summary waits for the answer');
+  }
+  // O3 «أضف المناسبة» → the total with it, the summary's event line; quote_stay asked with p_meal_event
+  {
+    const a = adapter({ events: [EV] });
+    const run = await runItem(ON, item([named, '[button:hubm:half_board]', `[button:hube:add:${EV.id}]`]), deps(a, model([U1])));
+    const f = run.finishes.at(-1);
+    check(run.finishes.some((x) => x?.decision?.transitions?.includes('T58')), `O3 the event's button is routed by id (T58) (${run.finishes.map((x) => x?.decision?.transitions).join(' | ')})`);
+    check(a.calls.some((x) => x.meal_event === EV.id), 'O3 quote_stay asked with the event');
+    const sum = msgs(f).find((x) => x.payload?.summary);
+    check(!!sum && /الإجمالي: 1,?120/.test(sum.body) && sum.body.includes('المناسبة: عشاء ليلة رأس السنة'), `O3 the summary: 940 + 180 = 1120 and the event line (${sum?.body ?? bodies(f)})`);
+    const fl = [...run.finishes].reverse().find((x) => x?.draft?.fields)?.draft?.fields ?? {};
+    check(fl.meal_event === EV.id, `O3 the draft keeps the event (hub_book_draft passes it as meal_event) (${fl.meal_event})`);
+  }
+  // O4 «لا، شكرًا» → nothing added; not offered again
+  {
+    const a = adapter({ events: [EV] });
+    const run = await runItem(ON, item([named, '[button:hubm:half_board]', '[button:hube:no]']), deps(a, model([U1])));
+    const f = run.finishes.at(-1);
+    const sum = msgs(f).find((x) => x.payload?.summary);
+    check(!!sum && /الإجمالي: 940/.test(sum.body) && !sum.body.includes('المناسبة:'), `O4 «لا، شكرًا» → the summary without the event (${sum?.body ?? bodies(f)})`);
+    check(!a.calls.some((x) => x.meal_event) && !evMsg(f), 'O4 … never quoted with it, not offered again');
+  }
+  // O5 «بدون وجبات» with children: the event offered with the adults' amount, added → the ages asked, then the total
+  {
+    const a = adapter({ events: [{ ...EV, replaces: false }] });
+    const m = model([U({ ...D27, adults: 2, children: 1, room_type: 'king-room', guest_name: 'سالم أحمد' }), U({ child_ages: [9] })]);
+    const run = await runItem(ON, item(['أبغى غرفة بسرير كينج من 10/01/2027 إلى 12/01/2027 شخصين وطفل باسم سالم أحمد', '[button:hubm:none]', `[button:hube:add:${EV.id}]`, 'عمره 9']), deps(a, m));
+    const f = run.finishes;
+    const om = evMsg(f[1]);
+    check(!!om && om.body.includes('300 ريال') && om.body.includes('للبالغين') && om.body.includes('حسب العمر'), `O5 the adults' amount while the child's age is missing (${om?.body})`);
+    check(/عمر/.test(bodies(f[2])), `O5 added with a child → the age asked (${bodies(f[2])})`);
+    const sum = msgs(f.at(-1)).find((x) => x.payload?.summary);
+    // 600 + 2 × 150 + the child of 9 at 50 % = 75 → 975
+    check(!!sum && /الإجمالي: 975/.test(sum.body), `O5 the total with the event for 2 adults and a child of 9: 600 + 300 + 75 = 975 (${sum?.body ?? bodies(f.at(-1))})`);
+  }
+  // O6 the event's night outside the stay → never offered; O7 «نعم» typed while offered → added
+  {
+    const a = adapter({ events: [{ ...EV, date: '2027-01-20' }] });
+    const run = await runItem(ON, item([named, '[button:hubm:half_board]']), deps(a, model([U1])));
+    check(!run.finishes.some((f) => evMsg(f)), 'O6 the event night outside the stay → not offered');
+    const a2 = adapter({ events: [EV] });
+    const run2 = await runItem(ON, item([named, '[button:hubm:half_board]', 'نعم']), deps(a2, model([U1, U({ intents: ['other'] })])));
+    check(a2.calls.some((x) => x.meal_event === EV.id), `O7 «نعم» typed while the event waits → added (${a2.calls.map((x) => x.meal_event ?? '-').join(',')})`);
+  }
+  // O8 a visitor (no stay) asking about the gala dinner → never quoted or offered (reception, as for lunch / dinner)
+  {
+    const a = adapter({ events: [EV] });
+    const run = await runItem(ON, item(['كم سعر عشاء ليلة رأس السنة؟']), deps(a, model([Q()])));
+    check(!run.finishes.some((f) => evMsg(f)) && !/150|180|300/.test(bodies(run.finishes.at(-1))), `O8 a visitor → no event offered or priced (${bodies(run.finishes.at(-1))})`);
+  }
 }
 
 if (fails.length) {

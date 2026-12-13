@@ -41,6 +41,33 @@ export interface Quote {
   base_total?: number | null;
   discount?: number;
   offer?: QuoteOffer | null;
+  /** the event meal the guest picked (13 Dec 2026, «وجبات المناسبات») and its total — inside total; ok false = not offered */
+  event?: EventPrice | null;
+  event_total?: number | null;
+}
+/** An event meal priced for the whole party (internal.price_event): once, after any offer. */
+export interface EventPrice {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  /** the night it belongs to (ISO) */
+  date: string;
+  ok: boolean;
+  reason?: string | null;
+  people: number;
+  adults: number;
+  children: number;
+  adult_price: number;
+  adults_total: number;
+  children_total: number | null;
+  /** before the plan-dinner credit; the credit (the plan's dinner of that night, when the event replaces it) */
+  gross: number | null;
+  dinner_credit?: { night: string; adult_price: number; total: number } | null;
+  replaces_dinner?: boolean;
+  needs_ages?: boolean;
+  total: number | null;
 }
 export interface QuoteOffer {
   id: string;
@@ -79,6 +106,8 @@ export interface QuoteParams {
   breakfast: string;
   /** upper case, '' = none */
   promo_code?: string;
+  /** the event meal's id (13 Dec 2026) — sent only when one is picked, so the form works before the database has it */
+  meal_event?: string;
 }
 export interface Supa {
   url: string;
@@ -131,6 +160,7 @@ export async function quoteStay(s: Supa, p: QuoteParams, signal?: AbortSignal): 
         p_extra_beds: p.extra_beds,
         p_breakfast: p.breakfast || 'without',
         ...(p.promo_code ? { p_promo_code: p.promo_code } : {}),
+        ...(p.meal_event ? { p_meal_event: p.meal_event } : {}),
       },
       p.children_bands,
       p.children_ages,
@@ -195,6 +225,29 @@ export async function mealPlansQuote(
       s,
       signal,
     );
+  } catch {
+    return null;
+  }
+}
+
+/** The event meals offered for a stay and a party (public.meal_events_quote, 13 Dec 2026): only those offered — the branch
+ *  switch on, the night inside the stay, before the cut-off, seats for the party — each priced for the whole party once
+ *  (the plan prices its dinner credit). [] when none; null when the service (or the function) cannot be reached. */
+export async function mealEventsQuote(
+  s: Supa,
+  p: { branch: string; check_in: string; check_out: string; adults: number; children: number; children_ages: number[] | null; children_bands?: number[] | null; plan: string },
+  signal?: AbortSignal,
+): Promise<EventPrice[] | null> {
+  if (!s.url || !s.key) return null;
+  try {
+    const r = await rpc<{ ok: boolean; events?: EventPrice[] }>(
+      s,
+      'meal_events_quote',
+      { p_branch: p.branch, p_check_in: p.check_in, p_check_out: p.check_out, p_adults: p.adults, p_children: p.children,
+        p_children_ages: p.children_bands ? null : p.children_ages, p_children_bands: p.children_bands ?? null, p_plan: p.plan || 'room_only' },
+      signal,
+    );
+    return r && r.ok && Array.isArray(r.events) ? r.events.filter((e) => e && e.ok) : [];
   } catch {
     return null;
   }

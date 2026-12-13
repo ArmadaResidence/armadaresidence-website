@@ -112,6 +112,11 @@ export interface Reservation {
   /** the meal plan (6 Dec 2026) and its meals total; the per-night meal prices and child tiers are in pricing → meals */
   meal_plan: string | null;
   meals_total: number | null;
+  /** the event meal (13 Dec 2026, «وجبات المناسبات»): its id, the people it seats, its total and its price snapshot */
+  meal_event_id?: string | null;
+  meal_event_people?: number | null;
+  meal_event_total?: number | null;
+  meal_event?: EventSnapshot | null;
   needs_coordination: boolean;
   capacity_at_request: number | null;
   guest_name: string;
@@ -293,7 +298,15 @@ export async function overrides(branch: string): Promise<RateOverride[]> {
 
 /* «الوجبات والخطط» (6 Dec 2026; meals, new plans and the periods 13 Dec 2026): meal prices per branch with «يسري من», the
  *  children's tiers (a setting), the meals, the plans with each branch's state today, the periods */
-export interface MealRowApi { code: string; name_ar: string; name_en: string; sort: number; active: boolean; builtin: boolean; booked: boolean; in_plans: number }
+export interface MealRowApi { code: string; name_ar: string; name_en: string; sort: number; active: boolean; builtin: boolean; booked: boolean; in_plans: number; serve_day?: 'next_morning' | 'same_day' }
+/** «وجبات المناسبات» (13 Dec 2026): an event and its branch rows (those the user may see), the seats taken (confirmed
+ *  people) and whether a booking holds it */
+export interface MealEventBranchApi { id: string; branch: string; enabled: boolean; price_adult: number; seats: number; cutoff_at: string; replaces_dinner: boolean; taken: number; held: boolean }
+export interface MealEventApi {
+  id: string; name_ar: string; name_en: string; description_ar: string | null; description_en: string | null; event_date: string;
+  child_tiers: { max_age: number; pct: number }[] | null; created_at: string; phase: 'upcoming' | 'ended'; held: boolean; booked: boolean;
+  branches: MealEventBranchApi[];
+}
 export interface MealPlanStatus { open: boolean; next_change: string | null; until: string | null; from: string | null; reopens: boolean }
 export interface MealPlanApi {
   code: string; name_ar: string; name_en: string; meals: string[]; discount_pct: number | null; sort: number; branches: Record<string, boolean>;
@@ -305,7 +318,16 @@ export interface MealPeriodApi {
 }
 export const mealSettings = () =>
   rpc<{ today: string; prices: { id: string; branch: string; meal: string; effective_from: string; price: number; created_at: string; created_by: string | null; past: boolean }[];
-    meals: MealRowApi[]; plans: MealPlanApi[]; periods: MealPeriodApi[]; child_tiers: { max_age: number; pct: number }[] }>('meal_settings');
+    meals: MealRowApi[]; plans: MealPlanApi[]; periods: MealPeriodApi[]; child_tiers: { max_age: number; pct: number }[]; events?: MealEventApi[] }>('meal_settings');
+export const mealEventSave = (p: { id: string | null; name_ar: string; name_en: string; description_ar: string; description_en: string; date: string;
+  child_tiers: { max_age: number; pct: number }[] | null; branches: { branch: string; enabled: boolean; price_adult: number; seats: number; cutoff_at: string; replaces_dinner: boolean }[] }) =>
+  rpc<Saved & { id: string; created: boolean }>('meal_event_save', {
+    p_id: p.id, p_name_ar: p.name_ar, p_name_en: p.name_en, p_description_ar: p.description_ar, p_description_en: p.description_en,
+    p_event_date: p.date, p_child_tiers: p.child_tiers, p_branches: p.branches,
+  });
+export const mealEventSwitch = (event: string, branch: string, enabled: boolean) => rpc<Saved>('meal_event_switch', { p_event: event, p_branch: branch, p_enabled: enabled });
+export const mealEventDelete = (id: string) => rpc<Saved>('meal_event_delete', { p_id: id });
+export const mealServeDaySet = (code: string, value: 'next_morning' | 'same_day') => rpc<Saved>('meal_serve_day_set', { p_code: code, p_serve_day: value });
 export const mealPriceSet = (branch: string, meal: string, from: string, price: number) =>
   rpc<Saved & { id: string; previous: number | null }>('meal_price_set', { p_branch: branch, p_meal: meal, p_from: from, p_price: price });
 export const mealPriceDelete = (id: string) => rpc<Saved>('meal_price_delete', { p_id: id });
@@ -525,12 +547,26 @@ export async function edge<T>(fn: string, body: unknown): Promise<T> {
 export interface ConfirmResult {
   ok: boolean;
   reason?: string;
+  /** reason meal_event_seats (13 Dec 2026): the event's name */
+  event?: string;
   nights?: CalendarCell[];
   ref?: string;
   low?: { night: string; left: number }[];
   emails?: Record<string, string | null> | null;
   /** the status changed but a notification did not go out (the function logged the ref) */
   notify_failed?: boolean;
+}
+/** an event meal on a booking: the snapshot submit_booking stored (internal.price_event) */
+export interface EventSnapshot {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  date: string;
+  ok?: boolean;
+  people: number;
+  gross: number | null;
+  dinner_credit?: { night: string; total: number } | null;
+  total: number | null;
 }
 export const confirmReservation = (id: string, roomTypeId: string | null) => edge<ConfirmResult>('booking-admin', { action: 'confirm', id, room_type_id: roomTypeId });
 export const resendWhatsApp = (id: string, template: string) => edge<{ ok: boolean; reason?: string; whatsapp?: { accepted: boolean; status: string; error_code: string | null } }>('booking-admin', { action: 'whatsapp-resend', id, template });

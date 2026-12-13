@@ -29,7 +29,7 @@ import {
   type ChildTier,
   type FieldError,
 } from '../../supabase/functions/booking-request/rules.ts';
-import { mealPlansQuote, money, quoteStay, ratesUntil, siteRoomTypes, time12, type MealPlanPrice, type Quote, type QuoteResult } from '@lib/prices';
+import { mealEventsQuote, mealPlansQuote, money, quoteStay, ratesUntil, siteRoomTypes, time12, type EventPrice, type MealPlanPrice, type Quote, type QuoteResult } from '@lib/prices';
 import { latinDigits, loadPhoneLib, phoneToE164 } from '@lib/phone';
 import { initCountrySelect } from '@lib/country-select';
 
@@ -51,6 +51,7 @@ type QuoteStrings = {
   pick_room: string;
   unavailable: string;
   price_changed: string;
+  event_dinner_credit: string;
   ages_heading: string;
   ages_hint: string;
   age_label: string;
@@ -113,6 +114,13 @@ type Data = {
     bandAdult: string;
     planAddon: string;
     planAddonAdults: string;
+    eventNight: string;
+    months: string[];
+    weekdays: string[];
+    eventAdd: string;
+    eventAdults: string;
+    eventLabel: string;
+    eventCredit: string;
     planLoading: string;
     planPickDates: string;
     planUnavailable: Record<string, string>;
@@ -168,6 +176,11 @@ function initForm(form: HTMLFormElement) {
   const totalToggle = form.querySelector<HTMLButtonElement>('[data-total-toggle]');
   const submitBar = form.querySelector<HTMLElement>('[data-submit-bar]');
   const planRadios = () => Array.from(form.querySelectorAll<HTMLInputElement>('input[name="meal_plan"]'));
+  // event meals (13 Dec 2026): the cards meal_events_quote offers; one at a time
+  const eventsSet = form.querySelector<HTMLElement>('[data-events]')!;
+  const eventsList = form.querySelector<HTMLElement>('[data-event-list]')!;
+  const eventTpl = form.querySelector<HTMLTemplateElement>('[data-event-template]')!;
+  const eventNow = (): string => (eventsSet.classList.contains('hidden') ? '' : (form.querySelector<HTMLInputElement>('input[name="meal_event"]:checked')?.value ?? ''));
   const mealsNow = () => form.querySelector<HTMLInputElement>('input[name="meals"]:checked')?.value ?? '';
   /** the plan of the form as it stands: room only, a picked plan, or '' (meals not answered / no plan picked yet) */
   const planNow = (): string => {
@@ -402,6 +415,7 @@ function initForm(form: HTMLFormElement) {
       children: v('children') || '0',
       extra_beds: v('extra_beds') || '0',
       meal_plan: planNow(),
+      meal_event: eventNow(),
       children_bands: childBandsNow,
       // the ages the bands stand for — read by the database only until it takes bands (migration 20261207600000)
       children_ages: childBandsNow.every((x) => x !== '') ? childBandsNow.map((x) => String(bandAge(Number(x)))) : [],
@@ -593,7 +607,7 @@ function initForm(form: HTMLFormElement) {
     const kids = Number(childrenIn.value || 0);
     const opened = meals !== lastMeals && meals === 'with';
     // «مع وجبات»: each child's band first (with children), then the plan cards (7 Dec 2026)
-    setStep(bandsWrap, meals === 'with' && kids > 0, opened);
+    setStep(bandsWrap, (meals === 'with' || !!eventNow()) && kids > 0, opened);
     setStep(plansSet, meals === 'with', opened && kids === 0);
     const room = data.rooms.find((r) => r.slug === roomSel.value && r.branch === branchSel.value);
     roomGuests.textContent = room ? S.roomGuests.replace('{n}', String(includedGuests())) : '';
@@ -693,6 +707,7 @@ function initForm(form: HTMLFormElement) {
     syncBands(kids);
     scheduleQuote();
     schedulePlans();
+    scheduleEvents();
   }
 
   // ── the children's age bands (7 Dec 2026): with «مع وجبات» and children > 0, one row per child — «الطفل 1» … — with one
@@ -719,7 +734,8 @@ function initForm(form: HTMLFormElement) {
   }
   let bandsKey = '';
   function syncBands(kids: number) {
-    const show = mealsNow() === 'with' && kids > 0;
+    // with «مع وجبات», or an event meal chosen (13 Dec 2026 — the event prices every child by band, «بدون وجبات» too)
+    const show = (mealsNow() === 'with' || !!eventNow()) && kids > 0;
     if (!show) {
       // no meals or no children: no band asked, no requirement left behind
       showError('children_bands', null);
@@ -761,6 +777,8 @@ function initForm(form: HTMLFormElement) {
           validateField('children_bands');
           scheduleQuote();
           schedulePlans();
+          // an event's price for the party follows the bands (13 Dec 2026)
+          scheduleEvents();
         });
         const box = document.createElement('span');
         box.className = 'choice-box band-box';
@@ -897,11 +915,12 @@ function initForm(form: HTMLFormElement) {
       children: kids,
       // the ages the bands stand for (the oldest age of each — priced as that band): used only while the database does
       // not take bands yet (prices.ts → withBands), and sent with the booking for the same reason
-      children_ages: complete && kids > 0 && mealsNow() === 'with' ? picked.map((b) => bandAge(Number(b))) : null,
-      children_bands: complete && kids > 0 && mealsNow() === 'with' ? picked.map(Number) : null,
+      children_ages: complete && kids > 0 && (mealsNow() === 'with' || !!eventNow()) ? picked.map((b) => bandAge(Number(b))) : null,
+      children_bands: complete && kids > 0 && (mealsNow() === 'with' || !!eventNow()) ? picked.map(Number) : null,
       extra_beds: Number(bedsIn.value || 0),
       breakfast,
       promo_code: promoCode(),
+      meal_event: eventNow() || undefined,
     };
   }
   /** the typed code, upper case ('' = none, or not a well-formed code: the field error says so) */
@@ -1060,6 +1079,29 @@ function initForm(form: HTMLFormElement) {
       b2.textContent = q.meals_total === null || q.meals_total === undefined ? '—' : money(Number(q.meals_total), L);
       tr.append(a, b2);
       row('beds').before(tr);
+    }
+    // the event meal (13 Dec 2026): its name and its price for the whole party; when it replaces the plan's dinner of that
+    // night, that dinner taken off on its own row
+    quoteBox.querySelectorAll('[data-event-row]').forEach((x) => x.remove());
+    const ev = q.event && q.event.ok ? q.event : null;
+    if (ev) {
+      const line = (label: string, amount: string, kind: string) => {
+        const tr = document.createElement('tr');
+        tr.dataset.eventRow = kind;
+        const a = document.createElement('td');
+        a.className = 'py-0.5';
+        a.textContent = label;
+        const b2 = document.createElement('td');
+        b2.className = 'py-0.5 text-end font-semibold';
+        b2.dir = 'auto';
+        b2.textContent = amount;
+        tr.append(a, b2);
+        row('beds').before(tr);
+      };
+      const gross = ev.gross ?? ev.total;
+      line(L === 'en' ? ev.name_en : ev.name_ar, gross === null || gross === undefined ? '—' : money(Number(gross), L), 'event');
+      const credit = Number(ev.dinner_credit?.total ?? 0);
+      if (credit > 0) line(Q.event_dinner_credit, `− ${money(credit, L)}`, 'credit');
     }
     row('beds').classList.toggle('hidden', !(q.extra_beds > 0));
     row('beds').cells[0].textContent = Q.extra_beds_line.replace('{beds}', String(q.extra_beds));
@@ -1232,6 +1274,74 @@ function initForm(form: HTMLFormElement) {
     setMealsOffered(any);
   }
 
+  // ── event meals («وجبات المناسبات», 13 Dec 2026): meal_events_quote for the branch, dates, party and plan — only the
+  // events offered (the branch switch, a night of the stay, before the cut-off, enough seats); nothing shown otherwise.
+  // Shown once the meals question is answered, with «بدون وجبات» too. The price for the whole party, once ─────────
+  let eventsSeq = 0;
+  let eventsTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleEvents() {
+    if (eventsTimer) clearTimeout(eventsTimer);
+    eventsTimer = setTimeout(runEvents, 250);
+  }
+  /** «الخميس 31 ديسمبر» / "Thursday 31 December" — the date picker's own month and weekday names, Western digits */
+  const eventDate = (iso: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const wd = new Date(`${iso}T00:00:00Z`).getUTCDay();
+    return `${S.weekdays[wd]} ${Number(iso.slice(8, 10))} ${S.months[Number(iso.slice(5, 7)) - 1]}`;
+  };
+  function eventPriceText(ev: EventPrice, bandsKnown: boolean): string {
+    if (!bandsKnown && Number(ev.children ?? 0) > 0) return S.eventAdults.replace('{amount}', money(Number(ev.adults_total ?? 0), L));
+    return S.eventAdd.replace('{amount}', money(Number(ev.total ?? 0), L));
+  }
+  async function runEvents() {
+    const seq = ++eventsSeq;
+    const p = quoteParams();
+    const meals = mealsNow();
+    const n = nightsNow();
+    const hide = () => {
+      const had = !!eventNow();
+      eventsList.replaceChildren();
+      setStep(eventsSet, false, false);
+      if (had) refresh();
+    };
+    if (!supa.url || !supa.key || !p.branch || !n || !meals || (meals === 'with' && !planNow())) return hide();
+    const kids = Number(childrenIn.value || 0);
+    const bandsKnown = p.children_bands !== null || kids === 0;
+    const r = await mealEventsQuote(supa, { branch: p.branch, check_in: p.check_in, check_out: p.check_out, adults: Math.max(1, p.adults), children: kids, children_ages: bandsKnown ? p.children_ages : null, children_bands: bandsKnown ? p.children_bands : null, plan: planNow() || 'room_only' });
+    if (seq !== eventsSeq) return;
+    if (!r || !r.length) return hide();
+    const picked = eventNow();
+    const ids = new Set(r.map((x) => x.id));
+    // a card no longer offered goes (its choice with it); the others keep their state
+    eventsList.querySelectorAll<HTMLElement>('[data-event]').forEach((c) => {
+      if (!ids.has(c.dataset.event ?? '')) c.remove();
+    });
+    for (const ev of r) {
+      let card = eventsList.querySelector<HTMLElement>(`[data-event="${ev.id}"]`);
+      if (!card) {
+        card = (eventTpl.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
+        card.dataset.event = ev.id;
+        const input = card.querySelector<HTMLInputElement>('input')!;
+        input.value = ev.id;
+        input.addEventListener('change', () => {
+          // one event at a time
+          if (input.checked) eventsList.querySelectorAll<HTMLInputElement>('input[name="meal_event"]').forEach((x) => x !== input && (x.checked = false));
+          refresh();
+        });
+        eventsList.append(card);
+      }
+      card.querySelector<HTMLElement>('[data-event-name]')!.textContent = L === 'en' ? ev.name_en : ev.name_ar;
+      card.querySelector<HTMLElement>('[data-event-night]')!.textContent = S.eventNight.replace('{date}', eventDate(ev.date));
+      const desc = (L === 'en' ? ev.description_en : ev.description_ar) ?? '';
+      const de = card.querySelector<HTMLElement>('[data-event-desc]')!;
+      de.textContent = desc;
+      de.classList.toggle('hidden', !desc);
+      card.querySelector<HTMLElement>('[data-event-price]')!.textContent = eventPriceText(ev, bandsKnown);
+    }
+    setStep(eventsSet, true);
+    if (picked && !ids.has(picked)) refresh();
+  }
+
   // ── the total on phones (6 Dec 2026): the quote's total in a sticky bar; the button opens the breakdown in the bar ──
   function syncTotalBar() {
     if (!totalBar || !totalValue) return;
@@ -1257,9 +1367,10 @@ function initForm(form: HTMLFormElement) {
     const t = qTable.cloneNode(true) as HTMLElement;
     t.classList.remove('hidden');
     t.removeAttribute('data-quote-table');
-    t.querySelectorAll('[data-quote-row],[data-meal-row]').forEach((x) => {
+    t.querySelectorAll('[data-quote-row],[data-meal-row],[data-event-row]').forEach((x) => {
       x.removeAttribute('data-quote-row');
       x.removeAttribute('data-meal-row');
+      x.removeAttribute('data-event-row');
     });
     totalPanel.replaceChildren(t);
   }
@@ -1409,6 +1520,8 @@ function initForm(form: HTMLFormElement) {
         extra_beds: String(d.extra_beds),
         breakfast: d.breakfast,
         meal_plan: d.meal_plan,
+        // the event meal the guest added (13 Dec 2026): the server prices it again and checks its seats
+        ...(d.meal_event ? { meal_event: d.meal_event } : {}),
         name: d.name,
         phone: d.phone,
         country: p.country,
@@ -1433,7 +1546,7 @@ function initForm(form: HTMLFormElement) {
       const ts = await turnstileToken(form);
       if (ts !== null) (body as Record<string, unknown>).turnstile_token = ts;
       const res = await fetch(data.endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; ref?: string; error?: string; status?: string; reason?: string | null; quote?: Quote | null; whatsapp_sent?: boolean; eyab_invite?: string; fields?: Record<string, string> };
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; ref?: string; error?: string; status?: string; reason?: string | null; quote?: Quote | null; whatsapp_sent?: boolean; eyab_invite?: string; event?: EventPrice | null; fields?: Record<string, string> };
       if (res.status === 422 && json.fields?.promo_code && promoIn) {
         // the code does not apply to this request (the database decided): say why, next to the field
         const why = json.fields.promo_code;
@@ -1467,7 +1580,15 @@ function initForm(form: HTMLFormElement) {
         return;
       }
       if (res.status === 409 && json.status === 'price_changed') {
-        // nothing was stored: show the current price, the guest confirms again
+        // nothing was stored: show the current price, the guest confirms again. An event meal no longer offered (its seats
+        // gone, its cut-off passed — 13 Dec 2026) is taken off the form and its card left out; the price shown is without it
+        if (d.meal_event && json.event && json.event.ok === false) {
+          form.querySelectorAll<HTMLInputElement>('input[name="meal_event"]').forEach((x) => (x.checked = false));
+          eventsList.querySelector(`[data-event="${d.meal_event}"]`)?.remove();
+          if (!eventsList.children.length) setStep(eventsSet, false);
+          syncSteps();
+          scheduleEvents();
+        }
         showPriceChanged(json.quote ?? null);
         return;
       }

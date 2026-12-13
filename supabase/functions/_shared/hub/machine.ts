@@ -710,6 +710,15 @@ function decideCore(input: DecideInput): Decision {
         ? { ...base, breakfast: 'without', meal_plan: null, _last_ask: null }
         : { ...base, breakfast: 'with', meal_plan: planTap, _last_ask: null } });
     }
+    // 13 Dec 2026 (seasonal meals, session 2): the event meal's buttons — added (its id) or not; then the stay continues (the
+    // children's ages when the event prices children, the name, the summary)
+    const eventTap = parseEventTap(ev.button_id);
+    if (eventTap && input.draft?.kind === 'stay' && state !== 'booked') {
+      const base = input.draft.fields;
+      const offeredIds = Array.isArray(base._events) ? (base._events as { id?: string }[]).map((x) => x?.id) : [];
+      t.push('T58');
+      return stayIntent(input, state, t, out, null, { fields: { ...base, meal_event: eventTap.add && offeredIds.includes(eventTap.add) ? eventTap.add : null, _last_ask: null } });
+    }
     // H9 fix 3: the dates confirm question (copy.md §2.1) — «نعم» takes the dates shown, «تواريخ أخرى» asks again
     const pend = pendingDates(input.draft);
     if (ev.button_id === 'hubd:yes' && pend) {
@@ -1257,16 +1266,30 @@ export function bookingMissing(f: Record<string, unknown>, unitKind: 'branch' | 
 }
 /** what the summary still needs once a room is picked (6 Dec 2026): the breakfast choice, the children's ages with breakfast,
  *  then the guest's name (and the mobile number on Instagram / Messenger) */
-export function preSummary(f: Record<string, unknown>, ctx: { needs_phone?: boolean }): 'breakfast' | 'child_ages' | 'guest_name' | 'phone' | null {
+export function preSummary(f: Record<string, unknown>, ctx: { needs_phone?: boolean }): 'breakfast' | 'meal_event' | 'child_ages' | 'guest_name' | 'phone' | null {
   // 7 Dec 2026: in the plans flow «مع وجبات» without the plan is not yet a choice (meals.ts mealChosen)
   if (!mealChosen(f)) return 'breakfast';
+  // 13 Dec 2026 (seasonal meals, session 2): an event meal offered for the stay (engine.ts syncEvents — only while
+  // «عرض وجبات المناسبات في المحادثة» is on) is asked once, after the meal choice
+  if (eventPending(f)) return 'meal_event';
   if (agesNeeded(f)) return 'child_ages';
   return contactMissing(f, ctx);
 }
 /** breakfast chosen with children whose ages are not all known */
-export const agesNeeded = (f: Record<string, unknown>): boolean => f.breakfast === 'with' && mealChosen(f) && Number(f.children ?? 0) > 0 && !agesComplete(f);
+export const agesNeeded = (f: Record<string, unknown>): boolean => (f.breakfast === 'with' || eventChosen(f)) && mealChosen(f) && Number(f.children ?? 0) > 0 && !agesComplete(f);
+/** the event meals offered for the stay (the engine's _events) and the guest has not answered yet (meal_event undefined) */
+export const eventPending = (f: Record<string, unknown>): boolean => Array.isArray(f._events) && (f._events as unknown[]).length > 0 && f.meal_event === undefined;
+/** the guest added an event meal (its id) */
+export const eventChosen = (f: Record<string, unknown>): boolean => typeof f.meal_event === 'string' && f.meal_event.length > 0;
+/** «أضف المناسبة» / «لا، شكرًا» (hube:add:<id> / hube:no) */
+export function parseEventTap(id: string | null | undefined): { add: string | null } | null {
+  if (!id) return null;
+  if (id === 'hube:no') return { add: null };
+  const m = /^hube:add:([0-9a-f-]{36})$/.exec(id);
+  return m ? { add: m[1] } : null;
+}
 /** the stay's own details (6 Dec 2026): a question asked again with none of these changed is a repeated question */
-const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'room_type', 'guest_name', 'phone'];
+const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'meal_event', 'room_type', 'guest_name', 'phone'];
 const sameDetails = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
   STAY_DETAIL_KEYS.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 /** the slots one question asks: the branch, the dates and the guests together; then breakfast; then the ages */
@@ -1432,7 +1455,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   if (same && picked) {
     // H11 (882141b2 — the summary three times): the summary already sent and nothing in it changed («تمام», «أبي أتمم
     // الحجز»): one line points to it; no new version, so its buttons still work
-    const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'extra_beds', 'guest_name', 'phone'];
+    const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'meal_event', 'extra_beds', 'guest_name', 'phone'];
     if (state === 'awaiting_confirmation' && SUMMARY_KEYS.every((k) => JSON.stringify(prev[k] ?? null) === JSON.stringify(fields[k] ?? null))) {
       t.push('T11');
       return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: 'summary_pending' }], failed: 'reset' });
@@ -1446,6 +1469,10 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
       return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: ['breakfast'] }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: 'breakfast', _ask_again: null } }, failed: 'reset' });
     }
     if (need === 'child_ages') return askAges([], 'collecting');
+    if (need === 'meal_event') {
+      t.push('T59');
+      return out({ next: 'collecting', actions: [...first, { type: 'ask', slots: ['meal_event'] }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: 'meal_event' } }, failed: 'reset' });
+    }
     if (need) {
       // the room is picked (by name or «احجز»): the full name before the summary (T11b); on Instagram / Messenger then the
       // mobile number (S1, T11c)
@@ -1619,6 +1646,10 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
         return out({ next: 'human', actions: [handoff('ask_repeat', 'handoff', { intent: 'stay_booking', slots: publicSlots(fields), stopped: state })], draft_patch: { kind: 'stay', fields }, reason: 'ask_repeat' });
       }
       return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['child_ages'] }], draft_patch: { kind: 'stay', fields: { ...fields, _ages_asked: true } } });
+    }
+    if (need === 'meal_event') {
+      t.push('T59');
+      return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['meal_event'] }], draft_patch: { kind: 'stay', fields: { ...fields, _last_ask: 'meal_event' } } });
     }
     if (need) {
       t.push(need === 'phone' ? 'T11c' : 'T11b');
