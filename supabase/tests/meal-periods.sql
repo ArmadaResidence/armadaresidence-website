@@ -175,10 +175,10 @@ select pg_temp._as('admin');
 select pg_temp._check('A16 the bookings count follows the weekdays (Saturdays only: the stay''s nights are Sunday and Monday → 0)',
   (public.meal_period_bookings(array['airport-road'], array['full_board'], date '2027-06-01', date '2027-06-30', 64) ->> 'count')::int = 0
   and (public.meal_period_bookings(array['airport-road'], array['full_board'], date '2027-06-01', date '2027-06-30', 127) ->> 'count')::int >= 1);
-select pg_temp._check('A17 meal_plan_states: breakfast at Airport Road closed on 10 Mar by a period, open on 8 Mar by the switch; room only fixed',
-  exists (select 1 from public.meal_plan_states('airport-road', date '2027-03-08', date '2027-03-10') s where s.plan_code = 'bed_and_breakfast' and s.night = date '2027-03-10' and not s.open and s.source = 'period')
-  and exists (select 1 from public.meal_plan_states('airport-road', date '2027-03-08', date '2027-03-10') s where s.plan_code = 'bed_and_breakfast' and s.night = date '2027-03-08' and s.open and s.source = 'switch')
-  and exists (select 1 from public.meal_plan_states('airport-road', date '2027-03-08', date '2027-03-10') s where s.plan_code = 'room_only' and s.open and s.source = 'fixed'));
+select pg_temp._check('A17 meal_plan_states: breakfast at Airport Road closed on 1 Mar by a period (A4 closes all of March), open on 28 Feb by the switch; room only fixed',
+  exists (select 1 from public.meal_plan_states('airport-road', date '2027-02-27', date '2027-03-01') s where s.plan_code = 'bed_and_breakfast' and s.night = date '2027-03-01' and not s.open and s.source = 'period')
+  and exists (select 1 from public.meal_plan_states('airport-road', date '2027-02-27', date '2027-03-01') s where s.plan_code = 'bed_and_breakfast' and s.night = date '2027-02-28' and s.open and s.source = 'switch')
+  and exists (select 1 from public.meal_plan_states('airport-road', date '2027-02-27', date '2027-03-01') s where s.plan_code = 'room_only' and s.open and s.source = 'fixed'));
 -- the status line: a stop-sell from today for 5 nights (switch on) and an opening in 3 days (switch off)
 select pg_temp._save('a18', public.meal_period_save(null, array['shafa-road'], array['half_board'], pg_temp._d(0), pg_temp._d(4), 127, 'closed', null));
 select pg_temp._root();
