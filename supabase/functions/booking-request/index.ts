@@ -41,7 +41,7 @@
 import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.12.10/min';
 import { siteOrigins } from '../_shared/site-cors.ts';
 import content from './content.generated.json' with { type: 'json' };
-import { EMAIL, intIn, ISO_DATE, nightsBetween, riyadhToday, teamTokenOk, validateBooking, validatePartnerContact, type BookingSource, type ValidBooking } from './rules.ts';
+import { EMAIL, intIn, isBuiltinPlan, isMealPlan, ISO_DATE, nightsBetween, riyadhToday, teamTokenOk, validateBooking, validatePartnerContact, type BookingSource, type ValidBooking } from './rules.ts';
 import {
   bookingCancelled,
   bookingConfirmation,
@@ -529,6 +529,21 @@ let liveCache: { at: number; rooms: LiveRoom[] } | null = null;
  *  of the shown branches, bookable or not), cached one minute per instance. The server rules (the type exists and is
  *  bookable, its capacity and extra beds) and the room names in the emails and WhatsApp follow the dashboard, not the
  *  content baked into this function at deploy; null (→ content.rooms) when the read fails. */
+/** A plan added from «الوجبات والخطط» (13 Dec 2026) named from its own row when no quote carries the name (a request
+ *  for «أي غرفة متاحة»); the six built-in plans keep the form's labels. Never throws: no name = the email's fallback. */
+async function planNames(code: string | null): Promise<{ ar: string | null; en: string | null } | null> {
+  const env = serviceEnv();
+  if (!env || !code || isBuiltinPlan(code) || !isMealPlan(code)) return null;
+  try {
+    const res = await fetch(`${env.url}/rest/v1/meal_plans?code=eq.${encodeURIComponent(code)}&select=name_ar,name_en`, { headers: serviceHeaders(env.key) });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as { name_ar: string; name_en: string }[];
+    return rows[0] ? { ar: rows[0].name_ar, en: rows[0].name_en } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function liveRooms(): Promise<LiveRoom[] | null> {
   if (liveCache && Date.now() - liveCache.at < 60_000) return liveCache.rooms;
   const env = serviceEnv();
@@ -952,7 +967,7 @@ Deno.serve(async (req) => {
     notification = partnerNotification(content, pm);
     confirmation = partnerConfirmation(content, pm);
   } else {
-    const bm = { ref, locale: d.locale, branch: d.branch, room: d.room, roomName, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, extraBeds: d.extraBeds, extraBedFee: Number(outcome?.quote?.extra_bed_fee ?? content.extra_bed_fee), needsCoordination: d.needsCoordination, capacity: d.capacity, breakfast: d.breakfast as 'with' | 'without', mealPlan: outcome?.quote?.meal_plan ?? d.mealPlan ?? null, mealPlanName: outcome?.quote ? { ar: outcome.quote.meal_plan_name_ar ?? null, en: outcome.quote.meal_plan_name_en ?? null } : null, name: d.name, phone: d.phone, email: d.email, notes: d.notes, receivedAt, offer: outcome?.quote?.offer ?? null, promoCode: d.promoCode, eyabInvite: invite?.links ?? null };
+    const bm = { ref, locale: d.locale, branch: d.branch, room: d.room, roomName, check_in: d.check_in, check_out: d.check_out, nights: d.nights, adults: d.adults, children: d.children, extraBeds: d.extraBeds, extraBedFee: Number(outcome?.quote?.extra_bed_fee ?? content.extra_bed_fee), needsCoordination: d.needsCoordination, capacity: d.capacity, breakfast: d.breakfast as 'with' | 'without', mealPlan: outcome?.quote?.meal_plan ?? d.mealPlan ?? null, mealPlanName: outcome?.quote ? { ar: outcome.quote.meal_plan_name_ar ?? null, en: outcome.quote.meal_plan_name_en ?? null } : await planNames(outcome?.quote?.meal_plan ?? d.mealPlan ?? null), name: d.name, phone: d.phone, email: d.email, notes: d.notes, receivedAt, offer: outcome?.quote?.offer ?? null, promoCode: d.promoCode, eyabInvite: invite?.links ?? null };
     if (confirmed && outcome?.quote) {
       const cm = { ...bm, quote: outcome.quote, confirmedBy: null };
       notification = confirmedNotification(content, cm);

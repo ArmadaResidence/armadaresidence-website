@@ -85,7 +85,7 @@ export interface Quote {
   meal_plan?: string | null;
   meal_plan_name_ar?: string | null;
   meal_plan_name_en?: string | null;
-  meals?: { lines?: { meal: string; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
+  meals?: { lines?: { meal: string; name_ar?: string | null; name_en?: string | null; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
   meals_total?: number | null;
   extra_beds: number;
   extra_bed_fee: number;
@@ -768,7 +768,7 @@ function priceRows(c: Content, q: Quote, L: Locale, vat = false): [string, strin
   const meals = (q.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
   const extraLines = (meals.length || (q.breakfast === 'with' ? 1 : 0)) + (q.extra_beds > 0 ? 1 : 0);
   const sub = extraLines > 2 || (q.offer && Number(q.discount) > 0 && extraLines > 1) ? 'half' : 'wide';
-  if (meals.length) for (const m of meals) rows.push([lab.meal_names?.[m.meal] ?? m.meal, sar(Number(m.total), L), sub]);
+  if (meals.length) for (const m of meals) rows.push([(L === 'en' ? m.name_en : m.name_ar) || lab.meal_names?.[m.meal] || m.meal, sar(Number(m.total), L), sub]);
   else if (q.breakfast === 'with') rows.push([Q.breakfast_line, sar(q.breakfast_total, L), sub]);
   if (q.extra_beds > 0) rows.push([fill(Q.extra_beds_line, { beds: String(q.extra_beds) }), sar(q.extra_beds_total, L), sub]);
   // an offer (2 Nov 2026): the total before it, the offer's name, its discount, then the total the guest pays

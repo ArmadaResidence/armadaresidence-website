@@ -97,6 +97,7 @@ const clientData = {
     planLoading: f.plan_loading,
     planPickDates: f.plan_pick_dates,
     planUnavailable: f.plan_unavailable,
+    planMealsDaily: f.plan_meals_daily,
     plansNone: f.plans_none,
     roomGuests: f.room_guests_hint,
     totalOpen: f.total_bar_open,
@@ -299,6 +300,21 @@ const stepper = (name: 'adults' | 'children' | 'extra_beds', value: number, min:
           ))
         }
       </div>
+      {/* a plan added from «الوجبات والخطط» (13 Dec 2026): its card is made from this markup once meal_plans_quote offers it —
+          its name and «{meals} يوميًا» from the database */}
+      <template data-plan-template>
+        <label class="choice plan-card" data-plan="">
+          <input type="radio" name="meal_plan" value="" class="sr-only peer" disabled />
+          <span class="choice-box plan-box">
+            <span class="block font-semibold text-midnight" data-plan-name></span>
+            <span class="block text-xs font-normal text-ink-muted" data-plan-meals></span>
+            <span class="block mt-1 min-h-5" aria-live="polite" data-plan-price-box>
+              <span class="block text-sm font-semibold text-bronze-text" data-plan-price></span>
+              <span class="hidden block text-xs font-normal text-ink-muted" data-plan-per>{f.plan_all_guests}</span>
+            </span>
+          </span>
+        </label>
+      </template>
     </fieldset>
 
     {/* 5b. Promo code («العروض», 2 Nov 2026): only while a live offer has one. Upper case, checked by quote_stay with the

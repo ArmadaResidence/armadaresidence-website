@@ -521,8 +521,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // the stay is dropped when the stay is quoted (syncPlans) and the options are shown
   if (u && texts.length && !buttonId && !tapped) {
     const words = texts.join(' ');
-    const codes = claim.draft?.kind === 'stay' && Array.isArray(claim.draft.fields?._plans) ? (claim.draft.fields._plans as Json[]).map((x) => String(x?.c)) : null;
-    const hit = namedPlan(words) ?? (u.breakfast ? matchPlan(words, codes) : null);
+    const shownPlans = claim.draft?.kind === 'stay' && Array.isArray(claim.draft.fields?._plans) ? (claim.draft.fields._plans as Json[]) : null;
+    const codes = shownPlans ? shownPlans.map((x) => String(x?.c)) : null;
+    // 13 Dec 2026: a plan added in the dashboard is named by its own names (the plans shown)
+    const hit = namedPlan(words, shownPlans) ?? (u.breakfast ? matchPlan(words, codes, shownPlans) : null);
     if (hit === 'none') u = { ...u, breakfast: 'without' };
     else if (hit && hit !== 'unclear') u = { ...u, breakfast: 'with', meal_plan: hit } as Understanding;
   }
@@ -637,7 +639,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const plansMessage = (key: 'meals_offer' | 'meals_ask', pl: PlanOption[], f: Record<string, unknown>) => {
     const kids = Number(f.children ?? 0);
     const body = fixed(key, L, { plans_list: planLines(pl, L, deps.sarText, kids > 0 && !agesComplete(f)) });
-    return { body, payload: planChoices(pl, L) };
+    // 13 Dec 2026: the choices are the plans offered only — a plan closed for the stay (or unpriced) never gets a button
+    return { body, payload: planChoices(offered(pl), L) };
   };
   // H9 fix 3: every stay date the guest reads (the summary, the cards, a question) shows the weekday, the Gregorian date and
   // the Umm al-Qura date: «الخميس 19 نوفمبر 2026 (9 جمادى الآخرة 1448)»

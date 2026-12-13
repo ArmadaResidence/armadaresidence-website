@@ -223,7 +223,7 @@ const clientData = {
         tr(Q.room_line.replace('{nights}', plural(data.labels.nights, qu.count)), uniform ? `${qu.count} × ${money(prices[0], L)} = ${money(qu.room_total ?? 0, L)}` : money(qu.room_total ?? 0, L));
         if (!uniform) for (const n of qu.nights) tr(n.night, money(Number(n.price), L));
         const meals = (qu.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
-        if (meals.length) for (const m of meals) tr(data.labels.meal_names[m.meal] ?? m.meal, money(Number(m.total), L));
+        if (meals.length) for (const m of meals) tr((L === 'en' ? m.name_en : m.name_ar) || data.labels.meal_names[m.meal] || m.meal, money(Number(m.total), L));
         else if (qu.breakfast === 'with' && qu.breakfast_total !== null) tr(Q.breakfast_line, money(qu.breakfast_total, L));
         if (qu.extra_beds > 0) tr(Q.extra_beds_line.replace('{beds}', String(qu.extra_beds)), money(qu.extra_beds_total, L));
         // the offer the server applied (2 Nov 2026, «العروض»): its name and discount, then the total the guest pays

@@ -10,12 +10,19 @@ export type Breakfast = 'with' | 'without';
 export const BREAKFAST: Breakfast[] = ['with', 'without'];
 
 /** Meal plans (Ahmed, 6 Dec 2026 — DECISIONS.md «2027 website rates, inventory, meal plans and short booking form»): the
- *  codes of public.meal_plans, in the form's order. Names and prices live in the database (meal_plans, meal_prices). */
+ *  six built-in codes of public.meal_plans, in the form's order (their cards are in the page). Since 13 Dec 2026 a plan can
+ *  be added from «الوجبات والخطط» (any code of PLAN_CODE): names, meals and prices live in the database (meals, meal_plans,
+ *  meal_prices), which alone decides whether a plan is offered for a stay. */
 export const MEAL_PLANS = ['room_only', 'bed_and_breakfast', 'half_board', 'full_board', 'lunch_only', 'dinner_only'] as const;
-export type MealPlan = (typeof MEAL_PLANS)[number];
-export type Meal = 'breakfast' | 'lunch' | 'dinner';
-/** The meals of each plan — the same lists as the database seed (fixed once created). */
-export const PLAN_MEALS: Record<MealPlan, Meal[]> = {
+export type BuiltinMealPlan = (typeof MEAL_PLANS)[number];
+/** a plan code: one of the six, or one made from a new plan's English name (13 Dec 2026) */
+export type MealPlan = string;
+export type Meal = string;
+/** the code a plan or meal may have (public.meal_plans / public.meals check), never a word with a meaning of its own */
+export const PLAN_CODE = /^[a-z][a-z0-9_]{2,29}$/;
+const PLAN_RESERVED = ['none', 'ask', 'with', 'without', 'any'];
+/** The meals of the six built-in plans — the same lists as the database seed (fixed once created). */
+export const PLAN_MEALS: Record<BuiltinMealPlan, Meal[]> = {
   room_only: [],
   bed_and_breakfast: ['breakfast'],
   half_board: ['breakfast', 'dinner'],
@@ -23,7 +30,8 @@ export const PLAN_MEALS: Record<MealPlan, Meal[]> = {
   lunch_only: ['lunch'],
   dinner_only: ['dinner'],
 };
-export const isMealPlan = (v: unknown): v is MealPlan => (MEAL_PLANS as readonly string[]).includes(String(v));
+export const isBuiltinPlan = (v: unknown): v is BuiltinMealPlan => (MEAL_PLANS as readonly string[]).includes(String(v));
+export const isMealPlan = (v: unknown): v is MealPlan => PLAN_CODE.test(String(v)) && !PLAN_RESERVED.includes(String(v));
 /** The plan of a request: an explicit plan, else the former breakfast choice (an older page), else null. */
 export function resolveMealPlan(plan: unknown, breakfast: unknown): MealPlan | null {
   const p = String(plan ?? '').trim();
@@ -33,8 +41,22 @@ export function resolveMealPlan(plan: unknown, breakfast: unknown): MealPlan | n
   if (b === 'without') return 'room_only';
   return null;
 }
-/** The breakfast column a plan stores (kept for every reader of reservations.breakfast). */
-export const planBreakfast = (plan: MealPlan): Breakfast => (PLAN_MEALS[plan].includes('breakfast') ? 'with' : 'without');
+/** The breakfast column a plan stores (kept for every reader of reservations.breakfast); a new plan's meals are the
+ *  database's — the database sets the stored column itself (submit_booking). */
+export const planBreakfast = (plan: MealPlan): Breakfast => (isBuiltinPlan(plan) && PLAN_MEALS[plan].includes('breakfast') ? 'with' : 'without');
+/** «{meals} يوميًا» / "{meals} daily" for a plan without an approved line of its own (13 Dec 2026): the meal names joined
+ *  with « و» in Arabic, "A, B and c" in English (the first name as written, the others lower-cased at their first letter). */
+export function mealsDailyLine(names: string[], L: Locale, pattern: string): string {
+  const n = names.map((x) => String(x ?? '').trim()).filter(Boolean);
+  if (!n.length) return '';
+  let joined: string;
+  if (L === 'ar') joined = n.join(' و');
+  else {
+    const t = n.map((x, i) => (i === 0 ? x : x.charAt(0).toLowerCase() + x.slice(1)));
+    joined = t.length === 1 ? t[0] : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`;
+  }
+  return pattern.replace('{meals}', joined);
+}
 
 export const ADULTS_MIN = 1;
 export const ADULTS_MAX = 20;

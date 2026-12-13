@@ -17,6 +17,7 @@ import {
   branchMaxAdults,
   childBands,
   isMealPlan,
+  mealsDailyLine,
   nightsBetween,
   plural,
   riyadhToday,
@@ -115,6 +116,7 @@ type Data = {
     planLoading: string;
     planPickDates: string;
     planUnavailable: Record<string, string>;
+    planMealsDaily: string;
     plansNone: string;
     roomGuests: string;
     totalOpen: string;
@@ -525,13 +527,37 @@ function initForm(form: HTMLFormElement) {
       refresh();
     }),
   );
-  planRadios().forEach((r) =>
-    r.addEventListener('change', () => {
-      touched.add('meal_plan');
-      validateField('meal_plan');
-      refresh();
-    }),
-  );
+  const onPlanChange = () => {
+    touched.add('meal_plan');
+    validateField('meal_plan');
+    refresh();
+  };
+  planRadios().forEach((r) => r.addEventListener('change', onPlanChange));
+  /** the plans' names as the guest reads them: the page's approved ones, then the database's (meal_plans_quote) — a plan
+   *  added from «الوجبات والخطط» (13 Dec 2026) is named by its own row */
+  const planNames = new Map<string, string>(Object.entries(S.mealPlans));
+  const planName = (code: string) => planNames.get(code) ?? code;
+  /** a card for a plan the page was not built with (a new plan, 13 Dec 2026): the template's markup, its name and the line
+   *  «{meals} يوميًا» from the quote's meal names */
+  function addPlanCard(x: MealPlanPrice): void {
+    const tpl = plansSet.querySelector<HTMLTemplateElement>('template[data-plan-template]');
+    const list = plansSet.querySelector<HTMLElement>('[data-plan-list]');
+    if (!tpl || !list || plansSet.querySelector(`[data-plan="${CSS.escape(x.plan)}"]`)) return;
+    const card = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    card.dataset.plan = x.plan;
+    const input = card.querySelector<HTMLInputElement>('input')!;
+    input.value = x.plan;
+    const priceId = `${form.id}-plan-${x.plan}-price`;
+    input.setAttribute('aria-describedby', priceId);
+    card.querySelector<HTMLElement>('[data-plan-price-box]')!.id = priceId;
+    const name = (L === 'en' ? x.name_en : x.name_ar) || x.plan;
+    card.querySelector<HTMLElement>('[data-plan-name]')!.textContent = name;
+    const names = (x.meal_names ?? []).map((m) => (L === 'en' ? m.name_en : m.name_ar));
+    card.querySelector<HTMLElement>('[data-plan-meals]')!.textContent = mealsDailyLine(names, L, S.planMealsDaily);
+    input.addEventListener('change', onPlanChange);
+    list.append(card);
+    data.plans.push({ code: x.plan, name, meals: '' });
+  }
 
   // ── live helpers: nights line, capacity note, summary line ───────────────────────────────────────────
   const P = S.plural;
@@ -660,7 +686,7 @@ function initForm(form: HTMLFormElement) {
     if (adults) parts.push(plural(P.adults, adults));
     if (kids) parts.push(plural(P.children, kids));
     if (beds) parts.push(plural(S.bedsPlural, beds));
-    if (plan) parts.push(plan === 'room_only' ? S.mealsNone : S.mealPlans[plan] ?? plan);
+    if (plan) parts.push(plan === 'room_only' ? S.mealsNone : planName(plan));
     summary.textContent = parts.join(' · ');
     summary.classList.toggle('hidden', !b);
 
@@ -1027,7 +1053,7 @@ function initForm(form: HTMLFormElement) {
       tr.dataset.mealRow = planCode;
       const a = document.createElement('td');
       a.className = 'py-0.5';
-      a.textContent = S.mealPlans[planCode] ?? planCode;
+      a.textContent = (L === 'en' ? q.meal_plan_name_en : q.meal_plan_name_ar) || planName(planCode);
       const b2 = document.createElement('td');
       b2.className = 'py-0.5 text-end font-semibold';
       b2.dir = 'auto';
@@ -1181,6 +1207,13 @@ function initForm(form: HTMLFormElement) {
       return;
     }
     const byCode = new Map((r.plans ?? []).map((x) => [x.plan, x]));
+    // a plan of the database the page has no card for (13 Dec 2026): its card is added once, in the quote's order
+    for (const x of r.plans ?? []) {
+      if (x.plan === 'room_only') continue;
+      const nm = L === 'en' ? x.name_en : x.name_ar;
+      if (nm && !S.mealPlans[x.plan]) planNames.set(x.plan, nm);
+      if (x.ok && !data.plans.some((pl) => pl.code === x.plan)) addPlanCard(x);
+    }
     let any = false;
     for (const pl of data.plans) {
       const x: MealPlanPrice | undefined = byCode.get(pl.code);
@@ -1264,7 +1297,7 @@ function initForm(form: HTMLFormElement) {
       adults: String(p.adults || ''),
       children: p.children === '' ? '' : String(p.children || '0'),
       extra_beds: String(p.extra_beds || '0'),
-      breakfast: p.meal_plan === 'room_only' ? S.mealsNone : p.meal_plan && isMealPlan(p.meal_plan) ? S.mealPlans[p.meal_plan] : '',
+      breakfast: p.meal_plan === 'room_only' ? S.mealsNone : p.meal_plan && isMealPlan(p.meal_plan) ? planName(p.meal_plan) : '',
       name: p.name,
       phone,
       email: p.email ?? '',

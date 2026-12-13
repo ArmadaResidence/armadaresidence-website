@@ -35,7 +35,7 @@ export interface Quote {
   meal_plan_name_ar?: string | null;
   meal_plan_name_en?: string | null;
   plan_ok?: boolean;
-  meals?: { lines?: { meal: string; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
+  meals?: { lines?: { meal: string; name_ar?: string | null; name_en?: string | null; adults?: number; total: number | null }[]; discount_pct?: number | null } | null;
   meals_total?: number | null;
   /** the total before the offer and its discount (2 Nov 2026, «العروض» — the server applies at most one offer) */
   base_total?: number | null;
@@ -161,8 +161,11 @@ export interface MealPlanPrice {
   name_ar: string;
   name_en: string;
   meals: string[];
+  /** the plan's meals by name, in order (13 Dec 2026 — the database's names) */
+  meal_names?: { code: string; name_ar: string; name_en: string }[];
   ok: boolean;
-  reason?: 'off' | 'unpriced' | 'unknown' | null;
+  /** closed: stop-sold on a night of the stay by a period of «الوجبات والخطط» (13 Dec 2026) — shown like unpriced */
+  reason?: 'off' | 'unpriced' | 'closed' | 'unknown' | null;
   unpriced?: string[];
   needs_ages?: boolean;
   discount_pct?: number | null;

@@ -6,6 +6,7 @@ import { supabase, SUPABASE_URL } from './supabase';
 import type { RoomTypeAdmin } from './rooms';
 import { CONNECTION, SESSION_ENDED, arabicError, sessionWithin } from './errors';
 import type { SiteDeploy } from './siteDeployText';
+import { setMealNames } from './format';
 
 export type Role = 'admin' | 'management' | 'sales' | 'reception';
 export type Level = 'none' | 'view' | 'edit' | 'publish';
@@ -290,16 +291,52 @@ export async function overrides(branch: string): Promise<RateOverride[]> {
   return (data as unknown as RateOverride[]).map((r) => ({ ...r }));
 }
 
-/* «الوجبات والخطط» (6 Dec 2026): meal prices per branch with «يسري من», the children's tiers (a setting) and the plans */
+/* «الوجبات والخطط» (6 Dec 2026; meals, new plans and the periods 13 Dec 2026): meal prices per branch with «يسري من», the
+ *  children's tiers (a setting), the meals, the plans with each branch's state today, the periods */
+export interface MealRowApi { code: string; name_ar: string; name_en: string; sort: number; active: boolean; builtin: boolean; booked: boolean; in_plans: number }
+export interface MealPlanStatus { open: boolean; next_change: string | null; until: string | null; from: string | null; reopens: boolean }
+export interface MealPlanApi {
+  code: string; name_ar: string; name_en: string; meals: string[]; discount_pct: number | null; sort: number; branches: Record<string, boolean>;
+  active: boolean; builtin: boolean; booked: boolean; status: Record<string, MealPlanStatus>;
+}
+export interface MealPeriodApi {
+  id: string; branch: string; plan: string; start_date: string; end_date: string; weekdays: number; state: 'closed' | 'open'; note: string | null;
+  created_at: string; created_by: string | null; phase: 'current' | 'upcoming' | 'ended';
+}
 export const mealSettings = () =>
-  rpc<{ today: string; prices: { id: string; branch: string; meal: 'breakfast' | 'lunch' | 'dinner'; effective_from: string; price: number; created_at: string; created_by: string | null; past: boolean }[];
-    plans: { code: string; name_ar: string; name_en: string; meals: ('breakfast' | 'lunch' | 'dinner')[]; discount_pct: number | null; sort: number; branches: Record<string, boolean> }[];
-    child_tiers: { max_age: number; pct: number }[] }>('meal_settings');
+  rpc<{ today: string; prices: { id: string; branch: string; meal: string; effective_from: string; price: number; created_at: string; created_by: string | null; past: boolean }[];
+    meals: MealRowApi[]; plans: MealPlanApi[]; periods: MealPeriodApi[]; child_tiers: { max_age: number; pct: number }[] }>('meal_settings');
 export const mealPriceSet = (branch: string, meal: string, from: string, price: number) =>
   rpc<Saved & { id: string; previous: number | null }>('meal_price_set', { p_branch: branch, p_meal: meal, p_from: from, p_price: price });
 export const mealPriceDelete = (id: string) => rpc<Saved>('meal_price_delete', { p_id: id });
-export const mealPlanSave = (p: { code: string; name_ar: string; name_en: string; discount_pct: number | null; sort: number; branches: Record<string, boolean> }) =>
-  rpc<Saved & { previous: unknown }>('meal_plan_save', { p_code: p.code, p_name_ar: p.name_ar, p_name_en: p.name_en, p_discount_pct: p.discount_pct, p_sort: p.sort, p_branches: p.branches });
+export const mealPlanSave = (p: { code: string; name_ar: string; name_en: string; discount_pct: number | null; sort: number; branches: Record<string, boolean>; meals?: string[] | null; active?: boolean | null }) =>
+  rpc<Saved & { previous: unknown }>('meal_plan_save', {
+    p_code: p.code, p_name_ar: p.name_ar, p_name_en: p.name_en, p_discount_pct: p.discount_pct, p_sort: p.sort, p_branches: p.branches,
+    p_meals: p.meals ?? null, p_active: p.active ?? null,
+  });
+export const mealSave = (code: string | null, name_ar: string, name_en: string, sort: number, active: boolean) =>
+  rpc<Saved & { code: string; created: boolean }>('meal_save', { p_code: code, p_name_ar: name_ar, p_name_en: name_en, p_sort: sort, p_active: active });
+export const mealDelete = (code: string) => rpc<Saved>('meal_delete', { p_code: code });
+export const mealPlanCreate = (p: { name_ar: string; name_en: string; meals: string[]; discount_pct: number | null; sort: number }) =>
+  rpc<Saved & { code: string }>('meal_plan_create', { p_name_ar: p.name_ar, p_name_en: p.name_en, p_meals: p.meals, p_discount_pct: p.discount_pct, p_sort: p.sort });
+export const mealPlanDelete = (code: string) => rpc<Saved>('meal_plan_delete', { p_code: code });
+export const mealPeriodSave = (p: { id: string | null; branches: string[]; plans: string[]; start: string; end: string; weekdays: number; state: 'closed' | 'open'; note: string }) =>
+  rpc<Saved & { ids: string[]; bookings: number }>('meal_period_save', {
+    p_id: p.id, p_branches: p.branches, p_plans: p.plans, p_start: p.start, p_end: p.end, p_weekdays: p.weekdays, p_state: p.state, p_note: p.note,
+  });
+export const mealPeriodDelete = (id: string) => rpc<Saved>('meal_period_delete', { p_id: id });
+export const mealPeriodBookings = (branches: string[], plans: string[], from: string, to: string, weekdays: number) =>
+  rpc<{ count: number }>('meal_period_bookings', { p_branches: branches, p_plans: plans, p_from: from, p_to: to, p_weekdays: weekdays });
+/** the names of plans and meals added from «الوجبات والخطط» for the bookings' labels (format.ts → setMealNames); a user
+ *  without settings: view keeps the codes' labels — never an error on the page */
+export async function primeMealNames(): Promise<void> {
+  try {
+    const r = await mealSettings();
+    setMealNames(Object.fromEntries(r.plans.map((p) => [p.code, p.name_ar])), Object.fromEntries(r.meals.map((m) => [m.code, m.name_ar])));
+  } catch {
+    /* the built-in labels stay */
+  }
+}
 
 async function rpcSaved(fn: string, args: Record<string, unknown>): Promise<Saved> {
   const { data, error } = await supabase.rpc(fn, args);

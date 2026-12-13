@@ -43,6 +43,11 @@ export default function Bookings() {
     api.refundsPending().then((x) => setRefundCount(Number(x) || 0)).catch(() => setRefundCount(0));
   }, []);
   useEffect(() => { loadPending(); }, [loadPending]);
+  // 13 Dec 2026: a plan or meal added from «الوجبات والخطط» named by its own row where a booking carries only its code
+  const [, setNamesReady] = useState(false);
+  useEffect(() => {
+    if (api.canView(me, 'settings')) void api.primeMealNames().then(() => setNamesReady(true));
+  }, [me]);
   const [branch, setBranch] = useState(locked ?? params.get('branch') ?? '');
   const [status, setStatus] = useState<Status>((params.get('status') as Status) ?? '');
   const [coord, setCoord] = useState(params.get('coord') === '1');

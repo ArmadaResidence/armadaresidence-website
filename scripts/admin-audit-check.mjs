@@ -14,3 +14,7 @@ await import('../admin/tests/children-ages-check.mjs');
 // 6 Dec 2026: cancellation control — «طلب إلغاء» without «إلغاء الحجوزات», «موافقة» / «رفض» for its holders, the permission
 // locked for anyone but the system admin (admin/tests/cancel-control-check.mjs). Offline as well.
 await import('../admin/tests/cancel-control-check.mjs');
+// 13 Dec 2026: seasonal meals — Settings → «الوجبات والخطط»: the meals, the plans' status lines, «فترات فتح وإيقاف الخطط»
+// with «+ فترة» / «+ خطة» / «+ وجبة», «تراجع» through revert_batch, reception read only (admin/tests/meal-plans-ui-check.mjs).
+// Offline as well.
+await import('../admin/tests/meal-plans-ui-check.mjs');

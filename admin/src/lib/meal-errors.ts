@@ -1,7 +1,7 @@
 // «الوجبات والخطط» in Settings (admin/src/components/MealPlans.tsx): its server refusals as short Arabic lines.
 /** The server's refusals in this card, each as one short Arabic line (Ahmed, 7 Dec 2026): the raw code (api.fail keeps it
  *  in err.raw) read in the action's context; anything else keeps the shared mapping (errors.ts → arabicError). */
-export type MealAction = 'price' | 'delete' | 'tiers' | 'plan';
+export type MealAction = 'price' | 'delete' | 'tiers' | 'plan' | 'meal' | 'period' | 'undo';
 export const MEAL_ERRORS: Record<string, Partial<Record<MealAction, string>> & { any?: string }> = {
   meal_price_past: {
     price: 'لا يمكن تغيير سعر سارٍ أو بدء سعر بتاريخ مضى. اختر تاريخ بدء لاحقًا.',
@@ -9,14 +9,34 @@ export const MEAL_ERRORS: Record<string, Partial<Record<MealAction, string>> & {
   },
   meal_price_key: { any: 'لا يتغير فرع السعر أو وجبته أو تاريخ بدئه. احذفه وأضف سعرًا جديدًا.' },
   price: { any: 'السعر من 0 إلى 9999.99 ريال، بخانتين عشريتين على الأكثر.' },
-  meal: { any: 'اختر وجبة: الإفطار أو الغداء أو العشاء.' },
-  not_found: { delete: 'هذا السعر لم يعد موجودًا. حدّث الصفحة.', plan: 'هذه الخطة لم تعد موجودة. حدّث الصفحة.' },
-  names: { any: 'اكتب اسم الخطة بالعربية وبالإنجليزية، من 2 إلى 40 حرفًا لكل اسم، وأي أرقام فيه تكون بالأرقام الإنجليزية مثل 123.' },
+  meal: { any: 'اختر وجبة من قائمة الوجبات.' },
+  not_found: { delete: 'هذا السعر لم يعد موجودًا. حدّث الصفحة.', plan: 'هذه الخطة لم تعد موجودة. حدّث الصفحة.', meal: 'هذه الوجبة لم تعد موجودة. حدّث الصفحة.', period: 'هذه الفترة لم تعد موجودة. حدّث الصفحة.' },
+  names: { meal: 'اكتب اسم الوجبة بالعربية وبالإنجليزية، من 2 إلى 40 حرفًا لكل اسم، والاسم الإنجليزي بحروف إنجليزية.', any: 'اكتب اسم الخطة بالعربية وبالإنجليزية، من 2 إلى 40 حرفًا لكل اسم، وأي أرقام فيه تكون بالأرقام الإنجليزية مثل 123.' },
   discount: { any: 'الخصم نسبة أكبر من 0 وأقل من 100، أو اتركه فارغًا.' },
   sort: { any: 'الترتيب رقم من 0 إلى 99.' },
   branches: { any: 'حدّد لكل فرع هل تعمل الخطة فيه.' },
   room_only_always: { any: '«الغرفة فقط» تبقى متاحة في كل الفروع ولا تُوقف.' },
   meal_plan_fixed: { any: 'وجبات الخطة ثابتة ولا تتغير.' },
+  // 13 Dec 2026 — new meals and plans, the periods (staff wording of the seasonal-meals session)
+  meal_fixed: { any: 'رمز الوجبة ثابت ولا يتغير.' },
+  meal_builtin: { any: 'الإفطار والغداء والعشاء ثابتة ولا تُحذف، ويمكن إخفاء غيرها.' },
+  meal_in_plan: { any: 'هذه الوجبة ضمن خطة. احذفها من الخطة أولًا، أو أخفِ الوجبة.' },
+  meal_booked: { any: 'هذه الوجبة في حجز سابق، فلا تُحذف. يمكنك إخفاؤها.' },
+  meal_priced: { any: 'لهذه الوجبة سعر سارٍ أو سابق، فلا تُحذف. يمكنك إخفاؤها.' },
+  meal_plan_builtin: { any: 'الخطط الست الأساسية لا تُحذف، ويمكن إيقافها في الفروع.' },
+  meal_plan_booked: { any: 'هذه الخطة في حجز سابق، فلا تُحذف ولا تتغير وجباتها. يمكنك إخفاؤها.' },
+  plan_meals: { any: 'اختر وجبة واحدة على الأقل من قائمة الوجبات الظاهرة.' },
+  plan_name_taken: { any: 'يوجد خطة بهذا الاسم. اختر اسمًا آخر.' },
+  period_past: { any: 'تبدأ الفترة اليوم أو بعده.' },
+  period_current: { any: 'الفترة سارية الآن: يتغير تاريخ نهايتها فقط.' },
+  period_end_past: { any: 'لا تنتهي الفترة قبل اليوم.' },
+  period_ended: { any: 'الفترة منتهية، وتبقى في السجل كما هي.' },
+  period_started: { any: 'الفترة بدأت، فلا تُحذف. غيّر تاريخ نهايتها بدلًا من ذلك.' },
+  period_targets: { any: 'اختر فرعًا واحدًا وخطة واحدة على الأقل.' },
+  dates: { any: 'تاريخ النهاية في يوم البداية أو بعده، ولمدة سنتين على الأكثر.' },
+  weekdays: { any: 'اختر يومًا واحدًا على الأقل من أيام الأسبوع.' },
+  note: { any: 'الملاحظة 300 حرف على الأكثر.' },
+  conflict: { undo: 'تغيّر هذا البند بعد الحفظ، فلم يُتراجع عنه. حدّث الصفحة وراجعه.' },
   'settings.meal_child_tiers': { any: 'الشرائح بأعمار تصاعدية من 0 إلى 17، ونسبة كل شريحة من 0 إلى 100.' },
 };
 export function mealError(e: unknown, action: MealAction): string {

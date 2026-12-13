@@ -109,6 +109,12 @@ const mails = {
   'booking-notification-offer': bookingNotification(content, { ...booking, offer: { slug: 'winter-stay', title_ar: 'خصم الشتاء على الإقامة', title_en: 'Winter stay discount', kind: 'percent', promo_code: 'WINTER10', discount: 76 }, promoCode: 'WINTER10' }),
   'booking-confirmation-offer': bookingConfirmation(content, { ...booking, offer: { slug: 'winter-stay', title_ar: 'خصم الشتاء على الإقامة', title_en: 'Winter stay discount', kind: 'percent', promo_code: 'WINTER10', discount: 76 }, promoCode: 'WINTER10' }),
   'booking-confirmed-by-staff-notification': confirmedNotification(content, { ...confirmed, confirmedBy: 'استقبال طريق المطار', quote: { ...confirmed.quote, breakfast: 'without', breakfast_total: 0, total: 760 } }),
+  // seasonal meals (13 Dec 2026): a plan added in the dashboard — its names and its meals' names travel with the quote
+  'booking-confirmed-guest-new-plan': bookingConfirmed(content, { ...confirmed, quote: { ...confirmed.quote, breakfast: 'without', breakfast_total: 0, meal_plan: 'ramadan_package', meal_plan_name_ar: 'باقة رمضان', meal_plan_name_en: 'Ramadan package', meals_total: 600,
+    meals: { lines: [{ meal: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', total: 420 }, { meal: 'suhoor', name_ar: 'السحور', name_en: 'Suhoor', total: 180 }] }, total: 1360 } }),
+  'booking-confirmed-notification-new-plan': confirmedNotification(content, { ...confirmed, quote: { ...confirmed.quote, breakfast: 'without', breakfast_total: 0, meal_plan: 'ramadan_package', meal_plan_name_ar: 'باقة رمضان', meal_plan_name_en: 'Ramadan package', meals_total: 600,
+    meals: { lines: [{ meal: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', total: 420 }, { meal: 'suhoor', name_ar: 'السحور', name_en: 'Suhoor', total: 180 }] }, total: 1360 } }),
+  'booking-notification-new-plan': bookingNotification(content, { ...booking, breakfast: 'without', mealPlan: 'ramadan_package', mealPlanName: { ar: 'باقة رمضان', en: 'Ramadan package' } }),
   'low-inventory-alert': lowInventoryAlert(content, { ref: 'AR-20261023-TEST', branch: 'airport-road', room: 'two-bedroom-suite', nights: [{ night: '2026-11-02', left: 1 }, { night: '2026-11-03', left: 0 }] }),
   'booking-cancelled': bookingCancelled(content, { ...confirmed, cancelReason: { ar: content.cancel_reasons.reasons.guest_request.guest_ar, en: content.cancel_reasons.reasons.guest_request.guest_en } }),
   'booking-notification-no-email': bookingNotification(content, { ...booking, email: '' }),

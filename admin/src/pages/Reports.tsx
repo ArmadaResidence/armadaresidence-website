@@ -248,6 +248,13 @@ function Performance({ s, money, first, hasCmp }: { s: Sect<m.Performance>; mone
               <DataTable caption="إيراد الوجبات حسب الخطة"
                 data={{ head: ['الخطة', 'الحجوزات', 'الإيراد'], rows: d!.meals.by_plan.map((x) => [x.name_ar ?? x.plan, x.bookings, x.revenue === undefined ? '—' : sar(x.revenue)]) }}
                 foot={[['الإجمالي', d!.meals.by_plan.reduce((a, x) => a + x.bookings, 0), sar(d!.meals.revenue ?? 0)]]} />
+              {(d!.meals.by_meal ?? []).length > 0 && (
+                <div className="mt-4" data-perf-meals-by-meal>
+                  <DataTable caption="إيراد الوجبات حسب الوجبة"
+                    data={{ head: ['الوجبة', 'الحجوزات', 'الإيراد'], rows: d!.meals.by_meal!.map((x) => [x.name_ar ?? x.meal, x.bookings, x.revenue === undefined ? '—' : sar(x.revenue)]) }}
+                    foot={[['الإجمالي', '—', sar(d!.meals.revenue ?? 0)]]} />
+                </div>
+              )}
             </section>
           )}
         </>

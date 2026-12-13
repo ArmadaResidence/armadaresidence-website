@@ -1,62 +1,78 @@
 // «الوجبات والخطط» (Ahmed, 6 Dec 2026 — DECISIONS.md 2026-12-06 «2027 website rates, inventory, meal plans and short
-// booking form»): Settings' card for the meal prices, the children's tiers and the six plans. A price is per guest per
-// night, VAT-inclusive, per branch and meal, with «يسري من» (the site's date picker, today or later): a price in effect is
-// history and is never changed — a new price is a new row from its day (public.meal_price_set); a price not yet in effect
-// can be removed. The children's tiers are a setting (set_setting meal_child_tiers: up to each age a % of the adult price,
-// above the last tier the adult price). Each plan: bilingual names (LabelPair, the rates' name helper), an optional
-// discount %, its order and on / off per branch («الغرفة فقط» is always on). Every save is one audited batch with a 30 s
-// «تراجع» (the previous value saved back; the tiers through revert_batch), each section a DirtyScope (the unsaved-changes
-// prompt), Western digits, and asks for a site rebuild (the fees on /policies/ and /faq/).
-import { useEffect, useState } from 'react';
+// booking form»; meals, new plans and the periods: Ahmed, 13 Dec 2026 — DECISIONS.md 2026-12-13 «Seasonal meals»):
+// Settings' card for
+//   • «الوجبات» — the meals (breakfast, lunch and dinner built in; «+ وجبة»: names through LabelPair, the order; a meal on a
+//     booking or in a plan is hidden, never deleted);
+//   • «أسعار الوجبات» — per guest per night, VAT-inclusive, per branch and meal, with «يسري من» (the site's date picker, today
+//     or later): a price in effect is history and is never changed — a new price is a new row from its day; a price not yet
+//     in effect can be removed;
+//   • «أسعار الأطفال» — the children's tiers (a setting: up to each age a % of the adult price, above the last tier the
+//     adult price), for every meal, new ones included;
+//   • «الخطط» — the six plans and «+ خطة» (names, its meals, an optional discount, the order; a new plan starts OFF at both
+//     branches), each branch's switch with the plan's state today beside it;
+//   • «فترات فتح وإيقاف الخطط» — «+ فترة»: the branches, the plans, from / to (the dashboard's range picker), the weekdays, the
+//     state «إيقاف البيع» / «فتح البيع», an internal note. A night's state = the newest period covering it, else the switch.
+// Every save is one audited batch with a 30 s «تراجع» through revert_batch (and «استرجاع هذا التغيير» in «السجل»), each
+// section a DirtyScope, dialogs the shared Modal (× / «إلغاء» only, the unsaved-changes prompt), Western digits. A price of
+// breakfast / lunch / dinner, the tiers and a built-in plan ask for the site rebuild (the fees on /policies/ and /faq/);
+// availability is read at runtime, so a period, a new meal or a new plan needs none.
+import { useEffect, useMemo, useState } from 'react';
 import * as api from '../lib/api';
 import { useSession } from '../lib/session';
-import { BRANCH_NAMES, sar, riyadhToday, countWord, YEAR } from '../lib/format';
-import { DirtyScope, ErrorBox, Field, Loading, NumberField, Spinner, useToast } from './ui';
+import { BOOKING, BRANCH_NAMES, sar, riyadhToday, countWord, longDate, YEAR } from '../lib/format';
+import { CancelButton, Confirm, DirtyScope, ErrorBox, Field, Loading, Modal, NumberField, Spinner, useToast } from './ui';
 import DateField from './DateField';
 import LabelPair from './LabelPair';
 import { mealError } from '../lib/meal-errors';
 
-type Meal = 'breakfast' | 'lunch' | 'dinner';
-const MEALS: { key: Meal; label: string }[] = [
-  { key: 'breakfast', label: 'الإفطار' },
-  { key: 'lunch', label: 'الغداء' },
-  { key: 'dinner', label: 'العشاء' },
-];
-const MEAL_WORD: Record<string, string> = { breakfast: 'الإفطار', lunch: 'الغداء', dinner: 'العشاء' };
-
-interface PriceRow {
-  id: string;
-  branch: string;
-  meal: Meal;
-  effective_from: string;
-  price: number;
-  created_at: string;
-  created_by: string | null;
-  past: boolean;
-}
-interface Plan {
-  code: string;
-  name_ar: string;
-  name_en: string;
-  meals: Meal[];
-  discount_pct: number | null;
-  sort: number;
-  branches: Record<string, boolean>;
-}
+type PriceRow = Awaited<ReturnType<typeof api.mealSettings>>['prices'][number];
+type Plan = api.MealPlanApi;
+type MealRow = api.MealRowApi;
+type Period = api.MealPeriodApi;
 interface Tier {
   max_age: number;
   pct: number;
 }
-interface MealSettings {
-  today: string;
-  prices: PriceRow[];
-  plans: Plan[];
-  child_tiers: Tier[];
-}
+type MealSettings = Awaited<ReturnType<typeof api.mealSettings>>;
+
+/** the three meals whose prices the static pages state (/policies/, /faq/): a price change there asks for a rebuild */
+const STATIC_MEALS = ['breakfast', 'lunch', 'dinner'];
+const DAYS = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+const ALL_DAYS = 127;
 
 /** the price of a meal at a branch on a day: the latest row whose «يسري من» is that day or earlier */
-function inEffect(rows: PriceRow[], branch: string, meal: Meal, day: string): PriceRow | null {
+function inEffect(rows: PriceRow[], branch: string, meal: string, day: string): PriceRow | null {
   return rows.filter((r) => r.branch === branch && r.meal === meal && r.effective_from <= day).sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
+}
+/** «مفتوحة الآن» / «مغلقة الآن حتى {date}» / «مغلقة الآن — تفتح من {date}» / «مغلقة الآن» */
+export function planStatusText(st: api.MealPlanStatus | undefined): string {
+  if (!st) return '';
+  if (st.open) return 'مفتوحة الآن';
+  if (st.reopens && st.until) return `مغلقة الآن حتى ${longDate(st.until)}`;
+  if (st.from) return `مغلقة الآن — تفتح من ${longDate(st.from)}`;
+  return 'مغلقة الآن';
+}
+/** «يوجد {n} حجز قائم بهذه الخطة في هذه الفترة — لن يتغير.» with the dashboard's counted forms; '' for none */
+export function bookingsNote(n: number): string {
+  if (!n) return '';
+  const standing = n === 1 ? 'قائم' : n === 2 ? 'قائمان' : n % 100 >= 3 && n % 100 <= 10 ? 'قائمة' : 'قائمًا';
+  const change = n === 1 ? 'لن يتغير' : n === 2 ? 'لن يتغيرا' : 'لن تتغير';
+  return `يوجد ${countWord(n, BOOKING)} ${standing} بهذه الخطة في هذه الفترة — ${change}.`;
+}
+const daysText = (mask: number) => (mask === ALL_DAYS ? 'كل الأيام' : DAYS.filter((_, i) => mask & (1 << i)).join('، '));
+const PHASE: Record<Period['phase'], string> = { current: 'سارية الآن', upcoming: 'قادمة', ended: 'منتهية' };
+
+function Chip({ on, onClick, children, disabled, ...rest }: { on: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean } & Record<string, unknown>) {
+  return (
+    <button type="button" className={`chip-toggle ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={onClick} disabled={disabled} {...(rest as Record<string, unknown>)}>
+      {on && (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-check>
+          <path d="M5 12l5 5L20 7" />
+        </svg>
+      )}
+      {children}
+    </button>
+  );
 }
 
 export default function MealPlans({ branches, onRebuild }: { branches: api.Branch[]; onRebuild: () => Promise<void> }) {
@@ -64,16 +80,23 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
   const toast = useToast();
   const editable = api.canEdit(me, 'settings');
   const ro = !editable;
+  /** a meal or a plan is the same at every branch: added, renamed or hidden only by a user of every branch */
+  const everyBranch = editable && !me?.branch;
   const [s, setS] = useState<MealSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const shown = branches.filter((b) => !me?.branch || b.slug === me.branch);
   const [branch, setBranch] = useState<string>(shown[0]?.slug ?? 'airport-road');
-  const [meal, setMeal] = useState<Meal>('breakfast');
+  const [meal, setMeal] = useState<string>('breakfast');
   const [from, setFrom] = useState<string>(riyadhToday());
   const [price, setPrice] = useState<number | null>(null);
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [mealDialog, setMealDialog] = useState<MealRow | 'new' | null>(null);
+  const [planDialog, setPlanDialog] = useState(false);
+  const [periodDialog, setPeriodDialog] = useState<Period | 'new' | null>(null);
+  const [periodBranch, setPeriodBranch] = useState<string>(shown[0]?.slug ?? 'airport-road');
+  const [toDelete, setToDelete] = useState<{ kind: 'meal' | 'plan' | 'period'; key: string; label: string } | null>(null);
 
   const load = async () => {
     try {
@@ -89,27 +112,37 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
   useEffect(() => {
     load();
   }, []);
+  const mealName = useMemo(() => Object.fromEntries((s?.meals ?? []).map((m) => [m.code, m.name_ar])) as Record<string, string>, [s]);
   if (!s) return error ? <ErrorBox error={error} /> : <Loading />;
 
   const version = JSON.stringify(s);
-  const after = async () => {
+  const reload = async () => {
+    await load();
+  };
+  const rebuilt = async () => {
     await load();
     await onRebuild();
   };
+  /** one batch, its «تراجع» through revert_batch; `rebuild` when a static page states what changed */
+  const undoable = (label: string, batch: string, rebuild: boolean) =>
+    toast.undo(label, async () => {
+      try {
+        await api.revertBatch(batch);
+      } catch (e) {
+        toast(mealError(e, 'undo'), 'error');
+      }
+      await (rebuild ? rebuilt() : reload());
+    });
 
   async function savePrice() {
     if (price === null) return;
     setBusy('price');
     try {
       const r = await api.mealPriceSet(branch, meal, from, price);
-      const label = `${MEAL_WORD[meal]} — ${BRANCH_NAMES[branch] ?? branch} من ${from}`;
-      toast.undo(`حُفظ: ${label}`, async () => {
-        if (r.previous !== null && r.previous !== undefined) await api.mealPriceSet(branch, meal, from, Number(r.previous));
-        else await api.mealPriceDelete(r.id);
-        await after();
-      });
+      const rebuild = STATIC_MEALS.includes(meal);
+      undoable(`حُفظ: ${mealName[meal] ?? meal} — ${BRANCH_NAMES[branch] ?? branch} من ${from}`, r.batch_id, rebuild);
       setPrice(null);
-      await after();
+      await (rebuild ? rebuilt() : reload());
     } catch (e) {
       toast(mealError(e, 'price'), 'error');
     } finally {
@@ -119,12 +152,10 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
   async function removePrice(row: PriceRow) {
     setBusy(`del-${row.id}`);
     try {
-      await api.mealPriceDelete(row.id);
-      toast.undo(`حُذف: ${MEAL_WORD[row.meal]} من ${row.effective_from}`, async () => {
-        await api.mealPriceSet(row.branch, row.meal, row.effective_from, row.price);
-        await after();
-      });
-      await after();
+      const r = await api.mealPriceDelete(row.id);
+      const rebuild = STATIC_MEALS.includes(row.meal);
+      undoable(`حُذف: ${mealName[row.meal] ?? row.meal} من ${row.effective_from}`, r.batch_id, rebuild);
+      await (rebuild ? rebuilt() : reload());
     } catch (e) {
       toast(mealError(e, 'delete'), 'error');
     } finally {
@@ -135,11 +166,8 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
     setBusy('tiers');
     try {
       const r = await api.setSetting('meal_child_tiers', tiers);
-      toast.undo('حُفظ: شرائح الأطفال', async () => {
-        await api.revertBatch(r.batch_id);
-        await after();
-      });
-      await after();
+      undoable('حُفظ: شرائح الأطفال', r.batch_id, true);
+      await rebuilt();
     } catch (e) {
       toast(mealError(e, 'tiers'), 'error');
     } finally {
@@ -149,29 +177,63 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
   async function savePlan(p: Plan) {
     setBusy(`plan-${p.code}`);
     try {
-      const r = await api.mealPlanSave(p);
-      const prev = r.previous as Plan;
-      toast.undo(`حُفظت الخطة: ${p.name_ar}`, async () => {
-        await api.mealPlanSave(prev);
-        await after();
-      });
-      await after();
+      const orig = s?.plans.find((x) => x.code === p.code);
+      const r = await api.mealPlanSave({ ...p, meals: !p.builtin && JSON.stringify(orig?.meals) !== JSON.stringify(p.meals) ? p.meals : null, active: p.active });
+      undoable(`حُفظت الخطة: ${p.name_ar}`, r.batch_id, p.builtin);
+      await (p.builtin ? rebuilt() : reload());
     } catch (e) {
       toast(mealError(e, 'plan'), 'error');
     } finally {
       setBusy(null);
     }
   }
+  async function removeIt() {
+    if (!toDelete) return;
+    setBusy('delete');
+    try {
+      const r = toDelete.kind === 'meal' ? await api.mealDelete(toDelete.key) : toDelete.kind === 'plan' ? await api.mealPlanDelete(toDelete.key) : await api.mealPeriodDelete(toDelete.key);
+      undoable(`حُذف: ${toDelete.label}`, r.batch_id, false);
+      setToDelete(null);
+      await reload();
+    } catch (e) {
+      toast(mealError(e, toDelete.kind === 'period' ? 'period' : toDelete.kind === 'meal' ? 'meal' : 'plan'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
   const setPlan = (code: string, patch: Partial<Plan>) => setPlans(plans.map((p) => (p.code === code ? { ...p, ...patch } : p)));
 
+  const meals = s.meals;
+  const activeMeals = meals.filter((m) => m.active);
   const history = s.prices.filter((r) => r.branch === branch).sort((a, b) => a.meal.localeCompare(b.meal) || b.effective_from.localeCompare(a.effective_from));
+  const planName = Object.fromEntries(s.plans.map((p) => [p.code, p.name_ar])) as Record<string, string>;
+  const periods = s.periods.filter((p) => p.branch === periodBranch);
   return (
     <section className="card p-5 grid gap-6" aria-labelledby="s-meals" data-meal-plans>
       <div>
         <h2 id="s-meals" className="font-bold text-lg mb-1">الوجبات والخطط</h2>
-        <p className="text-sm text-ink-muted">للضيف في الليلة، شامل الضريبة. السعر الساري لا يُعدَّل: السعر الجديد يسري من يومه، ويبقى القديم في السجل. تظهر الأسعار في نموذج الحجز فورًا، وفي صفحتي السياسات والأسئلة الشائعة بعد إعادة بناء الموقع (تُطلب تلقائيًا عند الحفظ).</p>
+        <p className="text-sm text-ink-muted">للضيف في الليلة، شامل الضريبة. السعر الساري لا يُعدَّل: السعر الجديد يسري من يومه، ويبقى القديم في السجل. تظهر الأسعار في نموذج الحجز فورًا، وأسعار الإفطار والغداء والعشاء في صفحتي السياسات والأسئلة الشائعة بعد إعادة بناء الموقع (تُطلب تلقائيًا عند الحفظ).</p>
       </div>
       <ErrorBox error={error} />
+
+      {/* ── the meals ── */}
+      <div className="grid gap-3" aria-labelledby="s-meal-list" data-meal-list>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="s-meal-list" className="font-bold">الوجبات</h3>
+          {everyBranch && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMealDialog('new')} data-action="add-meal">+ وجبة</button>}
+        </div>
+        <ul className="grid gap-1 text-sm">
+          {meals.map((m) => (
+            <li key={m.code} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line px-3 py-2" data-meal={m.code}>
+              <span>
+                <strong>{m.name_ar}</strong> <span className="text-ink-muted" dir="ltr">{m.name_en}</span>
+                {!m.active && <span className="chip chip-request ms-2">مخفية</span>}
+              </span>
+              {everyBranch && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMealDialog(m)} aria-label={`تعديل الوجبة ${m.name_ar}`}>تعديل الوجبة</button>}
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <DirtyScope className="grid gap-3" version={version} data-scope="meal-prices" aria-labelledby="s-meal-prices">
         <h3 id="s-meal-prices" className="font-bold">أسعار الوجبات</h3>
@@ -179,11 +241,11 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
           {shown.map((b) => (
             <div key={b.slug} className="rounded border border-line p-3 text-sm" data-meal-now={b.slug}>
               <div className="font-bold mb-1">{BRANCH_NAMES[b.slug] ?? b.name_ar}</div>
-              {MEALS.map((m) => {
-                const now = inEffect(s.prices, b.slug, m.key, s.today);
+              {activeMeals.map((m) => {
+                const now = inEffect(s.prices, b.slug, m.code, s.today);
                 return (
-                  <div key={m.key} className="flex justify-between gap-2">
-                    <span>{m.label}</span>
+                  <div key={m.code} className="flex justify-between gap-2">
+                    <span>{m.name_ar}</span>
                     <span className="num">{now ? sar(now.price) : 'غير مُسعَّر'}</span>
                   </div>
                 );
@@ -203,8 +265,8 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
               )}
             </Field>
             <Field label="الوجبة" id="mp-meal">
-              <select id="mp-meal" className="field" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
-                {MEALS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+              <select id="mp-meal" className="field" value={meal} onChange={(e) => setMeal(e.target.value)}>
+                {activeMeals.map((m) => <option key={m.code} value={m.code}>{m.name_ar}</option>)}
               </select>
             </Field>
             <DateField mode="single" label="يسري من" value={from} onChange={setFrom} min="today" id="mp-from" />
@@ -223,13 +285,13 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
             <tbody>
               {history.map((r) => (
                 <tr key={r.id} className="border-t border-line">
-                  <td className="py-1">{MEAL_WORD[r.meal]}</td>
+                  <td className="py-1">{mealName[r.meal] ?? r.meal}</td>
                   <td className="num" dir="ltr">{r.effective_from}</td>
                   <td className="num">{sar(r.price)}</td>
                   <td>{r.created_by ?? '—'}</td>
                   <td className="text-end">
                     {r.past ? <span className="text-xs text-ink-muted">{inEffect(s.prices, r.branch, r.meal, s.today)?.id === r.id ? 'ساري' : 'سابق'}</span>
-                      : editable && <button type="button" className="btn btn-ghost btn-sm" onClick={() => removePrice(r)} disabled={busy === `del-${r.id}`} aria-label={`حذف سعر ${MEAL_WORD[r.meal]} من ${r.effective_from}`}>حذف السعر</button>}
+                      : editable && <button type="button" className="btn btn-ghost btn-sm" onClick={() => removePrice(r)} disabled={busy === `del-${r.id}`} aria-label={`حذف سعر ${mealName[r.meal] ?? r.meal} من ${r.effective_from}`}>حذف السعر</button>}
                   </td>
                 </tr>
               ))}
@@ -255,34 +317,331 @@ export default function MealPlans({ branches, onRebuild }: { branches: api.Branc
         {editable && <button type="button" className="btn btn-primary justify-self-start" onClick={saveTiers} disabled={busy === 'tiers'} data-action="save-meal-tiers">{busy === 'tiers' && <Spinner />} حفظ الشرائح</button>}
       </DirtyScope>
 
+      {/* ── the plans ── */}
       <div className="grid gap-3" aria-labelledby="s-meal-plans-list">
-        <h3 id="s-meal-plans-list" className="font-bold">الخطط</h3>
-        <p className="text-sm text-ink-muted">سعر الخطة = مجموع وجباتها، إلا إذا حُدّد لها خصم. «الغرفة فقط» متاحة دائمًا. تُعرض الخطة في نموذج الحجز فقط إذا كانت مفعّلة في الفرع ولكل وجبة سعر في كل ليلة من الإقامة.</p>
-        {plans.map((p) => (
-          <DirtyScope key={p.code} className="rounded border border-line p-3 grid gap-3" version={version} data-scope={`meal-plan-${p.code}`} aria-label={p.name_ar}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong>{p.name_ar}</strong>
-              <span className="text-xs text-ink-muted">{p.meals.length ? p.meals.map((m) => MEAL_WORD[m]).join(' + ') : 'بدون وجبات'}</span>
-            </div>
-            <LabelPair ar={p.name_ar} en={p.name_en} onChange={(ar, en) => setPlan(p.code, { name_ar: ar, name_en: en })} ids={{ ar: `mpl-ar-${p.code}`, en: `mpl-en-${p.code}` }} labels={{ ar: 'الاسم بالعربية', en: 'الاسم بالإنجليزية' }} disabled={ro} max={40} />
-            {p.code !== 'room_only' && (
-              <div className="grid sm:grid-cols-3 gap-3 items-end">
-                <Field label="خصم الخطة (%)" id={`mpl-disc-${p.code}`} hint="اتركه فارغًا لسعر الوجبات كما هو"><NumberField id={`mpl-disc-${p.code}`} value={p.discount_pct} onChange={(n) => setPlan(p.code, { discount_pct: n === 0 ? null : n })} decimal min={0} max={99} /></Field>
-                <Field label="الترتيب" id={`mpl-sort-${p.code}`}><NumberField id={`mpl-sort-${p.code}`} value={p.sort} onChange={(n) => setPlan(p.code, { sort: n ?? 0 })} min={0} max={99} /></Field>
-                <div className="grid gap-1">
-                  {shown.map((b) => (
-                    <label key={b.slug} className="flex items-center justify-between gap-3 text-sm">
-                      <span>{BRANCH_NAMES[b.slug] ?? b.name_ar}</span>
-                      <input type="checkbox" className="size-5 accent-bronze-deep" checked={!!p.branches[b.slug]} disabled={ro} onChange={(e) => setPlan(p.code, { branches: { ...p.branches, [b.slug]: e.target.checked } })} data-switch={`meal-plan:${p.code}:${b.slug}`} />
-                    </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="s-meal-plans-list" className="font-bold">الخطط</h3>
+          {everyBranch && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPlanDialog(true)} data-action="add-plan">+ خطة</button>}
+        </div>
+        <p className="text-sm text-ink-muted">سعر الخطة = مجموع وجباتها، إلا إذا حُدّد لها خصم. «الغرفة فقط» متاحة دائمًا. تُعرض الخطة في نموذج الحجز فقط إذا كانت مفتوحة في كل ليلة من الإقامة (حسب الفرع وفترات الفتح والإيقاف) ولكل وجبة فيها سعر في كل ليلة. الخطة الجديدة تبدأ متوقفة في الفرعين.</p>
+        {plans.map((p) => {
+          const mealsEditable = everyBranch && !p.builtin && !p.booked;
+          return (
+            <DirtyScope key={p.code} className="rounded border border-line p-3 grid gap-3" version={version} data-scope={`meal-plan-${p.code}`} aria-label={p.name_ar}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong>{p.name_ar}{!p.active && <span className="chip chip-request ms-2">مخفية</span>}</strong>
+                <span className="text-xs text-ink-muted">{p.meals.length ? p.meals.map((m) => mealName[m] ?? m).join(' + ') : 'بدون وجبات'}</span>
+              </div>
+              <LabelPair ar={p.name_ar} en={p.name_en} onChange={(ar, en) => setPlan(p.code, { name_ar: ar, name_en: en })} ids={{ ar: `mpl-ar-${p.code}`, en: `mpl-en-${p.code}` }} labels={{ ar: 'الاسم بالعربية', en: 'الاسم بالإنجليزية' }} disabled={ro} max={40} />
+              {mealsEditable && (
+                <div className="flex flex-wrap gap-2" role="group" aria-label={`وجبات الخطة ${p.name_ar}`}>
+                  {activeMeals.map((m) => (
+                    <Chip key={m.code} on={p.meals.includes(m.code)} onClick={() => setPlan(p.code, { meals: p.meals.includes(m.code) ? p.meals.filter((x) => x !== m.code) : [...p.meals, m.code] })} data-plan-meal={`${p.code}:${m.code}`}>{m.name_ar}</Chip>
                   ))}
                 </div>
-              </div>
-            )}
-            {editable && <button type="button" className="btn btn-primary btn-sm justify-self-start" onClick={() => savePlan(p)} disabled={busy === `plan-${p.code}`} data-action={`save-meal-plan-${p.code}`}>{busy === `plan-${p.code}` && <Spinner />} حفظ الخطة</button>}
-          </DirtyScope>
-        ))}
+              )}
+              {p.code !== 'room_only' && (
+                <div className="grid sm:grid-cols-3 gap-3 items-end">
+                  <Field label="خصم الخطة (%)" id={`mpl-disc-${p.code}`} hint="اتركه فارغًا لسعر الوجبات كما هو"><NumberField id={`mpl-disc-${p.code}`} value={p.discount_pct} onChange={(n) => setPlan(p.code, { discount_pct: n === 0 ? null : n })} decimal min={0} max={99} /></Field>
+                  <Field label="الترتيب" id={`mpl-sort-${p.code}`}><NumberField id={`mpl-sort-${p.code}`} value={p.sort} onChange={(n) => setPlan(p.code, { sort: n ?? 0 })} min={0} max={99} /></Field>
+                  <div className="grid gap-1">
+                    {shown.map((b) => (
+                      <div key={b.slug} className="grid gap-0.5">
+                        <label className="flex items-center justify-between gap-3 text-sm">
+                          <span>{BRANCH_NAMES[b.slug] ?? b.name_ar}</span>
+                          <input type="checkbox" className="size-5 accent-bronze-deep" checked={!!p.branches[b.slug]} disabled={ro} onChange={(e) => setPlan(p.code, { branches: { ...p.branches, [b.slug]: e.target.checked } })} data-switch={`meal-plan:${p.code}:${b.slug}`} />
+                        </label>
+                        <span className="text-xs text-ink-muted" data-plan-status={`${p.code}:${b.slug}`}>{planStatusText(p.status?.[b.slug])}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {everyBranch && p.code !== 'room_only' && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-5 accent-bronze-deep" checked={!p.active} onChange={(e) => setPlan(p.code, { active: !e.target.checked })} data-plan-hide={p.code} />
+                  <span>إخفاء الخطة (لا تُعرض للضيوف في أي فرع)</span>
+                </label>
+              )}
+              {editable && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => savePlan(p)} disabled={busy === `plan-${p.code}`} data-action={`save-meal-plan-${p.code}`}>{busy === `plan-${p.code}` && <Spinner />} حفظ الخطة</button>
+                  {everyBranch && !p.builtin && !p.booked && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setToDelete({ kind: 'plan', key: p.code, label: p.name_ar })} aria-label={`حذف الخطة ${p.name_ar}`}>حذف الخطة</button>
+                  )}
+                </div>
+              )}
+            </DirtyScope>
+          );
+        })}
       </div>
+
+      {/* ── the periods ── */}
+      <div className="grid gap-3" aria-labelledby="s-meal-periods" data-meal-periods>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="s-meal-periods" className="font-bold">فترات فتح وإيقاف الخطط</h3>
+          {editable && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPeriodDialog('new')} data-action="add-period">+ فترة</button>}
+        </div>
+        <p className="text-sm text-ink-muted">«إيقاف البيع» يوقف الخطة في الفترة ثم تعود كما هي في الفرع. «فتح البيع» يبيع خطة متوقفة في الفترة فقط. إذا تداخلت فترتان فالأحدث هي المعتمدة. الحجوزات القائمة لا تتغير.</p>
+        {shown.length > 1 && (
+          <div className="flex gap-2" role="group" aria-label="الفرع">
+            {shown.map((b) => <Chip key={b.slug} on={periodBranch === b.slug} onClick={() => setPeriodBranch(b.slug)} data-period-branch={b.slug}>{BRANCH_NAMES[b.slug] ?? b.name_ar}</Chip>)}
+          </div>
+        )}
+        {periods.length === 0 ? (
+          <p className="text-sm text-ink-muted">لا توجد فترات في {BRANCH_NAMES[periodBranch] ?? periodBranch}.</p>
+        ) : (
+          <ul className="grid gap-2">
+            {periods.map((p) => (
+              <li key={p.id} className="rounded border border-line p-3 grid gap-1 text-sm" data-period={p.id} data-phase={p.phase}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>{planName[p.plan] ?? p.plan} — {p.state === 'closed' ? 'إيقاف البيع' : 'فتح البيع'}</strong>
+                  <span className={`chip ${p.phase === 'current' ? 'chip-confirmed' : p.phase === 'upcoming' ? 'chip-request' : 'bg-line text-ink-muted'}`}>{PHASE[p.phase]}</span>
+                </div>
+                <span>من {longDate(p.start_date)} إلى {longDate(p.end_date)} · {daysText(p.weekdays)}</span>
+                {p.note && <span className="text-ink-muted">{p.note}</span>}
+                <span className="text-xs text-ink-muted">أضافها {p.created_by ?? '—'}</span>
+                {editable && p.phase !== 'ended' && (
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPeriodDialog(p)} aria-label={`تعديل فترة ${planName[p.plan] ?? p.plan}`}>{p.phase === 'current' ? 'تعديل تاريخ النهاية' : 'تعديل الفترة'}</button>
+                    {p.phase === 'upcoming' && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setToDelete({ kind: 'period', key: p.id, label: `فترة ${planName[p.plan] ?? p.plan}` })} aria-label={`حذف فترة ${planName[p.plan] ?? p.plan}`}>حذف الفترة</button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <MealDialog meal={mealDialog} meals={meals} onClose={() => setMealDialog(null)} onSaved={async (label, batch) => { setMealDialog(null); undoable(label, batch, false); await reload(); }} onDelete={(m) => { setMealDialog(null); setToDelete({ kind: 'meal', key: m.code, label: m.name_ar }); }} />
+      <PlanDialog open={planDialog} meals={activeMeals} plans={s.plans} onClose={() => setPlanDialog(false)} onSaved={async (label, batch) => { setPlanDialog(false); undoable(label, batch, false); await reload(); }} />
+      <PeriodDialog period={periodDialog} plans={s.plans.filter((p) => p.code !== 'room_only' && p.active)} branches={shown} defaultBranch={periodBranch} today={s.today} onClose={() => setPeriodDialog(null)} onSaved={async (label, batch, bookings) => { setPeriodDialog(null); undoable(bookings ? `${label} — ${bookingsNote(bookings)}` : label, batch, false); await reload(); }} />
+      <Confirm open={!!toDelete} title="حذف نهائي" body={toDelete ? `حذف «${toDelete.label}»؟ يمكنك التراجع خلال 30 ثانية أو من «السجل».` : ''} confirmLabel={toDelete?.kind === 'period' ? 'حذف الفترة' : toDelete?.kind === 'meal' ? 'حذف الوجبة' : 'حذف الخطة'} danger busy={busy === 'delete'} onConfirm={removeIt} onClose={() => setToDelete(null)} />
     </section>
+  );
+}
+
+function MealDialog({ meal, meals, onClose, onSaved, onDelete }: { meal: MealRow | 'new' | null; meals: MealRow[]; onClose: () => void; onSaved: (label: string, batch: string) => Promise<void>; onDelete: (m: MealRow) => void }) {
+  const toast = useToast();
+  const isNew = meal === 'new';
+  const m = meal && meal !== 'new' ? meal : null;
+  const [ar, setAr] = useState('');
+  const [en, setEn] = useState('');
+  const [sort, setSort] = useState<number | null>(0);
+  const [hidden, setHidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setAr(m?.name_ar ?? '');
+    setEn(m?.name_en ?? '');
+    setSort(m ? m.sort : Math.min(99, Math.max(0, ...meals.map((x) => x.sort)) + 1));
+    setHidden(m ? !m.active : false);
+  }, [meal]);
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await api.mealSave(m?.code ?? null, ar, en, sort ?? 0, !hidden);
+      await onSaved(isNew ? `أُضيفت الوجبة: ${ar}` : `حُفظت الوجبة: ${ar}`, r.batch_id);
+    } catch (e) {
+      toast(mealError(e, 'meal'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open={!!meal} onClose={onClose} title={isNew ? 'وجبة جديدة' : `تعديل الوجبة: ${m?.name_ar ?? ''}`} busy={busy} draftKey={`meal:${m?.code ?? 'new'}`}>
+      <div className="grid gap-3">
+        <LabelPair ar={ar} en={en} onChange={(a, e) => { setAr(a); setEn(e); }} ids={{ ar: 'meal-ar', en: 'meal-en' }} labels={{ ar: 'اسم الوجبة بالعربية', en: 'اسم الوجبة بالإنجليزية' }} max={40} />
+        {isNew && <p className="text-xs text-ink-muted">يُصنع رمز الوجبة من اسمها الإنجليزي مرة واحدة ولا يتغير. أضف سعرها لكل فرع من «أسعار الوجبات» بعد الحفظ.</p>}
+        <Field label="الترتيب" id="meal-sort"><NumberField id="meal-sort" value={sort} onChange={setSort} min={0} max={99} /></Field>
+        {m && !m.builtin && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-5 accent-bronze-deep" checked={hidden} onChange={(e) => setHidden(e.target.checked)} data-meal-hide />
+            <span>إخفاء الوجبة (لا تظهر عند إنشاء خطة جديدة)</span>
+          </label>
+        )}
+        <div className="flex flex-wrap gap-2 justify-end mt-2 dialog-actions">
+          {m && !m.builtin && !m.booked && m.in_plans === 0 && (
+            <button type="button" className="btn btn-ghost me-auto" onClick={() => onDelete(m)} disabled={busy}>حذف الوجبة</button>
+          )}
+          <CancelButton disabled={busy} />
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || ar.trim().length < 2 || en.trim().length < 2} data-action="save-meal">{busy && <Spinner />} حفظ الوجبة</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function PlanDialog({ open, meals, plans, onClose, onSaved }: { open: boolean; meals: MealRow[]; plans: Plan[]; onClose: () => void; onSaved: (label: string, batch: string) => Promise<void> }) {
+  const toast = useToast();
+  const [ar, setAr] = useState('');
+  const [en, setEn] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [discount, setDiscount] = useState<number | null>(null);
+  const [sort, setSort] = useState<number | null>(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setAr('');
+    setEn('');
+    setChosen([]);
+    setDiscount(null);
+    setSort(Math.min(99, Math.max(0, ...plans.map((p) => p.sort)) + 1));
+  }, [open]);
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await api.mealPlanCreate({ name_ar: ar, name_en: en, meals: chosen, discount_pct: discount, sort: sort ?? 0 });
+      await onSaved(`أُضيفت الخطة: ${ar} (متوقفة في الفرعين)`, r.batch_id);
+    } catch (e) {
+      toast(mealError(e, 'plan'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="خطة جديدة" busy={busy} draftKey="meal-plan:new">
+      <div className="grid gap-3">
+        <LabelPair ar={ar} en={en} onChange={(a, e) => { setAr(a); setEn(e); }} ids={{ ar: 'plan-ar', en: 'plan-en' }} labels={{ ar: 'اسم الخطة بالعربية', en: 'اسم الخطة بالإنجليزية' }} max={40} />
+        <div className="grid gap-1">
+          <span className="text-sm font-semibold" id="plan-meals-label">وجبات الخطة</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="plan-meals-label">
+            {meals.map((m) => (
+              <Chip key={m.code} on={chosen.includes(m.code)} onClick={() => setChosen(chosen.includes(m.code) ? chosen.filter((x) => x !== m.code) : [...chosen, m.code])} data-new-plan-meal={m.code}>{m.name_ar}</Chip>
+            ))}
+          </div>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="خصم الخطة (%)" id="plan-disc" hint="اتركه فارغًا لسعر الوجبات كما هو"><NumberField id="plan-disc" value={discount} onChange={(n) => setDiscount(n === 0 ? null : n)} decimal min={0} max={99} /></Field>
+          <Field label="الترتيب" id="plan-sort"><NumberField id="plan-sort" value={sort} onChange={setSort} min={0} max={99} /></Field>
+        </div>
+        <p className="text-xs text-ink-muted">تبدأ الخطة متوقفة في الفرعين. افتحها لفترة من «فترات فتح وإيقاف الخطط»، أو شغّلها في الفرع من بطاقتها.</p>
+        <div className="flex gap-2 justify-end mt-2 dialog-actions">
+          <CancelButton disabled={busy} />
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || ar.trim().length < 2 || en.trim().length < 2 || chosen.length === 0} data-action="save-new-plan">{busy && <Spinner />} إضافة الخطة</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function PeriodDialog({ period, plans, branches, defaultBranch, today, onClose, onSaved }: {
+  period: Period | 'new' | null; plans: Plan[]; branches: api.Branch[]; defaultBranch: string; today: string; onClose: () => void;
+  onSaved: (label: string, batch: string, bookings: number) => Promise<void>;
+}) {
+  const toast = useToast();
+  const isNew = period === 'new';
+  const p = period && period !== 'new' ? period : null;
+  const current = p?.phase === 'current';
+  const [br, setBr] = useState<string[]>([]);
+  const [pl, setPl] = useState<string[]>([]);
+  const [start, setStart] = useState(today);
+  const [end, setEnd] = useState(today);
+  const [days, setDays] = useState(ALL_DAYS);
+  const [state, setState] = useState<'closed' | 'open'>('closed');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!period) return;
+    setBr(p ? [p.branch] : [defaultBranch]);
+    setPl(p ? [p.plan] : []);
+    setStart(p?.start_date ?? today);
+    setEnd(p?.end_date ?? today);
+    setDays(p?.weekdays ?? ALL_DAYS);
+    setState(p?.state ?? 'closed');
+    setNote(p?.note ?? '');
+    setCount(0);
+  }, [period]);
+  // the bookings already made in the period (information only): read again as the choice changes
+  useEffect(() => {
+    if (!period || state !== 'closed' || !br.length || !pl.length || !start || !end || end < start || !days) {
+      setCount(0);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api.mealPeriodBookings(br, pl, start, end, days).then((r) => live && setCount(Number(r.count) || 0)).catch(() => live && setCount(0));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [period, state, br.join(), pl.join(), start, end, days]);
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await api.mealPeriodSave({ id: p?.id ?? null, branches: br, plans: pl, start, end, weekdays: days, state, note });
+      const names = pl.map((c) => plans.find((x) => x.code === c)?.name_ar ?? c).join('، ');
+      await onSaved(`${isNew ? 'أُضيفت' : 'حُفظت'} فترة ${state === 'closed' ? 'إيقاف' : 'فتح'}: ${names}`, r.batch_id, Number(r.bookings) || 0);
+    } catch (e) {
+      toast(mealError(e, 'period'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const fixed = !!p; // an edit keeps its branch and plan
+  return (
+    <Modal open={!!period} onClose={onClose} title={isNew ? 'فترة جديدة' : current ? 'تعديل تاريخ نهاية الفترة' : 'تعديل الفترة'} busy={busy} draftKey={`meal-period:${p?.id ?? 'new'}`} wide>
+      <div className="grid gap-4">
+        <div className="grid gap-1">
+          <span className="text-sm font-semibold" id="pd-branch-label">الفرع</span>
+          {branches.length > 1 && !fixed ? (
+            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="pd-branch-label">
+              {branches.map((b) => <Chip key={b.slug} on={br.includes(b.slug)} onClick={() => setBr(toggle(br, b.slug))} data-pd-branch={b.slug}>{BRANCH_NAMES[b.slug] ?? b.name_ar}</Chip>)}
+            </div>
+          ) : (
+            <span className="text-sm">{br.map((b) => BRANCH_NAMES[b] ?? b).join('، ')}</span>
+          )}
+        </div>
+        <div className="grid gap-1">
+          <span className="text-sm font-semibold" id="pd-plan-label">الخطط</span>
+          {fixed ? (
+            <span className="text-sm">{plans.find((x) => x.code === p?.plan)?.name_ar ?? p?.plan}</span>
+          ) : (
+            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="pd-plan-label">
+              {plans.map((x) => <Chip key={x.code} on={pl.includes(x.code)} onClick={() => setPl(toggle(pl, x.code))} data-pd-plan={x.code}>{x.name_ar}</Chip>)}
+            </div>
+          )}
+        </div>
+        {current ? (
+          <>
+            <p className="text-sm">بدأت الفترة {longDate(start)}. يتغير تاريخ نهايتها فقط، ولا يكون قبل اليوم.</p>
+            <DateField mode="single" label="إلى" value={end} onChange={setEnd} min="today" id="pd-end" />
+          </>
+        ) : (
+          <DateField mode="range" label="من" endLabel="إلى" start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b || a); }} min="today" id="pd-range" />
+        )}
+        {!current && (
+          <>
+            <div className="grid gap-1">
+              <span className="text-sm font-semibold" id="pd-days-label">أيام الأسبوع</span>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby="pd-days-label">
+                <Chip on={days === ALL_DAYS} onClick={() => setDays(days === ALL_DAYS ? 0 : ALL_DAYS)} data-pd-day="all">كل الأيام</Chip>
+                {DAYS.map((d, i) => <Chip key={i} on={(days & (1 << i)) !== 0} onClick={() => setDays(days ^ (1 << i))} data-pd-day={i}>{d}</Chip>)}
+              </div>
+            </div>
+            <div className="grid gap-1">
+              <span className="text-sm font-semibold" id="pd-state-label">الحالة</span>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby="pd-state-label">
+                <Chip on={state === 'closed'} onClick={() => setState('closed')} data-pd-state="closed">إيقاف البيع</Chip>
+                <Chip on={state === 'open'} onClick={() => setState('open')} data-pd-state="open">فتح البيع</Chip>
+              </div>
+            </div>
+            <Field label="ملاحظة داخلية" id="pd-note" hint="لا تظهر للضيف">
+              <input id="pd-note" className="field" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          </>
+        )}
+        <p className="text-sm text-ink-muted">تتداخل مع فترة سابقة؟ الأحدث هي المعتمدة.</p>
+        {state === 'closed' && count > 0 && <p className="text-sm font-semibold" role="status" data-period-bookings>{bookingsNote(count)}</p>}
+        <div className="flex gap-2 justify-end mt-2 dialog-actions">
+          <CancelButton disabled={busy} />
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || !br.length || !pl.length || !start || !end || end < start || !days} data-action="save-period">{busy && <Spinner />} حفظ الفترة</button>
+        </div>
+      </div>
+    </Modal>
   );
 }

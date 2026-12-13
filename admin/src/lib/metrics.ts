@@ -62,6 +62,8 @@ export interface Performance {
 export interface MealsRevenue {
   revenue?: number;
   by_plan: { plan: string; name_ar: string | null; name_en: string | null; bookings: number; revenue?: number }[];
+  /** 13 Dec 2026: the same revenue per meal — every meal of «الوجبات والخطط», the new ones included (read from the snapshot) */
+  by_meal?: { meal: string; name_ar: string | null; name_en: string | null; bookings: number; revenue?: number }[];
 }
 export interface Behaviour {
   bookings: number; avg_los: number | null; avg_lead: number | null; same_day_share: number | null;

@@ -88,8 +88,14 @@ const check = (ok, label, detail = '') => {
   check(fb2.ok && fb2.data.breakfast === 'with' && fb2.data.children === 2, 'rules: full board with both ages → ok, breakfast with');
   const lo = plan({ meal_plan: 'lunch_only', children: '1', children_ages: ['8'] });
   check(lo.ok && lo.data.breakfast === 'without', 'rules: lunch only → no breakfast column');
-  const bad = plan({ meal_plan: 'brunch' });
-  check(!bad.ok && bad.errors.meal_plan === 'meal_plan', 'rules: an unknown plan → meal_plan');
+  // 13 Dec 2026 (seasonal meals): a plan added in the dashboard has a code the rules cannot list — any well-formed code
+  // passes here and the database decides (submit_booking → «meal_plan» → 422 fields.meal_plan); a malformed or reserved one never
+  const bad = plan({ meal_plan: 'Brunch!' });
+  check(!bad.ok && bad.errors.meal_plan === 'meal_plan', 'rules: a malformed plan → meal_plan');
+  const reserved = plan({ meal_plan: 'none' });
+  check(!reserved.ok && reserved.errors.meal_plan === 'meal_plan', 'rules: a reserved word is no plan');
+  const added = plan({ meal_plan: 'ramadan_package_2', children: '' });
+  check(added.ok && added.data.meal_plan === 'ramadan_package_2' && added.data.breakfast === 'without', 'rules: a plan added in the dashboard passes (breakfast derived «without»; the database prices it)', JSON.stringify(added.ok ? added.data : added.errors));
   const none = plan({ meal_plan: '' });
   check(!none.ok && none.errors.meal_plan === 'required', 'rules: no plan and no breakfast → meal_plan required');
   // children by age band (7 Dec 2026): the form sends one band per child (Settings → meal_child_tiers) instead of an age
@@ -163,7 +169,7 @@ async function run(width, lang) {
 
   // ── stubs ──
   // plans: null = every plan offered; a list = only those (the others not offered for the dates)
-  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null, noRate: false, labelled: false };
+  const mode = { prices: true, reason: null, submit: 'confirmed', wa: true, offer: false, plans: null, noRate: false, labelled: false, closed: [], extra: false };
   // public.rates_until (9 Dec 2026): Airport Road's last dated night 60 days ahead, Shafa Road's past the calendar's default
   const RATES_END = { 'airport-road': addDays(riyadhToday(), 60), 'shafa-road': addDays(riyadhToday(), 900) };
   await ctx.route(/\/rest\/v1\/rpc\/rates_until/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RATES_END) }));
@@ -180,9 +186,14 @@ async function run(width, lang) {
     const per = (m) => m.reduce((s, x) => s + (x === 'breakfast' ? 20 : x === 'lunch' ? 55 : 60), 0) * (a.p_adults || 1);
     const P = { room_only: [], bed_and_breakfast: ['breakfast'], half_board: ['breakfast', 'dinner'], full_board: ['breakfast', 'lunch', 'dinner'], lunch_only: ['lunch'], dinner_only: ['dinner'] };
     const plans = Object.entries(P).map(([plan, meals], i) => {
-      const ok = !mode.plans || mode.plans.includes(plan);
-      return { plan, name_ar: plan, name_en: plan, meals, ok, reason: ok ? null : 'off', sort: i, per_night: ok ? per(meals) : null };
+      // 13 Dec 2026: a plan closed for the stay by a period of «فترات فتح وإيقاف الخطط» answers ok false, reason closed
+      const closed = (mode.closed ?? []).includes(plan);
+      const ok = (!mode.plans || mode.plans.includes(plan)) && !closed;
+      return { plan, name_ar: plan, name_en: plan, meals, ok, reason: ok ? null : closed ? 'closed' : 'off', sort: i, per_night: ok ? per(meals) : null };
     });
+    // a plan added in the dashboard (13 Dec 2026): its names and its meals' names travel with the answer
+    if (mode.extra) plans.push({ plan: 'ramadan_package', name_ar: 'باقة رمضان', name_en: 'Ramadan package', meals: ['iftar', 'suhoor'], ok: true, reason: null, sort: 9, per_night: 100 * (a.p_adults || 1),
+      meal_names: [{ code: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar' }, { code: 'suhoor', name_ar: 'السحور', name_en: 'Suhoor' }] });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, prices: true, plans, child_tiers: [{ max_age: 6, pct: 0 }, { max_age: 12, pct: 50 }] }) });
   });
   await ctx.route(/\/rest\/v1\/rpc\/room_from_prices/, (route) =>
@@ -455,7 +466,30 @@ async function run(width, lang) {
   check(await form.locator('[data-meals]').isHidden(), `${tag} plans: none offered → no meals question`);
   check(await form.locator('input[name="meals"][value="none"]').isChecked(), `${tag} plans: none offered → the stay is room only`);
   check(await form.locator('input[name="name"]').isVisible(), `${tag} plans: none offered → the guest's details open`);
+  // seasonal meals (13 Dec 2026): a plan closed for the stay is hidden exactly like an unpriced one; a plan added in the
+  // dashboard gets its own card with its names, «{meals} يوميًا» and its price, and is sent as its code
   mode.plans = null;
+  mode.closed = ['half_board'];
+  mode.extra = true;
+  await nudge();
+  await breakfast(form, 'with');
+  await page.waitForFunction(() => !!document.querySelector('[data-plan="ramadan_package"]'), null, { timeout: 8000 }).catch(() => {});
+  {
+    const sp = await shownPlans();
+    check(!sp.includes('half_board') && sp.includes('ramadan_package'), `${tag} plans: a closed plan hidden, the new plan shown`, JSON.stringify(sp));
+    const card = form.locator('[data-plan="ramadan_package"]');
+    const want = L === 'ar' ? 'الإفطار الرمضاني والسحور يوميًا' : 'Iftar and suhoor daily';
+    check((await card.locator('[data-plan-name]').textContent())?.trim() === (L === 'ar' ? 'باقة رمضان' : 'Ramadan package'), `${tag} plans: the new plan's own name`, await card.innerText());
+    check((await card.locator('[data-plan-meals]').textContent())?.trim() === want, `${tag} plans: the new plan's meals line «${want}»`, await card.locator('[data-plan-meals]').textContent());
+    check(/200/.test((await card.locator('[data-plan-price]').textContent()) ?? ''), `${tag} plans: the new plan's price per night`, await card.locator('[data-plan-price]').textContent());
+    check(!(await form.locator('[data-plans]').evaluate((x) => x.innerText)).includes(S.form.plan_unavailable.unpriced), `${tag} plans: a closed plan shows no text`);
+    await card.click();
+    await page.waitForFunction(() => document.querySelector('input[name="meal_plan"][value="ramadan_package"]')?.checked, null, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    check(rpcCalls.some((c) => c.p_breakfast === 'ramadan_package'), `${tag} plans: the new plan sent to quote_stay as its code`, JSON.stringify(rpcCalls.map((c) => c.p_breakfast)));
+  }
+  mode.closed = [];
+  mode.extra = false;
   await nudge();
   check(await form.locator('[data-meals]').isVisible(), `${tag} plans: offered again → the meals question is back`);
   check(!(await form.locator('input[name="meals"][value="none"]').isChecked()), `${tag} plans: offered again → the question unanswered (it was answered for the guest)`);

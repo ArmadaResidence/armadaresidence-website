@@ -32,7 +32,8 @@ export interface PlanOption {
 /** what the draft keeps of a plan shown (fields._plans) */
 export interface PlanBrief { c: string; ar: string; en: string }
 
-export const PLAN_CODE = /^[a-z][a-z_]{2,29}$/;
+// 13 Dec 2026 (Ahmed, «Seasonal meals»): a plan added in the dashboard — its code made from its English name, digits allowed
+export const PLAN_CODE = /^[a-z][a-z0-9_]{2,29}$/;
 export const BUTTONS_MAX = 3;
 export const BUTTON_TITLE_MAX = 20;
 export const LIST_TITLE_MAX = 24;
@@ -95,7 +96,7 @@ export function planChoices(list: PlanOption[] | PlanBrief[], L: Lang): { button
 }
 /** a plan button's id → 'none' | 'ask' | the code (null for any other id) */
 export function parsePlanTap(id: string | null | undefined): string | null {
-  const m = /^hubm:([a-z][a-z_]{1,29})$/.exec(String(id ?? ''));
+  const m = /^hubm:([a-z][a-z0-9_]{1,29})$/.exec(String(id ?? ''));
   if (!m) return null;
   return m[1] === 'none' || m[1] === 'ask' || PLAN_CODE.test(m[1]) ? m[1] : null;
 }
@@ -126,12 +127,28 @@ const B = /(?:^|\s|و)(?:ال)?(?:افطار|فطور|فطار)(?=\s|$)|\bbreakf
 const LU = /(?:^|\s|و)(?:ال)?غداء(?=\s|$)|\blunch\b/;
 const DI = /(?:^|\s|و)(?:ال)?عشاء?(?=\s|$)|\bdinner\b/;
 const GENERIC = /وجبات|وجبه|خطه (?:ال)?(?:اكل|وجبات)|خطط|\bmeals?\b|\bmeal plans?\b/;
+/** 13 Dec 2026 (Ahmed, «Seasonal meals»): a plan of the list shown named by its own Arabic or English name («باقة رمضان»،
+ *  "Ramadan package") — the database's names, longest first, the whole name as words in the message (≥ 4 letters) */
+function byName(t: string, briefs: PlanBrief[] | null | undefined): string | null {
+  const names = (briefs ?? []).flatMap((b) => [b.ar, b.en].map((n) => ({ c: b.c, n: norm(String(n ?? '')) })))
+    .filter((x) => x.c && x.c !== 'room_only' && [...x.n].length >= 4).sort((a, b) => b.n.length - a.n.length);
+  for (const x of names) {
+    const i = t.indexOf(x.n);
+    if (i < 0) continue;
+    const before = i === 0 ? ' ' : t[i - 1];
+    const after = t[i + x.n.length] ?? ' ';
+    if ((before === ' ' || before === 'و' || before === 'ب') && after === ' ') return x.c;
+  }
+  return null;
+}
 /** a plan in the guest's words → its code, 'none' («بدون وجبات»), 'unclear' (meals named, the plan not clear, or a plan
  *  not offered), or null (no meal choice in the message). `codes` = the plans offered (null: any known plan) */
-export function matchPlan(text: string, codes: string[] | null): string | null {
+export function matchPlan(text: string, codes: string[] | null, briefs?: PlanBrief[] | null): string | null {
   const t = norm(text);
   if (!t) return null;
   const allowed = (c: string) => c === 'room_only' || !codes || codes.includes(c);
+  const own = byName(t, briefs);
+  if (own) return allowed(own) ? own : 'unclear';
   // «الغرفة فقط» (the plan's own name) only as the whole answer — never a guest's «أبغى غرفة بس» read elsewhere (H11)
   if (/^(?:ال)?غرفه (?:فقط|بس)$|^room only$/.test(t)) return 'none';
   for (const [code, re] of NAMES) {
@@ -159,8 +176,10 @@ export const lunchDinnerPrice = (text: string): boolean => {
 };
 /** a plan by its own name only («نصف إقامة»، «إقامة كاملة»، "full board", «بدون وجبات») — the code whether or not it is offered
  *  (a plan not offered for the stay is dropped when the stay is quoted), 'none', or null */
-export function namedPlan(text: string): string | null {
+export function namedPlan(text: string, briefs?: PlanBrief[] | null): string | null {
   const t = norm(text);
+  const own = byName(t, briefs);
+  if (own) return own;
   for (const [code, re] of NAMES) if (re.test(t)) return code === 'room_only' ? 'none' : code;
   return null;
 }
@@ -195,6 +214,6 @@ export function planButtonForText(texts: string[], draft: { kind?: string; field
   const t = norm(raw);
   if (!t || /[?؟]/.test(raw) || PRICE_ASK.test(t) || t.split(' ').length > 6) return null;
   if (YES.test(t)) return !mealChosen(f) && !f._dates_pending && !f._dq ? 'hubm:ask' : null;
-  const hit = matchPlan(raw, (f._plans as PlanBrief[]).map((x) => x.c));
+  const hit = matchPlan(raw, (f._plans as PlanBrief[]).map((x) => x.c), f._plans as PlanBrief[]);
   return hit ? `hubm:${hit === 'unclear' ? 'ask' : hit}` : null;
 }

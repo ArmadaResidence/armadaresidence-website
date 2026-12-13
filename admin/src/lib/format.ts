@@ -273,18 +273,28 @@ export const MEAL_PLAN_LABELS: Record<string, string> = {
 };
 export const MEAL_LABELS: Record<string, string> = { breakfast: 'الإفطار', lunch: 'الغداء', dinner: 'العشاء' };
 type MealRow = { meal_plan?: string | null; breakfast: string; breakfast_total: number | null; pricing: Record<string, unknown> | null };
+/** the names of the plans and meals added from «الوجبات والخطط» (13 Dec 2026), read once from meal_settings
+ *  (lib/api.ts → primeMealNames); the six plans and three meals keep the labels above */
+const extraNames: { plans: Record<string, string>; meals: Record<string, string> } = { plans: {}, meals: {} };
+export function setMealNames(plans: Record<string, string>, meals: Record<string, string>): void {
+  extraNames.plans = { ...plans };
+  extraNames.meals = { ...meals };
+}
+export const planLabel = (code: string): string => MEAL_PLAN_LABELS[code] ?? extraNames.plans[code] ?? code;
+export const mealLabel = (code: string): string => MEAL_LABELS[code] ?? extraNames.meals[code] ?? code;
 /** the plan a booking was made with: the name its price snapshot carries, else the label of its code (an older booking:
  *  its breakfast choice) */
 export function mealPlanName(r: MealRow): string {
   const named = (r.pricing as { meal_plan_name_ar?: string } | null)?.meal_plan_name_ar;
   if (named) return named;
   const code = r.meal_plan ?? (r.breakfast === 'with' ? 'bed_and_breakfast' : 'room_only');
-  return MEAL_PLAN_LABELS[code] ?? code;
+  return planLabel(code);
 }
 /** one line per meal of the plan with its total (adults and children, the plan's discount inside); an older booking: its breakfast */
 export function mealLines(r: MealRow): { label: string; total: number | null }[] {
-  const lines = ((r.pricing as { meals?: { lines?: { meal: string; total: number | null }[] } } | null)?.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
-  if (lines.length) return lines.map((m) => ({ label: MEAL_LABELS[m.meal] ?? m.meal, total: Number(m.total) }));
+  const lines = ((r.pricing as { meals?: { lines?: { meal: string; name_ar?: string | null; total: number | null }[] } } | null)?.meals?.lines ?? []).filter((m) => m.total !== null && m.total !== undefined);
+  // the name the booking was priced with (13 Dec 2026: on the line), else the label of its code
+  if (lines.length) return lines.map((m) => ({ label: m.name_ar || mealLabel(m.meal), total: Number(m.total) }));
   return r.breakfast === 'with' ? [{ label: 'الإفطار', total: r.breakfast_total }] : [];
 }
 /** the children of a booking: «—» when the guest was not asked (room only), never 0 */
