@@ -6584,3 +6584,7 @@ session** — Ahmed adds every event, price, seat limit and switch himself.
   branch without Ahmed's OK).
 - **Found on the way:** `LabelPair` swallowed the first Esc in a field without a suggestion list (the dialog's dirty guard
   never saw it) — Esc now reaches the dialog unless a list is on screen.
+- **Release on main:** the deploys of d8a2c3e and 41558cb stopped on `admin-hub-check` (it counted five hub switches; the
+  new «عرض وجبات المناسبات في المحادثة» makes six) — nothing was published; `guest_hub_units.sql` likewise counted 40 hub
+  keys (now 41, the new one asserted OFF). Both fixed; ebbbadf deployed and passed every live check (one job re-run after
+  a GitHub Pages 503 on /partners/enquiry/, not an assertion). The branch `meal-events-wip` was merged and deleted.
