@@ -200,7 +200,9 @@ select pg_temp._fails('A20 a new period never starts in the past', format($$sele
 select pg_temp._fails('A21 a current period: only its end changes', format($$select public.meal_period_save(%L, null, null, %L, %L, 127, 'open', null)$$, (pg_temp._j('a18') -> 'ids' ->> 0), pg_temp._d(0), pg_temp._d(4)), 'period_current');
 select pg_temp._fails('A22 … never before today', format($$select public.meal_period_save(%L, null, null, %L, %L, 127, 'closed', null)$$, (pg_temp._j('a18') -> 'ids' ->> 0), pg_temp._d(0), pg_temp._d(-1)), 'dates');
 select pg_temp._save('a23', public.meal_period_save((pg_temp._j('a18') -> 'ids' ->> 0)::uuid, null, null, pg_temp._d(0), pg_temp._d(1), 127, 'closed', null));
+select pg_temp._root();
 select pg_temp._check('A23 … and its end moves earlier (not before today)', (select end_date = pg_temp._d(1) from public.meal_plan_periods where id = (pg_temp._j('a18') -> 'ids' ->> 0)::uuid));
+select pg_temp._as('admin');
 select pg_temp._fails('A24 a current period cannot be deleted', format($$select public.meal_period_delete(%L)$$, (pg_temp._j('a18') -> 'ids' ->> 0)), 'period_started');
 select pg_temp._fails('A25 room only is not offered in the periods dialog', format($$select public.meal_period_save(null, array['shafa-road'], array['room_only'], %L, %L, 127, 'closed', null)$$, pg_temp._d(3), pg_temp._d(4)), 'room_only_always');
 select pg_temp._root();
@@ -210,17 +212,21 @@ select pg_temp._as('admin');
 select pg_temp._save('m1', public.meal_save(null, 'الإفطار الرمضاني', 'Iftar', 3));
 select pg_temp._save('m2', public.meal_save(null, 'السحور', 'Suhoor', 4));
 select pg_temp._save('m3', public.meal_save(null, 'وجبة', 'Iftar', 5));
+select pg_temp._root();
 select pg_temp._check('B1 a new meal gets a stable code from its English name, unique',
   pg_temp._j('m1') ->> 'code' = 'iftar' and pg_temp._j('m2') ->> 'code' = 'suhoor' and pg_temp._j('m3') ->> 'code' = 'iftar_2'
   and exists (select 1 from public.meals where code = 'iftar' and not builtin and active));
+select pg_temp._as('admin');
 select public.meal_delete('iftar_2');
 select pg_temp._save('m4', public.meal_price_set('shafa-road', 'iftar', date '2027-02-01', 70));
 select pg_temp._save('m5', public.meal_price_set('shafa-road', 'suhoor', date '2027-02-01', 40));
 select pg_temp._check('B2 the new meals priced per branch with «يسري من»', internal.meal_price('shafa-road', 'iftar', date '2027-02-10') = 70
   and internal.meal_price('shafa-road', 'suhoor', date '2027-02-10') = 40 and internal.meal_price('airport-road', 'iftar', date '2027-02-10') is null);
 select pg_temp._save('p1', public.meal_plan_create('باقة رمضان', 'Ramadan package', array['iftar', 'suhoor'], 10, 6));
+select pg_temp._root();
 select pg_temp._check('B3 «+ خطة»: its code, both branches OFF', pg_temp._j('p1') ->> 'code' = 'ramadan_package'
   and (select count(*) = 2 and not bool_or(enabled) from public.meal_plan_branches where plan_code = 'ramadan_package'));
+select pg_temp._as('admin');
 select pg_temp._fails('B4 a plan name already taken is refused', $$select public.meal_plan_create('باقة رمضان', 'Another', array['iftar'], null, 7)$$, 'plan_name_taken');
 select pg_temp._fails('B5 a plan needs at least one meal of the list', $$select public.meal_plan_create('خطة', 'Plan x', array[]::text[], null, 7)$$, 'plan_meals');
 select pg_temp._fails('B6 … never an unknown meal', $$select public.meal_plan_create('خطة', 'Plan x', array['brunch'], null, 7)$$, 'plan_meals');
@@ -258,11 +264,15 @@ select pg_temp._check('B15 a hidden plan is never offered, even inside its open 
 select pg_temp._as('admin');
 select pg_temp._save('p3', public.meal_plan_create('خطة مؤقتة', 'Temp plan', array['dinner'], null, 7));
 select pg_temp._save('p3s', public.meal_plan_save('temp_plan', 'خطة مؤقتة', 'Temp plan', null, 7, '{"airport-road": false, "shafa-road": false}', array['lunch', 'dinner']));
+select pg_temp._root();
 select pg_temp._check('B16 an unbooked new plan''s meals can change', (select meals = '{lunch,dinner}' from public.meal_plans where code = 'temp_plan'));
+select pg_temp._as('admin');
 select pg_temp._save('p3p', public.meal_period_save(null, array['airport-road'], array['temp_plan'], date '2027-08-01', date '2027-08-02', 127, 'open', null));
 select pg_temp._save('p3d', public.meal_plan_delete('temp_plan'));
+select pg_temp._root();
 select pg_temp._check('B17 … and the plan deleted with its switches and periods', not exists (select 1 from public.meal_plans where code = 'temp_plan')
   and not exists (select 1 from public.meal_plan_branches where plan_code = 'temp_plan') and not exists (select 1 from public.meal_plan_periods where plan_code = 'temp_plan'));
+select pg_temp._as('admin');
 select pg_temp._fails('B18 the six plans are never deleted', $$select public.meal_plan_delete('lunch_only')$$, 'meal_plan_builtin');
 select pg_temp._fails('B19 a meal with a price in effect is never deleted', $$select public.meal_delete('breakfast')$$, 'meal_priced');
 select pg_temp._root();
@@ -272,37 +282,55 @@ select pg_temp._fails('B21 a meal in a plan is never deleted directly either', $
 -- ══ C — «تراجع» through revert_batch ══
 select pg_temp._as('admin');
 select pg_temp._save('c1', public.meal_period_save(null, array['airport-road', 'shafa-road'], array['half_board', 'full_board'], date '2027-09-01', date '2027-09-30', 127, 'closed', null));
+select pg_temp._root();
 select pg_temp._check('C1 one «+ فترة» = one row per branch × plan, one batch', jsonb_array_length(pg_temp._j('c1') -> 'ids') = 4
   and (select count(*) = 4 from public.audit_log a where a.batch_id = (pg_temp._j('c1') ->> 'batch_id')::uuid and a.entity = 'meal_plan_periods'));
+select pg_temp._as('admin');
 select public.revert_batch((pg_temp._j('c1') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C2 … undone: the four periods gone', not exists (select 1 from public.meal_plan_periods where start_date = date '2027-09-01'));
+select pg_temp._as('admin');
 select pg_temp._save('c3', public.meal_period_save(null, array['airport-road'], array['half_board'], date '2027-10-01', date '2027-10-05', 127, 'closed', 'C3'));
+select pg_temp._root();
 insert into _res select 'c3row', to_jsonb(p) - 'updated_at' - 'created_by' from public.meal_plan_periods p where p.id = (pg_temp._j('c3') -> 'ids' ->> 0)::uuid;
+select pg_temp._as('admin');
 select pg_temp._save('c3e', public.meal_period_save((pg_temp._j('c3') -> 'ids' ->> 0)::uuid, null, null, date '2027-10-02', date '2027-10-09', 2, 'open', 'C3 edit'));
 select public.revert_batch((pg_temp._j('c3e') ->> 'batch_id')::uuid);
 select pg_temp._save('c3d', public.meal_period_delete((pg_temp._j('c3') -> 'ids' ->> 0)::uuid));
 select public.revert_batch((pg_temp._j('c3d') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C3 an edit and a delete of an upcoming period undone: back as it was, its place in the order kept',
   (select to_jsonb(p) - 'updated_at' - 'created_by' from public.meal_plan_periods p where p.id = (pg_temp._j('c3') -> 'ids' ->> 0)::uuid) = pg_temp._j('c3row'));
+select pg_temp._as('admin');
 select pg_temp._save('c4', public.meal_plan_create('خطة للتراجع', 'Undo plan', array['breakfast', 'lunch'], 5, 8));
 select public.revert_batch((pg_temp._j('c4') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C4 «+ خطة» undone: the plan and its switches gone', not exists (select 1 from public.meal_plans where code = 'undo_plan')
   and not exists (select 1 from public.meal_plan_branches where plan_code = 'undo_plan'));
+select pg_temp._as('admin');
 select pg_temp._save('c5', public.meal_save('suhoor', 'سحور رمضان', 'Ramadan suhoor', 9, true));
 select public.revert_batch((pg_temp._j('c5') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C5 a meal''s names and order undone', (select name_ar = 'السحور' and name_en = 'Suhoor' and sort = 4 from public.meals where code = 'suhoor'));
+select pg_temp._as('admin');
 select pg_temp._save('c6', public.meal_plan_save('half_board', 'نصف إقامة', 'Half board', null, 2, '{"airport-road": false, "shafa-road": true}'));
 select public.revert_batch((pg_temp._j('c6') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C6 a switch undone', (select enabled from public.meal_plan_branches where plan_code = 'half_board' and branch = 'airport-road'));
+select pg_temp._as('admin');
 select pg_temp._save('c7', public.meal_save(null, 'وجبة خفيفة', 'Snack', 10));
 select pg_temp._save('c7p', public.meal_price_set('airport-road', 'snack', pg_temp._d(30), 15));
 select public.revert_batch((pg_temp._j('c7p') ->> 'batch_id')::uuid);
 select public.revert_batch((pg_temp._j('c7') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C7 a new meal''s price, then the meal itself, undone', not exists (select 1 from public.meals where code = 'snack')
   and not exists (select 1 from public.meal_prices where meal = 'snack'));
+select pg_temp._as('admin');
 select pg_temp._save('c8', public.meal_plan_save('ramadan_package', 'باقة رمضان', 'Ramadan package', 10, 6, '{"airport-road": false, "shafa-road": false}', null, true));
 select public.revert_batch((pg_temp._j('c8') ->> 'batch_id')::uuid);
+select pg_temp._root();
 select pg_temp._check('C8 showing a hidden plan undone (hidden again)', (select not active from public.meal_plans where code = 'ramadan_package'));
+select pg_temp._as('admin');
 
 -- ══ R — permissions ══
 select pg_temp._as('viewer');
