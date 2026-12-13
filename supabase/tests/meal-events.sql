@@ -252,22 +252,32 @@ select pg_temp._check('B10 a reinstate with the seats gone → meal_event_seats,
 select pg_temp._as('admin');
 select pg_temp._save('d1', public.meal_event_save(null, 'عشاء العيد', 'Eid dinner', null, null, pg_temp._d(60), null,
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 150, 'seats', 40, 'cutoff_at', now() + interval '50 days', 'replaces_dinner', true))));
+select pg_temp._root();
 select pg_temp._check('D1 «+ مناسبة»: one batch, the event and its Shafa Road row (OFF)', (pg_temp._j('d1') ->> 'ok')::boolean
   and (select count(*) = 1 and bool_and(not b.enabled and b.price_adult = 150 and b.seats = 40 and b.replaces_dinner) from public.meal_event_branches b where b.event_id = (pg_temp._j('d1') ->> 'id')::uuid)
   and (select count(*) = 2 from public.audit_log a where a.batch_id = (pg_temp._j('d1') ->> 'batch_id')::uuid), pg_temp._j('d1')::text);
+select pg_temp._as('admin');
 insert into _ids values ('ev2', (pg_temp._j('d1') ->> 'id')::uuid);
 select pg_temp._save('d2', public.meal_event_switch(pg_temp._id('ev2'), 'shafa-road', true));
+select pg_temp._root();
 select pg_temp._check('D2 the switch: ON, one batch', (select enabled from public.meal_event_branches where event_id = pg_temp._id('ev2'))
   and exists (select 1 from public.audit_log a where a.batch_id = (pg_temp._j('d2') ->> 'batch_id')::uuid));
+select pg_temp._as('admin');
 select pg_temp._save('d3', public.revert_batch((pg_temp._j('d2') ->> 'batch_id')::uuid));
+select pg_temp._root();
 select pg_temp._check('D3 «تراجع» of the switch: OFF again', (select not enabled from public.meal_event_branches where event_id = pg_temp._id('ev2')));
+select pg_temp._as('admin');
 select pg_temp._save('d4', public.meal_event_save(pg_temp._id('ev2'), 'عشاء العيد', 'Eid dinner', 'عشاء خاص', null, pg_temp._d(61), null,
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 175, 'seats', 30, 'cutoff_at', now() + interval '50 days', 'replaces_dinner', false))));
+select pg_temp._root();
 select pg_temp._check('D4 an edit before any booking: the date and the price change', (select event_date = pg_temp._d(61) and description_ar = 'عشاء خاص' from public.meal_events where id = pg_temp._id('ev2'))
   and (select price_adult = 175 and seats = 30 from public.meal_event_branches where event_id = pg_temp._id('ev2')));
+select pg_temp._as('admin');
 select pg_temp._save('d5', public.revert_batch((pg_temp._j('d4') ->> 'batch_id')::uuid));
+select pg_temp._root();
 select pg_temp._check('D5 «استرجاع هذا التغيير» of the edit: the earlier date and price back', (select event_date = pg_temp._d(60) and description_ar is null from public.meal_events where id = pg_temp._id('ev2'))
   and (select price_adult = 150 and seats = 40 and replaces_dinner from public.meal_event_branches where event_id = pg_temp._id('ev2')), pg_temp._j('d5')::text);
+select pg_temp._as('admin');
 select pg_temp._fails('D6 once booked: the date never changes', format($$select public.meal_event_save(%L, 'عشاء ليلة رأس السنة', 'New Year''s Eve gala dinner', 'عشاء احتفالي في القاعة', 'A gala dinner in the hall', %L, null, %L::jsonb)$$,
   pg_temp._id('ev'), pg_temp._d(42), jsonb_build_array(jsonb_build_object('branch', 'airport-road', 'price_adult', 200, 'seats', 6, 'cutoff_at', now() + interval '30 days'))), 'meal_event_booked');
 select pg_temp._fails('D7 once booked: the price never changes', format($$select public.meal_event_save(%L, 'عشاء ليلة رأس السنة', 'New Year''s Eve gala dinner', 'عشاء احتفالي في القاعة', 'A gala dinner in the hall', %L, null, %L::jsonb)$$,
@@ -276,20 +286,32 @@ select pg_temp._fails('D8 the seats never below those taken (6 taken)', format($
   pg_temp._id('ev'), pg_temp._d(40), jsonb_build_array(jsonb_build_object('branch', 'airport-road', 'price_adult', 200, 'seats', 5, 'cutoff_at', now() + interval '30 days'))), 'meal_event_seats');
 select pg_temp._save('d9', public.meal_event_save(pg_temp._id('ev'), 'عشاء ليلة رأس السنة', 'New Year''s Eve gala dinner', 'عشاء احتفالي في القاعة', 'A gala dinner in the hall', pg_temp._d(40), null,
   jsonb_build_array(jsonb_build_object('branch', 'airport-road', 'price_adult', 200, 'seats', 10, 'cutoff_at', now() + interval '20 days', 'enabled', true))));
+select pg_temp._root();
 select pg_temp._check('D9 once booked, the seats and the cut-off may still change', (select seats = 10 from public.meal_event_branches where event_id = pg_temp._id('ev')));
+select pg_temp._as('admin');
 select pg_temp._fails('D10 an event with bookings is never deleted (switched off only)', format($$select public.meal_event_delete(%L)$$, pg_temp._id('ev')), 'meal_event_booked');
 select pg_temp._save('d11', public.meal_event_delete(pg_temp._id('ev2')));
+select pg_temp._root();
 select pg_temp._check('D11 an event never booked is deleted with its rows', not exists (select 1 from public.meal_events where id = pg_temp._id('ev2'))
   and not exists (select 1 from public.meal_event_branches where event_id = pg_temp._id('ev2')));
+select pg_temp._as('admin');
 select pg_temp._save('d12', public.revert_batch((pg_temp._j('d11') ->> 'batch_id')::uuid));
+select pg_temp._root();
 select pg_temp._check('D12 «استرجاع» of the delete: the event and its row back', exists (select 1 from public.meal_events where id = pg_temp._id('ev2'))
   and exists (select 1 from public.meal_event_branches where event_id = pg_temp._id('ev2') and branch = 'shafa-road'), pg_temp._j('d12')::text);
+select pg_temp._as('admin');
 select pg_temp._save('d13', public.revert_batch((pg_temp._j('d1') ->> 'batch_id')::uuid));
+select pg_temp._root();
 select pg_temp._check('D13 «تراجع» of the creation: removed again', not exists (select 1 from public.meal_events where id = pg_temp._id('ev2')), pg_temp._j('d13')::text);
+select pg_temp._as('admin');
 select pg_temp._save('d14', public.meal_serve_day_set('lunch', 'next_morning'));
+select pg_temp._root();
 select pg_temp._check('D14 «يُقدَّم في» of lunch: the morning after', (select serve_day = 'next_morning' from public.meals where code = 'lunch'));
+select pg_temp._as('admin');
 select pg_temp._save('d15', public.revert_batch((pg_temp._j('d14') ->> 'batch_id')::uuid));
+select pg_temp._root();
 select pg_temp._check('D15 «تراجع»: the same day again', (select serve_day = 'same_day' from public.meals where code = 'lunch'), pg_temp._j('d15')::text);
+select pg_temp._as('admin');
 select pg_temp._fails('D16 a serving day out of the list is refused', $$select public.meal_serve_day_set('lunch', 'evening')$$, 'serve_day');
 select pg_temp._check('D17 meal_settings: the events with their rows, the seats taken, held; the meals'' serving days',
   (select (e ->> 'held')::boolean and (e -> 'branches' -> 0 ->> 'taken')::int = 6 from jsonb_array_elements(public.meal_settings() -> 'events') e where e ->> 'id' = pg_temp._id('ev')::text)
@@ -311,9 +333,11 @@ select pg_temp._fails('R4 a one-branch user: a new event (every branch) refused'
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 100, 'seats', 10, 'cutoff_at', now() + interval '3 days'))), '42501');
 select pg_temp._save('r5', public.meal_event_save(pg_temp._id('ev'), 'عشاء ليلة رأس السنة', 'New Year''s Eve gala dinner', 'عشاء احتفالي في القاعة', 'A gala dinner in the hall', pg_temp._d(40), null,
   jsonb_build_array(jsonb_build_object('branch', 'shafa-road', 'price_adult', 220, 'seats', 30, 'cutoff_at', now() + interval '20 days'))));
+select pg_temp._root();
 select pg_temp._check('R5 … its own branch''s row of an existing event: added, Airport Road untouched',
   exists (select 1 from public.meal_event_branches where event_id = pg_temp._id('ev') and branch = 'shafa-road' and price_adult = 220)
   and exists (select 1 from public.meal_event_branches where event_id = pg_temp._id('ev') and branch = 'airport-road' and seats = 10));
+select pg_temp._as('shafa');
 select pg_temp._fails('R6 … and never the event''s own fields', format($$select public.meal_event_save(%L, 'عشاء آخر', 'New Year''s Eve gala dinner', 'عشاء احتفالي في القاعة', 'A gala dinner in the hall', %L, null, '[]'::jsonb)$$,
   pg_temp._id('ev'), pg_temp._d(40)), '42501');
 select pg_temp._fails('R7 the forecast of another branch is refused', format($$select public.report_meals_forecast('airport-road', %L, %L)$$, pg_temp._d(0), pg_temp._d(7)), '42501');
