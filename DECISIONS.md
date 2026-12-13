@@ -6636,4 +6636,5 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
   forecast 64). Functions with `fn-release.mjs`: booking-request v71, booking-admin v40, hub-agent v74, hub-admin v69
   (rollback commit `8f033ea`); `hub-meals-accuracy --production` PASS; CORS 204. Production read-only before the
   migration: no event; the Shafa Road 2027 quotes (room only, B&B 730, `meal_plans_quote`) recorded by hash. The dry run
-  listed only `20261213300000_meal_event_tiers.sql`; applying it waits for Ahmed's OK of the push in this session.
+  listed only `20261213300000_meal_event_tiers.sql`; applied after Ahmed's OK in this session. After it: still no event, the
+  same three quote hashes as before, `internal.meal_event_tiers` returns the Settings limits with the event's percentage.
