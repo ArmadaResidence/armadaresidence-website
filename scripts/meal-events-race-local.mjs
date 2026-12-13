@@ -59,23 +59,23 @@ const book = (ref, room) => `select public.submit_booking(jsonb_build_object('re
   'quoted_total', public.quote_stay('airport-road', '${room}', (now() at time zone 'Asia/Riyadh')::date + 55, (now() at time zone 'Asia/Riyadh')::date + 57,
                                     2, 0, null, 0, 'room_only', null, null, '${ev}'::uuid) -> 'quote' ->> 'total')) ->> 'status';`;
 
-const a = run(`begin;\n${book('AR-20991231-RACEA', roomA)}\nselect pg_sleep(2);\ncommit;\n`);
+const a = run(`begin;\n${book('AR-20991231-RCEA', roomA)}\nselect pg_sleep(2);\ncommit;\n`);
 await new Promise((r) => setTimeout(r, 400));
-const b = run(`${book('AR-20991231-RACEB', roomB)}\n`);
+const b = run(`${book('AR-20991231-RCEB', roomB)}\n`);
 const [ra, rb] = await Promise.all([a, b]);
 const sa = ra.out.trim().split('\n')[0];
 const sb = rb.out.trim().split('\n')[0];
-const stored = psql(`select string_agg(ref || ':' || status || ':' || coalesce(meal_event_people::text, '-'), ',' order by ref) from public.reservations where ref like 'AR-20991231-RACE%';`).stdout.trim();
+const stored = psql(`select string_agg(ref || ':' || status || ':' || coalesce(meal_event_people::text, '-'), ',' order by ref) from public.reservations where ref like 'AR-20991231-RCE%';`).stdout.trim();
 const taken = psql(`select internal.meal_event_taken('${ev}'::uuid, 'airport-road');`).stdout.trim();
 console.log(`A: ${sa}${ra.code ? ` (exit ${ra.code}: ${ra.err.trim()})` : ''}`);
 console.log(`B: ${sb}${rb.code ? ` (exit ${rb.code}: ${rb.err.trim()})` : ''}`);
 console.log(`stored: ${stored || '—'} · seats taken: ${taken} of 2`);
 
-psql(`begin; delete from public.reservation_nights where reservation_id in (select id from public.reservations where ref like 'AR-20991231-RACE%');
-  delete from public.reservation_status_history where reservation_id in (select id from public.reservations where ref like 'AR-20991231-RACE%');
-  delete from public.reservations where ref like 'AR-20991231-RACE%'; delete from public.meal_event_branches where event_id = '${ev}'::uuid;
+psql(`begin; delete from public.reservation_nights where reservation_id in (select id from public.reservations where ref like 'AR-20991231-RCE%');
+  delete from public.reservation_status_history where reservation_id in (select id from public.reservations where ref like 'AR-20991231-RCE%');
+  delete from public.reservations where ref like 'AR-20991231-RCE%'; delete from public.meal_event_branches where event_id = '${ev}'::uuid;
   delete from public.meal_events where id = '${ev}'::uuid; commit;`);
 
-const ok = sa === 'confirmed' && sb === 'price_changed' && stored === 'AR-20991231-RACEA:confirmed:2' && taken === '2';
+const ok = sa === 'confirmed' && sb === 'price_changed' && stored === 'AR-20991231-RCEA:confirmed:2' && taken === '2';
 console.log(ok ? '✓ the last seats: one booking wins, the other gets the price without the event' : '✗ the race was not serialised by the event lock');
 process.exit(ok ? 0 : 1);
