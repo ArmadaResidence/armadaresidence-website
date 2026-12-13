@@ -6,7 +6,7 @@
 --       chat's submit refused for a closed plan, an existing booking unchanged, the state per night, the status line;
 --   B — new meals and plans: a meal priced, a plan quoted with the child tiers and its discount, OFF at both branches when
 --       created, its names on the quote lines, booked, then never deleted (hidden only);
---   C — revert_batch: a period, a plan, a meal, a switch, a deleted period;
+--   C — revert_batch: a period, a plan, a meal, a switch, a deleted period, a deleted meal and a deleted plan;
 --   R — permissions: reception read-only, a one-branch user at its branch only, anon nowhere.
 -- ONE transaction, ROLLED BACK at the end. Runs in CI on a local Supabase database (.github/workflows/server-checks.yml);
 -- every row of _r must have ok = true.
@@ -330,6 +330,30 @@ select pg_temp._save('c8', public.meal_plan_save('ramadan_package', 'باقة ر
 select public.revert_batch((pg_temp._j('c8') ->> 'batch_id')::uuid);
 select pg_temp._root();
 select pg_temp._check('C8 showing a hidden plan undone (hidden again)', (select not active from public.meal_plans where code = 'ramadan_package'));
+select pg_temp._as('admin');
+-- 14 Dec 2026: a deleted meal and a deleted plan come back through «تراجع» (the confirm says so — Ahmed, 14 Dec 2026 in chat)
+select pg_temp._save('c9m', public.meal_save(null, 'وجبة المساء', 'Evening bite', 11));
+select pg_temp._save('c9p', public.meal_price_set('shafa-road', pg_temp._j('c9m') ->> 'code', pg_temp._d(30), 12));
+select pg_temp._save('c9d', public.meal_delete(pg_temp._j('c9m') ->> 'code'));
+select pg_temp._root();
+select pg_temp._check('C9a «حذف الوجبة» removes the meal and its coming price', not exists (select 1 from public.meals where code = pg_temp._j('c9m') ->> 'code')
+  and not exists (select 1 from public.meal_prices where meal = pg_temp._j('c9m') ->> 'code'));
+select pg_temp._as('admin');
+select public.revert_batch((pg_temp._j('c9d') ->> 'batch_id')::uuid);
+select pg_temp._root();
+select pg_temp._check('C9 a deleted meal undone: back with its names, order and coming price',
+  exists (select 1 from public.meals where code = pg_temp._j('c9m') ->> 'code' and name_ar = 'وجبة المساء' and name_en = 'Evening bite' and sort = 11 and active)
+  and internal.meal_price('shafa-road', pg_temp._j('c9m') ->> 'code', pg_temp._d(31)) = 12);
+select pg_temp._as('admin');
+select pg_temp._save('c10', public.meal_plan_create('خطة تجربة الحذف', 'Delete test plan', array['lunch'], null, 9));
+select pg_temp._save('c10p', public.meal_period_save(null, array['airport-road'], array[pg_temp._j('c10') ->> 'code'], pg_temp._d(40), pg_temp._d(41), 127, 'closed', 'C10'));
+select pg_temp._save('c10d', public.meal_plan_delete(pg_temp._j('c10') ->> 'code'));
+select public.revert_batch((pg_temp._j('c10d') ->> 'batch_id')::uuid);
+select pg_temp._root();
+select pg_temp._check('C10 a deleted plan undone: back with its two switches and its period',
+  exists (select 1 from public.meal_plans where code = pg_temp._j('c10') ->> 'code' and name_ar = 'خطة تجربة الحذف' and meals = '{lunch}')
+  and (select count(*) = 2 from public.meal_plan_branches where plan_code = pg_temp._j('c10') ->> 'code' and not enabled)
+  and exists (select 1 from public.meal_plan_periods where plan_code = pg_temp._j('c10') ->> 'code' and note = 'C10' and start_date = pg_temp._d(40)));
 select pg_temp._as('admin');
 
 -- ══ R — permissions ══

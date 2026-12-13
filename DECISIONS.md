@@ -6638,3 +6638,22 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
   migration: no event; the Shafa Road 2027 quotes (room only, B&B 730, `meal_plans_quote`) recorded by hash. The dry run
   listed only `20261213300000_meal_event_tiers.sql`; applied after Ahmed's OK in this session. After it: still no event, the
   same three quote hashes as before, `internal.meal_event_tiers` returns the Settings limits with the event's percentage.
+
+## 2026-12-14 — Release order: the migration first; the meal delete confirms (Ahmed, 14 Dec 2026 in chat)
+
+- **The gap of 13 Dec 2026, reviewed read-only.** booking-request v71, booking-admin v40, hub-agent v74 and hub-admin v69 were
+  released (≈ 17:45 UTC, 20:45 Riyadh) before `20261213300000_meal_event_tiers` was applied (18:00:53 UTC, 21:00:53
+  Riyadh). The logs from 17:40 to 18:02 UTC: no function error or warning; no database error but one malformed read-only
+  check of the session itself (17:43, before the window); four 502 answers of the public RPCs `rates_until` /
+  `site_room_types`, all from the headless browsers of the deploy and live checks (none from a guest); the 401s are
+  `admin-cors-check`'s expected refusals. No booking was submitted from the website form in the window (no POST to
+  booking-request) and no reservation was created; the WhatsApp assistant ran 11 turns, all finished without an error —
+  two conversations went to the team by the existing rules (several rooms, a booking's status), none for a failure;
+  no dashboard request failed. No event meal existed, so the changed pricing never ran. Nothing failed.
+- **Rule:** on production a migration is applied first; the functions and the site that depend on it are released only
+  after it is confirmed applied (CLAUDE.md §12).
+- **Delete confirms** in «الوجبات والخطط» follow the events' pattern: «حذف الفترة» / «حذف الوجبة» / «حذف الخطة», text
+  «حذف «{name}»؟ يمكنك التراجع خلال 30 ثانية أو من «السجل».». All three are undone by `revert_batch` (a plan with its
+  switches and periods; a meal with its coming prices — SQL `meal-periods.sql` C9 / C10). One limit: a restored meal comes
+  back with «يُقدَّم في» at its default «نفس يوم الليلة» (the restore does not write `serve_day`); set it again if it was
+  «اليوم التالي لليلة». No «حذف نهائي» is left in that screen.

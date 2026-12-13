@@ -58,6 +58,7 @@ const SETTINGS = () => ({
     { code: 'lunch', name_ar: 'الغداء', name_en: 'Lunch', sort: 1, active: true, builtin: true, booked: false, in_plans: 2, serve_day: 'same_day' },
     { code: 'dinner', name_ar: 'العشاء', name_en: 'Dinner', sort: 2, active: true, builtin: true, booked: false, in_plans: 3, serve_day: 'same_day' },
     { code: 'iftar', name_ar: 'الإفطار الرمضاني', name_en: 'Iftar', sort: 3, active: true, builtin: false, booked: false, in_plans: 1, serve_day: 'same_day' },
+    { code: 'snack', name_ar: 'وجبة خفيفة', name_en: 'Snack', sort: 4, active: true, builtin: false, booked: false, in_plans: 0, serve_day: 'same_day' },
   ],
   plans: [
     PLAN('room_only', 'الغرفة فقط', 'Room only', [], 0),
@@ -151,7 +152,7 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
   await card.locator('[data-meal-periods]').waitFor({ timeout: 30000 });
   const text = await card.innerText();
   // the meals
-  check(await card.locator('[data-meal-list] [data-meal]').count() === 4 && text.includes('الإفطار الرمضاني'), `${tag}: the meals listed, the new one included`);
+  check(await card.locator('[data-meal-list] [data-meal]').count() === 5 && text.includes('الإفطار الرمضاني'), `${tag}: the meals listed, the new one included`);
   // the plans' status lines
   const st = async (k) => (await card.locator(`[data-plan-status="${k}"]`).first().innerText()).trim();
   check(await card.locator('[data-plan-status^="room_only:"]').count() === 0, `${tag}: room only carries no switch`);
@@ -324,6 +325,28 @@ for (const [role, branch, perms, w, scheme] of RUNS) {
       check(dt.includes('حذف المناسبة') && dt.includes('حذف «سحور رمضان»؟ يمكنك التراجع خلال 30 ثانية أو من «السجل».') && !dt.includes('حذف نهائي'), `${tag}: the delete confirm as approved (${dt})`);
       await dd.getByRole('button', { name: 'إلغاء' }).click();
       await page.waitForTimeout(300);
+      // the other deletes follow the same pattern (Ahmed, 14 Dec 2026 in chat): each is undone through «تراجع» or «السجل»
+      const confirmOf = async (open, title, label, sent) => {
+        await open();
+        const cd = page.locator('dialog[open]');
+        await cd.waitFor();
+        const ct = await cd.innerText();
+        check(ct.includes(title) && ct.includes(`حذف «${label}»؟ يمكنك التراجع خلال 30 ثانية أو من «السجل».`) && !ct.includes('حذف نهائي'), `${tag}: «${title}» as approved (${ct})`);
+        if (!sent) { await cd.getByRole('button', { name: 'إلغاء' }).click(); await page.waitForTimeout(300); return; }
+        await cd.getByRole('button', { name: title, exact: true }).click();
+        const undo = page.getByRole('button', { name: 'تراجع' }).last();
+        await undo.waitFor({ timeout: 5000 });
+        check(calls.some((c) => c.fn === sent), `${tag}: «${title}» → ${sent}`);
+        await undo.click();
+        await page.waitForTimeout(500);
+        check(calls.some((c) => c.fn === 'revert_batch' && c.body?.p_batch === id(902)), `${tag}: the deleted period's «تراجع» → revert_batch`);
+      };
+      await confirmOf(() => card.locator(`[data-period="${id(31)}"]`).getByRole('button', { name: /^حذف فترة/ }).click(), 'حذف الفترة', 'فترة نصف إقامة', 'meal_period_delete');
+      await confirmOf(() => card.getByRole('button', { name: 'حذف الخطة باقة رمضان' }).click(), 'حذف الخطة', 'باقة رمضان', null);
+      await confirmOf(async () => {
+        await card.getByRole('button', { name: 'تعديل الوجبة وجبة خفيفة' }).click();
+        await page.locator('dialog[open]').getByRole('button', { name: 'حذف الوجبة' }).click();
+      }, 'حذف الوجبة', 'وجبة خفيفة', null);
     }
   }
   check(errors.length === 0, `${tag}: no page error — ${errors.join(' ; ')}`);
