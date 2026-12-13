@@ -6462,3 +6462,54 @@ today's rules.
   /en/airport-road/ counted late, after the step had moved to /careers/; nothing on the booking page) — and emailed the
   admins «الموقع اتنشر، لكن فحص ما بعد النشر فشل»; after 3e1c404 (the scroll) every live shard passed, deep links included
   (run 48428073271). Not retried, not weakened.
+
+## 2026-12-13 — Seasonal meals: periods, new meals and plans (Ahmed's request, 13 Dec 2026 in chat; session 1 of 2)
+
+From the dashboard alone Ahmed can (a) stop-sell or open any meal plan for a date range (e.g. close the usual plans for
+all of Ramadan) and (b) add meals and plans (e.g. iftar and suhoor sold as «باقة رمضان» only during Ramadan). Session 2
+(one-night event meals with a seat limit, e.g. a New Year's Eve gala dinner) is NOT built.
+
+- **Periods (`public.meal_plan_periods`):** branch × plan × start / end (both nights inclusive) × weekdays mask (Sunday =
+  bit 0, all = 127, like rate overrides) × state `closed` | `open` × an internal note; `created_by`, `created_at`
+  (clock_timestamp); start ≤ end, at most 731 days; «الغرفة فقط» never gets a period; RLS on, no grant (the dashboard
+  through RPCs, settings view / edit + branch scope). **A night's state = the most recently created period covering that
+  night and its weekday, else the branch switch** (`internal.meal_plan_night_open`). A stay offers a plan only if it is
+  open on every night from check-in to the night before check-out (`internal.meal_plan_open_for_stay`) — one function
+  used by `internal.price_meals`, so `meal_plans_quote`, `quote_stay`, `submit_booking` / `submit_booking_sourced`
+  (`meal_plan_assert`), the staff confirm and the Guest Hub (`meal_plans_quote`, `hub_book_draft`) all follow it. A plan
+  closed for the stay answers `ok: false, reason: 'closed'` — the booking form hides it exactly like an unpriced plan (no
+  new guest text); a switched-off plan is listed only when an open period touches the stay. Closed between the quote and
+  the submit → `meal_plan` → booking-request 422, nothing stored. Existing bookings never change; saving a closed period
+  returns their count, shown as information «يوجد {n} حجز قائم بهذه الخطة في هذه الفترة — لن يتغير.» (counted forms;
+  hidden at 0). `public.meal_plan_states(branch, from, to)` = open / source (fixed | hidden | period | switch) per plan ×
+  night, ≤ 400 days, for a future channel manager — no sync built.
+- **Meals (`public.meals`):** code (made once from the English name, `^[a-z][a-z0-9_]{2,29}$`), names ar / en, order,
+  active, builtin; breakfast / lunch / dinner seeded unchanged and never deleted; `meal_prices.meal` → a FK to meals;
+  child tiers apply to every meal. **Plans:** `meal_plans.active` / `builtin`; «+ خطة» = names, meals (≥ 1), optional
+  discount, order — a new plan starts OFF at both branches; the six codes stay; «الغرفة فقط» fixed. A meal or plan ever
+  on a booking is never deleted (trigger) — only hidden; a built-in plan's meals never change.
+- **Dashboard (Settings → «الوجبات والخطط»):** «الوجبات» (+ وجبة), prices per branch with «يسري من» as before, the tiers,
+  «الخطط» (+ خطة; beside each branch switch «مفتوحة الآن» / «مغلقة الآن حتى {date}» / «مغلقة الآن — تفتح من {date}»),
+  «فترات فتح وإيقاف الخطط» (+ فترة: branches in scope, plans without «الغرفة فقط», the range picker from today, weekdays
+  all on by default, «إيقاف البيع» / «فتح البيع», note; overlap allowed — «الأحدث هي المعتمدة»; newest first with «سارية
+  الآن» / «قادمة» / «منتهية»; upcoming editable and deletable, current only its end (not before today), ended read
+  only). Every save one audit batch → «تراجع» (30 s) and «استرجاع هذا التغيير» in «السجل» through `revert_batch`.
+  Settings edit + branch scope; a meal or plan needs every branch; reception reads. A period, a new meal or a new plan
+  needs no rebuild (read at runtime); a price of breakfast / lunch / dinner, the tiers and a built-in plan still ask.
+- **Names from the database everywhere:** the booking form (a card per added plan from its template, its line
+  «{meals} يوميًا» / "{meals} daily" — `ui.json → form.plan_meals_daily`, **awaiting Ahmed's approval**; the six plans
+  keep their approved lines), the success page, the guest and reception emails, WhatsApp {{6}} (the existing variable,
+  no new template), the dashboard list / details / print / CSV, «التقارير» (meals revenue per meal, `by_meal`), the Guest
+  Hub (plan lines, `hubm:<code>` buttons, a plan typed by its own Arabic or English name). /policies/ and /faq/ keep only
+  breakfast, lunch and dinner (qa.py unchanged). The dashboard's line for an unknown meal is now «اختر وجبة من قائمة
+  الوجبات.» (it named the three meals; approved 7 Dec 2026 — the new wording awaits Ahmed's approval).
+- **Found on the way:** the assistant built its plan buttons from every plan of `meal_plans_quote`, not only the
+  offered ones (latent: an unpriced plan would have had a button); now `planChoices(offered(pl))`. Engine mark e38.
+- **Checks:** SQL `supabase/tests/meal-periods.sql` (69: precedence, weekdays, switch off + open, edge nights, room only
+  refused, submit refused after a close, the new meal / plan priced with tiers and discount, OFF at start, delete refused
+  once booked, revert of every kind of batch, RLS per role / branch) — the whole CI SQL suite green on a local database;
+  `hub-meals-check` N (a new plan offered and matched by name, a closed plan never offered); `booking-instant-check` (a
+  dynamic card, a closed plan hidden, a well-formed unknown code left to the database); `admin/tests/meal-plans-ui-check.mjs`
+  (offline, inside `admin-audit-check`); email previews `*-new-plan`. The preview-branch e2e `dashboard-check` was not run
+  (no preview branch without Ahmed's OK). Migration `20261213100000_meal_periods` (generator
+  `scripts/meal-periods-migration.mjs`).
