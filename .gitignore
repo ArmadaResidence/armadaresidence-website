@@ -81,3 +81,42 @@ public/images/partner-logos/
 
 # local backups (may hold guest data)
 backups/
+
+# local work reports left by earlier sessions (28 Oct – 10 Nov 2026): screenshots, scratch SQL, backup notes and
+# uncommitted Lighthouse summaries — kept on this machine, never committed (Ahmed, 15 Dec 2026). The tracked reports
+# (club-qr, partners-button, the committed Lighthouse summaries) are unaffected.
+reports/contrast/
+reports/home-sections/
+reports/launch-prep/
+reports/post-launch-1/
+reports/session23-db-backup/
+reports/session25-db-backup/
+reports/seam-before-after.png
+reports/lighthouse/hero-after-live-summary.md
+reports/lighthouse/hero-after-local-summary.md
+reports/lighthouse/hero-before-live-summary.md
+reports/lighthouse/hero-before-local-summary.md
+reports/lighthouse/launch-live-m5-summary.md
+reports/lighthouse/launch-live-summary.md
+reports/lighthouse/live-after-e-summary.md
+reports/lighthouse/live-after-summary.md
+reports/lighthouse/live-before-e-summary.md
+reports/lighthouse/local-after-e-summary.md
+reports/lighthouse/local-before-e-summary.md
+reports/lighthouse/nov6-after-live-2-summary.md
+reports/lighthouse/nov6-after-live-summary.md
+reports/lighthouse/nov6-before-summary.md
+reports/lighthouse/nov7-after-summary.md
+reports/lighthouse/nov7-before-summary.md
+reports/lighthouse/post1-ab-after-1-summary.md
+reports/lighthouse/post1-ab-after-2-summary.md
+reports/lighthouse/post1-ab-before-1-summary.md
+reports/lighthouse/post1-ab-before-2-summary.md
+reports/lighthouse/post1-after-live-summary.md
+reports/lighthouse/post1-after-local-summary.md
+reports/lighthouse/post1-before-live-summary.md
+reports/lighthouse/post1-fonts-live-2-summary.md
+reports/lighthouse/post1-fonts-live-summary.md
+reports/lighthouse/post1-step2-live-summary.md
+reports/lighthouse/seam-after-summary.md
+reports/lighthouse/seam-before-summary.md
