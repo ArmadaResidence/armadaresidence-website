@@ -22,7 +22,8 @@ import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Lo
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
 import { CANCEL_REASONS, cancelReasonStaff, guestPhrase, guestReasonOf, isCancelReasonCode } from '../lib/cancel-reasons';
-import { GOOGLE_FREE_LABEL, isGoogleFreeLink, visitAiAssistant } from '../lib/format';
+import { GOOGLE_FREE_LABEL, isGoogleFreeLink, visitAiAssistant, visitSourceKey } from '../lib/format';
+import { sourceLabel } from '../lib/metrics';
 
 type Status = '' | 'request' | 'confirmed' | 'cancelled';
 
@@ -157,7 +158,7 @@ export default function Bookings() {
       { key: 'check_in', label: 'الوصول' }, { key: 'check_out', label: 'المغادرة' }, { key: 'nights', label: 'الليالي' }, { key: 'adults', label: 'البالغون' },
       { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'event_ar', label: 'المناسبة' }, { key: 'meal_event_total', label: 'إجمالي المناسبة' }, { key: 'guest_name', label: 'الاسم' },
       { key: 'phone', label: 'الجوال' }, { key: 'email', label: 'البريد' }, { key: 'total', label: 'الإجمالي' }, { key: 'needs_coordination', label: 'يحتاج تنسيق' },
-      { key: 'fallback_ar', label: 'سبب الطلب' }, { key: 'booking_source_ar', label: 'مصدر الحجز' }, { key: 'created', label: 'وقت الطلب' }, { key: 'notes', label: 'ملاحظات الضيف' }, { key: 'internal_notes', label: 'ملاحظات داخلية' },
+      { key: 'fallback_ar', label: 'سبب الطلب' }, { key: 'booking_source_ar', label: 'مصدر الحجز' }, { key: 'visit_source_ar', label: 'مصدر الزيارة' }, { key: 'created', label: 'وقت الطلب' }, { key: 'notes', label: 'ملاحظات الضيف' }, { key: 'internal_notes', label: 'ملاحظات داخلية' },
     ];
     const data = rows.map((r) => ({
       ...r,
@@ -172,6 +173,8 @@ export default function Bookings() {
       needs_coordination: r.needs_coordination ? 'نعم' : '',
       fallback_ar: r.fallback_reason ? REASON_LABELS[r.fallback_reason] ?? r.fallback_reason : '',
       booking_source_ar: bookingSourceLabel(r.booking_source),
+      // the first-touch source (15 Dec 2026): internal.visit_source's key, named as «النظرة العامة» / «التقارير» name it
+      visit_source_ar: sourceLabel(visitSourceKey(r.visit, r.source)),
       created: riyadhDateTimeLong(r.created_at),
     }));
     const blob = new Blob([toCsv(data, cols)], { type: 'text/csv;charset=utf-8' });

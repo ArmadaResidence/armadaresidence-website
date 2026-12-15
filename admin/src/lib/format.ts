@@ -370,3 +370,43 @@ export function visitAiAssistant(v: { utm_source?: string; referrer?: string; gc
   if (v.gclid || v.gbraid || v.wbraid || v.fbclid || v.ttclid || v.sccid) return null;
   return aiAssistantOf(v.referrer, false);
 }
+
+type VisitLike = { utm_source?: string; utm_medium?: string; referrer?: string; gclid?: boolean; gbraid?: boolean; wbraid?: boolean; fbclid?: boolean; ttclid?: boolean; sccid?: boolean };
+/** the first-touch source key of a stored booking — the TypeScript twin of internal.visit_source (migrations
+ *  20261104100000, 20261127100000, 20261210100000, 20261215100000) for the bookings list's Excel (CSV) column «مصدر
+ *  الزيارة» (Ahmed, 15 Dec 2026); labels: metrics.ts → sourceLabel. Checked case by case in admin-format-check. */
+export function visitSourceKey(visit: VisitLike | null | undefined, source: string | null | undefined): string {
+  if (source === 'dashboard') return 'dashboard';
+  if (!visit) return 'unknown';
+  const utm = visit.utm_source ?? '';
+  if (utm !== '') {
+    const u = utm.toLowerCase();
+    if (utm.trim().toLowerCase() === 'google' && (visit.utm_medium ?? '').trim().toLowerCase() === 'free_booking_link') return 'google_free';
+    const ai = aiAssistantOf(utm, true);
+    if (ai) return ai.key;
+    if (/^(google|adwords|gads|google_ads|googleads|youtube)/.test(u)) return 'google';
+    if (/^(meta|facebook|fb|instagram|ig|messenger)/.test(u)) return 'meta';
+    if (/^(snapchat|snap)/.test(u)) return 'snapchat';
+    if (/^(tiktok|tt)$/.test(u) || u.startsWith('tiktok')) return 'tiktok';
+    if (/^(whatsapp|wa)$/.test(u)) return 'whatsapp';
+    if (/^(email|e-mail|newsletter|resend|mail)$/.test(u)) return 'email';
+    return 'utm:' + utm.trim().toLowerCase().slice(0, 60);
+  }
+  if (visit.gclid === true || visit.gbraid === true || visit.wbraid === true) return 'google';
+  if (visit.fbclid === true) return 'meta';
+  if (visit.ttclid === true) return 'tiktok';
+  if (visit.sccid === true) return 'snapchat';
+  const ai = aiAssistantOf(visit.referrer, false);
+  if (ai) return ai.key;
+  const r = visit.referrer ?? '';
+  if (r !== '') {
+    if (/(^|\.)(google|bing|yahoo|duckduckgo|yandex|ecosia|baidu)\./.test(r)) return 'search';
+    if (/(^|\.)(facebook|instagram|fb|messenger)\.(com|me)$/.test(r)) return 'meta';
+    if (/(^|\.)snapchat\.com$/.test(r)) return 'snapchat';
+    if (/(^|\.)tiktok\.com$/.test(r)) return 'tiktok';
+    if (/(^|\.)(x\.com|t\.co|twitter\.com)$/.test(r)) return 'x';
+    if (/(^|\.)(whatsapp\.com|wa\.me)$/.test(r)) return 'whatsapp';
+    return 'referral';
+  }
+  return 'direct';
+}

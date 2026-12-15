@@ -10,7 +10,7 @@ import { arabicAuth, arabicError, CONNECTION, GENERIC } from '../admin/src/lib/e
 import { MEAL_ERRORS, mealError } from '../admin/src/lib/meal-errors.ts';
 import { attemptsWord, changesWord, codesWord, devicesWord, minutesWord, secondsWord, YEAR } from '../admin/src/lib/format.ts';
 import { childBandsText, childrenAgesNote, GOOGLE_FREE_LABEL, isGoogleFreeLink } from '../admin/src/lib/format.ts';
-import { AI_ASSISTANTS, aiAssistantOf, visitAiAssistant } from '../admin/src/lib/format.ts';
+import { AI_ASSISTANTS, aiAssistantOf, visitAiAssistant, visitSourceKey } from '../admin/src/lib/format.ts';
 import { BACKUP_TEXT, CODE_TEXT, SECURITY_TEXT } from '../admin/src/lib/secondStep.ts';
 import { deviceLabel, maskEmail } from '../admin/src/lib/device.ts';
 import { PASSWORD_LEAK_NOTE, PASSWORD_MATCH, PASSWORD_RULES, PASSWORD_WEAK, passwordChecks, passwordOk, passwordProblem, passwordRefusal } from '../admin/src/lib/password.ts';
@@ -398,6 +398,29 @@ for (const m of [CONNECTION, GENERIC]) {
   }
   const metrics = readFile(new URL('../admin/src/lib/metrics.ts', import.meta.url), 'utf8');
   E('SOURCE_LABELS carries the assistants', metrics.includes('...Object.fromEntries(AI_ASSISTANTS.map((a) => [a.key, a.label]))'), true);
+})();
+
+// the bookings list's Excel column «مصدر الزيارة» (15 Dec 2026): visitSourceKey = internal.visit_source on every literal
+// case of the SQL tests (google-type-codes.sql V / A, session6.sql) — read from the files, so the two never drift apart
+(() => {
+  const E = (label, got, want) => { checks++; if (got !== want) fails.push(`${label}: got «${got}», want «${want}»`); };
+  let n = 0;
+  for (const f of ['google-type-codes.sql', 'session6.sql']) {
+    const sql = readFile(new URL(`../supabase/tests/${f}`, import.meta.url), 'utf8');
+    for (const m of sql.matchAll(/internal\.visit_source\((null|'(\{[^']*\})')(?:::jsonb)?, '(\w+)'\) = '([^']+)'/g)) {
+      n++;
+      E(`${f}: visit_source(${m[2] ?? 'null'}, ${m[3]})`, visitSourceKey(m[2] ? JSON.parse(m[2]) : null, m[3]), m[4]);
+    }
+    for (const m of sql.matchAll(/\((\d+), '([^']+)', '([^']+)', '(ai_\w+)'\)/g)) {
+      n++;
+      E(`${f}: _ai ${m[1]} utm`, visitSourceKey({ utm_source: m[2] }, 'website'), m[4]);
+      E(`${f}: _ai ${m[1]} referrer`, visitSourceKey({ referrer: m[3] }, 'website'), m[4]);
+    }
+  }
+  E('SQL cases read (at least 45)', n >= 45, true);
+  E('booking 1 shape: utm_source chatgpt.com only', visitSourceKey({ utm_source: 'chatgpt.com', gclid: false, fbclid: false, ttclid: false, sccid: false, landing: '/' }, 'website'), 'ai_chatgpt');
+  E('an empty visit is direct', visitSourceKey({ landing: '/' }, 'website'), 'direct');
+  E('the Excel column is wired', readFile(new URL('../admin/src/pages/Bookings.tsx', import.meta.url), 'utf8').includes("visit_source_ar: sourceLabel(visitSourceKey(r.visit, r.source))"), true);
 })();
 
 if (fails.length) {

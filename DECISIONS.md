@@ -6680,7 +6680,13 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
   source is computed from the stored visit, so past bookings re-classify by themselves; nothing is written. Dashboard:
   `format.ts → AI_ASSISTANTS` / `visitAiAssistant` (the TS twin), `metrics.ts → SOURCE_LABELS` (the overview card,
   «التقارير» → «المصادر والحملات» and its Excel sheets), the booking details' «مصدر الزيارة» adds «المصدر: ChatGPT»
-  (as it does for the Google free link). The bookings list CSV has no visit-source column (only «مصدر الحجز»).
+  (as it does for the Google free link).
+- **The bookings list Excel (CSV) gets «مصدر الزيارة»** (Ahmed, 15 Dec 2026 in chat — «Yes, add it»): the column after
+  «مصدر الحجز», named as «النظرة العامة» / «التقارير» name the source (`metrics.ts → sourceLabel`); the key from
+  `format.ts → visitSourceKey`, the TypeScript twin of `internal.visit_source` over the stored visit and `source`.
+  `admin-format-check` reads every literal `visit_source(…) = '…'` case of `google-type-codes.sql` and `session6.sql`
+  (and the `_ai` table) and asserts the twin gives the same key, so a change to the SQL rule that is not made in the
+  twin fails the fast checks.
 - **Re-classified (read-only on production, counts only — a preview branch holds no bookings):** confirmed 1
   (utm:chatgpt.com → ChatGPT); no other booking of any status changes.
 - **Checks:** SQL `google-type-codes.sql` A1–A9 (each assistant from utm_source and from the referrer, bare names and
