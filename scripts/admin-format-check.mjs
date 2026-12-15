@@ -10,6 +10,7 @@ import { arabicAuth, arabicError, CONNECTION, GENERIC } from '../admin/src/lib/e
 import { MEAL_ERRORS, mealError } from '../admin/src/lib/meal-errors.ts';
 import { attemptsWord, changesWord, codesWord, devicesWord, minutesWord, secondsWord, YEAR } from '../admin/src/lib/format.ts';
 import { childBandsText, childrenAgesNote, GOOGLE_FREE_LABEL, isGoogleFreeLink } from '../admin/src/lib/format.ts';
+import { AI_ASSISTANTS, aiAssistantOf, visitAiAssistant } from '../admin/src/lib/format.ts';
 import { BACKUP_TEXT, CODE_TEXT, SECURITY_TEXT } from '../admin/src/lib/secondStep.ts';
 import { deviceLabel, maskEmail } from '../admin/src/lib/device.ts';
 import { PASSWORD_LEAK_NOTE, PASSWORD_MATCH, PASSWORD_RULES, PASSWORD_WEAK, passwordChecks, passwordOk, passwordProblem, passwordRefusal } from '../admin/src/lib/password.ts';
@@ -362,6 +363,41 @@ for (const m of [CONNECTION, GENERIC]) {
   E('google without a medium', isGoogleFreeLink({ utm_source: 'google' }), false);
   E('another source with the medium', isGoogleFreeLink({ utm_source: 'bing', utm_medium: 'free_booking_link' }), false);
   E('no visit', isGoogleFreeLink(null), false);
+})();
+
+// AI assistants as first-touch sources (15 Dec 2026): the twin of internal.visit_ai_assistant / visit_source
+// (supabase/tests/google-type-codes.sql A1–A9) and the labels of «النظرة العامة» / «التقارير» / the booking details
+(() => {
+  const E = (label, got, want) => { checks++; if (got !== want) fails.push(`${label}: got «${got}», want «${want}»`); };
+  const k = (v) => visitAiAssistant(v)?.key ?? null;
+  const want = { ai_chatgpt: 'ChatGPT', ai_gemini: 'Gemini', ai_perplexity: 'Perplexity', ai_copilot: 'Copilot', ai_claude: 'Claude', ai_deepseek: 'DeepSeek' };
+  E('the assistants and their labels', JSON.stringify(Object.fromEntries(AI_ASSISTANTS.map((a) => [a.key, a.label]))), JSON.stringify(want));
+  for (const a of AI_ASSISTANTS) {
+    for (const h of a.hosts) {
+      E(`${h} from utm_source`, k({ utm_source: h }), a.key);
+      E(`${h} from the referrer`, k({ referrer: h }), a.key);
+      E(`www.${h} as a subdomain`, k({ referrer: 'www.' + h }), a.key);
+      E(`${h} any case`, k({ referrer: h.toUpperCase() }), a.key);
+    }
+    E(`${a.bare} bare from utm_source`, k({ utm_source: a.bare }), a.key);
+    E(`${a.bare} bare is no referrer host`, k({ referrer: a.bare }), null);
+  }
+  E('google.com is not Gemini', k({ referrer: 'www.google.com' }), null);
+  E('a gclid with an AI referrer is Google', k({ gclid: true, referrer: 'chatgpt.com' }), null);
+  E('a gbraid with an AI referrer is Google', k({ gbraid: true, referrer: 'gemini.google.com' }), null);
+  E('a utm_source wins over an AI referrer', k({ utm_source: 'facebook', referrer: 'chatgpt.com' }), null);
+  E('an AI utm wins over a search referrer', k({ utm_source: 'chatgpt.com', referrer: 'www.google.com' }), 'ai_chatgpt');
+  for (const x of ['notchatgpt.com', 'chatgpt.com.evil.net', 'myclaude.ai', 'deepseek.com', 'google.com']) E(`never a substring: ${x}`, aiAssistantOf(x, true), null);
+  for (const x of ['chatgpt_ads', 'claudette', 'partner-x']) E(`unknown utm ${x}`, k({ utm_source: x }), null);
+  E('no visit', k(null), null);
+  // the migration names the same hosts and bare names (one rule, two languages)
+  const sql = readFile(new URL('../supabase/migrations/20261215100000_ai_assistant_sources.sql', import.meta.url), 'utf8');
+  for (const a of AI_ASSISTANTS) {
+    const line = sql.split('\n').find((l) => l.includes(`then '${a.key}'`)) ?? '';
+    E(`migration line for ${a.key}`, a.hosts.every((h) => line.includes(h.replace(/\./g, '\\.'))) && line.includes(`v = '${a.bare}'`), true);
+  }
+  const metrics = readFile(new URL('../admin/src/lib/metrics.ts', import.meta.url), 'utf8');
+  E('SOURCE_LABELS carries the assistants', metrics.includes('...Object.fromEntries(AI_ASSISTANTS.map((a) => [a.key, a.label]))'), true);
 })();
 
 if (fails.length) {

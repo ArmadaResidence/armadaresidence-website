@@ -4,6 +4,7 @@
 --       once set never changes (a NULL code may still be set once, by a migration);
 --   K — site_room_catalog (anon) returns each shown type's type_code;
 --   V — visit_source: utm_source=google + utm_medium=free_booking_link → google_free; paid Google stays google.
+--   A — visit_source: AI assistants from utm_source or the referrer host (15 Dec 2026).
 -- ONE transaction, ROLLED BACK at the end. CI: .github/workflows/server-checks.yml (local database). Never on production.
 begin;
 set constraints all immediate;
@@ -91,6 +92,51 @@ select pg_temp._check('V6 free_booking_link from another source is not Google',
 select pg_temp._check('V7 the dashboard and no visit as before',
   internal.visit_source('{"utm_source": "google", "utm_medium": "free_booking_link"}'::jsonb, 'dashboard') = 'dashboard'
   and internal.visit_source(null, 'website') = 'unknown');
+
+-- A: AI assistants as named first-touch sources (15 Dec 2026) — one case per assistant from utm_source and one from the
+--    referrer host; hosts exactly or as a subdomain, case-insensitive, never as a substring
+create temp table _ai (n int, utm text, ref text, want text);
+insert into _ai values
+  (1, 'chatgpt.com', 'chatgpt.com', 'ai_chatgpt'), (2, 'chatgpt', 'chat.openai.com', 'ai_chatgpt'),
+  (3, 'gemini.google.com', 'gemini.google.com', 'ai_gemini'), (4, 'perplexity.ai', 'www.perplexity.ai', 'ai_perplexity'),
+  (5, 'copilot.microsoft.com', 'copilot.microsoft.com', 'ai_copilot'), (6, 'claude.ai', 'claude.ai', 'ai_claude'),
+  (7, 'chat.deepseek.com', 'chat.deepseek.com', 'ai_deepseek');
+select pg_temp._check('A1 each assistant from utm_source',
+  not exists (select 1 from _ai where internal.visit_source(jsonb_build_object('utm_source', utm, 'landing', '/'), 'website') is distinct from want),
+  (select string_agg(utm || '=' || coalesce(internal.visit_source(jsonb_build_object('utm_source', utm), 'website'), 'null'), ', ')
+     from _ai where internal.visit_source(jsonb_build_object('utm_source', utm), 'website') is distinct from want));
+select pg_temp._check('A2 each assistant from the referrer host',
+  not exists (select 1 from _ai where internal.visit_source(jsonb_build_object('referrer', ref, 'landing', '/'), 'website') is distinct from want),
+  (select string_agg(ref || '=' || coalesce(internal.visit_source(jsonb_build_object('referrer', ref), 'website'), 'null'), ', ')
+     from _ai where internal.visit_source(jsonb_build_object('referrer', ref), 'website') is distinct from want));
+select pg_temp._check('A3 the bare names and any case',
+  internal.visit_source('{"utm_source": "gemini"}', 'website') = 'ai_gemini' and internal.visit_source('{"utm_source": "Perplexity"}', 'website') = 'ai_perplexity'
+  and internal.visit_source('{"utm_source": "copilot"}', 'website') = 'ai_copilot' and internal.visit_source('{"utm_source": "claude"}', 'website') = 'ai_claude'
+  and internal.visit_source('{"utm_source": "deepseek"}', 'website') = 'ai_deepseek' and internal.visit_source('{"utm_source": " ChatGPT.com "}', 'website') = 'ai_chatgpt'
+  and internal.visit_source('{"referrer": "Chat.OpenAI.com"}', 'website') = 'ai_chatgpt');
+select pg_temp._check('A4 gemini.google.com is not «بحث مجاني»; google.com still is',
+  internal.visit_source('{"referrer": "gemini.google.com"}', 'website') = 'ai_gemini'
+  and internal.visit_source('{"referrer": "www.google.com"}', 'website') = 'search');
+select pg_temp._check('A5 a Google click id with an AI referrer is still Google',
+  internal.visit_source('{"gclid": true, "referrer": "chatgpt.com"}', 'website') = 'google'
+  and internal.visit_source('{"gbraid": true, "referrer": "gemini.google.com"}', 'website') = 'google'
+  and internal.visit_source('{"wbraid": true, "referrer": "perplexity.ai"}', 'website') = 'google');
+select pg_temp._check('A6 never a substring: look-alike hosts and values are not assistants',
+  internal.visit_source('{"referrer": "notchatgpt.com"}', 'website') = 'referral'
+  and internal.visit_source('{"referrer": "chatgpt.com.evil.net"}', 'website') = 'referral'
+  and internal.visit_source('{"referrer": "myclaude.ai"}', 'website') = 'referral'
+  and internal.visit_source('{"referrer": "deepseek.com"}', 'website') = 'referral'
+  and internal.visit_source('{"utm_source": "chatgpt_ads"}', 'website') = 'utm:chatgpt_ads'
+  and internal.visit_source('{"utm_source": "claudette"}', 'website') = 'utm:claudette');
+select pg_temp._check('A7 an unknown utm_source is still shown as itself; staff-entered stays the dashboard',
+  internal.visit_source('{"utm_source": "partner-x"}', 'website') = 'utm:partner-x'
+  and internal.visit_source('{"utm_source": "chatgpt.com"}', 'dashboard') = 'dashboard'
+  and internal.visit_source('{"referrer": "claude.ai"}', 'dashboard') = 'dashboard');
+select pg_temp._check('A8 a utm_source wins over an AI referrer; an AI utm wins over the Google / Meta rules',
+  internal.visit_source('{"utm_source": "facebook", "referrer": "chatgpt.com"}', 'website') = 'meta'
+  and internal.visit_source('{"utm_source": "chatgpt.com", "referrer": "www.google.com"}', 'website') = 'ai_chatgpt'
+  and internal.visit_source('{"utm_source": "google", "utm_medium": "free_booking_link", "referrer": "gemini.google.com"}', 'website') = 'google_free');
+select pg_temp._check('A9 the platform of an assistant is its key', internal.source_platform('ai_chatgpt') = 'ai_chatgpt');
 
 select n, test, ok, detail from _r order by n;
 rollback;

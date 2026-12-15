@@ -6657,3 +6657,33 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
   switches and periods; a meal with its coming prices — SQL `meal-periods.sql` C9 / C10). One limit: a restored meal comes
   back with «يُقدَّم في» at its default «نفس يوم الليلة» (the restore does not write `serve_day`); set it again if it was
   «اليوم التالي لليلة». No «حذف نهائي» is left in that screen.
+
+## 2026-12-15 — AI assistants as first-touch sources (Ahmed, 15 Dec 2026 in chat)
+
+- **Why:** on 15 Dec 2026 the first confirmed booking whose visit came from an AI assistant («booking 1») showed in «مصادر
+  حجوزات الشهر» as «chatgpt.com» — through the rule «any other utm_source shown as itself». Its stored visit held
+  utm_source = chatgpt.com only: no utm_medium / campaign / content, no referrer host, no click ID (ads consent true).
+- **Decision (Ahmed, 15 Dec 2026 in chat):** AI assistants are named first-touch sources, read from utm_source or the
+  referrer host, checked before the search-engine and social rules: chatgpt.com, chat.openai.com → «ChatGPT»;
+  gemini.google.com → «Gemini»; perplexity.ai → «Perplexity»; copilot.microsoft.com → «Copilot»; claude.ai → «Claude»;
+  chat.deepseek.com → «DeepSeek». A host matches exactly or as a subdomain, any case — never as a substring; a utm_source
+  also matches by the bare name (chatgpt, gemini, perplexity, copilot, claude, deepseek).
+- **The first-touch source now** (`internal.visit_source`, supersedes the definition of 2026-11-04 «Phase 2b session 6»
+  for these steps): staff-entered → «أُدخل من اللوحة»; no visit → «غير معروف»; a utm_source → the Google free link, then
+  an AI assistant, then google / meta / snapchat / tiktok / whatsapp / email, any other shown as itself; else a click id
+  (gclid / gbraid / wbraid → Google — also with an AI referrer —, fbclid → Meta, ttclid → TikTok, ScCid → Snapchat); else
+  the referrer: an AI assistant, then a search engine → «بحث مجاني» (gemini.google.com is never «بحث مجاني»), a social
+  site → its platform, another site → «مواقع أخرى»; else «مباشر». A visit with a non-AI utm_source and an AI referrer keeps
+  the utm_source (the explicit tag wins), as every utm_source always did.
+- **Built:** migration `20261215100000_ai_assistant_sources` (`internal.visit_ai_assistant(value, bare)` → keys
+  `ai_chatgpt`, `ai_gemini`, `ai_perplexity`, `ai_copilot`, `ai_claude`, `ai_deepseek`; `visit_source` replaced). The
+  source is computed from the stored visit, so past bookings re-classify by themselves; nothing is written. Dashboard:
+  `format.ts → AI_ASSISTANTS` / `visitAiAssistant` (the TS twin), `metrics.ts → SOURCE_LABELS` (the overview card,
+  «التقارير» → «المصادر والحملات» and its Excel sheets), the booking details' «مصدر الزيارة» adds «المصدر: ChatGPT»
+  (as it does for the Google free link). The bookings list CSV has no visit-source column (only «مصدر الحجز»).
+- **Re-classified (read-only on production, counts only — a preview branch holds no bookings):** confirmed 1
+  (utm:chatgpt.com → ChatGPT); no other booking of any status changes.
+- **Checks:** SQL `google-type-codes.sql` A1–A9 (each assistant from utm_source and from the referrer, bare names and
+  case, gemini.google.com vs google.com, a Google click id with an AI referrer, look-alike hosts, an unknown utm_source,
+  the dashboard, the order against utm / referrer); `admin-format-check` (the TS twin, the labels, the migration's hosts =
+  `AI_ASSISTANTS`).

@@ -22,7 +22,7 @@ import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Lo
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
 import { CANCEL_REASONS, cancelReasonStaff, guestPhrase, guestReasonOf, isCancelReasonCode } from '../lib/cancel-reasons';
-import { GOOGLE_FREE_LABEL, isGoogleFreeLink } from '../lib/format';
+import { GOOGLE_FREE_LABEL, isGoogleFreeLink, visitAiAssistant } from '../lib/format';
 
 type Status = '' | 'request' | 'confirmed' | 'cancelled';
 
@@ -900,10 +900,12 @@ function WaCancelLine({ m, all, locale }: { m: WhatsAppMessage; all: WhatsAppMes
 /** the visit's first-touch source (3 Nov 2026): utm values, the ad click ids present, the referrer, the landing page */
 function VisitLine({ v }: { v: NonNullable<Reservation['visit']> }) {
   const utm = [v.utm_source, v.utm_medium, v.utm_campaign, v.utm_content].filter(Boolean).join(' / ');
+  const ai = visitAiAssistant(v);
   const clicks = ([['gclid', 'جوجل'], ['gbraid', 'جوجل'], ['wbraid', 'جوجل'], ['fbclid', 'ميتا'], ['ttclid', 'تيك توك'], ['sccid', 'سناب شات']] as const).filter(([k]) => v[k]).map(([, l]) => l).filter((l, i, a) => a.indexOf(l) === i);
   return (
     <span className="grid gap-0.5">
       {isGoogleFreeLink(v) && <span data-visit-source="google_free"><span className="text-ink-muted">المصدر: </span>{GOOGLE_FREE_LABEL}</span>}
+      {ai && <span data-visit-source={ai.key}><span className="text-ink-muted">المصدر: </span><span className="latin" dir="ltr">{ai.label}</span></span>}
       {utm && <span><span className="text-ink-muted">UTM: </span><span className="latin" dir="ltr">{utm}</span></span>}
       {clicks.length > 0 && <span><span className="text-ink-muted">نقرة إعلان: </span>{clicks.join('، ')}</span>}
       {v.referrer && <span><span className="text-ink-muted">جاء من: </span><span className="latin" dir="ltr">{v.referrer}</span></span>}

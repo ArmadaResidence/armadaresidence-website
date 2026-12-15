@@ -345,3 +345,28 @@ export function time12(hhmm: string): string {
 export const GOOGLE_FREE_LABEL = 'جوجل — رابط مجاني';
 export const isGoogleFreeLink = (v: { utm_source?: string; utm_medium?: string } | null | undefined): boolean =>
   !!v && (v.utm_source ?? '').trim().toLowerCase() === 'google' && (v.utm_medium ?? '').trim().toLowerCase() === 'free_booking_link';
+
+/** AI assistants as first-touch sources (Ahmed, 15 Dec 2026 — DECISIONS.md 2026-12-15 «AI assistants as first-touch
+ *  sources»): the twin of internal.visit_ai_assistant — a host matches exactly or as a subdomain (never as a substring),
+ *  any case; a utm_source also by the assistant's bare name. The key is internal.visit_source's. */
+export const AI_ASSISTANTS: { key: string; label: string; hosts: string[]; bare: string }[] = [
+  { key: 'ai_chatgpt', label: 'ChatGPT', hosts: ['chatgpt.com', 'chat.openai.com'], bare: 'chatgpt' },
+  { key: 'ai_gemini', label: 'Gemini', hosts: ['gemini.google.com'], bare: 'gemini' },
+  { key: 'ai_perplexity', label: 'Perplexity', hosts: ['perplexity.ai'], bare: 'perplexity' },
+  { key: 'ai_copilot', label: 'Copilot', hosts: ['copilot.microsoft.com'], bare: 'copilot' },
+  { key: 'ai_claude', label: 'Claude', hosts: ['claude.ai'], bare: 'claude' },
+  { key: 'ai_deepseek', label: 'DeepSeek', hosts: ['chat.deepseek.com'], bare: 'deepseek' },
+];
+export function aiAssistantOf(value: string | null | undefined, bare: boolean) {
+  const v = (value ?? '').trim().toLowerCase();
+  if (!v) return null;
+  return AI_ASSISTANTS.find((a) => a.hosts.some((h) => v === h || v.endsWith('.' + h)) || (bare && v === a.bare)) ?? null;
+}
+/** the assistant a stored visit names, by internal.visit_source's order: a utm_source decides alone (an AI one, or
+ *  any other — then no assistant); else an ad click id means its platform; else the referrer host */
+export function visitAiAssistant(v: { utm_source?: string; referrer?: string; gclid?: boolean; gbraid?: boolean; wbraid?: boolean; fbclid?: boolean; ttclid?: boolean; sccid?: boolean } | null | undefined) {
+  if (!v) return null;
+  if ((v.utm_source ?? '') !== '') return aiAssistantOf(v.utm_source, true);
+  if (v.gclid || v.gbraid || v.wbraid || v.fbclid || v.ttclid || v.sccid) return null;
+  return aiAssistantOf(v.referrer, false);
+}
