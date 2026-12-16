@@ -6875,3 +6875,13 @@ Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_m
   website for all of 2027 (DECISIONS.md 2026-12-09), so they would fail on availability, not on the engine. The bank file and
   the production lab rows (the same migration, `$multi_room_lab$`, `where … added_from = 'seed'`) change together;
   `hub-booking-migration.mjs` reads the seeded copy `tests/hub-bank/seeded-h8.jsonl` (its applied file unchanged).
+- **The stale single-room scripts** (16 Dec 2026, the targeted lab): c120, c121, c122, c125, c126 were written before the
+  price flow of 6 Dec 2026 (the room cards right after the dates, breakfast after the room) and the instant chat bookings of
+  the same day (an extra bed is a pending note, the booking instant); they passed last on 26 Nov 2026. Their messages and
+  expected steps follow today's flow (nothing else changed); the same move in `$multi_room_lab$`.
+- **Shafa Road sells 1 room per type a night in January 2027** (read-only, 16 Dec 2026: every type 1 on 8–12 Jan; Airport
+  Road closed for 2027 on the site): no multi-room booking of one type can be made on the site's inventory for the school
+  break until reception raises it; the assistant then offers the one room free («احجز المتاح») or the team. December 2026
+  sells up to 3 per type at both branches.
+- `scripts/hub-bank-run.mjs`: `--max-usd N` (a cost cap) and `--service-from-cli` (the service key read from the CLI in
+  process, used for `hub_rooms_free` only).

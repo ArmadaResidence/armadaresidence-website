@@ -14,6 +14,7 @@ import { isGuestLine, runItem } from '../supabase/functions/_shared/hub/eval.ts'
 import { alertTargets, escalationTargets, humanPhase, routeNumber, staffFallback, staffGuard, staffRetryNote, staffSystemFor, staffUser } from '../supabase/functions/_shared/hub/staff.ts';
 import { staffSystem } from '../supabase/functions/_shared/hub/compose/index.ts';
 import { grade } from '../supabase/functions/_shared/hub/grade.ts';
+import { spawnSync } from 'node:child_process';
 import { anthropicModel, costOf } from '../supabase/functions/_shared/hub/model.ts';
 import { dashboardAdapter } from '../supabase/functions/_shared/hub/adapter/index.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
@@ -85,9 +86,20 @@ const anonRpc = async (fn, args) => {
 };
 // 16 Dec 2026 (multi-room): the rooms free on every night (public.hub_rooms_free) is a service-role read — read-only, through
 // the service key when .env has it (in memory only); without it the multi-room cases cannot be judged and the run says so
-const serviceRpc = env.SUPABASE_SERVICE_ROLE_KEY
+// `--service-from-cli`: the key read from the Supabase CLI's output in process (never printed or written — CLAUDE.md §12)
+const SERVICE_KEY = env.SUPABASE_SERVICE_ROLE_KEY || (process.argv.includes('--service-from-cli') ? (() => {
+  const r = spawnSync('npx', ['--yes', 'supabase@2.120.0', 'projects', 'api-keys', '--project-ref', 'wwzxwettsuwtakwwbfly', '-o', 'json'], { encoding: 'utf8', shell: true });
+  if (r.status !== 0) return '';
+  try {
+    return JSON.parse(r.stdout.slice(r.stdout.indexOf('['))).find((k) => k.name === 'service_role')?.api_key ?? '';
+  } catch {
+    return '';
+  }
+})() : '');
+const serviceRpc = SERVICE_KEY && env.SUPABASE_URL
   ? async (fn, args) => {
-    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args ?? {}) });
+    if (fn !== 'hub_rooms_free') throw new Error(`${fn}: the service key reads hub_rooms_free only`);
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args ?? {}) });
     if (!res.ok) throw new Error(`${fn} ${res.status}`);
     return res.json();
   }
@@ -110,7 +122,13 @@ let spent = 0;
 let guestSpent = 0;
 let guestMessages = 0;
 const GUEST_LAYERS = new Set(['understand', 'tag', 'compose', 'summary', 'vision', 'suggest', 'translate']);
-const counted = (call) => live(call).then((r) => {
+// 16 Dec 2026: `--max-usd N` — a cost cap: once the run has spent N, every further model call is refused (counted as a
+// failed call, the item fails) and the run reports «capped»
+const CAP = arg('--max-usd') ? Number(arg('--max-usd')) : null;
+let capped = false;
+const counted = (call) => (CAP !== null && spent >= CAP
+  ? ((capped = true), Promise.resolve({ ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 0, error: 'other' }))
+  : live(call)).then((r) => {
   const c = costOf(PRICES, call.model, r.input_tokens, r.output_tokens, r.cache_read_tokens ?? 0, r.cache_write_tokens ?? 0);
   spent += c;
   if (GUEST_LAYERS.has(call.layer) && !call.grader) guestSpent += c;
@@ -547,6 +565,7 @@ const sum = (bk, u) => {
 };
 console.log(`questions: airport-road ${sum('questions', 'airport-road')}, shafa-road ${sum('questions', 'shafa-road')} · conversations: airport-road ${sum('conversations', 'airport-road')}, shafa-road ${sum('conversations', 'shafa-road')}, social ${sum('conversations', 'social')} · learning ${sum('learning')} · comments ${sum('comments')} · $${spent.toFixed(3)}`);
 console.log(`models: understand ${MODELS.understand}, compose ${MODELS.compose}, staff ${MODELS.staff ?? '—'} · guest engine $${guestSpent.toFixed(4)} for ${guestMessages} guest messages = $${(guestMessages ? guestSpent / guestMessages : 0).toFixed(5)} a guest message (cache reads as billed)`);
+if (capped) console.log(`capped: the cost cap USD ${CAP} was reached — the calls after it were refused`);
 const out = arg('--out');
 if (out) writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), spent_usd: Number(spent.toFixed(4)), models: MODELS, guest_spent_usd: Number(guestSpent.toFixed(5)), guest_messages: guestMessages, results }, null, 2));
 process.exit(results.every((x) => x.pass) ? 0 : 1);
