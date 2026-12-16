@@ -204,13 +204,17 @@ select pg_temp._check('W1 two scheduled changes: ON 20 Dec 2026 00:00, OFF 11 Ja
   (select count(*) = 2 from public.hub_switch_schedule where key = 'hub_handoff_email' and done_at is null
      and ((value = 'true'::jsonb and at = timestamptz '2026-12-20 00:00 Asia/Riyadh') or (value = 'false'::jsonb and at = timestamptz '2027-01-11 00:00 Asia/Riyadh'))));
 update public.settings set value = 'false'::jsonb where key = 'hub_handoff_email';
-select pg_temp._check('W2 before the start nothing changes', internal.hub_switch_schedule_tick(timestamptz '2026-12-19 23:55 Asia/Riyadh') = 0
+-- each tick in its own statement: a check's sub-select reads the statement's snapshot, not the tick's write
+select pg_temp._save('w2', to_jsonb(internal.hub_switch_schedule_tick(timestamptz '2026-12-19 23:55 Asia/Riyadh')));
+select pg_temp._check('W2 before the start nothing changes', pg_temp._j('w2') = '0'::jsonb
   and (select value = 'false'::jsonb from public.settings where key = 'hub_handoff_email'));
-select pg_temp._check('W3 at the start → ON, done once', internal.hub_switch_schedule_tick(timestamptz '2026-12-20 00:05 Asia/Riyadh') = 1
-  and (select value = 'true'::jsonb from public.settings where key = 'hub_handoff_email')
-  and internal.hub_switch_schedule_tick(timestamptz '2026-12-25 00:00 Asia/Riyadh') = 0);
-select pg_temp._check('W4 at the end → OFF', internal.hub_switch_schedule_tick(timestamptz '2027-01-11 00:05 Asia/Riyadh') = 1
-  and (select value = 'false'::jsonb from public.settings where key = 'hub_handoff_email'));
+select pg_temp._save('w3', to_jsonb(internal.hub_switch_schedule_tick(timestamptz '2026-12-20 00:05 Asia/Riyadh')));
+select pg_temp._save('w3b', to_jsonb(internal.hub_switch_schedule_tick(timestamptz '2026-12-25 00:00 Asia/Riyadh')));
+select pg_temp._check('W3 at the start → ON, done once', pg_temp._j('w3') = '1'::jsonb and pg_temp._j('w3b') = '0'::jsonb
+  and (select value = 'true'::jsonb from public.settings where key = 'hub_handoff_email'), pg_temp._j('w3')::text || ' / ' || pg_temp._j('w3b')::text);
+select pg_temp._save('w4', to_jsonb(internal.hub_switch_schedule_tick(timestamptz '2027-01-11 00:05 Asia/Riyadh')));
+select pg_temp._check('W4 at the end → OFF', pg_temp._j('w4') = '1'::jsonb
+  and (select value = 'false'::jsonb from public.settings where key = 'hub_handoff_email'), pg_temp._j('w4')::text);
 select pg_temp._check('W5 the change is audited like any setting', exists (select 1 from public.audit_log a where a.entity = 'settings' and a.entity_id = 'hub_handoff_email' and a.at >= now() - interval '1 minute'));
 select pg_temp._check('W6 staff cannot read the schedule', not has_table_privilege('authenticated', 'public.hub_switch_schedule', 'select'));
 select pg_temp._check('W7 the tick runs every 5 minutes', exists (select 1 from cron.job where jobname = 'hub-switch-schedule' and schedule = '*/5 * * * *'));
