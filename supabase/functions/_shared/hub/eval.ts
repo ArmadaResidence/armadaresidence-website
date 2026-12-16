@@ -166,7 +166,9 @@ export function claimOf(ctx: Json, item: Pick<Item, 'key' | 'language' | 'contex
     conversation: { id: `eval-${item.key}`, state: st.state, real_state: 'human', human_reason: st.state === 'human' ? 'handoff' : null, language: L, window_expires_at: '2099-01-01T00:00:00Z',
       failed_understandings: st.failed_understandings, priority: 'normal', topics: [], tags: [], out_of_scope: st.out_of_scope, first_reply: st.first_reply, is_test: true,
       human_phase: st.state === 'human' ? st.human_phase : null, state_before_human: st.state_before_human,
-      branch: st.branch ?? null, branch_pending: st.branch_pending ?? null },
+      branch: st.branch ?? null, branch_pending: st.branch_pending ?? null,
+      // 16 Dec 2026: an item from an ad conversation (its referral) — machine.ts adDatesFirst
+      ad: c.ad === true },
     // H7: the test lab and «المحاكي» read voice notes and images whatever the unit's switches say (they are tested before
     // Ahmed switches them on); the daily minutes are a whole hour, or none for «[voice:capped]»
     unit: { ...ctx.unit, mode: 'test', persona: persona ?? ctx.unit?.persona ?? null, media: { voice: true, images: true },

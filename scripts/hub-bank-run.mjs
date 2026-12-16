@@ -58,7 +58,8 @@ const H10 = [...jsonl('tests/hub-bank/conversations-h10.jsonl'), ...jsonl('tests
   ...jsonl('tests/hub-bank/conversations-social.jsonl')];
 // 18 Nov 2026: «باقات بسعر خاص» — each item carries the offer as published («offers», or "@<id>" for another item's)
 const PACKAGES = (() => {
-  const list = jsonl('tests/hub-bank/conversations-packages.jsonl');
+  // 16 Dec 2026: + the ads relaunch's cases (an ad conversation's dates question first; a package with a stay range)
+  const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl')];
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
 })();
 // H11b (24 Nov 2026): --cards <file.json> — more knowledge cards (the production cards, never a Wi-Fi password card) for every
