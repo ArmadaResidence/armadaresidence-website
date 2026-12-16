@@ -131,7 +131,7 @@ select pg_temp._book('q1', pg_temp._id('dq'), array['AR-20991231-MRQ1', 'AR-2099
 select pg_temp._check('Q1 switch OFF, a QA conversation: TEST requests of one group, no room taken', pg_temp._j('q1') ->> 'status' = 'request'
   and (select count(*) = 2 and bool_and(is_test) and count(distinct group_id) = 1 and bool_and(group_size = 2) from public.reservations where ref like 'AR-20991231-MRQ%')
   and pg_temp._inv(60) is not distinct from pg_temp._j('inv60'), pg_temp._j('q1')::text);
-select pg_temp._check('Q2 … a real guest's conversation still gets multi_room_off (S4)', pg_temp._j('b0') ->> 'reason' = 'multi_room_off');
+select pg_temp._check('Q2 … a real guest’s conversation still gets multi_room_off (S4)', pg_temp._j('b0') ->> 'reason' = 'multi_room_off');
 update public.settings set value = 'true' where key = 'hub_multi_room';
 
 -- ══ P — the party over the rooms (booking.ts partySplit is the twin) ══
