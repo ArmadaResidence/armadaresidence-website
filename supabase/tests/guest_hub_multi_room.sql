@@ -133,7 +133,10 @@ select pg_temp._check('P3 fewer adults than rooms → none', internal.hub_party_
 select pg_temp._check('F1 two rooms free on every night', public.hub_rooms_free('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(10), pg_temp._d(12)) = 2);
 update public.inventory_days set stop_sell = true where room_type_id = pg_temp._id('rt') and night = pg_temp._d(71);
 select pg_temp._check('F2 a closed night → 0', public.hub_rooms_free('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(70), pg_temp._d(72)) = 0);
-select pg_temp._check('F3 a night without a row → 0', public.hub_rooms_free('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(80), pg_temp._d(82)) = 0);
+-- (far ahead, its rows cleared first: a seeded inventory may already cover the nights after the fixture's 80)
+delete from public.inventory_days where room_type_id = pg_temp._id('rt') and night between pg_temp._d(400) and pg_temp._d(402);
+insert into public.inventory_days (room_type_id, night, rooms_to_sell, booked, stop_sell) values (pg_temp._id('rt'), pg_temp._d(400), 2, 0, false);
+select pg_temp._check('F3 a night without a row → 0', public.hub_rooms_free('airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(400), pg_temp._d(402)) = 0);
 select pg_temp._as('admin');
 select pg_temp._fails('F4 service role only', format('select public.hub_rooms_free(%L, %L, %L, %L)', 'airport-road', pg_temp._j('slug') #>> '{}', pg_temp._d(10), pg_temp._d(12)), '42501');
 select pg_temp._root();
