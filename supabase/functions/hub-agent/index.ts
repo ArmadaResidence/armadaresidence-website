@@ -184,6 +184,10 @@ async function typing(id: string | null | undefined): Promise<void> {
 
 /** 30 Nov 2026: the QA turn's simulated send errors (qa-turn `send_fail`, a test conversation only — nothing is sent) */
 let qaSendFail: string[] | null = null;
+/** 16 Dec 2026 (Ahmed — the production smoke before «حجز أكثر من غرفة في المحادثة» is switched on): qa-turn `multi_room` —
+ *  a test conversation's turn runs with the multi-room skill on (hub_book_draft_multi lets only a QA conversation book while
+ *  the switch is OFF, migration 20261216300000); every real guest keeps the switch's value */
+let qaMultiRoom = false;
 /** the replies hub_turn_finish handed back as queued: each sent once, the outcome recorded */
 async function sendAll(fin: Json, typedAlready = false): Promise<number> {
   if (!fin?.send || !Array.isArray(fin.messages) || !fin.context) return 0;
@@ -560,6 +564,7 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
     await sleep(wait);
   }
   if (!claim?.claimed) return 'not_claimed';
+  if (qaMultiRoom && claim.conversation?.is_test === true && claim.settings) claim.settings = { ...claim.settings, multi_room: true };
   // the credit hold (Ahmed, 29 Nov 2026): a turn claimed while the hold is open makes no model call and sends nothing — the
   // conversation goes to the team silently (api_credit is never alertable); the message itself is already stored
   if (claim.budget?.credit_hold) {
@@ -777,11 +782,13 @@ Deno.serve(async (req) => {
     if (!rows[0]?.is_test) return json(403, { ok: false, error: 'test turns only' });
     // 30 Nov 2026: `send_fail` — the error code of each attempt of the replies (test mode: nothing reaches YCloud)
     qaSendFail = Array.isArray(body.send_fail) ? (body.send_fail as unknown[]).map(String).slice(0, 5) : null;
+    qaMultiRoom = body.multi_room === true;
     try {
       const status = await process(body.turn, stubModel(body.stub ?? {}), Date.now() + BUDGET_MS);
       return json(200, { ok: true, status });
     } finally {
       qaSendFail = null;
+      qaMultiRoom = false;
     }
   }
   const token = req.headers.get('x-armada-agent') ?? '';

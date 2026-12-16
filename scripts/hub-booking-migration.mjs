@@ -97,7 +97,10 @@ begin`);
               c.id, coalesce(v_draft ->> 'kind', 'stay'), v_test, coalesce(v_draft -> 'fields', '{}'::jsonb), v_draft -> 'quote', c.is_test);`);
 
   const conv = read('tests/hub-bank/conversations.jsonl').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header);
-  const byId = Object.fromEntries(conv.map((x) => [x.id, x]));
+  // the H8 items as they were seeded (16 Dec 2026: the bank moved c120–c129 to future nights at Shafa Road for the lab — the
+  // applied migration keeps the seeded copy, tests/hub-bank/seeded-h8.jsonl)
+  const seeded = read('tests/hub-bank/seeded-h8.jsonl').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const byId = Object.fromEntries([...conv, ...seeded].map((x) => [x.id, x]));
   const fixes = FIXES.map((k) => ({ key: k, expect: byId[k].expect }));
   const items = NEW_ITEMS.map((k) => {
     const x = byId[k];

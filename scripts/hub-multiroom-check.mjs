@@ -88,6 +88,7 @@ function adapter(opts = {}) {
     },
     bookMulti: async (d) => {
       calls.push(['bookMulti', d]);
+      if (opts.bookMulti) return opts.bookMulti(d);
       return { kind: 'request', ref: d.refs[0], total: 1200, reason: 'multi_room', booking: { status: 'request', ref: d.refs[0], refs: d.refs, rooms: d.refs.length } };
     },
   };
@@ -189,6 +190,56 @@ const trans = (f) => (f?.decision?.transitions ?? []).join(',');
   check(out.finish.booking?.status === 'request' && textOf(out.finish).includes(`وصل طلب حجزك رقم ${bm[0]?.[1].refs[0]} (غرفتان — `), `E11 … the result names room 1's ref and the rooms (${textOf(out.finish).slice(0, 160)})`);
 }
 {
+  // Ahmed, 16 Dec 2026 (copy.md §4.15, approved): the rooms went between the summary and «إرسال طلب الحجز» — never without a
+  // next step: some still free that take the party → the line + «احجز المتاح»; none → the line, then the team
+  const a0 = adapter();
+  const run = await runItem(CTX(), item(['x', '[tap:book:1]', 'بدون إفطار', 'محمد أحمد']),
+    deps(a0, model([U({ ...D, adults: 4, rooms_count: 2 }), U({ intents: ['other'], guest_name: 'محمد أحمد' })])));
+  const btn = run.finishes.flatMap((x) => x.messages).flatMap((m) => m.payload?.buttons ?? []).map((b) => b.id).filter((id) => id.startsWith('hub:confirm:')).pop();
+  const [, , did, ver] = String(btn).split(':');
+  const fields0 = [...run.finishes].reverse().find((x) => x.draft?.fields)?.draft.fields;
+  const quote0 = [...run.finishes].reverse().find((x) => x.draft?.quote)?.draft.quote;
+  const tapOn = async (room, bookMulti) => {
+    const r = ROOMS.find((x) => x.key === room);
+    const c = claimOf(CTX(), item(['x']), `[button:${btn}]`, { ...freshState(), state: 'awaiting_confirmation', first_reply: false }, null, 0);
+    c.turn.mode = 'live';
+    c.conversation.is_test = false;
+    c.draft = { id: did, kind: 'stay', version: Number(ver), fields: { ...fields0, room_type: room },
+      quote: { ...quote0, chosen: { ...(quote0?.chosen ?? {}), room, name_ar: r.name_ar, name_en: r.name_en } } };
+    const a = adapter({ bookMulti });
+    return { a, out: await runTurn(c, deps(a, model([]))) };
+  };
+  {
+    const { out } = await tapOn('two-bedroom-suite', () => ({ kind: 'rooms_short', free: 1, rooms: 2 }));
+    const t = textOf(out.finish);
+    const take = (out.finish.messages ?? []).flatMap((m) => m.payload?.buttons ?? []).find((b) => b.id.startsWith('hub:take:'));
+    check(t.includes('للأسف لم يعد متاحًا من جناح بغرفتي نوم في تواريخك إلا غرفة واحدة، ولم يُسجَّل أي طلب. هل تريد أن نكمل الطلب بالمتاح؟'),
+      `E15 the rooms went, 1 still free (the party fits it) → the approved line with its question (${t.slice(0, 200)})`);
+    check(!!take && take.title === COPY.btn_take_free.ar && new RegExp(`^hub:take:${did}:two-bedroom-suite:1:${ver}$`).test(take.id), `E16 … with «احجز المتاح» for the rooms free (${take?.id} ${take?.title})`);
+    check(out.finish.state !== 'human' && !out.finish.booking && !t.includes('سبقك ضيف آخر'), `E17 … no hand-off, nothing booked, never the old sold-out line (${out.finish.state})`);
+  }
+  {
+    const { out } = await tapOn('two-bedroom-suite', () => ({ kind: 'rooms_short', free: 0, rooms: 2 }));
+    const t = textOf(out.finish);
+    check(t.includes('للأسف لم يعد متاحًا من جناح بغرفتي نوم في تواريخك، ولم يُسجَّل أي طلب. سيكمل معك فريق الاستقبال هنا لترتيب حجزك.'),
+      `E18 the rooms went, none left → the approved line (${t.slice(0, 200)})`);
+    check(out.finish.state === 'human' && !(out.finish.messages ?? []).some((m) => (m.payload?.buttons ?? []).some((b) => b.id.startsWith('hub:take:'))) && !out.finish.booking,
+      `E19 … then the team (state ${out.finish.state}), no «احجز المتاح», nothing booked`);
+  }
+  {
+    // 1 king room free can't take 4 adults: the «none» case, never a take that fails at the summary
+    const { out } = await tapOn('king-room', () => ({ kind: 'rooms_short', free: 1, rooms: 2 }));
+    check(textOf(out.finish).includes('ولم يُسجَّل أي طلب. سيكمل معك فريق الاستقبال') && out.finish.state === 'human', `E20 1 free that cannot take the party → the «none» line and the team (${textOf(out.finish).slice(0, 160)})`);
+  }
+  {
+    const en = await (async () => {
+      const r = ROOMS.find((x) => x.key === 'two-bedroom-suite');
+      return COPY.result_multi_short.en.includes('Would you like us to continue with what is available?') && COPY.result_multi_gone.en.includes('Our reception team will continue with you here') && !!r;
+    })();
+    check(en, 'E21 the English lines of both cases (text.generated.json)');
+  }
+}
+{
   // fewer free than asked: the type with 1 free → «احجز المتاح» only if the party still fits it; none → the team
   const a = adapter({ free: (room) => (room === 'two-bedroom-suite' ? 1 : 0) });
   const run = await runItem(CTX(), item(['x']), deps(a, model([U({ ...D, adults: 4, rooms_count: 2 })])));
@@ -235,6 +286,19 @@ const trans = (f) => (f?.decision?.transitions ?? []).join(',');
     ok = false;
   }
   check(ok, 'G1 the migration = its generator (node scripts/hub-multi-room-migration.mjs --check)');
+  let okq = true;
+  try {
+    execFileSync(process.execPath, ['scripts/hub-multi-room-qa-migration.mjs', '--check'], { stdio: 'pipe' });
+  } catch {
+    okq = false;
+  }
+  const QA = read('supabase/migrations/20261216300000_guest_hub_multi_room_qa.sql');
+  check(okq && /and not exists \(select 1 from public\.hub_drafts d0 join public\.hub_conversations c0 on c0\.id = d0\.conversation_id\s+where d0\.id = p_draft and c0\.is_test\) then/.test(QA)
+    && (QA.match(/^\s*(update|delete from)\s[^;]*;/gims) ?? []).every((u) => /\bwhere\b/i.test(u)) && !/settings set value/.test(QA) && /update public\.hub_test_items t[\s\S]*?where t\.key = f\.e ->> 'key' and t\.added_from = 'seed';/.test(QA),
+    'G1b 20261216300000 = its generator: only a QA conversation (is_test) books while the switch is OFF; c120–c129 moved (WHERE); no switch changed');
+  const AG = read('supabase/functions/hub-agent/index.ts');
+  check(/qaMultiRoom = body\.multi_room === true;/.test(AG) && /if \(qaMultiRoom && claim\.conversation\?\.is_test === true && claim\.settings\)/.test(AG) && /qaMultiRoom = false;\n    \}/.test(AG),
+    'G1c hub-agent: qa-turn `multi_room` turns the skill on for a TEST conversation only, reset after the turn');
   const MIG = read('supabase/migrations/20261216200000_guest_hub_multi_room.sql');
   check(/insert into public\.settings \(key, value\) values \('hub_multi_room', 'false'/.test(MIG), 'G2 the switch hub_multi_room seeded OFF');
   check(!/update public\.settings set value = 'true'/.test(MIG), 'G3 the migration switches nothing on');
@@ -242,10 +306,10 @@ const trans = (f) => (f?.decision?.transitions ?? []).join(',');
   check(ups.every((u) => /\bwhere\b/i.test(u)), 'G4 every UPDATE / DELETE has a WHERE');
   check(!/\+9665\d{8}/.test(MIG), 'G5 no Saudi number in the migration');
   const C = read('docs/guest-hub/copy.md');
-  check(/\*\*4\.15 Multi-room booking[^\n]*مقترح — بانتظار اعتماد أحمد/.test(C), 'G6 copy.md §4.15 marked «مقترح» (awaiting Ahmed’s approval)');
-  check(['summary_multi', 'multi_price_same', 'multi_card_line', 'result_multi_request', 'multi_rooms_short', 'multi_rooms_none', 'result_multi_short', 'btn_take_free']
+  check(/\*\*4\.15 Multi-room booking[^\n]*Approved by Ahmed, 16 Dec 2026 in chat/.test(C) && !/\*\*4\.15 Multi-room booking[^\n]*مقترح/.test(C) && /Staff-facing lines of this section \(approved by Ahmed, 16 Dec 2026 in chat\)/.test(C), 'G6 copy.md §4.15 recorded as approved by Ahmed (16 Dec 2026 in chat), no «مقترح»');
+  check(['summary_multi', 'multi_price_same', 'multi_card_line', 'result_multi_request', 'multi_rooms_short', 'multi_rooms_none', 'result_multi_short', 'result_multi_gone', 'btn_take_free']
     .every((k) => COPY[k]?.ar && COPY[k]?.en), 'G7 every §4.15 text in both languages (text.generated.json)');
-  check(!/(يمكنكم|تواصلوا|احجزوا)/.test(['summary_multi', 'multi_rooms_short', 'multi_rooms_none', 'result_multi_request', 'result_multi_short'].map((k) => COPY[k].ar).join('\n')), 'G8 the guest is addressed in the singular');
+  check(!/(يمكنكم|تواصلوا|احجزوا)/.test(['summary_multi', 'multi_rooms_short', 'multi_rooms_none', 'result_multi_request', 'result_multi_short', 'result_multi_gone'].map((k) => COPY[k].ar).join('\n')), 'G8 the guest is addressed in the singular');
   const HUB = read('admin/src/lib/hub.ts');
   check(/key: 'hub_multi_room', label: 'حجز أكثر من غرفة في المحادثة'/.test(HUB), 'G9 «إعدادات المساعد» lists the switch');
   const BK = read('admin/src/pages/Bookings.tsx');

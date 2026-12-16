@@ -1,6 +1,7 @@
 -- Multi-room booking in the chat (Ahmed, 16 Dec 2026 — DECISIONS.md 2026-12-16 «Multi-room booking in the assistant»;
 -- migration 20261216200000_guest_hub_multi_room):
---   S  the switch hub_multi_room (OFF; nothing booked while off), the group columns;
+--   S  the switch hub_multi_room (OFF; nothing booked while off), the group columns; Q a QA conversation books while OFF
+--      (test requests, no room — migration 20261216300000, the production smoke);
 --   P  internal.hub_party_split (booking.ts partySplit is its twin — hub-multiroom-check);
 --   F  public.hub_rooms_free: the rooms free on EVERY night (a closed night or a missing row = 0), service role only;
 --   B  hub_book_draft_multi: N requests (never instant, reason multi_room), one group, the guest's ref = room 1's, no room
@@ -119,6 +120,18 @@ insert into _ids values ('d0', pg_temp._draft(pg_temp._id('c'), 10, 2, 2));
 select pg_temp._book('b0', pg_temp._id('d0'), array['AR-20991231-MR01', 'AR-20991231-MR02']);
 select pg_temp._check('S4 with the switch OFF: nothing booked', pg_temp._j('b0') ->> 'status' = 'not_bookable' and pg_temp._j('b0') ->> 'reason' = 'multi_room_off'
   and not exists (select 1 from public.reservations where ref like 'AR-20991231-MR0%'), pg_temp._j('b0')::text);
+-- Q (migration 20261216300000): while the switch is OFF a QA conversation (hub_conversations.is_test — made through SQL,
+-- never by a guest) still books, its rooms TEST requests with no room taken — the production smoke before switching on
+with g as (insert into public.guest_profiles (phone, is_test) values ('+15550100903', true) returning id) insert into _ids select 'gq', id from g;
+with c as (insert into public.hub_conversations (unit_id, channel_id, guest_profile_id, state, window_expires_at, is_test)
+           values (pg_temp._id('unit'), pg_temp._id('ch'), pg_temp._id('gq'), 'awaiting_confirmation', now() + interval '20 hours', true) returning id) insert into _ids select 'cq', id from c;
+insert into _ids values ('dq', pg_temp._draft(pg_temp._id('cq'), 60, 2, 2));
+select pg_temp._save('inv60', pg_temp._inv(60));
+select pg_temp._book('q1', pg_temp._id('dq'), array['AR-20991231-MRQ1', 'AR-20991231-MRQ2']);
+select pg_temp._check('Q1 switch OFF, a QA conversation: TEST requests of one group, no room taken', pg_temp._j('q1') ->> 'status' = 'request'
+  and (select count(*) = 2 and bool_and(is_test) and count(distinct group_id) = 1 and bool_and(group_size = 2) from public.reservations where ref like 'AR-20991231-MRQ%')
+  and pg_temp._inv(60) is not distinct from pg_temp._j('inv60'), pg_temp._j('q1')::text);
+select pg_temp._check('Q2 … a real guest's conversation still gets multi_room_off (S4)', pg_temp._j('b0') ->> 'reason' = 'multi_room_off');
 update public.settings set value = 'true' where key = 'hub_multi_room';
 
 -- ══ P — the party over the rooms (booking.ts partySplit is the twin) ══

@@ -906,8 +906,12 @@
    "en": "{rooms_text} of one type are not available for your dates; our reception team will continue with you here to arrange your booking."
   },
   "result_multi_short": {
-   "ar": "للأسف لم يعد متاحًا من {room_name} في تواريخك إلا {free_text}، ولم يُسجَّل أي طلب.",
-   "en": "Unfortunately only {free_text} of {room_name} remain for your dates, and nothing has been booked."
+   "ar": "للأسف لم يعد متاحًا من {room_name} في تواريخك إلا {free_text}، ولم يُسجَّل أي طلب. هل تريد أن نكمل الطلب بالمتاح؟",
+   "en": "Unfortunately only {free_text} of {room_name} remain for your dates, and nothing has been booked. Would you like us to continue with what is available?"
+  },
+  "result_multi_gone": {
+   "ar": "للأسف لم يعد متاحًا من {room_name} في تواريخك، ولم يُسجَّل أي طلب. سيكمل معك فريق الاستقبال هنا لترتيب حجزك.",
+   "en": "Unfortunately no {room_name} remains for your dates, and nothing has been booked. Our reception team will continue with you here to arrange your booking."
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",

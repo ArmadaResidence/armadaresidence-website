@@ -169,6 +169,15 @@ check(!grade(item({ action: 'ask' }, { note: 'may give «يبدأ من»' }), ou
       if (r) r.expect = f.expect;
     }
   }
+  // 16 Dec 2026: c120–c129 moved to future nights at Shafa Road by 20261216300000 (tag $multi_room_lab$)
+  {
+    const MQ = read('supabase/migrations/20261216300000_guest_hub_multi_room_qa.sql');
+    const TQ = '$multi_room_lab' + '$';
+    for (const f of JSON.parse(MQ.slice(MQ.indexOf(TQ) + TQ.length, MQ.lastIndexOf(TQ)))) {
+      const r = seeded.find((x) => x.key === f.key);
+      if (r) Object.assign(r, { messages: f.messages, expect: f.expect, unit: f.unit });
+    }
+  }
   check(seeded.length === CONV.length && seeded.every((r, i) => r.key === CONV[i].id && JSON.stringify(r.messages) === JSON.stringify(CONV[i].messages) && JSON.stringify(r.expect) === JSON.stringify(CONV[i].expect)),
     'C the migration seeds exactly tests/hub-bank/conversations.jsonl');
   check(/order by m\.sent_at desc limit 12\) h\)/.test(MIG) && !/limit 6\) h\)/.test(MIG), 'C hub_turn_claim hands the model the last 12 messages of the episode');

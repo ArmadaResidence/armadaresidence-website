@@ -110,7 +110,7 @@ export type Event =
       /** 7 Dec 2026: the media is a voice note (the team listens; never «write it as text») */
       voice?: boolean }
   | { type: 'tap'; button: TapButton; draft_id: string; version: number; room?: string; page?: number; rooms?: number }
-  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'rooms_short' | 'error'; others?: boolean; room?: string }
+  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'rooms_short' | 'error'; others?: boolean; room?: string; free?: number }
   | { type: 'answer_result'; ok: boolean; partial?: boolean }
   /** 6 Dec 2026: a reference typed from another number could not become a request (not found, the guest's own past booking) */
   | { type: 'cancel_result'; ok: boolean }
@@ -1799,9 +1799,16 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
     case 'rooms_short':
       // 16 Dec 2026 (decision 3): fewer rooms free than asked when the request was sent — nothing stored; what is free is
       // said, then offered (the quote again, the room count kept)
+      // Ahmed, 16 Dec 2026 (the approved texts): the guest is never left without a next step — rooms still free that take the
+      // party (the engine judges it: `free`) → that line with «احجز المتاح»; none → the line, then the team
       t.push('T14');
-      return out({ next: 'quoted', actions: [{ type: 'fixed', key: 'result_multi_short' }, { type: 'quote' }, { type: 'send_room_cards', page: 0 }],
-        draft_patch: d?.kind === 'stay' ? { kind: 'stay', fields: d.fields } : null, reason: 'sold_out' });
+      if ((ev.free ?? 0) >= 1) {
+        return out({ next: 'quoted', actions: [{ type: 'fixed', key: 'result_multi_short' }],
+          draft_patch: d?.kind === 'stay' ? { kind: 'stay', fields: d.fields } : null, reason: 'sold_out' });
+      }
+      return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_multi_gone' },
+        handoff('multi_room', null, { intent: 'stay_booking', slots: d?.kind === 'stay' ? publicSlots(d.fields) : {}, stopped: 'awaiting_confirmation' })],
+        reason: 'multi_room' });
     case 'already':
       t.push('T12');
       return out({ next: 'booked', actions: [{ type: 'fixed', key: 'result_second_tap' }], reason: 'already' });

@@ -631,6 +631,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   let draftQuote: DraftQuote | null = draft?.quote && Array.isArray((draft.quote as Json).cards) ? (draft.quote as unknown as DraftQuote) : null;
   let quoteChanged = false;
   let lastBook: AdapterResult | null = null;
+  // 16 Dec 2026: the rooms still free after a multi-room «rooms_short» that take the party (0 = none left)
+  let takeFree = 0;
   let overrideNext: State | null = null;
   const noCover: string[] = [];
   const draftIdFor = (dec: Decision): string => (draft && !dec.draft_replace && !replaced) ? draft.id : (newDraftId ??= crypto.randomUUID());
@@ -1002,7 +1004,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               ? fixed('stay_dates_line', L, { check_in: stayDate(bf.check_in, L), check_out: stayDate(bf.check_out, L), nights_text: nightsText(nightsBetweenIso(bf.check_in, bf.check_out), L) })
               : '';
             push(stay ? `${fixed(a.key, L, { ref })}\n${stay}` : fixed(a.key, L, { ref }));
-          } else if (a.key === 'result_multi_request' || a.key === 'result_multi_short') {
+          } else if (a.key === 'result_multi_request' || a.key === 'result_multi_short' || a.key === 'result_multi_gone') {
             // 16 Dec 2026 (copy.md §4.15): the multi-room request's number with its rooms and type; or the rooms still free
             const ch = draftQuote?.chosen;
             const bf = (claim.draft?.fields ?? {}) as Record<string, unknown>;
@@ -1015,9 +1017,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               const line = fixed(a.key, L, { ref, rooms_text: roomsText(roomsOf(bf), L), room_name: roomName });
               push(stay ? `${line}\n${stay}` : line);
             } else {
-              const free = lastBook && lastBook.kind === 'rooms_short' ? lastBook.free : 0;
-              // none left at all: the approved sold-out line («سبقك ضيف آخر…»), then the quote again
-              push(free > 0 ? fixed(a.key, L, { room_name: roomName, free_text: roomsText(free, L) }) : fixed('result_sold_out', L));
+              // Ahmed, 16 Dec 2026 (copy.md §4.15, approved): some rooms still free → the line and «احجز المتاح» (the rooms free,
+              // never booked without the guest's tap); none → the line, then the team (the machine's hand-off)
+              const free = lastBook && lastBook.kind === 'rooms_short' ? takeFree : 0;
+              if (a.key === 'result_multi_short' && free > 0 && claim.draft?.id) {
+                push(fixed(a.key, L, { room_name: roomName, free_text: roomsText(free, L) }),
+                  { kind: 'interactive', payload: { buttons: takeButton(String(claim.draft.id), String(bf.room_type ?? ch?.room ?? ''), free, Number(claim.draft.version ?? 1), L) } });
+                noCardsLink = true;
+              } else {
+                push(fixed('result_multi_gone', L, { room_name: roomName }));
+              }
             }
           } else if (a.key === 'result_price_changed') {
             const old = draftQuote?.chosen?.total ?? 0;
@@ -1784,13 +1793,21 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             r = await deps.adapter.book({ id: a.draft_id, version: a.version, ref: makeRef() }).catch((): AdapterResult => ({ kind: 'error', error: 'book' }));
           }
           lastBook = r;
+          // 16 Dec 2026 (Ahmed): the rooms still free are offered only when they take the party (the adults, each room at
+          // least one — as at the quote, multiTake); otherwise it is the «none left» case
+          if (r.kind === 'rooms_short') {
+            const fx = fieldsOf(dec);
+            const ad = partySize(fx);
+            const cap = (await deps.adapter.roomTypes(String(fx.branch ?? unit.branch)).catch(() => [])).find((x) => x.key === fx.room_type)?.capacity ?? 0;
+            takeFree = r.free >= 1 && r.free < roomsOf(fx) && ad >= r.free && ad <= r.free * cap ? r.free : 0;
+          }
           if ((r.kind === 'confirmed' || r.kind === 'request') && claim.turn.mode !== 'test' && r.booking) {
             finish.booking = { status: r.kind, ref: r.ref, data: r.booking };
           }
           lastAction = r.kind === 'confirmed' || r.kind === 'request' ? 'تم الحجز' : 'تعذّر الحجز';
           const result = r.kind === 'confirmed' || r.kind === 'request' || r.kind === 'already' || r.kind === 'price_changed' || r.kind === 'sold_out' || r.kind === 'not_bookable'
             || r.kind === 'stale' || r.kind === 'incomplete' || r.kind === 'limit' || r.kind === 'not_instant' || r.kind === 'rooms_short' ? r.kind : 'error';
-          return decide({ state: dec.next, event: { type: 'book_result', result, room: String(fieldsOf(dec).room_type ?? '') || undefined }, draft, ctx });
+          return decide({ state: dec.next, event: { type: 'book_result', result, room: String(fieldsOf(dec).room_type ?? '') || undefined, ...(r.kind === 'rooms_short' ? { free: takeFree } : {}) }, draft, ctx });
         }
         case 'handoff':
           doHandoff(a);

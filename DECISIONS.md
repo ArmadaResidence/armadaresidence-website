@@ -6845,3 +6845,33 @@ never re-run on an applied file):
 - checks: `hub-multiroom-check` (FAST), SQL `supabase/tests/guest_hub_multi_room.sql` (server-checks), the dashboard
   `admin/tests/multi-room-ui-check.mjs` (inside `admin-audit-check`), `hub-assistant-ui-check` (the switch listed and OFF),
   the bank `tests/hub-bank/conversations-multiroom.jsonl` (mr-01…mr-08, context.multi_room).
+
+## 2026-12-16 — Multi-room booking: the texts approved, the «rooms gone» lines, the smoke path (Ahmed, 16 Dec 2026 in chat)
+
+Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_multi_room` himself:
+
+- **Approved as written** (copy.md §4.15, Arabic and the matching English): the multi-room summary lines; the card line; the
+  after-request line; the «fewer free» line with the «احجز المتاح» button; the «no single type fits» line; the staff and
+  dashboard lines (the WhatsApp alert, the email line and subject, the badges and buttons). «مقترح» removed from §4.15.
+- **One change — «the rooms ran out before sending»** (between the summary and «إرسال طلب الحجز»): the guest is never left
+  without a next step.
+  - some rooms still free: «للأسف لم يعد متاحًا من {room_name} في تواريخك إلا {free_text}، ولم يُسجَّل أي طلب. هل تريد أن نكمل
+    الطلب بالمتاح؟» with «احجز المتاح» (“Unfortunately only {free_text} of {room_name} remain for your dates, and nothing has
+    been booked. Would you like us to continue with what is available?”) — key `result_multi_short`;
+  - none free: «للأسف لم يعد متاحًا من {room_name} في تواريخك، ولم يُسجَّل أي طلب. سيكمل معك فريق الاستقبال هنا لترتيب
+    حجزك.», then the hand-off as today (“Unfortunately no {room_name} remains for your dates, and nothing has been booked.
+    Our reception team will continue with you here to arrange your booking.”) — key `result_multi_gone`. The English of both
+    is the session's, matching his Arabic.
+  - «still free» means rooms that take the party, as at the quote (`multiTake`: the adults ≥ the rooms and ≤ rooms ×
+    capacity); rooms free that cannot take the party are the «none» case — never a «احجز المتاح» that would fail at the
+    summary. Machine T14 now carries `free`; engine mark e43. Checks: `hub-multiroom-check` E15–E21.
+- **The production smoke before the switch** (his order: lab and smoke green, then switch on): migration
+  `20261216300000_guest_hub_multi_room_qa` (generator `scripts/hub-multi-room-qa-migration.mjs`) lets ONLY a QA
+  conversation (`hub_conversations.is_test`, made through SQL by a session, never by a guest's message) book while
+  `hub_multi_room` is OFF; its rooms are test reservations (no room taken). hub-agent's qa-turn takes `multi_room: true` for a
+  test conversation's turn. Every real guest keeps `multi_room_off`. SQL `guest_hub_multi_room.sql` Q1–Q2.
+- **The lab's single-room cases c120–c129** moved to future nights (his order «8–10 Jan 2027 or later»): 8–10 Jan 2027 (c129
+  8–9 Jan), and the four Airport Road cases (c120, c123, c125, c129) to **Shafa Road** — Airport Road is closed on the
+  website for all of 2027 (DECISIONS.md 2026-12-09), so they would fail on availability, not on the engine. The bank file and
+  the production lab rows (the same migration, `$multi_room_lab$`, `where … added_from = 'seed'`) change together;
+  `hub-booking-migration.mjs` reads the seeded copy `tests/hub-bank/seeded-h8.jsonl` (its applied file unchanged).

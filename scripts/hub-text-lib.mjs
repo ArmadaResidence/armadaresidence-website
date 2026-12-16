@@ -272,8 +272,8 @@ const RELAUNCH_CASES = {
   'Room cards — the follow-up (ONCE, 30 minutes after the first card, only inside the 24-hour window)': 'cards_followup',
 };
 
-// copy.md §4.15 (Ahmed's decisions of 16 Dec 2026 — multi-room booking, same type): «مقترح» until he approves them; sent
-// only while hub_multi_room is on
+// copy.md §4.15 (Ahmed's decisions of 16 Dec 2026 — multi-room booking, same type): approved by Ahmed, 16 Dec 2026 in
+// chat; sent only while hub_multi_room is on
 const MULTI_CASES = {
   'Multi — the price per room per night (every night the same price)': 'multi_price_same',
   "Multi — one night's price per room (the nights differ)": 'multi_price_night',
@@ -284,7 +284,8 @@ const MULTI_CASES = {
   'Multi — fewer rooms free than asked, the party still fits (button)': 'multi_rooms_short',
   'Multi — the button «book what is free»': 'btn_take_free',
   'Multi — not enough rooms of one type (then the team)': 'multi_rooms_none',
-  'Multi — rooms went before the request was sent': 'result_multi_short',
+  'Multi — rooms went before the request was sent, some still free (button «احجز المتاح»)': 'result_multi_short',
+  'Multi — rooms went before the request was sent, none left (then the team)': 'result_multi_gone',
 };
 
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
