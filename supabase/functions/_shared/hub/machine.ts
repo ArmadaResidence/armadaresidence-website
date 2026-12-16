@@ -37,7 +37,7 @@ export type Action =
   /** Ahmed, 27 Nov 2026 (the ads analysis — 36 guests stopped at the dates question): a room price asked without dates —
    *  «يبدأ من» per room type of the branch from the dashboard rate calendar (the lowest open rate of the next 30 nights,
    *  public.hub_from_prices; the code writes it, never the model), then the dates with four quick replies (hubt:…) */
-  | { type: 'price_from'; branch: string }
+  | { type: 'price_from'; branch: string; lines?: boolean }
   /** H11: the extension handed to reception with its date («سجّلنا طلب التمديد حتى {date}…») */
   | { type: 'extend_handed'; until: string }
   /** H11: the published photo of a room type (or the packages' page) — never a hand-off for a photo request alone */
@@ -188,6 +188,9 @@ export interface GuestBooking {
 export interface Context {
   /** Ahmed, 27 Nov 2026: «السعر أولًا» (settings hub_price_first) — «يبدأ من» before the dates question */
   price_first?: boolean;
+  /** Ahmed, 16 Dec 2026 (docs/whatsapp-ads-funnel-2026-12.md): the conversation started from an ad (its referral) — the first
+   *  stay reply is the dates question with its quick replies; «يبدأ من» never comes before it */
+  ad?: boolean;
   /** S1: 'brand' = «السوشيال» (both branches; the conversation's branch once named, else unit_branch is null) */
   unit_kind: 'branch' | 'dining' | 'brand';
   /** 6 Dec 2026: the team (the inbox or the branch phone) sent a price in this conversation — a guest who objects to a price
@@ -1181,6 +1184,17 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
   // an occasion today: never refused — reception checks at once whether it can be arranged today (copy.md §5)
   if (f.same_day === true && f.date === today) return routed(f, 'T49', 'package_same_day');
   if (f.same_day === true) f.same_day = null;
+  // Ahmed, 16 Dec 2026 (the ads funnel — a guest wrote a two-night stay in a package conversation and was asked again whether
+  // they had a room booking): a stay range given (an arrival and a departure or the nights) without a booking of their own
+  // means they need the room — the rooms are quoted at once (the normal stay flow, its cards), the package travels on the
+  // stay draft (package_request — in every hand-off note) and goes to reception once the room is booked (bookResult)
+  const stayIn = u.check_in ?? u.dates_read?.check_in ?? null;
+  const stayRange = !!stayIn && !!(u.check_out || u.dates_read?.check_out || (typeof u.nights === 'number' && u.nights > 0));
+  if (stayRange && f.has_room_booking !== true && (f.branch === 'airport-road' || f.branch === 'shafa-road') && ctx.skills.includes('room_booking') && ctx.unit_kind !== 'dining') {
+    t.push('T57');
+    const pkg = typeof f.package === 'string' && f.package ? f.package : null;
+    return stayIntent(input, state, t, out, u, { fields: { branch: f.branch, package_request: [pkg, typeof f.date === 'string' ? f.date : stayIn].filter(Boolean).join(' — ') } });
+  }
   const missing: ('branch' | 'date' | 'booking')[] = [];
   if (!f.branch) missing.push('branch');
   if (!f.date) missing.push('date');
@@ -1329,6 +1343,16 @@ function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, c
 
 /** «السعر أولًا» (Ahmed, 27 Nov 2026): the first room-price question of a stay without its dates, on a branch whose prices
  *  show, while the switch is on — once per draft (a second price question gets price_needs_dates, as before) */
+/** Ahmed, 16 Dec 2026 (the ads funnel of 20 Nov – 10 Dec: the dates question kept 39 % of the ad guests, «يبدأ من» first 8 %):
+ *  in a conversation that started from an ad, the first stay reply that needs the dates is the dates question of «السعر
+ *  أولًا» with its four quick replies and NO «يبدأ من» lines — once per draft; a later price question without dates gets the
+ *  «يبدأ من» lines with the same question (priceFirst) */
+export function adDatesFirst(prev: Record<string, unknown>, fields: Record<string, unknown>, missing: string[], ctx: Context): Action | null {
+  if (!ctx.ad || prev._ad_dates_asked || prev._from_sent || !missing.includes('dates')) return null;
+  const b = fields.branch;
+  return b === 'airport-road' || b === 'shafa-road' ? { type: 'price_from', branch: b, lines: false } : null;
+}
+
 function priceFirst(opts: StayOpts, prev: Record<string, unknown>, fields: Record<string, unknown>, missing: string[], ctx: Context): Action | null {
   if (!opts.price || !ctx.price_first || prev._from_sent || Number(prev._price_asks ?? 0) >= 1) return null;
   if (!missing.includes('dates')) return null;
@@ -1415,6 +1439,12 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     t.push('T8');
     // a guest who asks the price again without dates (H9 fix 3): the price depends on the dates — any date checked, and the
     // website's booking link; never a price
+    const adq = adDatesFirst(prev, fields, missing, ctx);
+    if (adq) {
+      t.push('T56');
+      // the ad's question is no price answer: the next price question without dates still gets «يبدأ من» (priceFirst)
+      return out({ next: 'collecting', actions: [...first, adq], draft_patch: { kind: 'stay', fields: { ...fields, _price_asks: Number(prev._price_asks ?? 0), _ad_dates_asked: true } }, draft_replace: replace, failed: 'reset' });
+    }
     const pf = priceFirst(opts, prev, fields, missing, ctx);
     if (pf) {
       t.push('T51');
@@ -1537,6 +1567,12 @@ function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Un
   }
   if (missing.length) {
     t.push('T8');
+    const adq = adDatesFirst(prev, fields, missing, ctx);
+    if (adq) {
+      t.push('T56');
+      const lead: Action[] = asks ? [{ type: 'answer', topics, intents: u!.intents, branch: u!.branch, mixed: true, nogap: true }] : [];
+      return out({ next: 'collecting', actions: [...lead, adq], draft_patch: { kind: 'stay', fields: { ...fields, _price_asks: Number(prev._price_asks ?? 0), _ad_dates_asked: true } }, draft_replace: replace, failed: 'reset' });
+    }
     const pf = priceFirst(opts, prev, fields, missing, ctx);
     if (pf) {
       t.push('T51');
@@ -1705,6 +1741,14 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
         return { ...nextDec, actions: [{ type: 'fixed', key: 'result_confirmed' }, { type: 'fixed', key: 'stay_next', vars: { check_in: rest[0].check_in, check_out: rest[0].check_out } }, ...nextDec.actions],
           draft_close: 'confirmed', draft_replace: true, reason: 'booked' };
       }
+      // Ahmed, 16 Dec 2026: a room booked for a package (packageOrder T57) — the package order goes to reception now, with the
+      // stay it belongs to (copy.md §5 package_handed, approved)
+      const pkg = d?.kind === 'stay' && typeof d.fields.package_request === 'string' && d.fields.package_request ? d.fields.package_request : null;
+      if (pkg) {
+        const slots = Object.fromEntries(['branch', 'check_in', 'check_out', 'room_type', 'guest_name'].filter((k) => d!.fields[k]).map((k) => [k, d!.fields[k]]));
+        return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_confirmed' }, handoff('package_order', 'package_handed', { intent: 'package_order', slots: { ...slots, package_request: pkg, has_room_booking: true }, stopped: 'booked' })],
+          draft_close: 'confirmed', reason: 'package_order' });
+      }
       return out({ next: 'booked', actions: [{ type: 'fixed', key: 'result_confirmed' }], draft_close: 'confirmed', reason: 'booked' });
     }
     case 'request':
@@ -1779,6 +1823,8 @@ const SLOT_LABELS: Record<string, string> = {
   nazeel_ref: 'رقم الحجز في نزيل',
   // 18 Nov 2026: a package order's details
   package: 'الباقة', date: 'تاريخ المناسبة', has_room_booking: 'حجز غرفة', same_day: 'لنفس اليوم',
+  // 16 Dec 2026: the package a stay was quoted for (packageOrder T57)
+  package_request: 'طلب الباقة',
 };
 const BRANCH_AR: Record<string, string> = { 'airport-road': 'طريق المطار', 'shafa-road': 'طريق الشفا', both: 'الفرعان' };
 export function handoffNote(note: { intent: string; slots: Record<string, unknown>; stopped: string }, lastAction: string): string {

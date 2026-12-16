@@ -266,6 +266,12 @@ const PRICE_FLOW_CASES = {
   'Typed booking request — the website link (the last line of the breakfast message)': 'typed_link',
 };
 
+// copy.md §4.14 (Ahmed's decisions of 16 Dec 2026 — the ads relaunch): the follow-up after the room cards («مقترح» until he
+// approves it; sent only while hub_cards_followup is on)
+const RELAUNCH_CASES = {
+  'Room cards — the follow-up (ONCE, 30 minutes after the first card, only inside the 24-hour window)': 'cards_followup',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -492,6 +498,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar.join('\n'), en: en.join('\n') };
     }
     for (const k of Object.values(EVENT_CASES)) if (!out[k]) throw new Error(`copy.md §4.13: the line ${k} is missing`);
+  }
+  {
+    const s414 = md.slice(md.indexOf('**4.14 The ads relaunch'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s414)) {
+      const key = RELAUNCH_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.14: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(RELAUNCH_CASES)) if (!out[k]) throw new Error(`copy.md §4.14: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

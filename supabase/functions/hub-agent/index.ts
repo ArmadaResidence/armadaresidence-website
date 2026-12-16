@@ -31,7 +31,7 @@
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { interactivePayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { pageToken as metaPageToken, sendHub as metaSend, typing as metaTyping } from '../_shared/hub/meta.ts';
-import { hubApiCreditMail, hubBudgetMail, hubCreditHoldMail, hubComplaintMail, hubHandoffMail, hubFlaggedMail, hubModelErrorMail, hubSpikeMail, hubVoiceCapMail, longDate, partnerNotification, type PartnerMail } from '../booking-request/email.ts';
+import { hubApiCreditMail, hubBudgetMail, hubCreditHoldMail, hubComplaintMail, hubEscalationAdminMail, hubHandoffMail, hubFlaggedMail, hubModelErrorMail, hubSpikeMail, hubVoiceCapMail, longDate, partnerNotification, type PartnerMail } from '../booking-request/email.ts';
 import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
@@ -259,7 +259,10 @@ async function altOffers(): Promise<number> {
 /** the package follow-up (Ahmed, 27 Nov 2026): ONE message 3 hours after the package question, inside the 24-hour window
  *  only, never after the guest wrote, opted out or went to the team (public.hub_followups_claim decides) */
 async function followups(): Promise<number> {
-  const text = { ar: fixed('package_followup', 'ar'), en: fixed('package_followup', 'en') };
+  // 16 Dec 2026: the follow-up after the room cards (switch hub_cards_followup, OFF until Ahmed approves its text, copy.md
+  // §4.14); the top-level ar / en stay the package's for a claim of before
+  const pkg = { ar: fixed('package_followup', 'ar'), en: fixed('package_followup', 'en') };
+  const text = { ...pkg, package: pkg, cards: { ar: fixed('cards_followup', 'ar'), en: fixed('cards_followup', 'en') } };
   let r: Json;
   try {
     r = await rpc('hub_followups_claim', { p_text: text });
@@ -269,7 +272,7 @@ async function followups(): Promise<number> {
   }
   let sent = 0;
   for (const o of (r?.followups ?? []) as Json[]) sent += await sendAll(o);
-  if ((r?.followups ?? []).length) console.log('hub-agent: package follow-ups', `sent=${sent}`);
+  if ((r?.followups ?? []).length) console.log('hub-agent: follow-ups', `sent=${sent}`);
   return sent;
 }
 
@@ -295,6 +298,30 @@ async function unanswered(): Promise<void> {
       unit_name: String(x.unit_name ?? ''), topic: x.topic ?? null, reason: x.reason ?? null, waiting_min: Number(x.waiting_min ?? 0), minutes: Number(x.minutes ?? 15),
     }));
     console.log('hub-agent: unanswered transfer email', ok ? 'sent' : 'not sent');
+  }
+}
+
+/** an escalation nobody else could take (Ahmed, 16 Dec 2026): the system admin's email, once per hand-off — only while the
+ *  conversation-alert emails are on (28 Nov 2026); the dashboard alert «escalation_admin» stays either way */
+async function escalationAdmin(): Promise<void> {
+  let r: Json;
+  try {
+    r = await rpc('hub_escalation_admin_claim', {});
+  } catch (e) {
+    console.error('hub-agent: escalation admin claim failed', String(e).slice(0, 80));
+    return;
+  }
+  for (const x of (r?.items ?? []) as Json[]) {
+    if (!emailAllowed(await convAlertEmailsOn(url(), serviceKey()), r)) {
+      console.log('hub-agent: escalation admin email', 'suppressed (switch off)');
+      continue;
+    }
+    const id = String(x.conversation_id ?? '');
+    const ok = await mail(r.recipients ?? [], hubEscalationAdminMail(content, {
+      conversation_id: id, short: id.replace(/-/g, '').slice(0, 8).toUpperCase(), branch: x.branch ?? null, unit_name: String(x.unit_name ?? ''),
+      reason: x.reason ?? null, why: Array.isArray(x.why) ? (x.why as string[]) : [], at: String(x.at ?? ''),
+    }));
+    console.log('hub-agent: escalation admin email', ok ? 'sent' : 'not sent');
   }
 }
 
@@ -808,6 +835,7 @@ Deno.serve(async (req) => {
     await altOffers().catch(() => 0);
     await followups().catch(() => 0);
     await unanswered().catch(() => undefined);
+    await escalationAdmin().catch(() => undefined);
     const cards = await learnJobs(model, deadline).catch(() => 0);
     const lab = await evalStep(model, deadline).catch(() => 0);
     return json(200, { ok: true, due: (due ?? []).length, done: done.length, cards, lab });

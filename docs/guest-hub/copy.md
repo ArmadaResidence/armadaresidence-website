@@ -453,6 +453,14 @@ Only while «عرض وجبات المناسبات في المحادثة» (`hub_
 | Event — no thanks (button) | «لا، شكرًا» | “No, thanks” |
 | Event — the summary's line | «المناسبة: {event} ليلة {event_night} — {amount}» | “Special event: {event}, night of {event_night} — {amount}” |
 
+**4.14 The ads relaunch — the dates question first and the follow-up after the room cards** [Ahmed's decisions of 16 Dec 2026 — DECISIONS.md 2026-12-16 «WhatsApp ads relaunch: the five fixes». The follow-up's line is **«مقترح» — بانتظار اعتماد أحمد**; it reaches no guest while «متابعة بعد عرض الغرف» (`hub_cards_followup`) is OFF, and the switch stays OFF until he approves it. No other new guest text: the dates question and its buttons are §4.8's]
+
+In a conversation that started from an ad (its referral), the first stay reply that needs the dates is §4.8's dates question with its four quick replies — «يختلف السعر حسب تواريخ الإقامة. متى تنوي الإقامة؟» with «الليلة» · «بكرة» · «نهاية الأسبوع» · «تاريخ آخر» — and no «يبدأ من» lines; a later room-price question without dates (in any conversation) gets ONE message: §4.8's head and room lines, then the same question with the same buttons. After the dated room cards, if the guest writes nothing for 30 minutes: ONE plain message (no buttons — the cards' own «احجز» stay valid), only inside the 24-hour window; never after a staff reply or a hand-off, never in a test or record-only conversation, never when the guest opted out.
+
+| Case | Arabic | English |
+|---|---|---|
+| Room cards — the follow-up (ONCE, 30 minutes after the first card, only inside the 24-hour window) | «هل ترغب في إكمال الحجز؟ اضغط «احجز» تحت الغرفة التي تناسبك، أو اكتب لنا إن كان لديك أي سؤال.» | “Would you like to complete your booking? Tap “Book” under the room that suits you, or write to us if you have any question.” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |

@@ -301,7 +301,7 @@ export const gateText = (g: string) => GATE_LABELS[g as GateCode] ?? g;
 export const KIND_LABELS: Record<HubUnit['kind'], string> = { branch: 'فرع', dining: 'مطعم أو مقهى' };
 export const STATUS_LABELS: Record<HubUnit['status'], string> = { active: 'ظاهرة', hidden: 'مخفية' };
 /** the switches of «المفاتيح العامة» (spec §7.1) */
-export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email' | 'hub_meal_events_offer'; label: string; text: string }[] = [
+export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email' | 'hub_meal_events_offer' | 'hub_cards_followup' | 'hub_ad_attribution'; label: string; text: string }[] = [
   { key: 'hub_assistant_on', label: 'المساعد يعمل', text: 'المفتاح العام: عند إيقافه لا يكتب المساعد شيئًا في أي وحدة، وتبقى الرسائل التلقائية الحالية كما هي.' },
   { key: 'hub_inbox_on', label: 'تخزين المحادثات', text: 'تخزين رسائل واتساب وعرضها في «المحادثات» (نص الرسالة يُحفظ 12 شهرًا والوسائط 90 يومًا).' },
   // Ahmed, 27 Nov 2026 — from the ads analysis (docs/whatsapp-ads-analysis-2026-11-27.md)
@@ -310,6 +310,10 @@ export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_f
   // Ahmed, 28 Nov 2026: this one switch governs EVERY conversation-alert email (DECISIONS.md 2026-11-28)
   { key: 'hub_handoff_email', label: 'تنبيه التحويل بلا رد', text: 'مفتاح كل إيميلات تنبيه المحادثات. عند تشغيله: إن لم يصل محادثة محوّلة للفريق رد مكتوب خلال 15 دقيقة يُرسل إيميل واحد إلى بريد ملخص الصباح (info@armadaresidence.com)، وتُرسل إيميلات «محادثة بانتظار الرد» و«شكوى من ضيف» كالمعتاد. عند إيقافه لا يصل أي إيميل تنبيه عن المحادثات لأي بريد (الفروع وinfo@ وغيرها). التنبيهات داخل اللوحة تعمل في الحالتين، ولا يغيّر هذا المفتاح رسائل واتساب للفريق.' },
   // 13 Dec 2026 (seasonal meals, session 2): OFF until Ahmed switches it on
+  // Ahmed, 16 Dec 2026 (the ads relaunch): both OFF — the follow-up until he approves its text (copy.md §4.14), the ad link
+  // until the privacy sentence is approved and published on /policies/
+  { key: 'hub_cards_followup', label: 'متابعة بعد عرض الغرف', text: 'إن رأى الضيف كروت الغرف بأسعار تواريخه ثم لم يكتب شيئًا 30 دقيقة، تُرسل له رسالة متابعة واحدة داخل نافذة واتساب (24 ساعة) فقط. لا تُرسل بعد رد من الفريق أو تحويل، ولا في محادثات التجربة أو التسجيل فقط، ولا لمن ألغى الاشتراك.' },
+  { key: 'hub_ad_attribution', label: 'ربط الحجز بالإعلان بنفس رقم الجوال', text: 'إذا حجز ضيف من الموقع أو عن طريق الاستقبال برقم جوال بدأ محادثة من إعلان خلال الأيام السبعة السابقة، يُنسب الحجز لذلك الإعلان في «التقارير» ← «حسب إعلان واتساب». لا يُرسل شيء إلى أي منصة إعلانية. يُشغَّل بعد نشر جملة الخصوصية المحدّثة في صفحة السياسات.' },
   { key: 'hub_meal_events_offer', label: 'عرض وجبات المناسبات في المحادثة', text: 'عندما تشمل الإقامة ليلة عليها وجبة مناسبة متاحة في «الوجبات والخطط» (الفرع مشغَّل، قبل آخر موعد للحجز، والمقاعد تكفي)، يعرضها المساعد مرة واحدة بعد اختيار الوجبات بسعرها لكل الضيوف، بزرّي «أضف المناسبة» و«لا، شكرًا». لا تُعرض لمن لا يقيم في الفندق.' },
 ];
 export const NOT_YET = 'في «تجربة» لا يصل شيء للضيف وتبقى المحادثة مع الفريق. «بموافقة الفريق» يحتاج آخر تشغيل كامل لأسئلة الوحدة في «مختبر الاختبار» بلا سؤال راسب إلا «فجوة معروفة»، ثم ينتظر كل رد ضغطة من الفريق. «يرد تلقائيًا» يرسل وحده فقط في المواضيع التي فعّلها مدير النظام في «التراخيص».';
@@ -330,6 +334,13 @@ export const LANGUAGE_LABELS: Record<string, string> = { ar: 'العربية', e
 export const CATEGORY_LABELS: Record<string, string> = { UTILITY: 'خدمي', MARKETING: 'تسويقي', AUTHENTICATION: 'تحقق' };
 export const QUALITY_LABELS: Record<string, string> = { GREEN: 'عالية', HIGH: 'عالية', YELLOW: 'متوسطة', MEDIUM: 'متوسطة', RED: 'منخفضة', LOW: 'منخفضة', UNKNOWN: 'غير معروفة' };
 export const qualityText = (q: string | null) => (q ? QUALITY_LABELS[q.toUpperCase()] ?? q : 'لم تُقرأ بعد');
+/** 16 Dec 2026: why an escalation found nobody else (hub_handoffs.escalation_note / the alert's why) */
+export const ESCALATION_WHY: Record<string, string> = {
+  no_channel: 'الإرسال من المركز متوقف على رقم الفرع',
+  no_other_staff_on_shift: 'لا يوجد موظف آخر في الوردية',
+  manager_already_alerted: 'مدير الاستقبال وصله التنبيه من قبل',
+  no_manager_slot: 'لا يوجد رقم لمدير الاستقبال',
+};
 export const ALERT_LABELS: Record<string, string> = {
   budget_pct: 'اقتربت تكلفة المساعد من الميزانية',
   budget_cap: 'بلغت تكلفة المساعد الحد',
@@ -350,6 +361,8 @@ export const ALERT_LABELS: Record<string, string> = {
   departures_missing: 'لم تُرفع قائمة المغادرين اليوم حتى 8:30',
   send_limit: 'رسائل أُجّلت بسبب حد الإرسال المشترك',
   handoff_unanswered: 'محادثة محوّلة لم يصلها رد مكتوب من الفريق',
+  // 16 Dec 2026: an escalation that found nobody else in «الفريق والتقارير»
+  escalation_admin: 'تصعيد لم يجد أحدًا من الفريق — وصل لمدير النظام',
 };
 export const VERIFY_ERRORS: Record<string, string> = {
   hub_channel_not_found: 'لم يُعثر على هذا الرقم في حساب واتساب للأعمال على YCloud.',

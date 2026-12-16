@@ -6693,3 +6693,68 @@ in chat** (ui.json notes and the copy.md §4.13 header say so).
   case, gemini.google.com vs google.com, a Google click id with an AI referrer, look-alike hosts, an unknown utm_source,
   the dashboard, the order against utm / referrer); `admin-format-check` (the TS twin, the labels, the migration's hosts =
   `AI_ASSISTANTS`).
+
+## 2026-12-16 — WhatsApp ads relaunch: the five fixes (Ahmed, 16 Dec 2026 in chat)
+
+From `docs/whatsapp-ads-funnel-2026-12.md` (20 Nov – 10 Dec 2026). Target: released and checked by 26 Dec 2026; the WhatsApp
+ads relaunch on 27 Dec 2026 and run to 8 Jan 2027. Multi-room booking is NOT in this release: the same-type-only version is
+built in a separate session after these five (the design stays in section 3 of the report).
+
+1. **The first reply of an ad conversation is the dates question with its quick replies** (it kept 39 % of ad guests to
+   the dates; «يبدأ من» first, from 7 Dec, kept 8 %). In a conversation that started from an ad (its referral — or, on the
+   first reply, the ads' own prefilled text), the first stay reply that needs the dates is copy.md §4.8's dates question
+   «يختلف السعر حسب تواريخ الإقامة. متى تنوي الإقامة؟» with «الليلة» · «بكرة» · «نهاية الأسبوع» · «تاريخ آخر», and no «يبدأ
+   من» line before it (machine.ts `adDatesFirst`, T56; the claim hands `conversation.ad`). A room price asked without
+   dates in any conversation later gets ONE message: «يبدأ من» per room type + the same question with the same buttons (the
+   27 Nov 2026 «السعر أولًا», unchanged). It supersedes, for ad conversations, the review of 7 Dec 2026 (9ae47a4c: the
+   ads' prefill → «يبدأ من» first). No new guest text: the question and its buttons are §4.8's (the buttons' labels are
+   Ahmed's; the question line has been live since 27 Nov 2026 as the session's wording — **awaiting approval**).
+2. **ONE follow-up after the room cards**: when the guest saw the dated room cards and wrote nothing for 30 minutes, one
+   plain message (no buttons — the cards' «احجز» stay valid), only inside the 24-hour window; never after a staff reply or
+   a hand-off, never in a test, tester or record-only conversation, never to an opted-out or blocked number, never twice.
+   Behind «متابعة بعد عرض الغرف» (`hub_cards_followup`), **OFF**; its text (copy.md §4.14) is **«مقترح» — awaiting
+   approval**, and the switch stays OFF until Ahmed approves it.
+3. **A package conversation with stay dates.** Before: a guest who asked about a package and then wrote a stay range (an
+   arrival and a departure, or the nights) was asked again for the missing package parts («هل لديك حجز غرفة؟») and, after
+   two questions, handed to reception without a room quote. After: a stay range without a booking of the guest's own means
+   they need the room — the room cards are quoted at once (the normal stay flow, T57), the package travels on the stay
+   draft (`package_request`, in every hand-off note as «طلب الباقة»); once the room is booked the confirmation goes first,
+   then the package order goes to reception (copy.md §5 `package_handed`, approved) with the stay, the room and the
+   package. One date only (the occasion) or a guest who already has a booking → the package flow as before.
+4. **An escalation always reaches a person.** A branch hand-off unopened and unanswered after the branch's escalation
+   minutes goes to another staff member on shift who was not alerted yet; else the branch's «مدير الاستقبال» slots not
+   alerted yet; else the system admin — a dashboard alert «escalation_admin» («تصعيد لم يجد أحدًا من الفريق — وصل لمدير
+   النظام») and an email (copy.md §7, the session's wording — **awaiting approval**). The route and why the earlier steps
+   had nobody are logged on the hand-off (`hub_handoffs.escalation_route`, `escalation_note`: no_channel,
+   no_other_staff_on_shift, manager_already_alerted, no_manager_slot). The email follows the rule of 28 Nov 2026: while
+   «تنبيه التحويل بلا رد» (`hub_handoff_email`) is OFF no conversation email goes anywhere — the alert stays in the dashboard
+   (the claim records `email: off`). Social hand-offs keep S8 (the social team, no WhatsApp escalation). Production on 16
+   Dec 2026: one manager slot per branch and no staff slot — so today every escalation reaches the system admin.
+   **«تنبيه التحويل بلا رد» ON from 20 Dec 2026 00:00 to 11 Jan 2027 00:00 Riyadh** (it was OFF since 28 Nov 2026): two
+   scheduled changes in `public.hub_switch_schedule`, applied once each by pg_cron `hub-switch-schedule` (every 5 minutes),
+   audited like any setting; the Saudi shift staff numbers are added by Ahmed in «مركز الضيوف» → «الفريق والتقارير» →
+   «فريق الاستقبال».
+5. **A booking counts for the ad wherever it is made** — behind «ربط الحجز بالإعلان بنفس رقم الجوال» (`hub_ad_attribution`),
+   **OFF until Ahmed approves the privacy sentence and it is published on /policies/**. While on, a booking made on the
+   website or by staff with the phone of an ad conversation (any hub channel of that guest's profile) of the 7 days before
+   carries that ad (`reservations.ad_referral`, via `same_phone_site` / `same_phone_staff`), so «التقارير» → «حسب إعلان
+   واتساب» counts it; a chat booking keeps its own rule (27 Nov 2026), a test booking or an older conversation is never
+   linked; nothing goes to any ad platform. The published sentence («ونربطها بحجزك إن حجزت من المحادثة») does not cover
+   it: the proposed wording — AR «ونربطها بحجزك إن حجزت من المحادثة، أو إن حجزت برقم الجوال نفسه من الموقع أو عن طريق
+   فريقنا خلال 7 أيام من المحادثة،» / EN "and link them to your booking if you book in the chat, or if you book with the
+   same mobile number on our website or through our team within 7 days of the conversation," — **awaiting approval**;
+   policies.json is unchanged.
+
+- **Built:** migration `20261216100000_guest_hub_ads_relaunch` (generator `scripts/hub-ads-relaunch-migration.mjs`): the
+  two settings (OFF), `hub_turn_claim` + `conversation.ad`, `hub_followups` kind `cards` (the trigger on `price_card`, the
+  claim with the older text shape kept), the escalation chain in `internal.hub_handoff_queue`, alert kind
+  `escalation_admin`, `public.hub_escalation_admin_claim`, `public.hub_switch_schedule` + `internal.hub_switch_schedule_tick`
+  + pg_cron, `internal.ad_referral_for_phone` + the trigger `reservations_ad_referral`. Engine: machine.ts T56 / T57 and the
+  package hand-off after the booking; engine.ts (`price_from` without the lines, `price_card` on every dated card); hub-agent
+  (both follow-up texts, `escalationAdmin`); `email.ts → hubEscalationAdminMail` (ui.json `staff_email.ar.hub_escalation_admin`);
+  dashboard: the two switches in «إعدادات المساعد», the alert's detail, the escalation hint in «الفريق والتقارير», the
+  booking details' «حجز من الموقع / عن طريق الاستقبال بنفس رقم جوال محادثة إعلان خلال 7 أيام». Engine mark e41; no unit
+  mode, licence or audience changed.
+- **Checks:** fast `hub-relaunch-check` (63); SQL `supabase/tests/guest_hub_ads_relaunch.sql` (server-checks); the hub key
+  count 43 (`guest_hub_units.sql` S1); `hub-assistant-ui-check` (8 switches). No lab or simulator run (Ahmed's OK and a cost
+  estimate first).

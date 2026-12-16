@@ -628,6 +628,15 @@
         "reasons": {"no_source": "سؤال لا يملك المساعد إجابته", "package_order": "طلب باقة", "multi_room": "حجز أكثر من غرفة", "human_request": "طلب التحدث مع موظف", "early_extension": "وصول مبكر أو تمديد", "complaint": "شكوى", "payment": "سؤال عن الدفع", "booking_change": "تعديل حجز أو إلغاؤه", "repeat": "رسالة متكررة", "unclear": "رسالة غير واضحة", "dates_unclear": "تواريخ غير واضحة", "media": "صورة أو رسالة صوتية", "failed_understanding": "رسالة لم تُفهم"},
         "topic_none": "غير محدد"
       },
+      "hub_escalation_admin": {
+        "_note": "Guest Hub (Ahmed's decision of 16 Dec 2026 — copy.md §7; the session's wording, for his review): an escalation that found no other staff member on shift and no manager slot left goes to the system admin — a dashboard alert and this email, once per hand-off, only while «تنبيه التحويل بلا رد» (hub_handoff_email) is on. No guest words, no phone.",
+        "subject": "تصعيد لم يجد أحدًا من الفريق — {branch_name} — AR-HUB-{id}",
+        "lead": "حُوّلت محادثة في {branch_name} إلى الفريق، ولم يفتحها أحد ولم يرد عليها خلال مدة التصعيد، ولم يبقَ في «الفريق والتقارير» أحد يصله التصعيد.",
+        "why_line": "السبب: {why}",
+        "why": {"no_channel": "الإرسال من المركز متوقف على رقم الفرع", "no_other_staff_on_shift": "لا يوجد موظف آخر في الوردية", "manager_already_alerted": "مدير الاستقبال وصله التنبيه من قبل", "no_manager_slot": "لا يوجد رقم لمدير الاستقبال"},
+        "action": "أضف أرقام موظفي الورديات في «مركز الضيوف» ← «الفريق والتقارير» ← «فريق الاستقبال»، أو رد على الضيف من المحادثة.",
+        "button": "فتح المحادثة"
+      },
       "hub_complaint": {
         "_note": "Guest Hub H5 (14 Nov 2026, copy.md §7 row 2): a complaint handed to the team — once per conversation, to the branch's reception recipients (the central ones when the branch has none). No guest words, no phone.",
         "subject": "شكوى من ضيف — {unit_name} — AR-HUB-{id}",

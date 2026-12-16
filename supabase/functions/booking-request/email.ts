@@ -1880,6 +1880,33 @@ export function hubHandoffMail(c: Content, d: HubHandoffMail): Mail {
     hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
 }
 
+/** «تصعيد لم يجد أحدًا من الفريق» (copy.md §7 — Ahmed's decision of 16 Dec 2026; the session's wording, for his review): an
+ *  escalation that found no other staff member on shift and no manager slot left — to the system admin(s), once per hand-off,
+ *  only while the conversation-alert emails are on. Codes and names only — no guest words, no phone. */
+export interface HubEscalationAdminMail {
+  conversation_id: string;
+  short: string;
+  branch: string | null;
+  unit_name: string;
+  reason: string | null;
+  why: string[];
+  at: string;
+  test?: boolean;
+}
+export function hubEscalationAdminMail(c: Content, d: HubEscalationAdminMail): Mail {
+  const M = c.staff_email.ar.hub_escalation_admin;
+  const D = c.staff_email.ar.deploy_alert;
+  const H = c.staff_email.ar.hub_handoff_unanswered;
+  const B = H.branches as Record<string, string>;
+  const branch = (d.branch && B[d.branch]) || d.unit_name || B.brand;
+  const topic = (d.reason && (H.reasons as Record<string, string>)[d.reason]) || H.topic_none;
+  const W = M.why as Record<string, string>;
+  const why = d.why.map((k) => W[k]).filter(Boolean);
+  const subject = `${d.test ? D.test_prefix : ''}${fill(M.subject, { branch_name: branch, id: d.short })}`;
+  const lines = [fill(M.lead, { branch_name: branch }), fill(H.topic, { topic }), ...(why.length ? [fill(M.why_line, { why: why.join('، ') })] : []), M.action];
+  return hubPlainMail(c, subject, lines, hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
+}
+
 /** «رصيد كلود انتهى — المساعد متوقف» (copy.md §7, Ahmed's brief of 14 Nov 2026): ONE email to the active admins */
 export function hubApiCreditMail(c: Content, d: { at: string; test?: boolean }): Mail {
   const M = c.staff_email.ar.hub_api_credit;

@@ -929,6 +929,8 @@ function AdLine({ a }: { a: NonNullable<Reservation['ad_referral']> }) {
       {a.ad_id && <span><span className="text-ink-muted">رقم الإعلان: </span><span className="latin" dir="ltr">{a.ad_id}</span></span>}
       <span><span className="text-ink-muted">المنصة: </span>{AD_PLATFORM[a.platform ?? 'other'] ?? 'منصة أخرى'}{a.ctwa_clid ? ' · معرّف النقرة محفوظ' : ''}</span>
       {a.via === 'earlier_conversation' && <span className="text-ink-muted">من محادثة إعلان سابقة للضيف خلال 7 أيام</span>}
+      {a.via === 'same_phone_site' && <span className="text-ink-muted">حجز من الموقع بنفس رقم جوال محادثة إعلان خلال 7 أيام</span>}
+      {a.via === 'same_phone_staff' && <span className="text-ink-muted">حجز عن طريق الاستقبال بنفس رقم جوال محادثة إعلان خلال 7 أيام</span>}
     </span>
   );
 }

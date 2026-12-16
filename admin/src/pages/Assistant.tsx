@@ -31,7 +31,7 @@ import type { CreditHold, GateCode, Persona } from '../lib/hub';
 import * as api from '../lib/api';
 import { BRANCH_NAMES, ROLE_LABELS, riyadhDateTime, west } from '../lib/format';
 import {
-  ALERT_LABELS, CATEGORY_LABELS, EMAIL_RE, KIND_LABELS, LANGUAGE_LABELS, LAYER_LABELS, MODEL_LABELS, MODES, MODE_LABELS, NOT_YET, SOURCE_LABELS, STATUS_LABELS, SWITCHES,
+  ALERT_LABELS, CATEGORY_LABELS, ESCALATION_WHY, EMAIL_RE, KIND_LABELS, LANGUAGE_LABELS, LAYER_LABELS, MODEL_LABELS, MODES, MODE_LABELS, NOT_YET, SOURCE_LABELS, STATUS_LABELS, SWITCHES,
   WEBHOOK_EVENTS, budgetLine, budgetOverview, creditRelease, creditStatus, eligible, gateText, gatesOf, usd, type BudgetOverview,
   MEDIA_SWITCHES, mediaSet, minutesOf, channelSendingSet, membersSet, modeSet, overview, phoneText, qualityText, readWebhookEvents, recipientsSet, refreshTemplates, settingSet, templateStatus, unitSave, updateWebhookEvents, verifyChannel, verifyError,
   webhookError, webhookStatus, type HubOverview, type HubUnit, type UnitMode, type WebhookStatus,
@@ -603,6 +603,19 @@ export default function Assistant() {
                   return (
                     <span className="block text-xs text-ink-muted" data-alert-detail>
                       {br && <>الفرع: {br} · </>}الموضوع: {String(p.topic ?? '') || 'غير محدد'} ·{' '}
+                      <a className="link-bronze" href={`${import.meta.env.BASE_URL}inbox?c=${encodeURIComponent(String(p.conversation_id ?? ''))}`}>فتح المحادثة</a>
+                    </span>
+                  );
+                })()}
+                {/* 16 Dec 2026: an escalation that reached the system admin — why nobody else, the email, the conversation */}
+                {a.kind === 'escalation_admin' && (() => {
+                  const p = (a.payload ?? {}) as Record<string, unknown>;
+                  const br = p.branch === 'airport-road' ? 'طريق المطار' : p.branch === 'shafa-road' ? 'طريق الشفا' : '';
+                  const why = (Array.isArray(p.why) ? (p.why as string[]) : []).map((k) => ESCALATION_WHY[k] ?? k).join('، ');
+                  const mail = p.email === 'sent' ? 'أُرسل إيميل لمدير النظام' : p.email === 'off' ? 'لم يُرسل إيميل («تنبيه التحويل بلا رد» متوقف)' : p.email === 'no_admin' ? 'لم يُرسل إيميل (لا بريد لمدير النظام)' : '';
+                  return (
+                    <span className="block text-xs text-ink-muted" data-alert-detail>
+                      {br && <>الفرع: {br} · </>}{why && <>السبب: {why} · </>}{mail && <>{mail} · </>}
                       <a className="link-bronze" href={`${import.meta.env.BASE_URL}inbox?c=${encodeURIComponent(String(p.conversation_id ?? ''))}`}>فتح المحادثة</a>
                     </span>
                   );

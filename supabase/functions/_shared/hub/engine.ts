@@ -468,6 +468,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const ctx: Context = {
     unit_kind: unit.kind, unit_branch: unit.branch, skills: usableSkills(unit.skills ?? []), show_prices: showPrices,
     price_first: set.price_first === true,
+    // Ahmed, 16 Dec 2026: the conversation started from an ad (its referral, handed by the claim); the ads' prefilled
+    // question in the first message counts too (a claim of before, the lab)
+    ad: conv.ad === true || (!!conv.first_reply && turnFlags(texts).ads_prefill === true),
     // 3 Dec 2026: «إظهار الأسعار» per branch (machine.ts pricesShown — read by «السوشيال»); absent → the single value as before
     prices_by_branch: set.show_prices_by_branch && typeof set.show_prices_by_branch === 'object' ? (set.show_prices_by_branch as Record<string, boolean>) : null,
     // S1: a booking on Instagram / Messenger asks the mobile number before the summary
@@ -1038,8 +1041,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // «السعر أولًا» (Ahmed, 27 Nov 2026): one line per room type shown on the site with its lowest open rate of the next
           // 30 nights — the code writes every number (the guard keeps refusing «يبدأ من» from the model) — then the dates
           // question with its four quick replies (a WhatsApp list); no rate at all → the dates question alone
-          const types = await deps.adapter.roomTypes(a.branch).catch(() => []);
-          const froms = deps.adapter.fromPrices ? await deps.adapter.fromPrices(a.branch, 30).catch(() => []) : [];
+          // Ahmed, 16 Dec 2026: an ad conversation's first dates question has no «يبدأ من» lines (machine.ts adDatesFirst)
+          const withLines = a.lines !== false;
+          const types = withLines ? await deps.adapter.roomTypes(a.branch).catch(() => []) : [];
+          const froms = withLines && deps.adapter.fromPrices ? await deps.adapter.fromPrices(a.branch, 30).catch(() => []) : [];
           const lines = types.map((rt) => {
             const p = froms.find((f) => f.key === rt.key);
             return p ? fixed('price_from_line', L, { room: L === 'en' ? rt.name_en : rt.name_ar, price: deps.sarText(p.price, L) }) : null;
@@ -1468,7 +1473,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (one) {
             teamBlock([one.total], f);
             const img = (await covers())[`${String(f.branch ?? unit.branch)}/${one.room}`];
-            push(cardBody(one, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, one.room, v, L), room_card: one.room, ...(img ? { header_image: img } : {}) } });
+            push(cardBody(one, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, one.room, v, L), room_card: one.room, price_card: true, ...(img ? { header_image: img } : {}) } });
             cardsSent = true;
             lastAction = 'أُرسلت بطاقة الغرفة';
             break;
@@ -1486,7 +1491,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           for (const c of pageOf(q.cards, page)) {
             const img = cv[`${branch}/${c.room}`];
             if (!img && !noCover.includes(`${branch}/${c.room}`)) noCover.push(`${branch}/${c.room}`);
-            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, ...(img ? { header_image: img } : {}) } });
+            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
           }
           if (hasMore(q.cards, page)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, page + 1, v, L) } });
           cardsSent = true;
@@ -1592,7 +1597,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const cv = await covers();
             for (const c of pageOf(others, 0)) {
               const img = cv[`${String(f.branch ?? unit.branch)}/${c.room}`];
-              push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, ...(img ? { header_image: img } : {}) } });
+              push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
             }
             if (hasMore(others, 0)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, 1, v, L) } });
             overrideNext = 'quoted';
@@ -1724,7 +1729,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const cv = await covers();
           for (const c of pageOf(cards, 0)) {
             const img = cv[`${String(f.branch)}/${c.room}`];
-            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, ...(img ? { header_image: img } : {}) } });
+            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
           }
           if (hasMore(cards, 0)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, 1, v, L) } });
           overrideNext = 'quoted';

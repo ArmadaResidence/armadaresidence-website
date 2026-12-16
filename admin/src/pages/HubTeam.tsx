@@ -308,7 +308,7 @@ function BranchCard({ b, reload, first }: { b: T.TeamBranch; reload: () => Promi
         <Field label="عودة المساعد بعد صمت الفريق (دقائق)" id={`resume-${b.slug}`} hint="بعد رد موظف، يصمت المساعد؛ ويعود من تلقاء نفسه حين يكتب الضيف ولم يكتب أحد من الفريق خلال هذه المدة.">
           <NumberField id={`resume-${b.slug}`} value={resume} onChange={setResume} min={5} max={240} />
         </Field>
-        <Field label="تصعيد إذا لم تُفتح المحادثة خلال (دقائق)" id={`esc-${b.slug}`} hint="إن لم يفتح أحد المحادثة ولم يرد خلال هذه المدة، يُرسل التنبيه إلى مدير الاستقبال أيضًا.">
+        <Field label="تصعيد إذا لم تُفتح المحادثة خلال (دقائق)" id={`esc-${b.slug}`} hint="إن لم يفتح أحد المحادثة ولم يرد خلال هذه المدة، يُصعَّد التنبيه إلى موظف آخر في الوردية، فإن لم يوجد فإلى مدير الاستقبال، فإن كان قد وصله فإلى مدير النظام (تنبيه في اللوحة، وإيميل حين يكون «تنبيه التحويل بلا رد» مشغَّلًا).">
           <NumberField id={`esc-${b.slug}`} value={escalate} onChange={setEscalate} min={2} max={120} />
         </Field>
         {b.can_edit && (
