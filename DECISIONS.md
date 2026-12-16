@@ -6885,3 +6885,28 @@ Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_m
   sells up to 3 per type at both branches.
 - `scripts/hub-bank-run.mjs`: `--max-usd N` (a cost cap) and `--service-from-cli` (the service key read from the CLI in
   process, used for `hub_rooms_free` only).
+
+## 2026-12-16 — Airport Road reopened on the website for 2027 (Ahmed, 16 Dec 2026 in chat)
+
+- **Decision:** 2026-12-16 — Airport Road reopened on the website for 2027 at Ahmed's instruction, same as Shafa Road:
+  1 unit per room type per night; accessible rooms and any King room with terrace stay closed; nights without a valid rate
+  stay closed. Ends the 9 Dec 2026 temporary closure (DECISIONS.md 2026-12-09). Context: Ahmed's decision of 13 Dec 2026 —
+  2027 open on all channels, the website included, at 1 unit per room type per night.
+- **How it was closed:** the inventory flag alone — the dashboard «المخزون» bulk «مغلق» of 8 Dec 2026 (batch
+  `81a33125-…`, `stop_sell` true on the four non-accessible types × 2027). No branch switch, visibility or rate closed it.
+- **Found already open (read-only, 16 Dec 2026):** on 13 Dec 2026 13:43 UTC «ا. محمد دقاش» reopened it in the dashboard
+  — batch `e40c2056-689c-44c4-a8fd-5be2e6a229c1` (`stop_sell` true → false, 1,460 nights) and `a6ba2592-2e98-4a84-923e-10d2a76ce45d`
+  (rooms to sell 3 → 1); Shafa Road 3 → 1 the same minute (`89c8207d-…`). So Airport Road 2027 already equals Shafa Road:
+  twin-room, king-room, one-bedroom-suite, two-bedroom-suite 1 per night and open on all 365 nights; the accessible room
+  `stop_sell`, 0 (and `bookable` false); no «King room with terrace» type exists on the website. **This session wrote
+  nothing** (no inventory, rate, setting or booking change; no migration; no audit batch).
+- **Rates (read 16 Dec 2026):** every Airport Road type has a valid dated rate on every 2027 night — none missing, zero,
+  below base or ≥ 10× base; so no night stays closed for want of a rate. Two-bedroom suite 8 Jul – 21 Aug 2027 at 4.2–5.2×
+  base (peak season, information only).
+- **Ramadan 2027 (7 Feb – 9 Mar):** Shafa Road has no meal handling for it (no meal plan periods, no event meals in either
+  branch), so nothing was built. Bookable plans identical in both branches: room only and bed & breakfast.
+- **Verified (read-only, no booking, no message):** the live booking page's RPCs and the assistant's adapter quote every
+  Airport Road type «تأكيد فوري» on 2–3 Jan, 8–10 Jan, 14–16 Jan, 20–21 Feb (Ramadan) and 15–16 Jul 2027; the accessible
+  room is `not_bookable` on each. No guest-facing or assistant text says Airport Road is closed in 2027.
+- State, the rate audit, the verification table and the one-step re-close: `docs/airport-road-2027-website.md`.
+- CLAUDE.md §5 «2027 website rates» updated (the «closed on purpose» line replaced).
