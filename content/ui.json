@@ -499,6 +499,11 @@
     "photo_pending_alt": "{subject} — الصورة قيد الإعداد",
     "email": {
       "hotel_subject": "طلب حجز جديد — {branch} — {ref}",
+      "group_flag": "عدد الغرف في هذا الحجز: {n} من النوع نفسه — تُؤكَّد الغرف وتُلغى معًا.",
+      "group_rooms_label": "عدد الغرف في الحجز",
+      "group_refs_label": "أرقام حجوزات الغرف",
+      "group_total_label": "إجمالي الغرف كلها",
+      "group_subject_suffix": " — عدد الغرف {n}",
       "hotel_intro": "وصل طلب حجز جديد عبر الموقع. التفاصيل:",
       "hotel_footer": "أُرسلت هذه الرسالة تلقائيًا من نموذج طلب الحجز على armadaresidence.com.",
       "guest_subject": "طلبك وصلنا — أرمادا ريزيدنس ({ref})",
@@ -1539,6 +1544,11 @@
     "photo_pending_alt": "{subject} — photo coming soon",
     "email": {
       "hotel_subject": "New booking request — {branch} — {ref}",
+      "group_flag": "Rooms in this booking: {n} of the same type — confirmed and cancelled together.",
+      "group_rooms_label": "Rooms in the booking",
+      "group_refs_label": "Room booking numbers",
+      "group_total_label": "Total for all rooms",
+      "group_subject_suffix": " — {n} rooms",
       "hotel_intro": "A new booking request arrived from the website. Details:",
       "hotel_footer": "This message was sent automatically by the booking-request form on armadaresidence.com.",
       "guest_subject": "We have received your request — Armada Residence ({ref})",

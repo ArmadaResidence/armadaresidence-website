@@ -59,7 +59,8 @@ const H10 = [...jsonl('tests/hub-bank/conversations-h10.jsonl'), ...jsonl('tests
 // 18 Nov 2026: «باقات بسعر خاص» — each item carries the offer as published («offers», or "@<id>" for another item's)
 const PACKAGES = (() => {
   // 16 Dec 2026: + the ads relaunch's cases (an ad conversation's dates question first; a package with a stay range)
-  const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl')];
+  // 16 Dec 2026: + the multi-room cases (context.multi_room — the switch on for that item)
+  const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl'), ...jsonl('tests/hub-bank/conversations-multiroom.jsonl')];
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
 })();
 // H11b (24 Nov 2026): --cards <file.json> — more knowledge cards (the production cards, never a Wi-Fi password card) for every
@@ -82,7 +83,17 @@ const anonRpc = async (fn, args) => {
   if (!res.ok) throw new Error(`${fn} ${res.status}`);
   return res.json();
 };
-const adapter = dashboardAdapter(anonRpc);
+// 16 Dec 2026 (multi-room): the rooms free on every night (public.hub_rooms_free) is a service-role read — read-only, through
+// the service key when .env has it (in memory only); without it the multi-room cases cannot be judged and the run says so
+const serviceRpc = env.SUPABASE_SERVICE_ROLE_KEY
+  ? async (fn, args) => {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args ?? {}) });
+    if (!res.ok) throw new Error(`${fn} ${res.status}`);
+    return res.json();
+  }
+  : null;
+if (!serviceRpc) console.warn('hub-bank-run: no service key in .env — hub_rooms_free reads 0 (the multi-room cases will fall to the team)');
+const adapter = { ...dashboardAdapter(anonRpc), ...(serviceRpc ? { roomsFree: dashboardAdapter(serviceRpc).roomsFree } : {}) };
 const riyadhToday = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 const fees = (() => {
   try {

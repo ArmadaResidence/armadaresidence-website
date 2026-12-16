@@ -146,6 +146,12 @@ export interface Reservation {
   cancelled_via?: 'dashboard' | 'approval' | 'assistant' | null;
   /** 6 Dec 2026: what reception still confirms on a chat booking (an extra bed the guest asked for — never in the total) */
   pending_items?: { kind: 'extra_bed'; count: number; fee_per_night?: number | null }[];
+  /** multi-room booking in the chat (16 Dec 2026): one reservation per room, linked by group_id; group_ref = room 1's ref
+   *  (the one the guest got), group_size = the rooms, group_no = this room's number (1..size). NULL on a single-room booking */
+  group_id?: string | null;
+  group_ref?: string | null;
+  group_size?: number | null;
+  group_no?: number | null;
   /** 6 Dec 2026: cancelled by the guest after the free-cancellation deadline (the assistant cancels anyway; no fee mentioned) */
   cancel_late?: boolean;
   /** 6 Dec 2026: a paid booking cancelled — the holders of «إلغاء الحجوزات» handle the refund; null after «تم الاسترداد» */
@@ -457,6 +463,12 @@ export interface ReservationFilter {
   /** «مصدر الحجز» (11 Nov 2026): one reservations.booking_source key */
   bookingSource?: string;
 }
+/** the rooms of one multi-room booking (16 Dec 2026), in room order — RLS decides as for the list */
+export async function groupRooms(groupId: string): Promise<Pick<Reservation, 'id' | 'ref' | 'status' | 'group_no'>[]> {
+  const { data, error } = await supabase.from('reservations').select('id, ref, status, group_no').eq('group_id', groupId).order('group_no');
+  if (error) throw new Error(arabicError(error, 'groupRooms'));
+  return (data ?? []) as Pick<Reservation, 'id' | 'ref' | 'status' | 'group_no'>[];
+}
 export async function reservations(f: ReservationFilter, limit = 200): Promise<Reservation[]> {
   let q = supabase.from('reservations').select('*').order('created_at', { ascending: false }).limit(limit);
   if (f.branch) q = q.eq('branch', f.branch);
@@ -551,6 +563,8 @@ export interface ConfirmResult {
   event?: string;
   nights?: CalendarCell[];
   ref?: string;
+  /** a multi-room booking (16 Dec 2026): the room that could not be confirmed (the others rolled back) */
+  room_ref?: string;
   low?: { night: string; left: number }[];
   emails?: Record<string, string | null> | null;
   /** the status changed but a notification did not go out (the function logged the ref) */

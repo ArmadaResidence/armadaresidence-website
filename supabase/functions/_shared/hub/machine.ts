@@ -16,7 +16,7 @@
  */
 import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
-import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, type DraftQuote, type TapButton } from './booking.ts';
+import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, type DraftQuote, type TapButton } from './booking.ts';
 import { addDaysIso } from './dates.ts';
 import { mealChosen, parsePlanTap } from './meals.ts';
 
@@ -109,8 +109,8 @@ export type Event =
       flags?: TurnFlags | null;
       /** 7 Dec 2026: the media is a voice note (the team listens; never «write it as text») */
       voice?: boolean }
-  | { type: 'tap'; button: TapButton; draft_id: string; version: number; room?: string; page?: number }
-  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'error'; others?: boolean; room?: string }
+  | { type: 'tap'; button: TapButton; draft_id: string; version: number; room?: string; page?: number; rooms?: number }
+  | { type: 'book_result'; result: 'confirmed' | 'request' | 'price_changed' | 'sold_out' | 'not_bookable' | 'not_instant' | 'already' | 'stale' | 'limit' | 'incomplete' | 'rooms_short' | 'error'; others?: boolean; room?: string }
   | { type: 'answer_result'; ok: boolean; partial?: boolean }
   /** 6 Dec 2026: a reference typed from another number could not become a request (not found, the guest's own past booking) */
   | { type: 'cancel_result'; ok: boolean }
@@ -221,6 +221,9 @@ export interface Context {
   out_of_scope: number;
   out_of_scope_max: number;
   group_min_rooms: number;
+  /** 16 Dec 2026 (Ahmed — DECISIONS.md «Multi-room booking in the assistant»): 2 … group_min_rooms − 1 rooms of ONE type are
+   *  booked in the chat as one request (settings hub_multi_room, OFF until he approves the texts) */
+  multi_room?: boolean;
   /** topic → licence mode (shadow · auto · blocked) */
   licences: Record<string, string>;
   always_handoff: string[];
@@ -416,6 +419,21 @@ export const realOrg = (v: unknown): boolean => {
   if (typeof v !== 'string' || !v.trim() || NOT_ORG.test(v.trim())) return false;
   return !(TRIP.test(v) && !ORG_WORD.test(v));
 };
+/** 16 Dec 2026 (Ahmed — multi-room booking, same type): the most rooms the assistant books itself — the group threshold of
+ *  the settings minus one (hub_group_min_rooms: 5 → 4); 5 or more stay a group for sales */
+export const maxRooms = (ctx: Pick<Context, 'group_min_rooms'>): number => Math.max(1, Number(ctx.group_min_rooms || 5) - 1);
+/** a stay of 2 … maxRooms rooms the chat books as one request: the switch on, booking in the chat available, the room count
+ *  stated, one type (rooms_mixed not set), no company / office / B2B wording — mixed types keep today's hand-off */
+export function multiEligible(input: DecideInput, u: Understanding): boolean {
+  const ctx = input.ctx;
+  const n = Number(u.rooms_count ?? 0);
+  if (!ctx.multi_room || !ctx.skills.includes('room_booking') || ctx.instant_booking === false) return false;
+  if (!(n >= 2 && n <= maxRooms(ctx))) return false;
+  if ((u as unknown as { rooms_mixed?: boolean | null }).rooms_mixed === true) return false;
+  if (realOrg(u.organisation) || (input.event.type === 'guest' && input.event.flags?.b2b === true)) return false;
+  const f = input.draft?.kind === 'group' ? input.draft.fields : {};
+  return !realOrg(f.organisation) && f._b2b !== true;
+}
 /** a group request in its own right: 2 rooms or more, or a company / office */
 export const groupReal = (f: Record<string, unknown>): boolean => Number(f.rooms_count ?? 0) >= 2 || realOrg(f.organisation) || f._b2b === true;
 export function groupRoute(kind: 'hall' | 'group', f: Record<string, unknown>, minRooms: number): 'sales' | 'reception' {
@@ -991,8 +1009,13 @@ function decideCore(input: DecideInput): Decision {
   // 7 Dec 2026: an open group draft that never became a group (no rooms count, no office — a family) goes back to the stay
   const openReal = openKind === 'hall' || (!!input.draft && (!!input.draft.fields._routed || groupReal(input.draft.fields))) || Number(u.rooms_count ?? 0) >= 2 || realOrg(u.organisation) || ev.flags?.b2b === true;
   if (openKind && openReal && (u.kind === 'booking' || STAY_INTENTS.some(has) || has('group_request') || has('hall_request') || u.rooms_count || u.guest_name || u.organisation || u.check_in)) {
+    // 16 Dec 2026: a group draft not yet routed that turns out to be 2 … max rooms of one type (no company) → the stay flow
+    if (openKind === 'group' && !input.draft?.fields._routed && multiEligible(input, u)) return stayIntent(input, state, t, out, u);
     return groupOrHall(input, state, t, out, u, openKind);
   }
+  // 16 Dec 2026 (Ahmed): with «حجز أكثر من غرفة في المحادثة» on, 2 … (hub_group_min_rooms − 1) rooms of one type, a family
+  // or friends (no company / office), are booked in the chat as one request — the stay flow with the room count
+  if (multiEligible(input, u)) return stayIntent(input, state, t, out, u);
   // rooms: 2–4 → reception; 5 or more → the group request (sales) — both collect the details first (15 Nov 2026); a
   // company or Umrah office is a group request too
   if (u.rooms_count && u.rooms_count >= 2) return groupOrHall(input, state, t, out, u, 'group');
@@ -1303,7 +1326,7 @@ export function parseEventTap(id: string | null | undefined): { add: string | nu
   return m ? { add: m[1] } : null;
 }
 /** the stay's own details (6 Dec 2026): a question asked again with none of these changed is a repeated question */
-const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'meal_event', 'room_type', 'guest_name', 'phone'];
+const STAY_DETAIL_KEYS = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'breakfast', 'meal_event', 'room_type', 'guest_name', 'phone', 'rooms'];
 const sameDetails = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
   STAY_DETAIL_KEYS.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 /** the slots one question asks: the branch, the dates and the guests together; then breakfast; then the ages */
@@ -1388,6 +1411,14 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   // new dates clear a confirm that was waiting; a price question counts how often the dates were asked for it
   const fields: Record<string, unknown> = u?.dates_read?.status === 'exact' ? { ...fields0, _dates_pending: null } : fields0;
   if (opts.price) fields._price_asks = Number(prev._price_asks ?? 0) + 1;
+  // 16 Dec 2026 (multi-room, same type): the room count the guest states (2 … max) — «غرفة واحدة» back to one room; the
+  // switch off → always one room. A count above the max never reaches here (the group request for sales)
+  {
+    const rc = Number(u?.rooms_count ?? 0);
+    if (!ctx.multi_room) fields.rooms = null;
+    else if (rc >= 2 && rc <= maxRooms(ctx)) fields.rooms = rc;
+    else if (rc === 1) fields.rooms = null;
+  }
   const replace = !!input.draft && (input.draft.kind !== 'stay' || state === 'booked');
   // the review of 7 Dec 2026 (ec38c6c4): several stays in one message — each booked on its own with the normal flow, the
   // first now; the others recorded on the draft (every hand-off note carries them) and offered after the first is booked
@@ -1462,6 +1493,12 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     t.push('T9b');
     return out({ next: 'human', actions: [handoff('prices_hidden', 'handoff', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'prices_hidden', failed: 'reset' });
   }
+  // 16 Dec 2026 (multi-room): every room needs an adult — fewer adults than rooms is reception's to arrange
+  if (roomsOf(fields) > 1 && Number(fields.adults ?? 0) < roomsOf(fields)) {
+    t.push('T21');
+    return out({ next: 'human', actions: [...first, handoff('multi_room', 'multi_room', { intent: 'stay_booking', slots: publicSlots(fields), stopped: state })],
+      draft_patch: { kind: 'stay', fields }, draft_replace: replace, reason: 'multi_room', failed: 'reset' });
+  }
   fields._last_ask = null;
   const d = replace ? null : input.draft;
   const dq = (d?.quote ?? null) as DraftQuote | null;
@@ -1485,7 +1522,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   if (same && picked) {
     // H11 (882141b2 — the summary three times): the summary already sent and nothing in it changed («تمام», «أبي أتمم
     // الحجز»): one line points to it; no new version, so its buttons still work
-    const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'meal_event', 'extra_beds', 'guest_name', 'phone'];
+    const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'meal_event', 'extra_beds', 'guest_name', 'phone', 'rooms'];
     if (state === 'awaiting_confirmation' && SUMMARY_KEYS.every((k) => JSON.stringify(prev[k] ?? null) === JSON.stringify(fields[k] ?? null))) {
       t.push('T11');
       return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: 'summary_pending' }], failed: 'reset' });
@@ -1651,7 +1688,7 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
   const dq = (d.quote ?? null) as DraftQuote | null;
   const sameQuote = !!dq && Array.isArray(dq.cards) && dq.key === quoteKey(d.fields) && dq.cards.some((c) => c.room === ev.room);
   // a card or «غرف أخرى» from an older quote (the stay changed since): the quote refreshed, the first cards again
-  if ((ev.button === 'room' || ev.button === 'more' || ev.button === 'request') && ev.version < d.version && !(ev.button === 'room' && sameQuote)) {
+  if ((ev.button === 'room' || ev.button === 'more' || ev.button === 'request' || ev.button === 'take') && ev.version < d.version && !(ev.button === 'room' && sameQuote)) {
     t.push('T10');
     const fields = { ...d.fields, room_type: 'any' };
     return out({ next: 'quoted', actions: [{ type: 'fixed', key: 'result_refreshed' }, { type: 'quote' }, { type: 'send_room_cards', page: 0 }], draft_patch: { kind: 'stay', fields } });
@@ -1667,8 +1704,10 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
     const fields = { ...d.fields, check_in: null, check_out: null, nights: null, room_type: 'any' };
     return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['dates'] }], draft_patch: { kind: 'stay', fields } });
   }
-  if (ev.button === 'room') {
-    const fields: Record<string, unknown> = { ...d.fields, room_type: ev.room ?? d.fields.room_type };
+  if (ev.button === 'room' || ev.button === 'take') {
+    // 16 Dec 2026 (multi-room): «احجز المتاح» — the rooms free of that type (one room = the one-room flow, its own rules)
+    const fields: Record<string, unknown> = { ...d.fields, room_type: ev.room ?? d.fields.room_type,
+      ...(ev.button === 'take' ? { rooms: Number(ev.rooms ?? 1) >= 2 ? Number(ev.rooms) : null } : {}) };
     // the price flow (6 Dec 2026): breakfast chosen after the room — its prices and the two buttons; then the children's ages
     // (once) with breakfast; then the name
     const need = preSummary(fields, input.ctx);
@@ -1753,8 +1792,16 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
     }
     case 'request':
       t.push('T12');
+      // 16 Dec 2026: a multi-room request — its number, the rooms and the type (copy.md §4.15)
+      if (d?.kind === 'stay' && roomsOf(d.fields) > 1) return out({ next: 'booked', actions: [{ type: 'fixed', key: 'result_multi_request' }], draft_close: 'confirmed', reason: 'booked' });
       // D1 (Ahmed, 18 Nov 2026): «وصل طلب حجزك رقم {ref}، وسيؤكده لك فريق الاستقبال هنا خلال دقائق.»
       return out({ next: 'booked', actions: [{ type: 'fixed', key: CHAT_REQUEST_ONLY ? 'result_chat_request' : 'result_request' }], draft_close: 'confirmed', reason: 'booked' });
+    case 'rooms_short':
+      // 16 Dec 2026 (decision 3): fewer rooms free than asked when the request was sent — nothing stored; what is free is
+      // said, then offered (the quote again, the room count kept)
+      t.push('T14');
+      return out({ next: 'quoted', actions: [{ type: 'fixed', key: 'result_multi_short' }, { type: 'quote' }, { type: 'send_room_cards', page: 0 }],
+        draft_patch: d?.kind === 'stay' ? { kind: 'stay', fields: d.fields } : null, reason: 'sold_out' });
     case 'already':
       t.push('T12');
       return out({ next: 'booked', actions: [{ type: 'fixed', key: 'result_second_tap' }], reason: 'already' });
@@ -1818,6 +1865,8 @@ export const INTENT_LABELS: Record<string, string> = {
 const SLOT_LABELS: Record<string, string> = {
   branch: 'الفرع', check_in: 'الوصول', check_out: 'المغادرة', nights: 'الليالي', room_type: 'الغرفة', adults: 'البالغون', children: 'الأطفال',
   child_ages: 'أعمار الأطفال', extra_beds: 'أسرّة إضافية', breakfast: 'الإفطار', rooms_count: 'الغرف', booking_ref: 'رقم الحجز',
+  // 16 Dec 2026: the room count of a multi-room stay
+  rooms: 'عدد الغرف',
   // 15 Nov 2026: the group / hall details the assistant collected
   other_stays: 'إقامات أخرى', guest_name: 'الاسم', phone: 'رقم الجوال', organisation: 'الجهة', layout: 'ترتيب القاعة', coffee_break: 'استراحة قهوة',
   nazeel_ref: 'رقم الحجز في نزيل',

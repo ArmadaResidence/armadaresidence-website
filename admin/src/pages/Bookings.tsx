@@ -12,18 +12,23 @@
 // outcome there and on the booking. A chat booking's extra bed shows as «بانتظار الاستقبال».
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import type { Reservation, RoomType, StatusHistory, CalendarCell, WhatsAppMessage } from '../lib/api';
 import { useSession } from '../lib/session';
-import { childrenAgesNote, childrenText, eventLines, eventText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
+import { childrenAgesNote, childrenText, eventLines, eventText, mealLines, mealPlanName, BOOKING_SOURCE_LABELS, BRANCH_FULL, BRANCH_NAMES, NOTIFY_FAILED, bookingSourceLabel, REASON_LABELS, STATUS_LABELS, WA_STATUS_LABELS, WA_TEMPLATE_LABELS, CHILD_AGE_MAX, adultsWord, childAgeLabel, childrenWord, needsAgesNow, dateRange, longDate, nightsWord, riyadhDateTimeLong, roomsLeft, roomsWord, sar, toCsv, riyadhToday, waError, west } from '../lib/format';
 import { BranchSelect, CancelButton, Confirm, Drawer, Empty, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import DateField from '../components/DateField';
 import { BookingGuestBadges } from './Guests';
 import { CANCEL_REASONS, cancelReasonStaff, guestPhrase, guestReasonOf, isCancelReasonCode } from '../lib/cancel-reasons';
 import { GOOGLE_FREE_LABEL, isGoogleFreeLink, visitAiAssistant, visitSourceKey } from '../lib/format';
 import { sourceLabel } from '../lib/metrics';
+
+/** a multi-room booking in the chat (16 Dec 2026): how many rooms, which one this is — reception must see it everywhere */
+const groupSize = (r: Pick<Reservation, 'group_size'>) => (r.group_size && r.group_size > 1 ? r.group_size : 0);
+const groupRoomsText = (n: number) => `${roomsWord(n)} من النوع نفسه`;
+const groupThisRoom = (r: Pick<Reservation, 'group_no' | 'group_size'>) => `الغرفة ${r.group_no ?? 1} من ${r.group_size ?? 1}`;
 
 type Status = '' | 'request' | 'confirmed' | 'cancelled';
 
@@ -154,7 +159,7 @@ export default function Bookings() {
   function exportCsv() {
     if (!rows?.length) return;
     const cols = [
-      { key: 'ref', label: 'رقم الحجز' }, { key: 'status_ar', label: 'الحالة' }, { key: 'branch_ar', label: 'الفرع' }, { key: 'room', label: 'نوع الغرفة' },
+      { key: 'ref', label: 'رقم الحجز' }, { key: 'status_ar', label: 'الحالة' }, { key: 'branch_ar', label: 'الفرع' }, { key: 'room', label: 'نوع الغرفة' }, { key: 'group_rooms', label: 'عدد الغرف في الحجز' }, { key: 'group_ref_ar', label: 'رقم الحجز عند الضيف' },
       { key: 'check_in', label: 'الوصول' }, { key: 'check_out', label: 'المغادرة' }, { key: 'nights', label: 'الليالي' }, { key: 'adults', label: 'البالغون' },
       { key: 'children', label: 'الأطفال' }, { key: 'extra_beds', label: 'أسرّة إضافية' }, { key: 'breakfast_ar', label: 'خطة الوجبات' }, { key: 'meals_total', label: 'إجمالي الوجبات' }, { key: 'event_ar', label: 'المناسبة' }, { key: 'meal_event_total', label: 'إجمالي المناسبة' }, { key: 'guest_name', label: 'الاسم' },
       { key: 'phone', label: 'الجوال' }, { key: 'email', label: 'البريد' }, { key: 'total', label: 'الإجمالي' }, { key: 'needs_coordination', label: 'يحتاج تنسيق' },
@@ -165,6 +170,8 @@ export default function Bookings() {
       status_ar: STATUS_LABELS[r.status],
       branch_ar: BRANCH_NAMES[r.branch] ?? r.branch,
       room: (r.room_name_ar ?? rtName(r.room_type_id)),
+      group_rooms: groupSize(r) > 0 ? `${groupThisRoom(r)}` : '',
+      group_ref_ar: groupSize(r) > 0 ? r.group_ref ?? '' : '',
       breakfast_ar: mealPlanName(r),
       children: childrenText(r.children),
       meals_total: r.meals_total ?? '',
@@ -263,6 +270,7 @@ export default function Bookings() {
                     {BRANCH_NAMES[r.branch]} · {(r.room_name_ar ?? rtName(r.room_type_id))} · {dateRange(r.check_in, r.check_out)} · {nightsWord(r.nights)}
                   </span>
                   <span className="flex flex-wrap gap-1 mt-1">
+                    {groupSize(r) > 0 && <span className="chip chip-flag num-ar" data-row-rooms={r.group_size ?? undefined}>{roomsWord(groupSize(r))} في الحجز · {groupThisRoom(r)}</span>}
                     {r.needs_coordination && r.status !== 'cancelled' && <span className="chip chip-flag">يحتاج تنسيق</span>}
                     {r.confirmation === 'instant' && <span className="chip chip-request">تأكيد فوري</span>}
                     {r.status === 'request' && r.fallback_reason && <span className="chip chip-request">{REASON_LABELS[r.fallback_reason] ?? r.fallback_reason}</span>}
@@ -324,6 +332,12 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
   const [wa, setWa] = useState<WhatsAppMessage[] | null>(null);
   const [waBusy, setWaBusy] = useState<string | null>(null);
   const [waFail, setWaFail] = useState<string | null>(null);
+  // the other rooms of a multi-room booking (16 Dec 2026)
+  const [groupRows, setGroupRows] = useState<Pick<Reservation, 'id' | 'ref' | 'status' | 'group_no'>[] | null>(null);
+  useEffect(() => {
+    setGroupRows(null);
+    if (r?.group_id && groupSize(r) > 0) api.groupRooms(r.group_id).then(setGroupRows).catch(() => setGroupRows([]));
+  }, [r]);
   const loadWa = useCallback(() => {
     if (r) api.whatsappMessages(r.id).then(setWa).catch(() => setWa([]));
   }, [r]);
@@ -363,6 +377,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         if (out.reason === 'needs_ages') setError('أعمار الأطفال ناقصة. سجّلها من «تسجيل أعمار الأطفال» ثم أكّد الحجز.');
         else if (out.reason === 'meal_event_seats') setError(`لا تكفي المقاعد المتبقية في «${out.event ?? 'المناسبة'}» لضيوف هذا الحجز. يمكن لمن يملك صلاحية «الوجبات والخطط» زيادة المقاعد، أو تواصل مع الضيف.`);
         else setNightIssues({ reason: out.reason ?? '', nights: out.nights ?? [] });
+        if (out.room_ref) setError(`تعذّر تأكيد الغرفة ${out.room_ref}، فلم تُؤكَّد أي غرفة من الحجز.`);
         return;
       }
       setConfirmOpen(false);
@@ -503,12 +518,26 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
         {r.needs_coordination && <span className="chip chip-flag">يحتاج تنسيق</span>}
         {r.is_test && <span className="chip chip-test">تجربة</span>}
         {r.status === 'request' && r.fallback_reason && <span className="chip chip-request">{REASON_LABELS[r.fallback_reason] ?? r.fallback_reason}</span>}
+        {groupSize(r) > 0 && <span className="chip chip-flag num-ar" data-detail-rooms={r.group_size ?? undefined}>{roomsWord(groupSize(r))} في الحجز</span>}
       </div>
       {/* the guest (3 Nov 2026): «عضو إياب», «ضيف عائد (N)», the consent — recorded in person by reception */}
       <div className="mb-4"><BookingGuestBadges reservation={r.id} editable={editable} /></div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mb-5 num-ar">
         <dt className="text-ink-muted">الفرع</dt><dd className="font-semibold">{BRANCH_NAMES[r.branch]}</dd>
         <dt className="text-ink-muted">نوع الغرفة</dt><dd className="font-semibold">{(r.room_name_ar ?? rtName(r.room_type_id))}</dd>
+        {groupSize(r) > 0 && (<>
+          <dt className="text-ink-muted">عدد الغرف في الحجز</dt>
+          <dd className="font-semibold" data-detail-group>
+            {groupRoomsText(groupSize(r))} · {groupThisRoom(r)}
+            <span className="block font-normal">رقم الحجز عند الضيف: <span className="num whitespace-nowrap" dir="ltr">{r.group_ref}</span></span>
+            {groupRows && groupRows.length > 1 && (
+              <span className="block text-xs text-ink-muted font-normal mt-0.5" data-detail-group-rooms>
+                الغرف: {groupRows.map((g, i) => (<span key={g.id}>{i > 0 && ' · '}{g.id === r.id ? <span className="num whitespace-nowrap" dir="ltr">{g.ref}</span> : <Link className="link-bronze num whitespace-nowrap" dir="ltr" to={`?ref=${encodeURIComponent(g.ref)}`}>{g.ref}</Link>} ({STATUS_LABELS[g.status]})</span>))}
+              </span>
+            )}
+            <span className="block text-xs text-ink-muted font-normal">تُؤكَّد الغرف كلها وتُلغى معًا.</span>
+          </dd>
+        </>)}
         <dt className="text-ink-muted">الوصول</dt><dd className="font-semibold">{longDate(r.check_in)}</dd>
         <dt className="text-ink-muted">المغادرة</dt><dd className="font-semibold">{longDate(r.check_out)} · {nightsWord(r.nights)}</dd>
         <dt className="text-ink-muted">الضيوف</dt><dd className="font-semibold">{adultsWord(r.adults)}{r.children ? ` · ${childrenWord(r.children)}${childrenAgesNote(r)}` : r.children === null ? ` · الأطفال: ${childrenText(r.children)}` : ''}{r.capacity_at_request ? <span className="text-ink-muted"> · سعة الغرفة {r.capacity_at_request}</span> : null}</dd>
@@ -602,8 +631,8 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
 
       <div className="flex flex-wrap gap-2 mb-1">
         {editable && needsAgesNow(r) && <button type="button" className="btn btn-primary" onClick={() => { setAges(Array.from({ length: r.children ?? 0 }, () => '')); setError(null); setAgesOpen(true); }} data-action="set-ages">تسجيل أعمار الأطفال</button>}
-        {editable && r.status === 'request' && <button type="button" className={`btn ${needsAgesNow(r) ? 'btn-ghost' : 'btn-primary'}`} onClick={() => { setPickRt(r.room_type_id ?? ''); setNightIssues(null); setError(null); setConfirmOpen(true); }} data-action="confirm" data-tour="booking-confirm">تأكيد الحجز</button>}
-        {editable && r.status !== 'cancelled' && !(pendingReq && !canCancel) && <button type="button" className={`btn ${canCancel ? 'btn-danger' : 'btn-ghost'}`} onClick={() => { setReason(''); setCancelNote(''); setError(null); setCancelOpen(true); }} data-action={canCancel ? 'cancel' : 'cancel-request'} data-tour="booking-cancel">{canCancel ? 'إلغاء الحجز' : 'طلب إلغاء'}</button>}
+        {editable && r.status === 'request' && <button type="button" className={`btn ${needsAgesNow(r) ? 'btn-ghost' : 'btn-primary'}`} onClick={() => { setPickRt(r.room_type_id ?? ''); setNightIssues(null); setError(null); setConfirmOpen(true); }} data-action="confirm" data-tour="booking-confirm">{groupSize(r) > 0 ? `تأكيد الغرف كلها (${groupSize(r)})` : 'تأكيد الحجز'}</button>}
+        {editable && r.status !== 'cancelled' && !(pendingReq && !canCancel) && <button type="button" className={`btn ${canCancel ? 'btn-danger' : 'btn-ghost'}`} onClick={() => { setReason(''); setCancelNote(''); setError(null); setCancelOpen(true); }} data-action={canCancel ? 'cancel' : 'cancel-request'} data-tour="booking-cancel">{canCancel ? (groupSize(r) > 0 ? `إلغاء الغرف كلها (${groupSize(r)})` : 'إلغاء الحجز') : 'طلب إلغاء'}</button>}
         <a className="btn btn-ghost" href={waTemplate()} target="_blank" rel="noopener">واتساب الضيف</a>
         <button type="button" className="btn btn-ghost" onClick={() => window.print()} data-action="print">طباعة</button>
         {canDelete && <button type="button" className="btn btn-danger" onClick={() => { setDelRef(''); setError(null); setDelOpen(true); }} data-action="delete-test" data-tour="booking-delete-test">حذف نهائي</button>}
@@ -665,6 +694,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
 
       <Modal open={confirmOpen} onClose={() => { setConfirmOpen(false); setNightIssues(null); setError(null); }} title="تأكيد الحجز" busy={busy}>
         <p className="text-sm text-ink-muted mb-3">يُخصم من مخزون كل ليلة، ويُرسَل التأكيد للضيف بالبريد (إن وُجد) وواتساب، مع إشعار للاستقبال. لا يمكن التراجع بعد الإرسال.</p>
+        {groupSize(r) > 0 && <p className="text-sm font-semibold mb-3 num-ar" data-confirm-group>يؤكَّد {groupRoomsText(groupSize(r))} معًا بالنوع نفسه، أو لا يُؤكَّد شيء إن تعذّرت غرفة منها.</p>}
         <Field label="نوع الغرفة" id="confirm-rt">
           <select id="confirm-rt" className="field" value={pickRt} onChange={(e) => { setPickRt(e.target.value); setNightIssues(null); }}>
             <option value="">— اختر —</option>
@@ -707,7 +737,7 @@ function Details({ r, roomTypes, editable, canCancel, onClose, onChanged, onRefr
           <button type="button" className="btn btn-primary" onClick={doSaveAges} disabled={busy || ages.some((a) => a === '')} data-action="set-ages-go">{busy && <Spinner />} حفظ</button>
         </div>
       </Modal>
-      <Confirm open={cancelOpen} onClose={() => { setCancelOpen(false); setError(null); }} title={canCancel ? 'إلغاء الحجز' : 'طلب إلغاء الحجز'} confirmLabel={canCancel ? 'إلغاء الحجز' : 'إرسال طلب الإلغاء'} danger={canCancel} onConfirm={doCancel} busy={busy}
+      <Confirm open={cancelOpen} onClose={() => { setCancelOpen(false); setError(null); }} title={canCancel ? (groupSize(r) > 0 ? `إلغاء الغرف كلها (${groupSize(r)})` : 'إلغاء الحجز') : 'طلب إلغاء الحجز'} confirmLabel={canCancel ? (groupSize(r) > 0 ? `إلغاء الغرف كلها (${groupSize(r)})` : 'إلغاء الحجز') : 'إرسال طلب الإلغاء'} danger={canCancel} onConfirm={doCancel} busy={busy}
         body={!canCancel ? 'يبقى الحجز كما هو، ولا يُرسَل شيء للضيف، حتى يوافق من يملك صلاحية «إلغاء الحجوزات». يصلهم الطلب بالبريد وفي «طلبات الإلغاء».'
           : r.status === 'confirmed' ? 'سيُعاد المخزون لكل ليلة، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.' : 'سيُغلق الطلب، ويُرسَل الإلغاء للضيف بالبريد (إن وُجد) وواتساب. لا يمكن التراجع بعد الإرسال.'}>
         <Field label="سبب الإلغاء (إلزامي)" id="cancel-reason">
@@ -959,6 +989,7 @@ function PrintSheet({ r, room }: { r: Reservation; room: string }) {
         <span>الحالة: <b>{STATUS_LABELS[r.status]}{r.confirmation === 'instant' ? ' (تأكيد فوري من الموقع)' : ''}</b></span>
         <span>تاريخ الحجز: <b>{riyadhDateTimeLong(r.created_at)}</b></span>
         <span data-sheet-source>مصدر الحجز: <b>{bookingSourceLabel(r.booking_source)}</b></span>
+        {groupSize(r) > 0 && <span data-sheet-rooms>عدد الغرف: <b>{groupRoomsText(groupSize(r))} — {groupThisRoom(r)} — رقم الحجز عند الضيف <span dir="ltr">{r.group_ref}</span></b></span>}
         {r.is_test && <span><b>حجز تجريبي</b></span>}
       </p>
       <dl className="sheet-fields">

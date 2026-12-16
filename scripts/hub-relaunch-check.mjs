@@ -109,9 +109,10 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
 // ── 2. the follow-up after the room cards ──
 {
   const ENG = read('supabase/functions/_shared/hub/engine.ts');
-  const cards = [...ENG.matchAll(/cardBody\(/g)].length;
+  // 16 Dec 2026 (multi-room): the cards go through cardOf (one room → cardBody, N rooms → cardBodyMulti)
+  const cards = [...ENG.matchAll(/push\(cardOf\(/g)].length;
   const flagged = [...ENG.matchAll(/price_card: true/g)].length;
-  check(flagged >= 4 && flagged === [...ENG.matchAll(/cardBody\([^)]*\)[\s\S]{0,400}?price_card: true/g)].length, `2 every dated room card carries price_card (${flagged} of ${cards} cardBody uses)`);
+  check(flagged >= 4 && flagged === cards && flagged === [...ENG.matchAll(/push\(cardOf\([^)]*\)[\s\S]{0,400}?price_card: true/g)].length, `2 every dated room card carries price_card (${flagged} of ${cards} card pushes)`);
   check(!!COPY.cards_followup?.ar && !!COPY.cards_followup?.en, '2 the follow-up text in both languages (copy.md §4.14)');
   check(!/\d/.test(COPY.cards_followup.ar + COPY.cards_followup.en), '2 … no number, no price');
   check(read('docs/guest-hub/copy.md').includes('approved by Ahmed, 16 Dec 2026 in chat') && COPY.cards_followup.en.endsWith('any questions.'), '2 … recorded as approved by Ahmed (16 Dec 2026), English «questions»');

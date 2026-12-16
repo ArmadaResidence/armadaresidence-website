@@ -47,6 +47,14 @@ export interface QuoteCard {
   /** 6 Dec 2026: the extra beds the guest asked for — never in the quote or the booking; a pending item reception confirms */
   pending_beds?: number;
   sort: number;
+  /** 16 Dec 2026 (multi-room, same type): N rooms of this type — total / base_total are for all N rooms; room_total = the
+   *  room-only part of all N; nights = one room's price per night; meals_total = every room's meals; free = the rooms the
+   *  website may still sell on every night (≥ N on a card shown) */
+  rooms?: number;
+  room_total?: number;
+  meals_total?: number;
+  nights?: { date: string; price: number }[];
+  free?: number;
 }
 /** what the draft keeps (hub_drafts.quote): the cards of the last quote, and the summary's chosen room */
 export interface DraftQuote {
@@ -106,8 +114,11 @@ export const mealText = (f: Record<string, unknown>, L: Lang, eff = true): strin
 
 /** the fields a quote depends on (breakfast as it is priced — breakfastEff: not chosen and «بدون إفطار» quote the same) */
 export const QUOTE_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'breakfast', 'extra_beds', 'room_type'] as const;
-export const quoteKey = (f: Record<string, unknown>): string =>
-  JSON.stringify(QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? mealEff(f) : k === 'child_ages' && mealEff(f) === 'without' ? null : f[k] ?? null)));
+/** 16 Dec 2026: a multi-room stay adds its room count — a one-room key stays exactly as before (the drafts already stored) */
+export const quoteKey = (f: Record<string, unknown>): string => {
+  const base = QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? mealEff(f) : k === 'child_ages' && mealEff(f) === 'without' ? null : f[k] ?? null));
+  return JSON.stringify(roomsOf(f) > 1 ? [...base, roomsOf(f)] : base);
+};
 
 // ── the breakfast prices (Ahmed, 6 Dec 2026): ALWAYS the dashboard Settings (breakfast.adult, breakfast.child_tiers) as the
 // claim hands them over — never a typed amount; the same prices for hotel guests and for visitors (item 4) ──
@@ -318,9 +329,90 @@ export function pendingBedLine(c: Pick<QuoteCard, 'pending_beds'>, L: Lang, fmt:
   return fee > 0 ? fill(COPY.extra_bed_pending[L], { fee: fmt.sarText(fee, L) }) : '';
 }
 
+// ── multi-room booking, same type (Ahmed, 16 Dec 2026 — DECISIONS.md 2026-12-16 «Multi-room booking in the assistant»;
+// copy.md §4.15, «مقترح») ──
+/** the draft's room count: 2 … 50 (the machine keeps it within hub_group_min_rooms − 1), else 1 (one room) */
+export const roomsOf = (f: Record<string, unknown>): number => {
+  const n = Number(f.rooms ?? 0);
+  return Number.isInteger(n) && n >= 2 && n <= 50 ? n : 1;
+};
+/** the party over N rooms — internal.hub_party_split's twin (hub-multiroom-check compares them): the adults as evenly as
+ *  possible (the first rooms one more), the children from the last room backwards, each age with its child; null when a
+ *  room would have no adult */
+export function partySplit(adults: number, children: number, ages: number[] | null, n: number): { adults: number; children: number; ages: number[] | null }[] | null {
+  if (!Number.isInteger(n) || n < 1 || !Number.isInteger(adults) || adults < n) return null;
+  const kids = Array.from({ length: n }, () => 0);
+  const kAges: number[][] = Array.from({ length: n }, () => []);
+  const hasAges = Array.isArray(ages) && children > 0 && ages.length === children;
+  for (let j = 0; j < Math.max(0, children); j++) {
+    const room = n - 1 - (j % n);
+    kids[room]++;
+    if (hasAges) kAges[room].push(ages![j]);
+  }
+  return kids.map((c, i) => ({ adults: Math.floor(adults / n) + (i < adults % n ? 1 : 0), children: c, ages: hasAges && c > 0 ? kAges[i] : null }));
+}
+/** «غرفتان» / «3 غرف» / «11 غرفة» — "2 rooms" */
+export function roomsText(n: number, L: Lang): string {
+  if (L === 'en') return n === 1 ? '1 room' : `${n} rooms`;
+  if (n === 1) return 'غرفة واحدة';
+  if (n === 2) return 'غرفتان';
+  if (n >= 3 && n <= 10) return `${n} غرف`;
+  return `${n} غرفة`;
+}
+/** the room name of a card of N rooms («2 × غرفة كينج», the approved two_rooms format of copy.md §4.12) */
+export const multiName = (c: Pick<QuoteCard, 'name_ar' | 'name_en' | 'rooms'>, L: Lang): string =>
+  `${c.rooms ?? 1} × ${L === 'en' ? c.name_en : c.name_ar}`;
+/** one room's room-only price for the stay (all rooms / N) */
+export const perRoomTotal = (c: Pick<QuoteCard, 'room_total' | 'total' | 'rooms'>): number =>
+  Math.round(((c.room_total ?? c.total) / Math.max(1, c.rooms ?? 1)) * 100) / 100;
+/** a card of N rooms: the one-room card with «N × {room}» and the total for all rooms, then its line (copy.md §4.15) */
+export function cardBodyMulti(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt: Fmt): string {
+  const named = { ...c, name_ar: multiName(c, 'ar'), name_en: multiName(c, 'en') };
+  return `${cardBody(named, f, L, fmt)}\n${fill(COPY.multi_card_line[L], { rooms_text: roomsText(c.rooms ?? 1, L), per_room_total: fmt.sarText(perRoomTotal(c), L) })}`;
+}
+/** the summary of a multi-room request (copy.md §4.15): the price per room per night × rooms × nights (or night by night),
+ *  the meals for all rooms when chosen, the total for all rooms; the request footer of §4.4 (approved) */
+export function summaryMultiBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt: Fmt, branchName: string): string {
+  const n = c.rooms ?? roomsOf(f);
+  const nights = nightsOf(f);
+  const discount = c.base_total && c.base_total > c.total ? Math.round((c.base_total - c.total) * 100) / 100 : 0;
+  const total = discount ? `~${fmt.sarText(c.base_total!, L)}~ ${fmt.sarText(c.total, L)}` : fmt.sarText(c.total, L);
+  const roomsTotal = c.room_total ?? c.total;
+  const per = c.nights ?? [];
+  const same = per.length > 0 && per.every((x) => Math.abs(x.price - per[0].price) < 0.005);
+  const priceLines = same
+    ? fill(COPY.multi_price_same[L], { price: fmt.sarText(per[0].price, L), rooms_text: roomsText(n, L), nights_text: nightsText(nights, L), rooms_total: fmt.sarText(roomsTotal, L) })
+    : [...per.map((x) => fill(COPY.multi_price_night[L], { night: fmt.longDate(x.date, L), price: fmt.sarText(x.price, L) })),
+       fill(COPY.multi_price_rooms[L], { per_room_total: fmt.sarText(perRoomTotal(c), L), rooms_text: roomsText(n, L), rooms_total: fmt.sarText(roomsTotal, L) })].join('\n');
+  const meals = Number(c.meals_total ?? 0);
+  const vars: Record<string, string> = {
+    branch_name: branchName, check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L), nights_text: nightsText(nights, L),
+    rooms_count: String(n), room_name: L === 'en' ? c.name_en : c.name_ar, guests_text: guestsText(Number(f.adults ?? 1), Number(f.children ?? 0), L),
+    price_lines: priceLines, breakfast_text: breakfastText(f.breakfast, L), meals_line: meals > 0 ? fill(COPY.multi_meals_total[L], { meals_total: fmt.sarText(meals, L) }) : '',
+    guest_name: String(f.guest_name ?? '').trim(), total, discount: discount ? fmt.sarText(discount, L) : '', offer_name: c.offer ?? '',
+    instant_line: String((fmt.brand ? COPY.chat_request_footer_social : COPY.chat_request_footer)[L]), cancellation_sentence: String(fmt.content?.cancellation_line?.[L] ?? ''),
+  };
+  const out: string[] = [];
+  for (const raw of String(COPY.summary_multi[L]).split('\n')) {
+    const opt = /^\[(.*)\]$/.exec(raw);
+    if (raw.includes('{breakfast_text}') && plansFlow(f)) {
+      out.push(fill(COPY.summary_meals_line[L], { meal_text: mealText(f, L, false) }));
+      continue;
+    }
+    if (opt) {
+      if (raw.includes('{meals_line}') && !vars.meals_line) continue;
+      if (raw.includes('{discount}') && !discount) continue;
+      out.push(fill(opt[1], vars));
+      continue;
+    }
+    out.push(fill(raw, vars));
+  }
+  return out.join('\n');
+}
+
 // ── the hub's booking buttons: ids [a-z0-9:_-], routed by id (never the opt-out matcher) ──
-export type TapButton = 'room' | 'confirm' | 'change' | 'not_now' | 'more' | 'request' | 'other_dates';
-const VERB: Record<TapButton, string> = { room: 'book', confirm: 'confirm', change: 'change', not_now: 'notnow', more: 'more', request: 'request', other_dates: 'otherdates' };
+export type TapButton = 'room' | 'confirm' | 'change' | 'not_now' | 'more' | 'request' | 'other_dates' | 'take';
+const VERB: Record<TapButton, string> = { room: 'book', confirm: 'confirm', change: 'change', not_now: 'notnow', more: 'more', request: 'request', other_dates: 'otherdates', take: 'take' };
 const BUTTON_OF = Object.fromEntries(Object.entries(VERB).map(([k, v]) => [v, k])) as Record<string, TapButton>;
 export const btnId = {
   book: (draft: string, room: string, v: number) => `hub:book:${draft}:${room}:${v}`,
@@ -330,10 +422,14 @@ export const btnId = {
   more: (draft: string, page: number, v: number) => `hub:more:${draft}:${page}:${v}`,
   request: (draft: string, v: number) => `hub:request:${draft}:${v}`,
   otherDates: (draft: string, v: number) => `hub:otherdates:${draft}:${v}`,
+  /** 16 Dec 2026 (multi-room): «احجز المتاح» — the free rooms of that type (1 … 9) */
+  take: (draft: string, room: string, n: number, v: number) => `hub:take:${draft}:${room}:${n}:${v}`,
 };
-export interface Tap { button: TapButton; draft_id: string; version: number; room?: string; page?: number }
+export interface Tap { button: TapButton; draft_id: string; version: number; room?: string; page?: number; rooms?: number }
 /** a booking button's id → the tap (null for any other id) */
 export function parseTap(id: string | null | undefined): Tap | null {
+  const tk = /^hub:take:([a-z0-9-]{1,64}):([a-z0-9-]{1,64}):([1-9]):([0-9]{1,6})$/.exec(String(id ?? ''));
+  if (tk) return { button: 'take', draft_id: tk[1], room: tk[2], rooms: Number(tk[3]), version: Number(tk[4]) };
   const m = /^hub:(book|confirm|change|notnow|more|request|otherdates):([a-z0-9-]{1,64}):(?:([a-z0-9-]{1,64}):)?([0-9]{1,6})$/.exec(String(id ?? ''));
   if (!m) return null;
   const button = BUTTON_OF[m[1]];
@@ -348,10 +444,12 @@ export function parseTap(id: string | null | undefined): Tap | null {
   return t;
 }
 /** the summary's three buttons, the more-rooms button, the nothing-instant buttons (copy.md §4.2, §4.3) */
-export function summaryButtons(draft: string, v: number, L: Lang): { id: string; title: string }[] {
+export function summaryButtons(draft: string, v: number, L: Lang, request = false): { id: string; title: string }[] {
   const b = COPY.btn_summary;
-  return [{ id: btnId.confirm(draft, v), title: CHAT_REQUEST_ONLY ? COPY.btn_send_request[L] : b[L] }, { id: btnId.change(draft, v), title: b.extra[L][0] }, { id: btnId.notNow(draft, v), title: b.extra[L][1] }];
+  // 16 Dec 2026: a multi-room summary is a request — «إرسال طلب الحجز» (copy.md §4.4, approved)
+  return [{ id: btnId.confirm(draft, v), title: CHAT_REQUEST_ONLY || request ? COPY.btn_send_request[L] : b[L] }, { id: btnId.change(draft, v), title: b.extra[L][0] }, { id: btnId.notNow(draft, v), title: b.extra[L][1] }];
 }
+export const takeButton = (draft: string, room: string, n: number, v: number, L: Lang) => [{ id: btnId.take(draft, room, n, v), title: COPY.btn_take_free[L] as string }];
 export const bookButton = (draft: string, room: string, v: number, L: Lang) => [{ id: btnId.book(draft, room, v), title: COPY.btn_book[L] as string }];
 export const moreButton = (draft: string, page: number, v: number, L: Lang) => [{ id: btnId.more(draft, page, v), title: COPY.btn_more[L] as string }];
 export function nothingInstantButtons(draft: string, v: number, L: Lang): { id: string; title: string }[] {

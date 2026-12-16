@@ -50,6 +50,8 @@ export interface Understanding {
   child_ages: number[] | null;
   extra_beds: number | null;
   rooms_count: number | null;
+  /** 16 Dec 2026 (multi-room booking): the guest asks for rooms of more than one type in this message — today's hand-off */
+  rooms_mixed?: boolean | null;
   guest_name: string | null;
   booking_ref: string | null;
   /** 15 Nov 2026 (groups and the hall): the company or office the guest names; the hall's layout and coffee break */
@@ -127,6 +129,7 @@ export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; v
   if (!nullOr<number[]>(o.child_ages, (x) => Array.isArray(x) && x.length <= 20 && x.every((a) => isInt(a, 0, 17)))) e.push('child_ages');
   if (!nullOr<number>(o.extra_beds, (x) => isInt(x, 0, 10))) e.push('extra_beds');
   if (!nullOr<number>(o.rooms_count, (x) => isInt(x, 1, 500))) e.push('rooms_count');
+  if (!nullOr<boolean>(o.rooms_mixed, (x) => typeof x === 'boolean')) e.push('rooms_mixed');
   if (!nullOr<string>(o.guest_name, (x) => typeof x === 'string' && x.length <= 120 && !/\d{5,}/.test(x))) e.push('guest_name');
   if (!nullOr<string>(o.booking_ref, (x) => typeof x === 'string' && /^AR-[A-Z0-9-]{4,40}$/.test(x))) e.push('booking_ref');
   if (!nullOr<string>(o.organisation, (x) => typeof x === 'string' && x.length <= 120 && !/\d{5,}/.test(x))) e.push('organisation');
@@ -153,7 +156,7 @@ export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; v
       intents: [...new Set(intents as Intent[])], topics: [...new Set(topics as string[])], new_topic_hint: o.new_topic_hint ?? null, branch: o.branch ?? null,
       check_in: o.check_in ?? null, check_out: o.check_out ?? null, nights: o.nights ?? null, dates_text: o.dates_text ?? null, dates_calendar: o.dates_calendar ?? null,
       room_type: o.room_type ?? null, breakfast: o.breakfast ?? null, adults: o.adults ?? null, children: o.children ?? null, child_ages: o.child_ages ?? null,
-      extra_beds: o.extra_beds ?? null, rooms_count: o.rooms_count ?? null, guest_name: o.guest_name ?? null, booking_ref: o.booking_ref ?? null,
+      extra_beds: o.extra_beds ?? null, rooms_count: o.rooms_count ?? null, rooms_mixed: o.rooms_mixed === true ? true : null, guest_name: o.guest_name ?? null, booking_ref: o.booking_ref ?? null,
       organisation: o.organisation ?? null, layout: o.layout ?? null, coffee_break: o.coffee_break ?? null, departure: o.departure ?? null,
       arrival_text: o.arrival_text ?? null, departure_text: o.departure_text ?? null, frustrated: o.frustrated === true,
       package: o.package ?? null, has_room_booking: o.has_room_booking ?? null,

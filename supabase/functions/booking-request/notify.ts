@@ -80,6 +80,9 @@ export interface ChatBooking {
   breakfast: 'with' | 'without';
   capacity: number;
   needs_coordination: boolean;
+  /** 16 Dec 2026 (multi-room, same type — hub_book_draft_multi): the rooms (one request each, room 1's ref = `ref`) */
+  rooms?: number;
+  refs?: string[];
 }
 export function chatBooking(r: Json): ChatBooking | null {
   if (!r || (r.status !== 'confirmed' && r.status !== 'request') || typeof r.ref !== 'string' || typeof r.id !== 'string') return null;
@@ -89,8 +92,13 @@ export function chatBooking(r: Json): ChatBooking | null {
     locale: r.locale === 'en' ? 'en' : 'ar', branch: String(r.branch ?? ''), room_slug: String(r.room_slug ?? ''), room_name_ar: r.room_name_ar ?? null, room_name_en: r.room_name_en ?? null,
     check_in: String(r.check_in ?? ''), check_out: String(r.check_out ?? ''), adults: Number(r.adults ?? 1), children: Number(r.children ?? 0), extra_beds: Number(r.extra_beds ?? 0),
     breakfast: r.breakfast === 'with' ? 'with' : 'without', capacity: Number(r.capacity ?? 0), needs_coordination: r.needs_coordination === true,
+    ...(Number(r.rooms) > 1 && Array.isArray(r.refs) ? { rooms: Number(r.rooms), refs: (r.refs as unknown[]).map(String) } : {}),
   };
 }
+/** 16 Dec 2026: the room name of a multi-room booking in the guest's template and the emails («2 × غرفة كينج» — the approved
+ *  two_rooms format) */
+export const groupRoomName = (n: number, name: { ar: string | null; en: string | null }): { ar: string | null; en: string | null } =>
+  n > 1 ? { ar: name.ar ? `${n} × ${name.ar}` : null, en: name.en ? `${n} × ${name.en}` : null } : name;
 
 /** the WhatsApp line the reception email carries in its notes (never the guest's own words) */
 export const CHAT_NOTE = 'حجز من محادثة واتساب (مساعد واتساب)';
@@ -137,7 +145,9 @@ async function send(kind: string, ref: string, to: string[], cc: string[], reply
 /** the template first (the guest's result line follows it), then the reception emails; never throws */
 export async function notifyChatBooking(content: Json, b: ChatBooking, env: NotifyEnv): Promise<{ whatsapp: string; emails: number }> {
   const confirmed = b.status === 'confirmed';
-  const roomName = { ar: b.room_name_ar, en: b.room_name_en };
+  const rooms = Number(b.rooms ?? 1);
+  // 16 Dec 2026: a multi-room request — ONE template and ONE reception email for the whole booking (room 1's ref)
+  const roomName = groupRoomName(rooms, { ar: b.room_name_ar, en: b.room_name_en });
   let whatsapp = 'skipped';
   try {
     const wa = await sendWhatsApp(content, {
@@ -161,6 +171,7 @@ export async function notifyChatBooking(content: Json, b: ChatBooking, env: Noti
     ref: b.ref, locale: b.locale, branch: b.branch, room: b.room_slug, roomName, check_in: b.check_in, check_out: b.check_out, nights, adults: b.adults, children: b.children,
     extraBeds: b.extra_beds, extraBedFee: Number(b.quote?.extra_bed_fee ?? content.extra_bed_fee ?? 0), needsCoordination: b.needs_coordination, capacity: b.capacity,
     breakfast: b.breakfast, name: b.name, phone: b.phone, email: '', notes: CHAT_NOTE, receivedAt: riyadhStamp(), offer: b.quote?.offer ?? null, promoCode: '',
+    group: rooms > 1 ? { size: rooms, refs: b.refs ?? [b.ref], total: Number.isFinite(Number(b.quote?.total)) ? Number(b.quote!.total) : null } : null,
   };
   const notification = confirmed && b.quote ? confirmedNotification(content, { ...bm, quote: b.quote, confirmedBy: null }) : bookingNotification(content, bm);
   const low = confirmed && b.low.length ? lowInventoryAlert(content, { ref: b.ref, branch: b.branch, room: b.room_slug, roomName, nights: b.low }) : null;
@@ -190,7 +201,7 @@ export interface CancelledNotice {
 }
 
 async function readCancelled(id: string, env: NotifyEnv): Promise<Json | null> {
-  const sel = 'id,ref,status,branch,check_in,check_out,nights,adults,children,extra_beds,extra_bed_fee_per_night,needs_coordination,capacity_at_request,breakfast,guest_name,phone,email,notes,locale,pricing,is_test,cancel_reason_code,room_name_ar,room_name_en,room_types(slug)';
+  const sel = 'id,ref,status,branch,check_in,check_out,nights,adults,children,extra_beds,extra_bed_fee_per_night,needs_coordination,capacity_at_request,breakfast,guest_name,phone,email,notes,locale,pricing,is_test,cancel_reason_code,room_name_ar,room_name_en,room_types(slug),group_ref,group_size';
   try {
     const res = await fetch(`${env.url}/rest/v1/reservations?id=eq.${encodeURIComponent(id)}&select=${encodeURIComponent(sel)}`, { headers: { apikey: env.key, Authorization: `Bearer ${env.key}` } });
     if (!res.ok) return null;
@@ -206,7 +217,9 @@ export async function notifyCancellation(content: Json, id: string, env: NotifyE
     console.error('cancel: notifications not sent', id, 'reservation read failed');
     return { ok: false, emails: null, notify_failed: true, whatsapp: null };
   }
-  const roomName = { ar: r.room_name_ar ?? null, en: r.room_name_en ?? null };
+  // 16 Dec 2026: a multi-room booking is cancelled as a whole — the guest hears ONCE, with the number they were given
+  if (r.group_ref) r.ref = r.group_ref;
+  const roomName = groupRoomName(Number(r.group_size ?? 1), { ar: r.room_name_ar ?? null, en: r.room_name_en ?? null });
   const room = (r.room_types as { slug?: string } | null)?.slug ?? '';
   let g: string | null = null;
   if (r.email) {

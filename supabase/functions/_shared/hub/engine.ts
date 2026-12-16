@@ -8,7 +8,7 @@
  * Nothing here logs a guest's words or the understanding.
  */
 import { cancelConfirmations } from './cancel.ts';
-import { decide, handoffNote, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
+import { decide, handoffNote, maxRooms, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
 import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
 import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
@@ -23,6 +23,7 @@ import {
   bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
+  cardBodyMulti, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags, pickBooking } from './context.ts';
@@ -468,6 +469,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const ctx: Context = {
     unit_kind: unit.kind, unit_branch: unit.branch, skills: usableSkills(unit.skills ?? []), show_prices: showPrices,
     price_first: set.price_first === true,
+    // 16 Dec 2026 (Ahmed): multi-room booking in the chat, same type (settings hub_multi_room — OFF until he approves the texts)
+    multi_room: set.multi_room === true,
     // Ahmed, 16 Dec 2026: the conversation started from an ad (its referral, handed by the claim); the ads' prefilled
     // question in the first message counts too (a claim of before, the lab)
     ad: conv.ad === true || (!!conv.first_reply && turnFlags(texts).ads_prefill === true),
@@ -580,7 +583,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   if (claim.draft?.kind === 'stay') claim.draft.fields = await syncEvents(claim.draft.fields ?? {});
   const draft: Draft | null = claim.draft ? { id: claim.draft.id, kind: claim.draft.kind, version: claim.draft.version, fields: claim.draft.fields ?? {}, quote: claim.draft.quote } : null;
   const ev: Event = tapped
-    ? { type: 'tap', button: tapped.button, draft_id: tapped.draft_id, version: tapped.version, ...(tapped.room ? { room: tapped.room } : {}), ...(tapped.page !== undefined ? { page: tapped.page } : {}) }
+    ? { type: 'tap', button: tapped.button, draft_id: tapped.draft_id, version: tapped.version, ...(tapped.room ? { room: tapped.room } : {}), ...(tapped.page !== undefined ? { page: tapped.page } : {}),
+        ...(tapped.rooms !== undefined ? { rooms: tapped.rooms } : {}) }
     : { type: 'guest', understanding: u, kind: silent ? 'reaction' : unsupported ? 'unsupported' : media ? 'media' : sticker ? 'sticker' : buttonId ? 'button' : 'text', button_id: buttonId, cart,
         affirm: texts.length === 1 && isYes(texts[0]),
         // H11: a photo request is read from the guest's own words only — never from an image's reading
@@ -708,7 +712,78 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // «الأساسي» never prices a stay (Ahmed, 9 Dec 2026): how many types the last quote asked, and how many had a night without
   // a dated rate (quote_stay reason no_rate) — all of them = the rates of these dates are not open yet
   let rateMiss = { asked: 0, closed: 0 };
+  // 16 Dec 2026 (Ahmed — multi-room booking, same type; DECISIONS.md «Multi-room booking in the assistant»): the types the
+  // last multi-room quote could not offer because fewer than N rooms are free on some night (their free count) — for «احجز
+  // المتاح» (when the party still fits what is free) or the team
+  let multiMiss: { room: string; name_ar: string; name_en: string; capacity: number; free: number }[] = [];
+  /** N rooms of each type that takes the party (adults ≤ N × its beds — children never counted), every room priced by the
+   *  website's own quote_stay with its share of the party (partySplit — the database splits the same way), summed; only the
+   *  types with ≥ N rooms free on EVERY night (decision 3); always a request (decision 6) — never the instant badge */
+  const quoteMulti = async (f: Record<string, unknown>, exclude: string[]): Promise<QuoteCard[]> => {
+    const branch = String(f.branch ?? unit.branch);
+    const n = roomsOf(f);
+    const adults = Math.max(1, Number(f.adults ?? 1));
+    const children = Number(f.children ?? 0);
+    const picked = f.room_type && f.room_type !== 'any' ? String(f.room_type) : null;
+    const meal = mealEff(f);
+    const split = partySplit(adults, children, meal !== 'without' && Array.isArray(f.child_ages) ? (f.child_ages as number[]) : null, n);
+    rateMiss = { asked: 0, closed: 0 };
+    multiMiss = [];
+    quoteMiss = { reasons: [], rooms: [], named: null };
+    if (!split) return [];
+    const types = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key) && adults <= n * r.capacity);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const cards = await Promise.all(types.map(async (r): Promise<QuoteCard | null> => {
+      const free = deps.adapter.roomsFree ? await deps.adapter.roomsFree(branch, r.key, String(f.check_in), String(f.check_out)).catch(() => 0) : 0;
+      if (free < n) {
+        multiMiss.push({ room: r.key, name_ar: r.name_ar, name_en: r.name_en, capacity: r.capacity, free });
+        return null;
+      }
+      rateMiss.asked++;
+      const memo = new Map<string, AdapterResult>();
+      let total = 0, base = 0, roomTotal = 0, meals = 0, discounted = false;
+      let nights: QuoteCard['nights'];
+      let offer: string | null = null;
+      for (const p of split) {
+        const k = JSON.stringify(p);
+        let q = memo.get(k);
+        if (!q) {
+          q = await deps.adapter.quote({ branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults: p.adults, children: p.children,
+            child_ages: p.ages, extra_beds: 0, breakfast: meal }).catch((): AdapterResult => ({ kind: 'error', error: 'quote' }));
+          memo.set(k, q);
+        }
+        if (q.kind !== 'quote') {
+          if (q.kind === 'not_bookable' && q.reason === 'no_rate') rateMiss.closed++;
+          return null;
+        }
+        total += q.total;
+        base += q.base_total ?? q.total;
+        if (q.base_total && q.base_total > q.total) discounted = true;
+        roomTotal += q.room_total ?? q.total;
+        meals += q.meals_total ?? 0;
+        nights ??= q.nights.map((x) => ({ date: x.date, price: x.price }));
+        offer ??= (L === 'en' ? q.offer_en : q.offer) ?? null;
+      }
+      return { room: r.key, name_ar: r.name_ar, name_en: r.name_en, size_m2: r.size_m2, bed_ar: r.bed_ar, bed_en: r.bed_en, capacity: r.capacity, extra_beds: 0,
+        total: r2(total), base_total: discounted ? r2(base) : null, instant: false, reason: 'multi_room', offer, promo_code: null, fits: true, sort: r.sort,
+        rooms: n, room_total: r2(roomTotal), meals_total: r2(meals), nights, free };
+    }));
+    const ok = cards.filter((x): x is QuoteCard => !!x);
+    const last = lastRoom && lastRoom.branch === branch ? String(lastRoom.room ?? '') : null;
+    if (picked && ok.some((c) => c.room === picked)) return [...ok.filter((c) => c.room === picked), ...orderCards(ok.filter((c) => c.room !== picked), last)];
+    return orderCards(ok, last);
+  };
+  /** the multi-room offer of what is free: the named type first, else the type with the most rooms free — only when the party
+   *  still fits them (adults ≤ free × beds, at least one adult a room) */
+  const multiTake = (f: Record<string, unknown>) => {
+    const ad = partySize(f);
+    const named = f.room_type && f.room_type !== 'any' ? String(f.room_type) : null;
+    return multiMiss.filter((m) => m.free >= 1 && m.free < roomsOf(f) && ad <= m.free * m.capacity && ad >= m.free)
+      .sort((x, y) => (x.room === named ? -1 : y.room === named ? 1 : y.free - x.free))[0] ?? null;
+  };
+  const cardOf = (c: QuoteCard, f: Record<string, unknown>): string => ((c.rooms ?? 1) > 1 ? cardBodyMulti(c, f, L, fmt) : cardBody(c, f, L, fmt));
   const quoteCards = async (f: Record<string, unknown>, exclude: string[]): Promise<QuoteCard[]> => {
+    if (roomsOf(f) > 1) return quoteMulti(f, exclude);
     const branch = String(f.branch ?? unit.branch);
     const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key));
     const adults = Math.max(1, Number(f.adults ?? 1));
@@ -927,6 +1002,23 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               ? fixed('stay_dates_line', L, { check_in: stayDate(bf.check_in, L), check_out: stayDate(bf.check_out, L), nights_text: nightsText(nightsBetweenIso(bf.check_in, bf.check_out), L) })
               : '';
             push(stay ? `${fixed(a.key, L, { ref })}\n${stay}` : fixed(a.key, L, { ref }));
+          } else if (a.key === 'result_multi_request' || a.key === 'result_multi_short') {
+            // 16 Dec 2026 (copy.md §4.15): the multi-room request's number with its rooms and type; or the rooms still free
+            const ch = draftQuote?.chosen;
+            const bf = (claim.draft?.fields ?? {}) as Record<string, unknown>;
+            const roomName = ch ? (L === 'en' ? ch.name_en : ch.name_ar) : String(bf.room_type ?? '');
+            if (a.key === 'result_multi_request') {
+              const ref = lastBook && 'ref' in lastBook ? String(lastBook.ref) : '';
+              const stay = typeof bf.check_in === 'string' && typeof bf.check_out === 'string'
+                ? fixed('stay_dates_line', L, { check_in: stayDate(bf.check_in, L), check_out: stayDate(bf.check_out, L), nights_text: nightsText(nightsBetweenIso(bf.check_in, bf.check_out), L) })
+                : '';
+              const line = fixed(a.key, L, { ref, rooms_text: roomsText(roomsOf(bf), L), room_name: roomName });
+              push(stay ? `${line}\n${stay}` : line);
+            } else {
+              const free = lastBook && lastBook.kind === 'rooms_short' ? lastBook.free : 0;
+              // none left at all: the approved sold-out line («سبقك ضيف آخر…»), then the quote again
+              push(free > 0 ? fixed(a.key, L, { room_name: roomName, free_text: roomsText(free, L) }) : fixed('result_sold_out', L));
+            }
           } else if (a.key === 'result_price_changed') {
             const old = draftQuote?.chosen?.total ?? 0;
             const now = lastBook && lastBook.kind === 'price_changed' ? lastBook.new_total : old;
@@ -1355,7 +1447,48 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               const synced = await syncPlans(f);
               if (!samePlanFields(synced, f)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f), ...synced } };
             }
-            const cards = await quoteCards(fieldsOf(dec), a.exclude ?? []);
+            let cards = await quoteCards(fieldsOf(dec), a.exclude ?? []);
+            // 16 Dec 2026 (Ahmed — multi-room booking, same type): a party no single type takes → N rooms of one type, the fewest
+            // rooms that take it (≤ hub_group_min_rooms − 1), while «حجز أكثر من غرفة في المحادثة» is on and no type takes it with its
+            // extra bed; otherwise today's path
+            if (!cards.length && ctx.multi_room && roomsOf(fieldsOf(dec)) === 1 && ctx.skills.includes('room_booking')) {
+              const fx = fieldsOf(dec);
+              const ad = partySize(fx);
+              const all = (await deps.adapter.roomTypes(String(fx.branch ?? unit.branch)).catch(() => [])).filter((r) => r.bookable);
+              // a type that takes the party with its extra bed keeps the approved extra-bed proposal (fit_extra_bed, 7 Dec 2026)
+              if (all.length && all.every((r) => ad > r.capacity) && !all.some((r) => r.extra_beds_max > 0 && r.capacity + 1 >= ad)) {
+                const ns = all.map((r) => Math.ceil(ad / Math.max(1, r.capacity))).filter((x) => x >= 2 && x <= maxRooms(ctx) && ad >= x);
+                if (ns.length) {
+                  dec.draft_patch = { kind: 'stay', fields: { ...fx, rooms: Math.min(...ns) } };
+                  t2('T60');
+                  cards = await quoteCards(fieldsOf(dec), a.exclude ?? []);
+                }
+              }
+            }
+            // multi-room (decision 3): no type has N rooms free on every night — what is free, offered when the party still fits
+            // it («احجز المتاح», never booked without the guest's tap); otherwise the team arranges it
+            if (!cards.length && roomsOf(fieldsOf(dec)) > 1) {
+              const fx = fieldsOf(dec);
+              if (ratesClosed(fx)) break;
+              const n = roomsOf(fx);
+              const m = multiTake(fx);
+              if (m) {
+                t2('T61');
+                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(n, L), room_name: L === 'en' ? m.name_en : m.name_ar, free_text: roomsText(m.free, L) }),
+                  { kind: 'interactive', payload: { buttons: takeButton(draftIdFor(dec), m.room, m.free, versionFor(dec), L) } });
+                noCardsLink = true;
+                overrideNext = 'quoted';
+                lastAction = 'المتاح أقل من عدد الغرف — عُرض المتاح';
+                break;
+              }
+              t2('T62');
+              push(fixed('multi_rooms_none', L, { rooms_text: roomsText(n, L) }));
+              doHandoff({ type: 'handoff', reason: 'multi_room', notice: null, note: { intent: 'stay_booking', slots: publicFields(fx), stopped: 'collecting' } });
+              noQuote = true;
+              noQuoteReason = 'multi_room';
+              lastAction = 'لا تتوفر الغرف المطلوبة من نوع واحد';
+              break;
+            }
             if (!cards.length && ratesClosed(f)) break;
             if (!cards.length) {
               // H10: no single type takes this many ADULTS (its beds and its one extra bed) — more than one unit is a request
@@ -1407,6 +1540,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             }
             // 6 Dec 2026: the type the guest named has no room for these dates — said so, then the types that do (copy.md §4.10)
             if (quoteMiss.named && AVAIL_MISS.includes(quoteMiss.named.reason)) push(fixed('no_avail_named', L, { room_name: quoteMiss.named.room }));
+            // 16 Dec 2026 (multi-room): the type the guest named has fewer than N rooms free — what is free (offered), then the
+            // types that have N
+            {
+              const fx = fieldsOf(dec);
+              const m = roomsOf(fx) > 1 && fx.room_type && fx.room_type !== 'any' ? multiTake(fx) : null;
+              if (m && m.room === fx.room_type) {
+                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(roomsOf(fx), L), room_name: L === 'en' ? m.name_en : m.name_ar, free_text: roomsText(m.free, L) }),
+                  { kind: 'interactive', payload: { buttons: takeButton(draftIdFor(dec), m.room, m.free, versionFor(dec), L) } });
+              }
+            }
             draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(fieldsOf(dec)), cards, chosen: null };
             quoteChanged = true;
             lastAction = 'أُرسلت بطاقات الغرف';
@@ -1473,14 +1616,14 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (one) {
             teamBlock([one.total], f);
             const img = (await covers())[`${String(f.branch ?? unit.branch)}/${one.room}`];
-            push(cardBody(one, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, one.room, v, L), room_card: one.room, price_card: true, ...(img ? { header_image: img } : {}) } });
+            push(cardOf(one, f), { kind: 'interactive', payload: { buttons: bookButton(id, one.room, v, L), room_card: one.room, price_card: true, ...(img ? { header_image: img } : {}) } });
             cardsSent = true;
             lastAction = 'أُرسلت بطاقة الغرفة';
             break;
           }
           // no type can be confirmed instantly (and the guest named none): «سجّل طلب حجز» / «تواريخ أخرى» first
           const named = !!f.room_type && f.room_type !== 'any';
-          if (!CHAT_REQUEST_ONLY && !a.all && page === 0 && !named && !q.cards.some((c) => c.instant)) {
+          if (!CHAT_REQUEST_ONLY && !a.all && page === 0 && !named && !q.cards.some((c) => c.instant) && !q.cards.some((c) => (c.rooms ?? 1) > 1)) {
             push(fixed('result_nothing_instant', L), { kind: 'interactive', payload: { buttons: nothingInstantButtons(id, v, L) } });
             lastAction = 'لا غرفة للحجز الفوري';
             break;
@@ -1491,7 +1634,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           for (const c of pageOf(q.cards, page)) {
             const img = cv[`${branch}/${c.room}`];
             if (!img && !noCover.includes(`${branch}/${c.room}`)) noCover.push(`${branch}/${c.room}`);
-            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
+            push(cardOf(c, f), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
           }
           if (hasMore(q.cards, page)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, page + 1, v, L) } });
           cardsSent = true;
@@ -1597,7 +1740,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const cv = await covers();
             for (const c of pageOf(others, 0)) {
               const img = cv[`${String(f.branch ?? unit.branch)}/${c.room}`];
-              push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
+              push(cardOf(c, f), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
             }
             if (hasMore(others, 0)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, 1, v, L) } });
             overrideNext = 'quoted';
@@ -1609,8 +1752,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (before !== undefined && before !== fresh.total && !priceLine) push(fixed('result_refreshed', L));
           draftQuote = { ...(draftQuote ?? { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards: [fresh] }), key: quoteKey(f), chosen: { ...fresh, at: new Date(deps.now?.() ?? Date.now()).toISOString() } };
           quoteChanged = true;
-          push(summaryBody(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L)),
-            { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L), summary: versionFor(dec) } });
+          // 16 Dec 2026 (multi-room): the rooms' summary (copy.md §4.15) — a request, «إرسال طلب الحجز»
+          const multi = (fresh.rooms ?? 1) > 1;
+          push((multi ? summaryMultiBody : summaryBody)(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L)),
+            { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L, multi), summary: versionFor(dec) } });
           lastAction = 'أُرسل الملخص ولم يؤكد';
           break;
         }
@@ -1618,11 +1763,23 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // H8: «تأكيد الحجز» → ONE reservation per draft (hub_book_draft → submit_booking_sourced). The test lab, «المحاكي» and
           // «تجربة» never book: the step is simulated from the summary's quote
           let r: AdapterResult;
+          // 16 Dec 2026 (multi-room): N rooms → hub_book_draft_multi (N requests, one group, all or none); the test lab simulates it
+          const nRooms = roomsOf((draft?.fields ?? {}) as Record<string, unknown>);
           if (claim.turn.mode === 'test') {
             const ch = draftQuote?.chosen;
             r = !draft || draft.id !== a.draft_id ? { kind: 'stale' } : !ch ? { kind: 'incomplete' }
+              : nRooms > 1 ? ((ch.rooms ?? 1) === nRooms ? { kind: 'request', ref: makeRef(), total: ch.total, reason: 'multi_room' } : { kind: 'incomplete' })
               // 6 Dec 2026: confirmed whenever the website would confirm it; otherwise nothing is stored (hub_book_draft)
               : ch.instant ? { kind: 'confirmed', ref: makeRef(), total: ch.total } : { kind: 'not_instant', reason: ch.reason ?? 'request' };
+          } else if (nRooms > 1) {
+            const refs: string[] = [];
+            while (refs.length < nRooms) {
+              const x = makeRef();
+              if (!refs.includes(x)) refs.push(x);
+            }
+            r = deps.adapter.bookMulti
+              ? await deps.adapter.bookMulti({ id: a.draft_id, version: a.version, refs }).catch((): AdapterResult => ({ kind: 'error', error: 'book' }))
+              : { kind: 'not_bookable', reason: 'multi_room_off' };
           } else {
             r = await deps.adapter.book({ id: a.draft_id, version: a.version, ref: makeRef() }).catch((): AdapterResult => ({ kind: 'error', error: 'book' }));
           }
@@ -1632,7 +1789,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           }
           lastAction = r.kind === 'confirmed' || r.kind === 'request' ? 'تم الحجز' : 'تعذّر الحجز';
           const result = r.kind === 'confirmed' || r.kind === 'request' || r.kind === 'already' || r.kind === 'price_changed' || r.kind === 'sold_out' || r.kind === 'not_bookable'
-            || r.kind === 'stale' || r.kind === 'incomplete' || r.kind === 'limit' || r.kind === 'not_instant' ? r.kind : 'error';
+            || r.kind === 'stale' || r.kind === 'incomplete' || r.kind === 'limit' || r.kind === 'not_instant' || r.kind === 'rooms_short' ? r.kind : 'error';
           return decide({ state: dec.next, event: { type: 'book_result', result, room: String(fieldsOf(dec).room_type ?? '') || undefined }, draft, ctx });
         }
         case 'handoff':
@@ -1729,7 +1886,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const cv = await covers();
           for (const c of pageOf(cards, 0)) {
             const img = cv[`${String(f.branch)}/${c.room}`];
-            push(cardBody(c, f, L, fmt), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
+            push(cardOf(c, f), { kind: 'interactive', payload: { buttons: bookButton(id, c.room, v, L), room_card: c.room, price_card: true, ...(img ? { header_image: img } : {}) } });
           }
           if (hasMore(cards, 0)) push(fixed('cards_more', L), { kind: 'interactive', payload: { buttons: moreButton(id, 1, v, L) } });
           overrideNext = 'quoted';

@@ -40,7 +40,7 @@ import { sendSession, sendWhatsApp, textPayload, type WaResult } from '../bookin
 import { testEcho } from '../booking-request/test-echo.ts';
 import type { WaBooking, WaTemplate } from '../booking-request/whatsapp.ts';
 import { isCancelReason, reasonNotifies } from '../booking-request/cancel-reasons.ts';
-import { notifyCancellation, notifyCancelRequest } from '../booking-request/notify.ts';
+import { groupRoomName, notifyCancellation, notifyCancelRequest } from '../booking-request/notify.ts';
 
 const TEST_SINK = 'delivered@resend.dev';
 const FROM_RECEPTION = Deno.env.get('BOOKING_FROM_RECEPTION') ?? 'Armada Residence Bookings <no-reply@armadaresidence.com>';
@@ -142,6 +142,10 @@ interface ReservationRow {
   confirmed_by_label: string | null;
   /** 9 Nov 2026: the reason staff picked at cancellation (null before) */
   cancel_reason_code: string | null;
+  /** 16 Dec 2026 (multi-room chat booking): the group this room belongs to — confirmed together, notified once */
+  group_id?: string | null;
+  group_ref?: string | null;
+  group_size?: number | null;
 }
 
 /** The reservation after the change (service role; the guest data stays inside the function). */
@@ -149,7 +153,7 @@ async function loadReservation(id: string): Promise<ReservationRow | null> {
   const key = serviceKey();
   // confirmed_by references auth.users, not public.staff: PostgREST cannot embed the staff name (PGRST200 — the read
   // failed and the dashboard's confirm / cancel sent nothing until 28 Oct 2026), so the name is a second read below
-  const sel = 'id,ref,status,branch,check_in,check_out,nights,adults,children,extra_beds,extra_bed_fee_per_night,needs_coordination,capacity_at_request,breakfast,guest_name,phone,email,notes,locale,pricing,is_test,cancel_reason_code,room_name_ar,room_name_en,room_types(slug),confirmed_by';
+  const sel = 'id,ref,status,branch,check_in,check_out,nights,adults,children,extra_beds,extra_bed_fee_per_night,needs_coordination,capacity_at_request,breakfast,guest_name,phone,email,notes,locale,pricing,is_test,cancel_reason_code,room_name_ar,room_name_en,room_types(slug),confirmed_by,group_id,group_ref,group_size';
   const res = await fetch(`${url()}/rest/v1/reservations?id=eq.${encodeURIComponent(id)}&select=${encodeURIComponent(sel)}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
@@ -248,13 +252,34 @@ async function sendEmail(kind: string, ref: string, env: { from: string; to: str
 
 /** After a confirmation (the dashboard's confirm, or a reinstatement): the reception, guest and low-inventory emails, then
  * the guest's WhatsApp — the same for both. `claimedId`: the WhatsApp attempt the reinstatement RPC claimed. */
+/** 16 Dec 2026: the rooms of a multi-room booking (service role): every room's ref, in order, and the total for all rooms */
+async function loadGroup(groupId: string): Promise<{ refs: string[]; total: number | null } | null> {
+  const key = serviceKey();
+  try {
+    const res = await fetch(`${url()}/rest/v1/reservations?group_id=eq.${encodeURIComponent(groupId)}&select=ref,total,group_no&order=group_no.asc`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as { ref: string; total: number | null }[];
+    if (!rows.length) return null;
+    const totals = rows.map((r) => Number(r.total));
+    return { refs: rows.map((r) => r.ref), total: totals.every(Number.isFinite) ? Math.round(totals.reduce((a, b) => a + b, 0) * 100) / 100 : null };
+  } catch {
+    return null;
+  }
+}
+
 async function notifyConfirmed(req: Request, id: string, out: { ref?: string; low?: { night: string; left: number }[] }, force: string, what: string, claimedId?: string, extra: Record<string, unknown> = {}): Promise<Response> {
-  const res = force === 'fail-read' ? null : await loadReservation(id);
+  const res0 = force === 'fail-read' ? null : await loadReservation(id);
+  // 16 Dec 2026 (multi-room): the group is confirmed as a whole — ONE reception email and ONE template for all rooms, with
+  // the number the guest was given (room 1's), «N × {room}» and the total for all rooms
+  const grp = res0?.group_id && Number(res0.group_size ?? 1) > 1 ? await loadGroup(res0.group_id) : null;
+  const res = res0 && grp ? { ...res0, ref: res0.group_ref ?? res0.ref, roomName: groupRoomName(Number(res0.group_size), res0.roomName),
+    pricing: res0.pricing && grp.total !== null ? { ...res0.pricing, total: grp.total } : res0.pricing } : res0;
   if (!res || !res.pricing) {
     console.error(`${what}: notifications not sent`, out.ref ?? id, !res ? 'reservation read failed' : 'no price snapshot');
     return json(req, 200, { ...extra, ok: true, ref: out.ref, low: out.low ?? [], emails: null, notify_failed: true });
   }
-  const bm = { ref: res.ref, locale: res.locale, branch: res.branch, room: res.room_slug ?? '', roomName: res.roomName, check_in: res.check_in, check_out: res.check_out, nights: res.nights, adults: res.adults, children: res.children, extraBeds: res.extra_beds, extraBedFee: Number(res.extra_bed_fee_per_night ?? content.extra_bed_fee), needsCoordination: res.needs_coordination, capacity: res.capacity_at_request ?? 0, breakfast: res.breakfast, name: res.guest_name, phone: res.phone, email: res.email ?? '', notes: res.notes ?? '', receivedAt: riyadhNow(), quote: res.pricing, confirmedBy: res.confirmed_by_label ?? 'staff', eyabInvite: null as { ar: string; en: string } | null };
+  const bm = { ref: res.ref, locale: res.locale, branch: res.branch, room: res.room_slug ?? '', roomName: res.roomName, check_in: res.check_in, check_out: res.check_out, nights: res.nights, adults: res.adults, children: res.children, extraBeds: res.extra_beds, extraBedFee: Number(res.extra_bed_fee_per_night ?? content.extra_bed_fee), needsCoordination: res.needs_coordination, capacity: res.capacity_at_request ?? 0, breakfast: res.breakfast, name: res.guest_name, phone: res.phone, email: res.email ?? '', notes: res.notes ?? '', receivedAt: riyadhNow(), quote: res0?.pricing ?? res.pricing, confirmedBy: res.confirmed_by_label ?? 'staff', eyabInvite: null as { ar: string; en: string } | null,
+    group: grp ? { size: Number(res0!.group_size), refs: grp.refs, total: grp.total } : null };
   // «انضم إلى إياب» (9 Nov 2026): the guest email's one line when the guest is not a member (the database decides)
   if (res.email) bm.eyabInvite = (await eyabInvite(url(), serviceKey(), res.id, String(content.live_url ?? content.site_url)))?.links ?? null;
   const rows = await loadRecipients(res.ref);

@@ -65,6 +65,9 @@ export interface BookingMail {
   /** «انضم إلى إياب» (9 Nov 2026): the guest is not a member and did not tick the booking form's box — the request /
    *  confirmed email adds one line linking /club/ (ar) and /en/club/ (en) with the signed invite (club.json → invite) */
   eyabInvite?: { ar: string; en: string } | null;
+  /** 16 Dec 2026 (multi-room chat booking, same type): the booking's rooms — one reservation per room, confirmed and
+   *  cancelled together; the reception emails show the count, every room's number and the total for all rooms */
+  group?: { size: number; refs: string[]; total: number | null } | null;
 }
 
 /** An event meal as internal.price_event prices it for the party (13 Dec 2026): once for the whole party, after any offer */
@@ -432,6 +435,16 @@ function flagNote(L: Locale, lines: string[]): string {
 
 /** A key/value row: [key, value] or [key, value, print class] (kvCard below); the text part reads key and value only. */
 type KvRow = [string, string] | [string, string, string];
+/** 16 Dec 2026: a multi-room booking's rows (ui.json → email.ar.group_*), right after the reference */
+function groupRows(c: Content, d: BookingMail): KvRow[] {
+  const g = d.group;
+  if (!g || g.size < 2) return [];
+  const M = c.email.ar;
+  return [[M.group_rooms_label, String(g.size)], [M.group_refs_label, g.refs.join('، ')], ...(g.total !== null && Number.isFinite(g.total) ? ([[M.group_total_label, sar(g.total, 'ar')]] as KvRow[]) : [])];
+}
+/** the flag first in the reception email and the subject's suffix of a multi-room booking ('' / [] otherwise) */
+const groupFlag = (c: Content, d: BookingMail): string[] => (d.group && d.group.size > 1 ? [fill(c.email.ar.group_flag, { n: String(d.group.size) })] : []);
+const groupSubject = (c: Content, d: BookingMail): string => (d.group && d.group.size > 1 ? fill(c.email.ar.group_subject_suffix, { n: String(d.group.size) }) : '');
 /** Key/value rows inside a soft card; stacks to one column on phones. */
 /** rows: [key, value] or [key, value, print class] — 'wide' (a full line on paper: notes, totals) or 'pn' (a
  * per-night price, three to a line on paper); screen rendering ignores the class. */
@@ -491,6 +504,7 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
   const breakfast = planText(c, d, L);
   const rows: KvRow[] = [
     [M.ref, d.ref],
+    ...groupRows(c, d),
     [lab.branch, b.name_ar],
     [lab.check_in, d.check_in],
     [lab.check_out, d.check_out],
@@ -509,7 +523,7 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
     [M.language, d.locale],
     [M.received_at, d.receivedAt],
   ];
-  const subject = fill(M.hotel_subject, { branch: b.name_ar, ref: d.ref });
+  const subject = fill(M.hotel_subject, { branch: b.name_ar, ref: d.ref }) + groupSubject(c, d);
   // extra beds: prominent, with the estimated total (fee × nights × beds) for reception — never shown on the site
   const bedsLines = d.extraBeds
     ? [
@@ -518,7 +532,7 @@ export function bookingNotification(c: Content, d: BookingMail): Mail {
       ]
     : [];
   // party size above capacity + extra beds: never blocks, reception coordinates — shown first and prominently
-  const coordination = d.needsCoordination ? [fill(M.coordination_flag, { n: String(d.adults), capacity: String(d.capacity), beds: String(d.extraBeds) })] : [];
+  const coordination = [...groupFlag(c, d), ...(d.needsCoordination ? [fill(M.coordination_flag, { n: String(d.adults), capacity: String(d.capacity), beds: String(d.extraBeds) })] : [])];
   const inner = section(
     L,
     `<p style="margin:0 0 14px;"><span class="tag" style="display:inline-block; padding:5px 12px; border-radius:999px; background:${tagBg}; color:${WHITE}; font-family:${FONT.ar}; font-size:13px; font-weight:700;">${esc(b.name_ar)}</span>
@@ -925,6 +939,7 @@ export function confirmedNotification(c: Content, d: ConfirmedMail): Mail {
   const by = d.confirmedBy ? fill(M.confirmed_by_staff, { name: d.confirmedBy }) : M.confirmed_by_website;
   const rows: KvRow[] = [
     [M.booking_ref_label, d.ref],
+    ...groupRows(c, d),
     [M.status_label, by],
     [lab.branch, b.name_ar],
     [plainLabel(lab.room_type), roomName(c, d.room, d.branch, 'ar', d.roomName)],
@@ -944,13 +959,13 @@ export function confirmedNotification(c: Content, d: ConfirmedMail): Mail {
     [M.received_at, d.receivedAt],
   ];
   const price = priceRows(c, d.quote, 'ar');
-  const subject = fill(M.confirmed_hotel_subject, { branch: b.name_ar, ref: d.ref });
+  const subject = fill(M.confirmed_hotel_subject, { branch: b.name_ar, ref: d.ref }) + groupSubject(c, d);
   const inner = section(
     L,
     `<p style="margin:0 0 14px;"><span class="tag" style="display:inline-block; padding:5px 12px; border-radius:999px; background:${tagBg}; color:${WHITE}; font-family:${FONT.ar}; font-size:13px; font-weight:700;">${esc(b.name_ar)}</span>
 <span class="t-muted" dir="ltr" style="display:inline-block; margin-inline-start:8px; font-family:${FONT.en}; font-size:13px; color:${MUTED};">${esc(d.ref)} · ${esc(d.receivedAt)}</span></p>
 ${headline(L, M.confirmed_hotel_intro)}
-${flagNote(L, [M.close_other_platforms])}
+${flagNote(L, [...groupFlag(c, d), M.close_other_platforms])}
 <div style="height:16px; line-height:16px; font-size:0;">&nbsp;</div>
 ${buttons(L, [button(L, wa(d.phone), M.notif_wa_guest, 'solid'), button(L, tel(d.phone), M.notif_call, 'ghost')])}
 <div style="height:18px; line-height:18px; font-size:0;">&nbsp;</div>

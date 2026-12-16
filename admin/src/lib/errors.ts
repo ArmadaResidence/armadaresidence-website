@@ -317,6 +317,8 @@ const KNOWN: [RegExp, string][] = [
   [/^hub_departures_rows/, 'الملف أكبر من المتوقع (أكثر من 600 صف).'],
   [/^hub_departure_sent/, 'أُرسلت الرسالة لهذا الضيف؛ لا يُعدَّل بعد الإرسال.'],
   [/^hub_departure_answered/, 'أجاب الضيف بنفسه؛ لا يُغيَّر جوابه.'],
+  // multi-room booking (16 Dec 2026): the rooms of one booking are confirmed with their own room type, together
+  [/group_room_type/, 'غرف هذا الحجز تُؤكَّد بنوعها نفسه معًا. لتغيير النوع ألغِ الحجز واحجز من جديد.'],
   [/^hub_departure_not_marked/, 'لم يُعلَّم «تمديد» من الاستقبال لهذا الضيف.'],
 ];
 

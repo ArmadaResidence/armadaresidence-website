@@ -34,6 +34,8 @@ export const REASON_LABELS: Record<string, string> = {
   needs_ages: 'أعمار الأطفال ناقصة',
   // H10 (D1, 18 Nov 2026): every booking made in the WhatsApp chat is a request reception confirms
   chat_request: 'حجز من المحادثة — يؤكده الاستقبال',
+  // 16 Dec 2026: more than one room of one type in the chat — always a request, the rooms confirmed / cancelled together
+  multi_room: 'أكثر من غرفة — يؤكدها الاستقبال',
 };
 
 // WhatsApp messages to the guest (task 5 A, 28 Oct 2026; booking_cancelled 29 Oct 2026): the template names, the per-attempt status and the reason a

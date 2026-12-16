@@ -60,7 +60,9 @@ export interface QuoteLine {
 export type AdapterResult =
   | { kind: 'confirmed'; ref: string; total: number; booking?: Record<string, unknown> }
   | { kind: 'request'; ref: string; total: number | null; reason: string; booking?: Record<string, unknown> }
-  | { kind: 'quote'; total: number; base_total: number | null; instant: boolean; reason: string | null; nights: QuoteLine[]; offer: string | null; offer_en?: string | null; promo?: string | null; extra_beds?: number }
+  | { kind: 'quote'; total: number; base_total: number | null; instant: boolean; reason: string | null; nights: QuoteLine[]; offer: string | null; offer_en?: string | null; promo?: string | null; extra_beds?: number;
+      /** 16 Dec 2026 (multi-room): the room-only part and the meals part of the total, as quote_stay prices them */
+      room_total?: number; meals_total?: number }
   | { kind: 'price_changed'; new_total: number }
   /** H8: a second tap on «تأكيد الحجز» — the reservation that draft already made (nothing sent twice) */
   | { kind: 'already'; ref: string; status: string }
@@ -73,6 +75,8 @@ export type AdapterResult =
    *  never stores a request: reception takes it (hand-off) */
   | { kind: 'not_instant'; reason: string }
   | { kind: 'not_bookable'; reason: string }
+  /** 16 Dec 2026 (multi-room, decision 3): fewer rooms of the type free on every night than the guest asked — nothing stored */
+  | { kind: 'rooms_short'; free: number; rooms: number }
   | { kind: 'error'; error: string };
 
 export interface InventoryAdapter {
@@ -95,6 +99,12 @@ export interface InventoryAdapter {
   /** 13 Dec 2026: the event meals offered for this stay, party and plan (only those offered); [] when none, null when unread */
   mealEvents?(stay: PlanStay & { plan: string }): Promise<EventOption[] | null>;
   book(draft: { id: string; version: number; ref: string }): Promise<AdapterResult>;
+  /** 16 Dec 2026 (Ahmed — multi-room booking, same type): the rooms of one type the website may still sell on EVERY night of
+   *  the stay (public.hub_rooms_free; a closed night = 0); 0 when it cannot be read */
+  roomsFree?(branch: string, type: string, checkIn: string, checkOut: string): Promise<number>;
+  /** 16 Dec 2026: «إرسال طلب الحجز» on a summary of N rooms → public.hub_book_draft_multi (N requests in one transaction, all
+   *  or none, one group; refs[0] = the number the guest sees) */
+  bookMulti?(draft: { id: string; version: number; refs: string[] }): Promise<AdapterResult>;
   /** 6 Dec 2026: the nearest arrival dates (same nights, at most 3) with a room of that type open and priced —
    *  public.hub_alt_dates_for; [] when none or the read fails */
   altDates?(branch: string, type: string, checkIn: string, nights: number): Promise<{ check_in: string; check_out: string }[]>;
@@ -211,6 +221,23 @@ export function dashboardAdapter(rpc: Rpc): InventoryAdapter {
       }
       return bookResult(r);
     },
+    async roomsFree(branch, type, checkIn, checkOut) {
+      try {
+        const n = Number(await rpc('hub_rooms_free', { p_branch: branch, p_room: type, p_check_in: checkIn, p_check_out: checkOut }));
+        return Number.isInteger(n) && n > 0 ? n : 0;
+      } catch {
+        return 0;
+      }
+    },
+    async bookMulti(d) {
+      let r: Json;
+      try {
+        r = await rpc('hub_book_draft_multi', { p_draft: d.id, p_version: d.version, p_refs: d.refs });
+      } catch (e) {
+        return { kind: 'error', error: String((e as Error)?.message ?? e).slice(0, 80) };
+      }
+      return bookResult(r);
+    },
     async cancelForeign(conversation, ref) {
       try {
         const r = (await rpc('hub_cancel_foreign', { p_conversation: conversation, p_ref: ref })) as Json;
@@ -254,6 +281,8 @@ export function bookResult(r: Json): AdapterResult {
       return { kind: 'incomplete' };
     case 'limit':
       return { kind: 'limit' };
+    case 'rooms_short':
+      return { kind: 'rooms_short', free: Math.max(0, Number(r.free ?? 0)), rooms: Number(r.rooms ?? 0) };
     default:
       return { kind: 'error', error: String(r?.status ?? 'no_answer').slice(0, 40) };
   }
@@ -280,5 +309,7 @@ export function quoteResult(q: Json): AdapterResult {
     // H8: the code's verdict (an «إياب» members' code is kept only when applied) and the extra beds priced
     promo: typeof q.promo?.status === 'string' ? String(q.promo.status) : null,
     extra_beds: Number.isFinite(Number(x.extra_beds)) ? Number(x.extra_beds) : undefined,
+    ...(Number.isFinite(Number(x.room_total)) ? { room_total: Number(x.room_total) } : {}),
+    ...(Number.isFinite(Number(x.meals_total)) ? { meals_total: Number(x.meals_total) } : {}),
   };
 }

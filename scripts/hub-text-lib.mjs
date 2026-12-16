@@ -272,6 +272,21 @@ const RELAUNCH_CASES = {
   'Room cards — the follow-up (ONCE, 30 minutes after the first card, only inside the 24-hour window)': 'cards_followup',
 };
 
+// copy.md §4.15 (Ahmed's decisions of 16 Dec 2026 — multi-room booking, same type): «مقترح» until he approves them; sent
+// only while hub_multi_room is on
+const MULTI_CASES = {
+  'Multi — the price per room per night (every night the same price)': 'multi_price_same',
+  "Multi — one night's price per room (the nights differ)": 'multi_price_night',
+  "Multi — the rooms' total (the nights differ)": 'multi_price_rooms',
+  'Multi — the meals for all rooms': 'multi_meals_total',
+  "Multi — the room card's line (under the total)": 'multi_card_line',
+  'Multi — the request received (after the official template)': 'result_multi_request',
+  'Multi — fewer rooms free than asked, the party still fits (button)': 'multi_rooms_short',
+  'Multi — the button «book what is free»': 'btn_take_free',
+  'Multi — not enough rooms of one type (then the team)': 'multi_rooms_none',
+  'Multi — rooms went before the request was sent': 'result_multi_short',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -510,6 +525,21 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0], en: en[0] };
     }
     for (const k of Object.values(RELAUNCH_CASES)) if (!out[k]) throw new Error(`copy.md §4.14: the line ${k} is missing`);
+  }
+  {
+    const s415 = md.slice(md.indexOf('**4.15 Multi-room booking'), md.indexOf('## 5. Notices'));
+    const b415 = codeBlocks(s415);
+    if (b415.length !== 2) throw new Error('copy.md §4.15: the multi-room summary (ar, en) is missing');
+    out.summary_multi = { ar: b415[0], en: b415[1] };
+    for (const r of tableRows(s415)) {
+      const key = MULTI_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.15: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(MULTI_CASES)) if (!out[k]) throw new Error(`copy.md §4.15: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

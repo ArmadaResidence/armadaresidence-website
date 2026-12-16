@@ -22,3 +22,7 @@ await import('../admin/tests/meal-plans-ui-check.mjs');
 // «الوجبات المتوقعة» (admin/tests/meals-forecast-ui-check.mjs — counts per serving day and age band, the events' people, no
 // amount, Excel, the print mark). Offline as well.
 await import('../admin/tests/meals-forecast-ui-check.mjs');
+// 16 Dec 2026: multi-room booking in the chat — the room count on each room in «الحجوزات», the details' «عدد الغرف في
+// الحجز» with the other room linked, «تأكيد الغرف كلها» / «إلغاء الغرف كلها», a refused room named, the print sheet
+// (admin/tests/multi-room-ui-check.mjs). Offline as well.
+await import('../admin/tests/multi-room-ui-check.mjs');
