@@ -229,7 +229,7 @@ create function pg_temp._booking(p_phone text, p_source text, p_test boolean def
 declare v uuid; v_rt uuid := (select id from public.room_types where branch = 'airport-road' and not is_test order by sort, slug limit 1);
 begin
   insert into public.reservations (ref, status, source, branch, room_type_id, check_in, check_out, adults, children, extra_beds, breakfast, guest_name, phone, locale, is_test, total, confirmed_at, booking_source)
-  values ('AR-20991231-' || upper(substr(md5(random()::text), 1, 6)), 'confirmed', 'website', 'airport-road', v_rt, pg_temp._d(40), pg_temp._d(41), 2, 0, 0, 'without', 'QA relaunch', p_phone, 'ar', p_test, 300, now(), p_source)
+  values ('AR-20991231-' || upper(substr(md5(random()::text), 1, 4)), 'confirmed', 'website', 'airport-road', v_rt, pg_temp._d(40), pg_temp._d(41), 2, 0, 0, 'without', 'QA relaunch', p_phone, 'ar', p_test, 300, now(), p_source)
   returning id into v;
   return v;
 end $$;
