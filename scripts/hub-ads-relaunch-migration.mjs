@@ -173,7 +173,7 @@ function escalation() {
     -- manager slots, else the system admin (a dashboard alert, and an email while the conversation-alert emails are on);
     -- never dropped silently: the route and the reason are logged on the hand-off
     if v_channel is null then
-      v_note := v_note || 'no_channel';
+      v_note := v_note || 'no_channel'::text;
     else
       insert into public.hub_staff_sends (kind, handoff_id, slot_id, channel_id, template, is_test)
       select 'escalation', h.id, s.id, v_channel, 'hub_staff_alert', h.is_test from public.hub_staff_slots s
@@ -184,7 +184,7 @@ function escalation() {
       if v_n > 0 then
         v_route := 'staff';
       else
-        v_note := v_note || 'no_other_staff_on_shift';
+        v_note := v_note || 'no_other_staff_on_shift'::text;
         insert into public.hub_staff_sends (kind, handoff_id, slot_id, channel_id, template, is_test)
         select 'escalation', h.id, s.id, v_channel, 'hub_staff_alert', h.is_test from public.hub_staff_slots s
          where s.branch_slug = h.branch_slug and s.active and s.role = 'manager'
@@ -194,8 +194,8 @@ function escalation() {
         if v_n > 0 then
           v_route := 'manager';
         else
-          v_note := v_note || case when exists (select 1 from public.hub_staff_slots s where s.branch_slug = h.branch_slug and s.active and s.role = 'manager')
-                                   then 'manager_already_alerted' else 'no_manager_slot' end;
+          v_note := v_note || (case when exists (select 1 from public.hub_staff_slots s where s.branch_slug = h.branch_slug and s.active and s.role = 'manager')
+                                   then 'manager_already_alerted' else 'no_manager_slot' end)::text;
         end if;
       end if;
     end if;
