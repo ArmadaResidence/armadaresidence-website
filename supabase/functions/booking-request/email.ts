@@ -1880,7 +1880,7 @@ export function hubHandoffMail(c: Content, d: HubHandoffMail): Mail {
     hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
 }
 
-/** «تصعيد لم يجد أحدًا من الفريق» (copy.md §7 — Ahmed's decision of 16 Dec 2026; the session's wording, for his review): an
+/** «تصعيد لم يجد أحدًا من الفريق» (copy.md §7 — Ahmed's decision of 16 Dec 2026; the wording approved by Ahmed, 16 Dec 2026 in chat): an
  *  escalation that found no other staff member on shift and no manager slot left — to the system admin(s), once per hand-off,
  *  only while the conversation-alert emails are on. Codes and names only — no guest words, no phone. */
 export interface HubEscalationAdminMail {

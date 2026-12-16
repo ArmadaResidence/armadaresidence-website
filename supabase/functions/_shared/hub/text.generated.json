@@ -863,7 +863,7 @@
   },
   "cards_followup": {
    "ar": "هل ترغب في إكمال الحجز؟ اضغط «احجز» تحت الغرفة التي تناسبك، أو اكتب لنا إن كان لديك أي سؤال.",
-   "en": "Would you like to complete your booking? Tap “Book” under the room that suits you, or write to us if you have any question."
+   "en": "Would you like to complete your booking? Tap “Book” under the room that suits you, or write to us if you have any questions."
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",

@@ -114,7 +114,7 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
   check(flagged >= 4 && flagged === [...ENG.matchAll(/cardBody\([^)]*\)[\s\S]{0,400}?price_card: true/g)].length, `2 every dated room card carries price_card (${flagged} of ${cards} cardBody uses)`);
   check(!!COPY.cards_followup?.ar && !!COPY.cards_followup?.en, '2 the follow-up text in both languages (copy.md §4.14)');
   check(!/\d/.test(COPY.cards_followup.ar + COPY.cards_followup.en), '2 … no number, no price');
-  check(read('docs/guest-hub/copy.md').includes('«مقترح» — بانتظار اعتماد أحمد'), '2 … marked «مقترح» until Ahmed approves it');
+  check(read('docs/guest-hub/copy.md').includes('approved by Ahmed, 16 Dec 2026 in chat') && COPY.cards_followup.en.endsWith('any questions.'), '2 … recorded as approved by Ahmed (16 Dec 2026), English «questions»');
   const AG = read('supabase/functions/hub-agent/index.ts');
   check(/cards: \{ ar: fixed\('cards_followup', 'ar'\)/.test(AG) && /package: pkg/.test(AG), '2 hub-agent hands both texts to the claim');
 }
@@ -192,7 +192,7 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
   const BK = read('admin/src/pages/Bookings.tsx');
   check(BK.includes("a.via === 'same_phone_site'") && BK.includes("a.via === 'same_phone_staff'"), '5 the booking details name how the ad was linked');
   const POL = read('content/policies.json');
-  check(!POL.includes('خلال 7 أيام من المحادثة'), '5 the privacy page unchanged until Ahmed approves the sentence');
+  check(POL.includes('أو إن حجزت برقم الجوال نفسه من الموقع أو عن طريق فريقنا خلال 7 أيام من المحادثة') && POL.includes('within 7 days of the conversation') && POL.includes('16 December 2026'), '5 the approved privacy sentence published on /policies/ (Arabic and English) with the new date');
 }
 
 if (fails.length) {

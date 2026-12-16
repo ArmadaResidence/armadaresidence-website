@@ -629,7 +629,7 @@
         "topic_none": "غير محدد"
       },
       "hub_escalation_admin": {
-        "_note": "Guest Hub (Ahmed's decision of 16 Dec 2026 — copy.md §7; the session's wording, for his review): an escalation that found no other staff member on shift and no manager slot left goes to the system admin — a dashboard alert and this email, once per hand-off, only while «تنبيه التحويل بلا رد» (hub_handoff_email) is on. No guest words, no phone.",
+        "_note": "Guest Hub (Ahmed's decision of 16 Dec 2026 — copy.md §7; the wording approved by Ahmed, 16 Dec 2026 in chat): an escalation that found no other staff member on shift and no manager slot left goes to the system admin — a dashboard alert and this email, once per hand-off, only while «تنبيه التحويل بلا رد» (hub_handoff_email) is on. No guest words, no phone.",
         "subject": "تصعيد لم يجد أحدًا من الفريق — {branch_name} — AR-HUB-{id}",
         "lead": "حُوّلت محادثة في {branch_name} إلى الفريق، ولم يفتحها أحد ولم يرد عليها خلال مدة التصعيد، ولم يبقَ في «الفريق والتقارير» أحد يصله التصعيد.",
         "why_line": "السبب: {why}",

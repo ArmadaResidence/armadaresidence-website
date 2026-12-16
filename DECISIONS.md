@@ -6758,3 +6758,22 @@ built in a separate session after these five (the design stays in section 3 of t
 - **Checks:** fast `hub-relaunch-check` (63); SQL `supabase/tests/guest_hub_ads_relaunch.sql` (server-checks); the hub key
   count 43 (`guest_hub_units.sql` S1); `hub-assistant-ui-check` (8 switches). No lab or simulator run (Ahmed's OK and a cost
   estimate first).
+
+## 2026-12-16 — WhatsApp ads relaunch: the approvals, the privacy sentence published (Ahmed, 16 Dec 2026 in chat)
+
+After migration `20261216100000_guest_hub_ads_relaunch` was applied by Ahmed (db push, 16 Dec 2026):
+1. **The follow-up after the room cards** (copy.md §4.14): approved by Ahmed, 16 Dec 2026 in chat — Arabic as written;
+   English with his one change: "…or write to us if you have any questions." (was "any question").
+2. **The dates line** «يختلف السعر حسب تواريخ الإقامة. متى تنوي الإقامة؟» (copy.md §4.8): approved by Ahmed, 16 Dec 2026 in
+   chat (live since 27 Nov 2026 as the session's wording; recorded as his from today).
+3. **The system-admin escalation email** (subject and body — ui.json `staff_email.ar.hub_escalation_admin`, copy.md §7):
+   approved by Ahmed, 16 Dec 2026 in chat, as written.
+4. **The privacy sentence** (the messaging section of /policies/, Arabic and English): approved by Ahmed, 16 Dec 2026 in
+   chat, as written, and published — «ونربطها بحجزك إن حجزت من المحادثة، أو إن حجزت برقم الجوال نفسه من الموقع أو عن طريق
+   فريقنا خلال 7 أيام من المحادثة، …» / "…and link them to your booking if you book in the chat, or if you book with the
+   same mobile number on our website or through our team within 7 days of the conversation, …"; «تاريخ آخر تحديث: 16
+   ديسمبر 2026» / "Last updated 16 December 2026".
+- **Order Ahmed set:** release hub-agent and hub-admin (fn-release, rollback points recorded) → the dashboard → the targeted
+  lab only (the ad and package items, ≈ 20 questions, up to ≈ USD 1; never the full lab) → `hub_cards_followup` ON only if
+  the lab is green → `hub_ad_attribution` ON once the sentence is live on /policies/ → a production smoke (an ad-referral
+  test conversation, a test account only: the dates question with its four buttons, no «يبدأ من» before it).
