@@ -6777,3 +6777,18 @@ After migration `20261216100000_guest_hub_ads_relaunch` was applied by Ahmed (db
   lab only (the ad and package items, ≈ 20 questions, up to ≈ USD 1; never the full lab) → `hub_cards_followup` ON only if
   the lab is green → `hub_ad_attribution` ON once the sentence is live on /policies/ → a production smoke (an ad-referral
   test conversation, a test account only: the dates question with its four buttons, no «يبدأ من» before it).
+- **Released (16 Dec 2026):** hub-agent v74 → **v75** (bundle 3e51847d2ce3), hub-admin v69 → **v70** (bundle 8ae9d2453e43),
+  commit 16eaa8a (docs/guest-hub/releases.jsonl); rollback `node scripts/fn-release.mjs --rollback 55afa2b hub-agent
+  hub-admin`. wa-automation and social-inbound were not released (only an unused copy key changed for them). The dashboard
+  deployed from main by armadaresidence-admin «Deploy dashboard» (build, deploy, verify green).
+- **Targeted lab (local, real model calls, `hub-bank-run.mjs --bank conversations --only`):** the ads relaunch's cases
+  rl-01…rl-07 (tests/hub-bank/conversations-relaunch.jsonl) and the packages bank pk-01…pk-09 — 16 / 16 after rl-05's
+  expectation was corrected (relative dates are confirmed before the quote, the 30 Nov 2026 rule — the engine was right);
+  ≈ USD 0.23 in all. The full lab was not run.
+- **Switches:** `hub_cards_followup` ON 13:28 UTC (after the lab); `hub_ad_attribution` ON 13:35 UTC (after the sentence was
+  checked live on /policies/ and /en/policies/). Both set by the session at Ahmed's instruction through a direct settings
+  update (the audit shows «system»). `hub_handoff_email` OFF, scheduled ON 20 Dec 2026 00:00 – 11 Jan 2027 00:00 Riyadh.
+- **Production smoke:** a TEST conversation (is_test, a fake number, an ad referral) on the Airport Road number, one turn
+  through the released hub-agent (`qa-turn`, stubbed understanding): ONE message — the greeting, «يختلف السعر حسب تواريخ
+  الإقامة. متى تنوي الإقامة؟», the four quick replies `hubt:tonight` · `hubt:tomorrow` · `hubt:weekend` · `hubt:other`, list
+  button «اختر الموعد» — no «يبدأ من»; status `test`, nothing sent; the conversation closed after.
