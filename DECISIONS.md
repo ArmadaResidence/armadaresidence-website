@@ -7031,3 +7031,29 @@ Ahmed's decisions of 24 Dec 2026 (in chat), on the report above.
   إفطار» got no cards and the next «[tap:book:1]» had no button (tap_missing). No engine fault found; nothing changed
   after the run (Ahmed: «If anything fails, stop and report»). Fixing the four expectations to the price-flow order is
   Ahmed's call, then a rerun (targeted ≈ USD 0.15, full ≈ 1.2). Nothing switched; «ربط الصفحة وحساب انستجرام» not pressed.
+
+## 2026-12-24 — The four social items to the price flow (Ahmed, 24 Dec 2026 in chat)
+
+Ahmed approved updating s1-02, s1-03, s3-03, s4-01, with conditions.
+
+- **The decision followed — DECISIONS.md 2026-12-06 «Guest Hub: the price flow…», quoted:** «**The price flow, wherever
+  the assistant quotes a room price:** a) the room price WITHOUT breakfast first, for the guest's dates, from the rate
+  calendar; b) in the same message, the breakfast price per adult and per child from the dashboard Settings
+  (`breakfast.adult`, `breakfast.child_tiers`) — never typed in the code; c) breakfast chosen → the total with
+  breakfast; with children, their ages asked ONCE (required with breakfast), then the total.» With the meal plans of 7 Dec
+  2026 («The room price WITHOUT meals first (the 6 Dec price flow, unchanged); then the plans the form would show…») and
+  the engine (`machine.ts` T11d: «the room is picked, breakfast not chosen: the breakfast prices and the choice (buttons)
+  — asked once»), the meals come after a room is picked — Ahmed's condition. Note for Ahmed: point b) says «in the same
+  message»; today's room cards carry no breakfast line, the meals question follows the pick (as written in the 16 Dec
+  correction of c120–c126).
+- **The new expectations** (`tests/hub-bank/price-flow-2026-12-24.json`; migration
+  `20261224200000_guest_hub_social_price_flow_bank`, generator `scripts/hub-priceflow-bank-migration.mjs`, guarded by the
+  old value — read on production to match): the cards step first (`quote`, cards 1–3); the meals question after
+  `[tap:book:1]` (`ask`, must include «الإفطار»). Every old check kept: s1-02 no «أي فرع» (now on the cards step) and
+  «الإفطار» (now on the meals step); s1-03 / s3-03 «رقم جوالك»; s3-03 «واتساب» and not «هنا في أقرب»; s4-01 no «يبدأ من» /
+  «ابتداءً من» / «ريال» before the dates. The guest's first message (dates, branch, party) unchanged.
+- **The taps changed:** s1-03 and s3-03 — «[tap:book:1]» moves from the 3rd message to the 2nd (right after the cards,
+  where the room buttons are shown) and «بدون إفطار» from the 2nd to the 3rd (the answer to the meals question); then the
+  name and the mobile number as before. s1-02 gains «[tap:book:1]» as its 2nd message (its «بدون إفطار» moves to the 3rd).
+  s4-01 has no tap: its 2nd step expects the cards instead of a question.
+- **Checks:** `hub-social-check` N1–N9 (228). Dry run listed only `20261224200000`.
