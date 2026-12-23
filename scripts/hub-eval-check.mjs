@@ -16,7 +16,8 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { migration, bankRules, bankItems, knowledgeForEval, CARD_SOURCE_EVAL } from './hub-lab-migration.mjs';
 import { grade, gateVerdict, expectedAction, hasWord, feeAmount, GLOBAL_MUST_NOT } from '../supabase/functions/_shared/hub/grade.ts';
-import { runItem, engineVersion } from '../supabase/functions/_shared/hub/eval.ts';
+import { runItem, engineVersion, bankDates, withBankDates, BANK_DATE } from '../supabase/functions/_shared/hub/eval.ts';
+import { migration as bankDatesMigration, OUT_PATH as BANK_DATES_PATH } from './hub-bankdates-migration.mjs';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { BANK, CONTENT, claimFor, h5Expect, knowledgeFor, useRecordedFees } from './hub-fixtures-lib.mjs';
@@ -244,6 +245,47 @@ check(/eval_stale/.test(gr) && /hub_cards_hash\(p_cards\) is distinct from run\.
 const pp = MIG.slice(MIG.indexOf('create function public.hub_persona_publish'), MIG.indexOf('\n$$;', MIG.indexOf('create function public.hub_persona_publish')));
 check(/run\.trigger <> 'persona'/.test(pp) && /md5\(u\.persona::text\)/.test(pp) && /set persona_live = persona/.test(pp), '«نشر» of a persona: a persona run of that unit on that draft');
 check(/create or replace function internal\.hub_test_lab_ready\(u public\.hub_units\)[\s\S]{0,300}'blocking'/.test(MIG), 'gate 5 (shadow): the latest full run with no failing item but a known gap');
+
+// ── 5. the bank's stay dates at run time (24 Dec 2026, Ahmed) ──
+{
+  const t = '2026-12-24';
+  check(bankDates('من {day:m2/20} إلى {date:m2/22}', t, 'ar') === 'من 20 إلى 22 فبراير', 'D1 a bare day range stays in one month');
+  check(bankDates('{date:m3/8} to {date:m3/10}', t, 'en') === 'March 8 to March 10', 'D2 English month first');
+  check(bankDates('{date:m2/2:y}', t, 'ar') === '2 فبراير 2027' && bankDates('{date:m2/2:y}', t, 'en') === 'February 2, 2027', 'D3 the year across the new year');
+  check(bankDates('{wd:m2/2} {ymd:m2/2}', t, 'ar') === 'الثلاثاء 2027/2/2', 'D4 weekday + y/m/d agree');
+  check(bankDates('{hijri:m2/2:y}', t, 'ar') === '25 شعبان 1448' && bankDates('{hymd:m2/2:i}', t, 'ar') === '١٤٤٨/٨/٢٥' && bankDates('{hmonth:m2/10}', t, 'ar') === 'رمضان', 'D5 Umm al-Qura, Indic digits');
+  check(bankDates('{date:+30}', t, 'ar') === '23 يناير' && bankDates('{date:-1}', t, 'ar') === '23 ديسمبر', 'D6 days from today');
+  check(bankDates('بلا رمز {quote:total}', t, 'ar') === 'بلا رمز {quote:total}', 'D7 other placeholders untouched');
+  // every month of a year: m2 / m3 at least 29 days ahead and the same month for every day up to 28
+  let far = true;
+  for (let m = 0; m < 12; m++) for (const day of [1, 15, 28, 31]) {
+    const today = new Date(Date.UTC(2027, m, Math.min(day, new Date(Date.UTC(2027, m + 1, 0)).getUTCDate()), 12)).toISOString().slice(0, 10);
+    for (const k of [2, 3]) {
+      const a = withBankDates({ language: 'ar', messages: [`{ymd:m${k}/1}`, `{ymd:m${k}/28}`] }, today).messages.map((x) => Date.parse(x.replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1')));
+      if ((a[0] - Date.parse(today)) / 86400000 < 29 || new Date(a[0]).getUTCMonth() !== new Date(a[1]).getUTCMonth()) far = false;
+    }
+  }
+  check(far, 'D8 m2 / m3 are ≥ 29 days ahead and keep days 1–28 in one month, from any day of the year');
+  const RTD = JSON.parse(readFileSync(new URL('../tests/hub-bank/run-time-dates.json', import.meta.url), 'utf8'));
+  const FIXED = /(\d{1,2} (ديسمبر|يناير|نوفمبر)|(December|January|November) \d|جمادى|رجب|١٤٤٨|2026\/12)/;
+  const keys = Object.keys(RTD);
+  check(keys.length === 38, `D9 38 lab items carry run-time dates (${keys.length})`);
+  for (const k of keys) {
+    const v = RTD[k];
+    const tok = JSON.stringify(v.messages).match(BANK_DATE) ?? [];
+    check(tok.length > 0, `D10 ${k}: its messages carry a date token`);
+    check(!FIXED.test(JSON.stringify([v.messages, v.expect])), `D11 ${k}: no fixed date left`);
+    const r = withBankDates({ language: /^(c035|c121|c125|h10-02)$/.test(k) ? 'en' : 'ar', messages: v.messages, expect: v.expect }, t);
+    check(!/\{(date|day|wd|ymd|hijri|hymd|hmonth):/.test(JSON.stringify(r)), `D12 ${k}: every token resolves`);
+    check(JSON.stringify(v.old) !== JSON.stringify({ messages: v.messages, expect: v.expect }), `D13 ${k}: changed`);
+  }
+  const mig = readFileSync(new URL(`../${BANK_DATES_PATH}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  check(mig === bankDatesMigration(), 'D14 the migration = its generator');
+  check((mig.match(/^update /gm) ?? []).length === 38 && (mig.match(/^ where key = '[^']+' and messages = /gm) ?? []).length === 38 && !/\bdelete\b|\binsert\b/i.test(mig.replace(/--.*$/gm, '')), 'D15 one guarded UPDATE per item (key + old value), no insert or delete');
+  const agent = readFileSync(new URL('../supabase/functions/hub-agent/index.ts', import.meta.url), 'utf8');
+  check(/item = withBankDates\(item0, String\(ctx\.today/.test(agent), 'D16 hub-agent resolves the dates before the item runs and is graded');
+  check(/RUN_TIME_DATES\[q\.id\]/.test(readFileSync(new URL('./hub-bank-run.mjs', import.meta.url), 'utf8')), 'D17 the local runner applies the same file');
+}
 
 if (fails.length) {
   for (const f of fails) console.error(`✗ ${f}`);

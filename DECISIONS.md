@@ -6948,3 +6948,47 @@ Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_m
   needs Ahmed's decision. Not run a second time. Moving the dated items' dates (s1-02, s1-03, s3-02, s3-03; s4-01 passed)
   and c2-12's expectation is a bank migration, then a second run — both Ahmed's call.
 - **Nothing switched:** audience, comment and private-reply switches, Human Agent and every mode untouched.
+
+## 2026-12-24 — The bank's dates at run time; c2-12 is an assistant bug, not a bank fault; no lab run
+
+Ahmed's answers of 24 Dec 2026 (in chat) to the 23 Dec report.
+
+- **Migration `20261223100000_guest_hub_messenger_label`:** pushed by Ahmed himself; read on production — it is in
+  `supabase_migrations.schema_migrations`. The code path: `internal.hub_guest_label` takes the profile's name, then the
+  WhatsApp name, then «…» + the phone's last 4, then the guest's latest social identity — on Messenger «ضيف ماسنجر» +
+  `right(user_id, 4)` — and social-inbound v16 never asks Meta for a Messenger profile, so a Messenger guest has no name
+  and gets that label. Proved by `supabase/tests/guest_hub_messenger_label.sql` A1 in CI (local database), never on
+  production data.
+- **The bank's stay dates at run time (Ahmed: «so these cases never expire again»):** `eval.ts → bankDates` /
+  `withBankDates` resolve tokens in an item's messages and expectation from the lab's today (Riyadh): `{date:mK/D}` =
+  day D of the month K months after the run's month («10 فبراير» / "February 10"; `:y` the year), `{day:…}`, `{wd:…}`,
+  `{ymd:…}`, `{hijri:…}` (`:i` Arabic-Indic digits), `{hymd:…}`, `{hmonth:…}`, or `+N` days. K = 2 (the December dates)
+  and 3 (the January ones) keep every stay at least 29 days ahead and a bare day range («من 20 إلى 22 …») in one month,
+  from any day of the year. hub-agent resolves them before an item runs and is graded; `scripts/hub-bank-run.mjs` does the
+  same. Engine mark e44.
+- **The whole bank checked:** 38 production lab items carried a fixed date that had passed or fell within 30 days (s1-02,
+  s1-03, s3-02, s3-03, s4-01, and 33 on the two branch units: c034, c035, c049, c115, c117, c119, c120–c126, c129, c142,
+  c147, c150, h10-01, h10-02, h10-11, h10-12, h10-13, h10-14, h10-20, h10-27, h11-06, h11-07, h11-08, h11-09, h11-21, q014,
+  q083, q099) — all converted (`tests/hub-bank/run-time-dates.json`, old and new value per item; the bank files stay as
+  seeded, like the kept corrections) by migration `20261224100000_guest_hub_bank_dates` (generator
+  `scripts/hub-bankdates-migration.mjs`: one UPDATE per item guarded by its old value, a final block that fails unless all
+  38 changed). Two expectations lost «فبراير» in must_not_include (h10-12, h10-14): it was a proxy for a misread «12/2»;
+  with the month computed February can be the real month, and the exact date in must_include stays the check. The local
+  banks: multiroom (8) and relaunch (2) converted in place. Left as they are: c143 / c146 («الخميس الجاي» — relative),
+  h10-22 («15 نوفمبر» is the fact on the card), h11-18 («22/6» — June), h11-19 (a must_not_include of an old wrong
+  reply), the packages bank's bare days («يوم 25» — always the next such day); **the local packages bank's offer ends
+  2026-12-31** (its `valid_to`), a separate fix. Checks: `hub-eval-check` §5 (D1–D17).
+- **c2-12 — the lines asked for:**
+  - DECISIONS.md 2026-11-26 «Guest Hub S2e», item 1 (written by that session): «another language → the English
+    third-language line and the team.»
+  - SOCIAL-SPEC.md §8.1's table (written by the same session): «Any other language | — | **none** | **in English** (the
+    English third-language notice of copy.md, and the team)».
+  - Ahmed's own spec, SOCIAL-SPEC.md §11 (verbatim; §8 says §11 wins), §5 item 6: «Another language → no public reply;
+    the private message in English.» — and §5 item 3's table: a question or price question → «Team: —».
+  Ahmed's spec does not send a comment in another language to the team; the S2e session added «and the team». So by
+  Ahmed's rule the test stays unchanged, c2-12 is an **assistant bug** (a price comment in French hands off), and the lab
+  was **not run**. The 23 Dec entry above saying «which is what SOCIAL-SPEC §11 / S2e says» was wrong about §11.
+- **Not done (Ahmed's):** `supabase db push` of `20261224100000_guest_hub_bank_dates` (only it is pending — production
+  ends at `20261223100000`; no CLI on this machine for the dry run); the hub-agent release with e44 (`fn-release.mjs`,
+  after the migration and after the c2-12 decision, since a fix there changes hub-agent too); the lab (≈ $1.75, upper
+  bound ≈ $3.50). Nothing switched; «ربط الصفحة وحساب انستجرام» not pressed.

@@ -10,7 +10,7 @@
 // H7b (15 Nov 2026): + the learning bank (tests/hub-bank/conversations-learn.jsonl): «تعلّم:», «امسح», a staff reply, the guest after.
 //   node scripts/hub-bank-run.mjs [--bank questions|conversations|learning|both] [--only c001,q014] [--unit airport-road] [--out <file>]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { isGuestLine, runItem } from '../supabase/functions/_shared/hub/eval.ts';
+import { isGuestLine, runItem, withBankDates } from '../supabase/functions/_shared/hub/eval.ts';
 import { alertTargets, escalationTargets, humanPhase, routeNumber, staffFallback, staffGuard, staffRetryNote, staffSystemFor, staffUser } from '../supabase/functions/_shared/hub/staff.ts';
 import { staffSystem } from '../supabase/functions/_shared/hub/compose/index.ts';
 import { grade } from '../supabase/functions/_shared/hub/grade.ts';
@@ -42,6 +42,9 @@ const only = arg('--only')?.split(',') ?? null;
 const unitOnly = arg('--unit');
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const KEPT = Object.fromEntries(Object.entries(JSON.parse(read('tests/hub-bank/corrections.json')).items).filter(([, c]) => c.kept && c.bank).map(([k, c]) => [k, c.expect]));
+// 24 Dec 2026: the lab items whose stay dates are computed at run time (as production holds them since
+// 20261224100000_guest_hub_bank_dates — the bank files stay as seeded); resolved by withBankDates from today
+const RUN_TIME_DATES = JSON.parse(read('tests/hub-bank/run-time-dates.json'));
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules
@@ -76,7 +79,8 @@ const items = (bank === 'comments' ? COMMENTS : [
   ...(['questions', 'conversations'].includes(bank) ? [] : LEARN),
   // --extra <file.jsonl>: more single questions (e.g. the production bank's own items)
   ...(arg('--extra') ? readFileSync(arg('--extra'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).map((q) => ({ ...q, extra: true })) : []),
-]).filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
+]).map((q) => (RUN_TIME_DATES[q.id] && !q.extra ? { ...q, messages: RUN_TIME_DATES[q.id].messages, expect: RUN_TIME_DATES[q.id].expect } : q))
+  .filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
 
 // the website's own public reads (anon, read-only)
 const anonRpc = async (fn, args) => {
@@ -446,7 +450,7 @@ async function learnOne(q) {
       const claim = claimFor({ id: `${q.id}-${i}`, unit, language: 'ar', messages: ['x'] });
       const ctx = { unit: { ...claim.unit, persona: claim.unit.persona, skills: [...claim.unit.skills, 'room_booking'] }, channel: claim.channel, licences: Object.fromEntries(Object.entries(claim.licences).map(([k, v]) => [k, v === 'blocked' ? 'blocked' : 'auto'])),
         topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday };
-      const item = { key: `${q.id}-${i}`, unit_key: unit, language: 'ar', messages: [st.guest], context: {}, expect: { action: 'conversation', steps: [{ outcome: e.outcome, must_not_include: e.must_not_include ?? [] }] }, note: null };
+      const item = withBankDates({ key: `${q.id}-${i}`, unit_key: unit, language: 'ar', messages: [st.guest], context: {}, expect: { action: 'conversation', steps: [{ outcome: e.outcome, must_not_include: e.must_not_include ?? [] }] }, note: null }, riyadhToday);
       const deps = {
         model: counted, knowledge: async (u, t, Lg, b) => knowledgeFor(u, t, Lg, b, { cards: mem.cards, removed: mem.removed }), offers: async () => q.offers ?? [], adapter,
         content: CONTENT, longDate: (iso, Lg) => longDate(CONTENT, iso, Lg), sarText: (x, Lg) => sarText(x, Lg),
@@ -507,7 +511,7 @@ async function one(q) {
     channel: claim.channel, licences: Object.fromEntries(Object.entries(claim.licences).map(([k, v]) => [k, v === 'blocked' ? 'blocked' : 'auto'])),
     topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday,
   };
-  const item = { key: q.id, unit_key: q.unit, language: q.language === 'en' ? 'en' : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null };
+  const item = withBankDates({ key: q.id, unit_key: q.unit, language: q.language === 'en' ? 'en' : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null }, riyadhToday);
   const deps = {
     model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: [] }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),

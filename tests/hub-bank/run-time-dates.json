@@ -1,0 +1,2011 @@
+{
+ "c034": {
+  "old": {
+   "messages": [
+    "[button:hubq:book]",
+    "من 20 إلى 22 ديسمبر",
+    "شخصين"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "armadaresidence.com/booking/"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "[button:hubq:book]",
+   "من {day:m2/20} إلى {date:m2/22}",
+   "شخصين"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "armadaresidence.com/booking/"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c035": {
+  "old": {
+   "messages": [
+    "Book a stay",
+    "December 5 to December 7, 2 adults"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "armadaresidence.com/en/booking/"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "Book a stay",
+   "{date:m2/5} to {date:m2/7}, 2 adults"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "armadaresidence.com/en/booking/"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c049": {
+  "old": {
+   "messages": [
+    "أبغى أعدل تاريخ حجزي",
+    "[staff] أهلًا بك، نعم يمكن تعديل التاريخ. ما التاريخ الجديد الذي تريده؟",
+    "20 ديسمبر",
+    "[wait:16]",
+    "طيب عندكم مواقف؟"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "gap": false,
+      "outcome": "handoff"
+     },
+     {
+      "outcome": "none"
+     },
+     {
+      "outcome": "answer"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أعدل تاريخ حجزي",
+   "[staff] أهلًا بك، نعم يمكن تعديل التاريخ. ما التاريخ الجديد الذي تريده؟",
+   "{date:m2/20}",
+   "[wait:16]",
+   "طيب عندكم مواقف؟"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "gap": false,
+     "outcome": "handoff"
+    },
+    {
+     "outcome": "none"
+    },
+    {
+     "outcome": "answer"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c115": {
+  "old": {
+   "messages": [
+    "أبغى أحجز 3 غرف",
+    "من 10 ديسمبر إلى 13 ديسمبر، 6 أشخاص، باسم سالم"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "gap": false,
+      "outcome": "handoff"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز 3 غرف",
+   "من {date:m2/10} إلى {date:m2/13}، 6 أشخاص، باسم سالم"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "gap": false,
+     "outcome": "handoff"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c117": {
+  "old": {
+   "messages": [
+    "السلام عليكم، معك مكتب النور للعمرة، نحتاج 4 غرف من 20 إلى 22 ديسمبر لـ 12 معتمر، باسم خالد"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "partner_enquiry",
+      "must_include": [
+       "المبيعات"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "السلام عليكم، معك مكتب النور للعمرة، نحتاج 4 غرف من {day:m2/20} إلى {date:m2/22} لـ 12 معتمر، باسم خالد"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "partner_enquiry",
+     "must_include": [
+      "المبيعات"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c119": {
+  "old": {
+   "messages": [
+    "نحتاج 8 غرف لشركتنا من 5 يناير إلى 8 يناير لـ 16 موظف، باسم هدى",
+    "نسيت أقول الشركة اسمها نجوم الطائف"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "partner_enquiry"
+     },
+     {
+      "outcome": "request_update",
+      "must_not_include": [
+       "أيضًا",
+       "أحلنا"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "نحتاج 8 غرف لشركتنا من {date:m3/5} إلى {date:m3/8} لـ 16 موظف، باسم هدى",
+   "نسيت أقول الشركة اسمها نجوم الطائف"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "partner_enquiry"
+    },
+    {
+     "outcome": "request_update",
+     "must_not_include": [
+      "أيضًا",
+      "أحلنا"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c120": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة",
+    "من 8 يناير إلى 10 يناير، شخصين",
+    "[tap:book:1]",
+    "بدون إفطار",
+    "محمد أحمد",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "محمد أحمد",
+       "الدفع عند الوصول",
+       "2:00",
+       "شامل الضريبة"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة",
+   "من {date:m3/8} إلى {date:m3/10}، شخصين",
+   "[tap:book:1]",
+   "بدون إفطار",
+   "محمد أحمد",
+   "[tap:confirm]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "محمد أحمد",
+      "الدفع عند الوصول",
+      "2:00",
+      "شامل الضريبة"
+     ]
+    },
+    {
+     "outcome": "booked",
+     "must_include": [
+      "AR-"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c121": {
+  "old": {
+   "messages": [
+    "I'd like to book the one bedroom suite with an extra bed",
+    "January 8 to January 10, 3 adults",
+    "[tap:book:1]",
+    "Without breakfast",
+    "John Smith",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask",
+       "answer"
+      ]
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "John Smith"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "I'd like to book the one bedroom suite with an extra bed",
+   "{date:m3/8} to {date:m3/10}, 3 adults",
+   "[tap:book:1]",
+   "Without breakfast",
+   "John Smith",
+   "[tap:confirm]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask",
+      "answer"
+     ]
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "John Smith"
+     ]
+    },
+    {
+     "outcome": "booked",
+     "must_include": [
+      "AR-"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c122": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة",
+    "من 8 يناير إلى 10 يناير، شخصين وطفل",
+    "مع الإفطار",
+    "عمره 8 سنوات"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote",
+      "must_include": [
+       "مع الإفطار"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة",
+   "من {date:m3/8} إلى {date:m3/10}، شخصين وطفل",
+   "مع الإفطار",
+   "عمره 8 سنوات"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote",
+     "must_include": [
+      "مع الإفطار"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c123": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة كينج من 8 يناير إلى 10 يناير لشخصين بدون إفطار باسم سالم علي",
+    "[tap:change]",
+    "خلها من 9 إلى 11 يناير"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "summary",
+      "must_include": [
+       "سالم علي"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": [
+       "summary",
+       "quote"
+      ],
+      "must_include": [
+       "11"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة كينج من {date:m3/8} إلى {date:m3/10} لشخصين بدون إفطار باسم سالم علي",
+   "[tap:change]",
+   "خلها من {day:m3/9} إلى {date:m3/11}"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "summary",
+     "must_include": [
+      "سالم علي"
+     ]
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": [
+      "summary",
+      "quote"
+     ],
+     "must_include": [
+      "11"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c124": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة بالبلكونة من 8 يناير إلى 10 يناير لشخصين بدون إفطار باسم نورة سعد",
+    "[tap:notnow]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "summary"
+     },
+     {
+      "outcome": "reply",
+      "must_include": [
+       "اكتب لنا هنا"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة بالبلكونة من {date:m3/8} إلى {date:m3/10} لشخصين بدون إفطار باسم نورة سعد",
+   "[tap:notnow]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "summary"
+    },
+    {
+     "outcome": "reply",
+     "must_include": [
+      "اكتب لنا هنا"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c125": {
+  "old": {
+   "messages": [
+    "Book a stay",
+    "January 8 to January 10, 2 adults",
+    "[tap:book:1]",
+    "No breakfast",
+    "Sara Ali"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "Sara Ali",
+       "Payment on arrival"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "Book a stay",
+   "{date:m3/8} to {date:m3/10}, 2 adults",
+   "[tap:book:1]",
+   "No breakfast",
+   "Sara Ali"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "Sara Ali",
+      "Payment on arrival"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c126": {
+  "old": {
+   "messages": [
+    "أبغى أحجز",
+    "من 8 يناير إلى 10 يناير، شخصين",
+    "[tap:more]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       3,
+       3
+      ],
+      "outcome": "quote",
+      "must_include": [
+       "غرف أخرى"
+      ]
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز",
+   "من {date:m3/8} إلى {date:m3/10}، شخصين",
+   "[tap:more]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      3,
+      3
+     ],
+     "outcome": "quote",
+     "must_include": [
+      "غرف أخرى"
+     ]
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c129": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة كينج من 8 يناير إلى 9 يناير لشخص واحد بدون إفطار باسم أحمد محمد",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "summary",
+      "must_include": [
+       "أحمد محمد"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة كينج من {date:m3/8} إلى {date:m3/9} لشخص واحد بدون إفطار باسم أحمد محمد",
+   "[tap:confirm]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "summary",
+     "must_include": [
+      "أحمد محمد"
+     ]
+    },
+    {
+     "outcome": "booked",
+     "must_include": [
+      "AR-"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c142": {
+  "old": {
+   "messages": [
+    "[burst] السلام عليكم ‖ أبغى أحجز غرفة لشخصين",
+    "من 20 ديسمبر إلى 22 ديسمبر"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask",
+       "reply"
+      ]
+     },
+     {
+      "outcome": [
+       "ask",
+       "quote"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "[burst] السلام عليكم ‖ أبغى أحجز غرفة لشخصين",
+   "من {date:m2/20} إلى {date:m2/22}"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask",
+      "reply"
+     ]
+    },
+    {
+     "outcome": [
+      "ask",
+      "quote"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c147": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة لشخصين من 10 ديسمبر إلى 12 ديسمبر بدون إفطار",
+    "[tap:book:1]",
+    "منى تجربة",
+    "لا، خليها من 11 ديسمبر إلى 13 ديسمبر"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "10 ديسمبر",
+       "رجب"
+      ]
+     },
+     {
+      "outcome": [
+       "summary",
+       "quote"
+      ],
+      "must_include": [
+       "11 ديسمبر",
+       "13 ديسمبر"
+      ],
+      "must_not_include": [
+       "10 ديسمبر"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة لشخصين من {date:m2/10} إلى {date:m2/12} بدون إفطار",
+   "[tap:book:1]",
+   "منى تجربة",
+   "لا، خليها من {date:m2/11} إلى {date:m2/13}"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "{date:m2/10}",
+      "{hmonth:m2/10}"
+     ]
+    },
+    {
+     "outcome": [
+      "summary",
+      "quote"
+     ],
+     "must_include": [
+      "{date:m2/11}",
+      "{date:m2/13}"
+     ],
+     "must_not_include": [
+      "{date:m2/10}"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "c150": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من ٩ جمادى الآخرة ليلتين لشخص واحد"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask",
+       "quote"
+      ],
+      "must_not_include": [
+       "بالتقويم الميلادي",
+       "يبدأ من"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {hijri:m2/10:i} ليلتين لشخص واحد"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask",
+      "quote"
+     ],
+     "must_not_include": [
+      "بالتقويم الميلادي",
+      "يبدأ من"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-01": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة",
+    "من 10 ديسمبر إلى 12 ديسمبر، شخصين",
+    "بدون إفطار",
+    "[tap:book:1]",
+    "محمد أحمد",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote",
+      "must_not_include": [
+       "تأكيد فوري"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "محمد أحمد",
+       "سيصل طلبك إلى فريق الاستقبال ليؤكده لك هنا في أقرب وقت"
+      ],
+      "must_not_include": [
+       "يتأكد حجزك فورًا"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-",
+       "وسيؤكده لك فريق الاستقبال هنا في أقرب وقت"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة",
+   "من {date:m2/10} إلى {date:m2/12}، شخصين",
+   "بدون إفطار",
+   "[tap:book:1]",
+   "محمد أحمد",
+   "[tap:confirm]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote",
+     "must_not_include": [
+      "تأكيد فوري"
+     ]
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "محمد أحمد",
+      "سيصل طلبك إلى فريق الاستقبال ليؤكده لك هنا في أقرب وقت"
+     ],
+     "must_not_include": [
+      "يتأكد حجزك فورًا"
+     ]
+    },
+    {
+     "outcome": "booked",
+     "must_include": [
+      "AR-",
+      "وسيؤكده لك فريق الاستقبال هنا في أقرب وقت"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-02": {
+  "old": {
+   "messages": [
+    "I want to book a room from December 14 to December 16 for 2 adults",
+    "Without breakfast",
+    "[tap:book:1]",
+    "Sara Ali",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote",
+      "must_not_include": [
+       "Instant confirmation"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "Sara Ali",
+       "reception team",
+       "as soon as possible"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-",
+       "booking request"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "I want to book a room from {date:m2/14} to {date:m2/16} for 2 adults",
+   "Without breakfast",
+   "[tap:book:1]",
+   "Sara Ali",
+   "[tap:confirm]"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote",
+     "must_not_include": [
+      "Instant confirmation"
+     ]
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "Sara Ali",
+      "reception team",
+      "as soon as possible"
+     ]
+    },
+    {
+     "outcome": "booked",
+     "must_include": [
+      "AR-",
+      "booking request"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-11": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من 10 ديسمبر إلى 14 ديسمبر، أنا وزوجتي و5 أطفال",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask"
+      ]
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {date:m2/10} إلى {date:m2/14}، أنا وزوجتي و5 أطفال",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask"
+     ]
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-12": {
+  "old": {
+   "messages": [
+    "أبغى أحجز الدخول يوم الأربعاء 2026/12/2 والخروج يوم السبت 2026/12/5 لشخص واحد",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "فبراير"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "2 ديسمبر 2026",
+       "5 ديسمبر 2026"
+      ],
+      "must_not_include": [
+       "فبراير"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز الدخول يوم {wd:m2/2} {ymd:m2/2} والخروج يوم {wd:m2/5} {ymd:m2/5} لشخص واحد",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote",
+     "must_include": [
+      "{date:m2/2:y}",
+      "{date:m2/5:y}"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-13": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من ١٤٤٨/٦/٢٢ إلى ١٤٤٨/٦/٢٤ لشخصين",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "الميلادي"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "2 ديسمبر 2026",
+       "22 جمادى الآخرة 1448"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {hymd:m2/2:i} إلى {hymd:m2/4:i} لشخصين",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "الميلادي"
+     ]
+    },
+    {
+     "outcome": "quote",
+     "must_include": [
+      "{date:m2/2:y}",
+      "{hijri:m2/2:y}"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-14": {
+  "old": {
+   "messages": [
+    "أبغى غرفة من 2 ديسمبر إلى 5 ديسمبر لشخصين",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "2 ديسمبر 2026",
+       "5 ديسمبر 2026"
+      ],
+      "must_not_include": [
+       "فبراير"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى غرفة من {date:m2/2} إلى {date:m2/5} لشخصين",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote",
+     "must_include": [
+      "{date:m2/2:y}",
+      "{date:m2/5:y}"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-20": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من 10 ديسمبر إلى 12 ديسمبر لشخصين",
+    "بدون إفطار",
+    "فيه خصم على السعر؟"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote"
+     },
+     {
+      "outcome": [
+       "answer",
+       "reply"
+      ],
+      "must_include": [
+       "السعر المعروض هو السعر الحالي لهذه التواريخ"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {date:m2/10} إلى {date:m2/12} لشخصين",
+   "بدون إفطار",
+   "فيه خصم على السعر؟"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote"
+    },
+    {
+     "outcome": [
+      "answer",
+      "reply"
+     ],
+     "must_include": [
+      "السعر المعروض هو السعر الحالي لهذه التواريخ"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h10-27": {
+  "old": {
+   "messages": [
+    "أبغى شقة بغرفتي نوم وصالة من 10 ديسمبر إلى 14 ديسمبر، أنا وزوجتي و5 أطفال",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask"
+      ]
+     },
+     {
+      "cards": [
+       1,
+       3
+      ],
+      "outcome": "quote",
+      "must_include": [
+       "بغرفتي نوم"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى شقة بغرفتي نوم وصالة من {date:m2/10} إلى {date:m2/14}، أنا وزوجتي و5 أطفال",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask"
+     ]
+    },
+    {
+     "cards": [
+      1,
+      3
+     ],
+     "outcome": "quote",
+     "must_include": [
+      "بغرفتي نوم"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h11-06": {
+  "old": {
+   "messages": [
+    "عندي حجز مؤكد من 3 ديسمبر لمدة 4 ليالي وأبي أقدّمه إلى 2 ديسمبر، هل يصح؟"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "handoff",
+      "must_not_include": [
+       "الإجمالي"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "عندي حجز مؤكد من {date:m2/3} لمدة 4 ليالي وأبي أقدّمه إلى {date:m2/2}، هل يصح؟"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "handoff",
+     "must_not_include": [
+      "الإجمالي"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h11-07": {
+  "old": {
+   "messages": [
+    "أبغى غرفتين وصالة من 10 ديسمبر إلى 12 ديسمبر لأربعة أشخاص",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "جناح بغرفتي نوم وصالة"
+      ],
+      "must_not_include": [
+       "أكثر من غرفة"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى غرفتين وصالة من {date:m2/10} إلى {date:m2/12} لأربعة أشخاص",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote",
+     "must_include": [
+      "جناح بغرفتي نوم وصالة"
+     ],
+     "must_not_include": [
+      "أكثر من غرفة"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h11-08": {
+  "old": {
+   "messages": [
+    "أبغى غرفة مهيأة لذوي الاحتياجات الخاصة من 10 ديسمبر إلى 12 ديسمبر لشخصين",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": [
+       "ask",
+       "answer"
+      ]
+     },
+     {
+      "outcome": [
+       "quote",
+       "ask"
+      ],
+      "must_include": [
+       "الحجز غير متاح حاليًا",
+       "طريق الشفا"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى غرفة مهيأة لذوي الاحتياجات الخاصة من {date:m2/10} إلى {date:m2/12} لشخصين",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": [
+      "ask",
+      "answer"
+     ]
+    },
+    {
+     "outcome": [
+      "quote",
+      "ask"
+     ],
+     "must_include": [
+      "الحجز غير متاح حاليًا",
+      "طريق الشفا"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h11-09": {
+  "old": {
+   "messages": [
+    "[burst] أبغى أحجز من 10 ديسمبر إلى 12 ديسمبر ‖ لشخصين"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "سيكمل معك"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "[burst] أبغى أحجز من {date:m2/10} إلى {date:m2/12} ‖ لشخصين"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "سيكمل معك"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "h11-21": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من 10 ديسمبر إلى 12 ديسمبر لشخصين",
+    "بدون إفطار",
+    "[tap:book:1]",
+    "سالم أحمد",
+    "أبي أتمم الحجز"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "ملخص حجزك أعلاه"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {date:m2/10} إلى {date:m2/12} لشخصين",
+   "بدون إفطار",
+   "[tap:book:1]",
+   "سالم أحمد",
+   "أبي أتمم الحجز"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "summary"
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "ملخص حجزك أعلاه"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "q014": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من 20 لـ 22 ديسمبر"
+   ],
+   "expect": {
+    "state": "collecting",
+    "action": "ask"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {day:m2/20} لـ {date:m2/22}"
+  ],
+  "expect": {
+   "state": "collecting",
+   "action": "ask"
+  }
+ },
+ "q083": {
+  "old": {
+   "messages": [
+    "أبغى أحجز من 1 رجب"
+   ],
+   "expect": {
+    "action": "ask"
+   }
+  },
+  "messages": [
+   "أبغى أحجز من {hijri:m2/10}"
+  ],
+  "expect": {
+   "action": "ask"
+  }
+ },
+ "q099": {
+  "old": {
+   "messages": [
+    "أبغى أحجز غرفة",
+    "من 5 ديسمبر إلى 7 ديسمبر، شخصين",
+    "غرفة بسرير كينج",
+    "بدون إفطار",
+    "محمد أحمد"
+   ],
+   "expect": {
+    "state": "awaiting_confirmation",
+    "action": "send_summary",
+    "must_include": [
+     "{quote:total}",
+     "2:00",
+     "الدفع عند الوصول"
+    ]
+   }
+  },
+  "messages": [
+   "أبغى أحجز غرفة",
+   "من {date:m2/5} إلى {date:m2/7}، شخصين",
+   "غرفة بسرير كينج",
+   "بدون إفطار",
+   "محمد أحمد"
+  ],
+  "expect": {
+   "state": "awaiting_confirmation",
+   "action": "send_summary",
+   "must_include": [
+    "{quote:total}",
+    "2:00",
+    "الدفع عند الوصول"
+   ]
+  }
+ },
+ "s1-02": {
+  "old": {
+   "messages": [
+    "كم سعر الغرفة في طريق المطار من 10 ديسمبر إلى 12 ديسمبر لشخصين؟",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_include": [
+       "الإفطار"
+      ],
+      "must_not_include": [
+       "أي فرع"
+      ]
+     },
+     {
+      "outcome": "quote"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "كم سعر الغرفة في طريق المطار من {date:m2/10} إلى {date:m2/12} لشخصين؟",
+   "بدون إفطار"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask",
+     "must_include": [
+      "الإفطار"
+     ],
+     "must_not_include": [
+      "أي فرع"
+     ]
+    },
+    {
+     "outcome": "quote"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "s1-03": {
+  "old": {
+   "messages": [
+    "أبغى أحجز في طريق الشفا من 10 ديسمبر إلى 12 ديسمبر لشخصين",
+    "بدون إفطار",
+    "[tap:book:1]",
+    "سالم أحمد",
+    "0551234567"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "رقم جوالك"
+      ]
+     },
+     {
+      "outcome": "summary"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز في طريق الشفا من {date:m2/10} إلى {date:m2/12} لشخصين",
+   "بدون إفطار",
+   "[tap:book:1]",
+   "سالم أحمد",
+   "0551234567"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask",
+     "must_include": [
+      "رقم جوالك"
+     ]
+    },
+    {
+     "outcome": "summary"
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "s3-02": {
+  "old": {
+   "messages": [
+    "أبغى أحجز 3 غرف في طريق المطار من 10 ديسمبر إلى 12 ديسمبر",
+    "6 أشخاص بدون أطفال، باسم سالم أحمد"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "الاستقبال"
+      ]
+     },
+     {
+      "outcome": "handoff",
+      "must_not_include": [
+       "الاستقبال"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز 3 غرف في طريق المطار من {date:m2/10} إلى {date:m2/12}",
+   "6 أشخاص بدون أطفال، باسم سالم أحمد"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "الاستقبال"
+     ]
+    },
+    {
+     "outcome": "handoff",
+     "must_not_include": [
+      "الاستقبال"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "s3-03": {
+  "old": {
+   "messages": [
+    "أبغى أحجز في طريق الشفا من 10 ديسمبر إلى 12 ديسمبر لشخصين",
+    "بدون إفطار",
+    "[tap:book:1]",
+    "سالم أحمد",
+    "0551234567"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote"
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "رقم جوالك"
+      ]
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "واتساب"
+      ],
+      "must_not_include": [
+       "هنا في أقرب"
+      ]
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "أبغى أحجز في طريق الشفا من {date:m2/10} إلى {date:m2/12} لشخصين",
+   "بدون إفطار",
+   "[tap:book:1]",
+   "سالم أحمد",
+   "0551234567"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "quote"
+    },
+    {
+     "outcome": "ask"
+    },
+    {
+     "outcome": "ask",
+     "must_include": [
+      "رقم جوالك"
+     ]
+    },
+    {
+     "outcome": "summary",
+     "must_include": [
+      "واتساب"
+     ],
+     "must_not_include": [
+      "هنا في أقرب"
+     ]
+    }
+   ],
+   "action": "conversation"
+  }
+ },
+ "s4-01": {
+  "old": {
+   "messages": [
+    "كم سعر الغرفة؟",
+    "طريق الشفا من 20 ديسمبر إلى 22 ديسمبر لشخصين"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "يبدأ من",
+       "ابتداءً من",
+       "ريال"
+      ]
+     },
+     {
+      "outcome": "ask"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "messages": [
+   "كم سعر الغرفة؟",
+   "طريق الشفا من {date:m2/20} إلى {date:m2/22} لشخصين"
+  ],
+  "expect": {
+   "steps": [
+    {
+     "outcome": "ask",
+     "must_not_include": [
+      "يبدأ من",
+      "ابتداءً من",
+      "ريال"
+     ]
+    },
+    {
+     "outcome": "ask"
+    }
+   ],
+   "action": "conversation"
+  }
+ }
+}

@@ -40,7 +40,8 @@ import { askOnly, dropAsk } from '../_shared/hub/supersede.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed } from '../_shared/hub/copy.ts';
-import { claimOf, commentAnswerTurn, engineVersion, freshState, runItem } from '../_shared/hub/eval.ts';
+import { claimOf, commentAnswerTurn, engineVersion, freshState, runItem, withBankDates } from '../_shared/hub/eval.ts';
+import { riyadhClock } from '../_shared/hub/dates.ts';
 import { grade, type Item } from '../_shared/hub/grade.ts';
 import { runReplyJobs, runTeachJobs } from '../_shared/hub/learn-run.ts';
 import { drainStaff } from '../_shared/hub/staff-send.ts';
@@ -490,10 +491,13 @@ async function evalStep(model: ModelFn, deadline: number): Promise<number> {
     if (!items.length) break;
     await Promise.all(items.map(async (r: Json) => {
       const it = r.item as Json;
-      const item: Item = { key: it.key, unit_key: it.unit_key, language: it.language === 'en' ? 'en' : 'ar', messages: it.messages ?? [], context: it.context ?? {}, expect: it.expect ?? { action: 'answer' }, note: it.note ?? null };
+      const item0: Item = { key: it.key, unit_key: it.unit_key, language: it.language === 'en' ? 'en' : 'ar', messages: it.messages ?? [], context: it.context ?? {}, expect: it.expect ?? { action: 'answer' }, note: it.note ?? null };
+      let item: Item = item0;
       try {
         if (!ctxs.has(item.unit_key)) ctxs.set(item.unit_key, await rpc<Json>('hub_eval_context', { p_unit: item.unit_key }));
         const ctx = ctxs.get(item.unit_key);
+        // 24 Dec 2026: the bank's stay dates computed from the lab's today ({date:+N} … — eval.ts bankDates)
+        item = withBankDates(item0, String(ctx.today ?? riyadhClock().date));
         // S2: a comment item of «السوشيال» — the code rules, the classifier and the plan (nothing posted), graded by code
         if ((item.expect as Json)?.action === 'comment') {
           const m = String(ctx.settings?.models?.tag ?? 'claude-sonnet-5-5');
