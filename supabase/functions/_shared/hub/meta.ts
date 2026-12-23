@@ -325,9 +325,14 @@ export async function downloadAttachment(url: string, max: number, f: Fetch = fe
   }
 }
 
-/** a Meta user's name / username (Instagram: name, username; Messenger: name) — empty when Meta withholds it (Business
- *  Asset User Profile Access is App Review; the hub works without it) */
+/** Meta App Review (23 Dec 2026 — DECISIONS.md 2026-12-23): Business Asset User Profile Access was REFUSED, so a Messenger
+ *  user's profile is never requested (no Graph call at all) until it is approved and this is switched to true; the inbox
+ *  shows «ضيف ماسنجر» + the last four characters of the user id (internal.hub_guest_label) */
+export const MESSENGER_PROFILE_APPROVED = false;
+/** a Meta user's name / username (Instagram: name, username; Messenger: name, only once approved) — empty when Meta
+ *  withholds it; the hub works without it */
 export async function userProfile(kind: MetaKind, user: string, token: string | undefined, f: Fetch = fetch): Promise<{ name: string | null; username: string | null }> {
+  if (kind === 'messenger' && !MESSENGER_PROFILE_APPROVED) return { name: null, username: null };
   if (!token || !/^[0-9]{5,40}$/.test(user)) return { name: null, username: null };
   try {
     const fields = kind === 'instagram' ? 'name,username' : 'name';

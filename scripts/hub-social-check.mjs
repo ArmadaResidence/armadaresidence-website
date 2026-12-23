@@ -14,7 +14,7 @@
 //     UPDATE / DELETE, no mode or licence set, no phone), the copy (copy.md §4.6 = text.generated.json), the deletion page.
 import { readFileSync, existsSync } from 'node:fs';
 import {
-  GRAPH_VERSION, isDataDelete, metaError, pageToken, parseWebhook, phoneFromText, resetPageTokenCache, sendBodies, sendHub, signBody, typingBody, verifyChallenge, verifySignature,
+  GRAPH_VERSION, isDataDelete, MESSENGER_PROFILE_APPROVED, metaError, pageToken, parseWebhook, phoneFromText, resetPageTokenCache, sendBodies, sendHub, signBody, typingBody, userProfile, verifyChallenge, verifySignature,
 } from '../supabase/functions/_shared/hub/meta.ts';
 import { route } from '../supabase/functions/_shared/hub/webhook.ts';
 import { bookingMissing, contactMissing } from '../supabase/functions/_shared/hub/machine.ts';
@@ -676,6 +676,22 @@ const check = (ok, what) => {
   check(/m\.payload\?\.unsent_at/.test(ib) && /data-unsent/.test(ib) && /unsent: 'سحب الضيف هذه الرسالة'/.test(read('admin/src/lib/inbox.ts')),
     'L5 «المحادثات» shows «سحب الضيف هذه الرسالة» with its time in place of the message');
   check(read('.github/workflows/server-checks.yml').split('guest_hub_unsend.sql').length === 3, 'L6 the SQL test guest_hub_unsend.sql runs in server-checks');
+}
+
+// ═══ M. Meta App Review (23 Dec 2026 — DECISIONS.md 2026-12-23): Business Asset User Profile Access refused ═══
+{
+  let calls = 0;
+  const f = async () => { calls += 1; return new Response(JSON.stringify({ name: 'Guest', username: 'guest' }), { status: 200 }); };
+  const m = await userProfile('messenger', '1234567890123', 'tok', f);
+  check(MESSENGER_PROFILE_APPROVED === false && calls === 0 && m.name === null && m.username === null,
+    'M1 a Messenger user\'s profile is never requested from Meta while the feature is not approved (no Graph call)');
+  const ig = await userProfile('instagram', '1234567890123', 'tok', f);
+  check(calls === 1 && ig.name === 'Guest' && ig.username === 'guest', 'M2 Instagram still reads its name / username');
+  const mig = read('supabase/migrations/20261223100000_guest_hub_messenger_label.sql');
+  check(/create or replace function internal\.hub_guest_label/.test(mig) && /'ضيف ماسنجر ' \|\| right\(i\.user_id, 4\)/.test(mig)
+    && /'ضيف انستجرام ' \|\| right\(i\.user_id, 4\)/.test(mig) && !/\b(update|delete|insert)\b/i.test(mig.replace(/^--.*$/gm, '')),
+    'M3 the inbox label: «ضيف ماسنجر» / «ضيف انستجرام» + the last four of the user id when no name and no phone; no row written');
+  check(read('.github/workflows/server-checks.yml').split('guest_hub_messenger_label.sql').length === 3, 'M4 the SQL test guest_hub_messenger_label.sql runs in server-checks');
 }
 
 if (fails.length) {
