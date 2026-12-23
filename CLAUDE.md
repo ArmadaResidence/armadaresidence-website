@@ -865,6 +865,15 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   social-inbound v12 (rollback `--rollback eaf0de0 social-inbound`); checks `hub-social-check` L, SQL
   `guest_hub_unsend.sql`, `hub-inbox-ui-check`.
 
+- **Meta App Review (23 Dec 2026 — DECISIONS.md 2026-12-23 «Meta App Review result…»):** approved — the messaging,
+  Instagram, Page and comment permissions and **Human Agent**; refused — **Business Asset User Profile Access** (screencast
+  only). So the Messenger profile is never requested (`meta.ts → MESSENGER_PROFILE_APPROVED = false`, no Graph call) and the
+  inbox shows «ضيف ماسنجر» + the last four of the user id (`internal.hub_guest_label`, migration
+  `20261223100000_guest_hub_messenger_label` — awaiting Ahmed's `db push`). social-inbound v16 (rollback
+  `--rollback 44287e6 social-inbound`). «السوشيال» stays «حسابات التجربة فقط», comments and private replies OFF, until a
+  full social lab passes (S10); five social lab items carry December 2026 dates now past (bank, not engine). Go-live
+  steps (Ahmed's, in «إعدادات المساعد» → «السوشيال»): «ربط الصفحة وحساب انستجرام» all ✓ → «جمهور الردود» «الكل» →
+  per account «التعليقات» then «الرسائل الخاصة».
 - **Requests from public authorities for guest data (Ahmed, 3 Dec 2026 — DECISIONS.md 2026-12-04 «Meta App Review: data handling answers»):** `docs/guest-hub/privacy/public-authority-requests.md` — forwarded at once to management, never answered by staff; a legality review before any disclosure; only the records and fields needed; every request and answer documented in management's records. The App Review data handling answers (processors, responsible entity, no request in the past 12 months) are in that DECISIONS entry.
 - **Reports, docs and commits never contain real booking references or phone numbers; counts only** (Ahmed, 4 Dec 2026 — «booking 1–N», «[removed]», or a fake test value such as a reference dated 2099). Enforced by `scripts/guest-data-guard.mjs` in `.githooks/pre-commit` (the added lines) and `.githooks/commit-msg`; fake values only in `scripts/guest-data-allow.json`. The git history is left as is: 11 real references (no names or phones) remain in older commits of the public repository (DECISIONS.md 2026-12-04).
 - **Later (not v1):** Nazeel integration (after their written reply), the lobby café (postponed), the rooftop restaurant (at its opening), payment links (Tap), joining «إياب» from the chat, a manual add of one departing guest, waves and the headroom line in «عروض إياب على واتساب», the arrival reminder for Nazeel guests; [مقترح — بانتظار اعتماد أحمد] a separate Anthropic workspace for development sessions.

@@ -6910,3 +6910,40 @@ Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_m
   room is `not_bookable` on each. No guest-facing or assistant text says Airport Road is closed in 2027.
 - State, the rate audit, the verification table and the one-step re-close: `docs/airport-road-2027-website.md`.
 - CLAUDE.md §5 «2027 website rates» updated (the «closed on purpose» line replaced).
+
+## 2026-12-23 — Meta App Review result; Messenger without the profile; the social lab before «الكل»
+
+- **The result (Meta, 23 Dec 2026):** approved — `pages_messaging`, `instagram_manage_messages`, `instagram_basic`,
+  `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `instagram_manage_comments`,
+  `pages_manage_engagement`, `pages_read_user_content` and the **Human Agent** feature. Refused — **Business Asset User
+  Profile Access** (a Messenger user's name and photo): the use case is allowed, only the screencast was not accepted; a new
+  submission needs a new screencast (Ahmed's).
+- **Read-only checks (23 Dec 2026, from 09:51 Riyadh to 19:45):** social-inbound received 21 deliveries, all from the
+  Facebook Page's `feed`: 7 comments, every one by the Page itself (skipped `own` — no reply, no alert, no hand-off) and 14
+  other feed changes (logged by type only). **0 Instagram or Messenger DMs and 0 Instagram comments** from any account; the
+  last Instagram comment arrived 10 Dec 2026 and the last social DM 3 Dec 2026. No reply, alert or email was produced (S10).
+  The unit «السوشيال» stays «يرد تلقائيًا» with audience «حسابات التجربة فقط»; both accounts' «التعليقات» and «الرسائل
+  الخاصة» OFF.
+- **Subscriptions:** the Page `feed` field is proved by today's deliveries. The messaging fields and Instagram's `comments`
+  are not proved by any delivery since 10 Dec; the dashboard's check is «ربط الصفحة وحساب انستجرام» (it subscribes again and
+  reads the app's subscriptions back, `appFieldsListed`) — a write to Meta, so the session did not press it; Ahmed presses it
+  before the go-live and every step must show ✓.
+- **Messenger without the profile (fix):** a Messenger guest had no name (the one non-test Messenger identity had none) and,
+  with no phone, the inbox label was «…» alone. Nothing else depended on the name (the staff alerts, the hand-off note and
+  the booking request carry no guest name; the greeting uses the new-guest form; a chat booking asks the full name; data
+  deletion works by the account). Now `meta.ts → MESSENGER_PROFILE_APPROVED = false`: the Messenger profile is never
+  requested from Meta (no Graph call) until it is approved; the label (`internal.hub_guest_label`, migration
+  `20261223100000_guest_hub_messenger_label`) is «ضيف ماسنجر» + the last four characters of the platform user id
+  («ضيف انستجرام» + four, or «@username», for Instagram) when there is no name and no phone. Checks `hub-social-check` M,
+  SQL `guest_hub_messenger_label.sql` (server-checks). **Released:** social-inbound v15 → v16 (`fn-release`, bundle
+  `fda2eb67e563`); rollback `node scripts/fn-release.mjs --rollback 44287e6 social-inbound`. **The migration is not applied**
+  — it waits for Ahmed's OK (dry run, then `db push`); until then the label stays «…» (nothing breaks).
+- **The social lab (run `154f2968-…`, engine `h6-4825311b6123`, started through `hub_eval_start` as the dashboard does):**
+  estimate USD 1.75 (upper bound 3.50 with every item retried). At the hand-over (≈ 19:58 Riyadh) 9 of 40 done: 7 pass,
+  s1-02 fail (`s1:must_include:0`, `s2:quote:ask` — the dates asked again), s1-03 error (`tap_missing` — the cards never came
+  because the dates were asked again), USD 0.35 so far; the run goes on by itself on the server (hub-agent's sweep) and its
+  verdict will be blocked by these items. Not run a second time. Five social items
+  carry fixed December dates written in November (s1-02, s1-03, s3-02, s3-03, s4-01) that are now in the past, so the
+  assistant rightly asks for the dates again (T41) — the bank, not the engine; moving them is Ahmed's call (a migration of
+  the bank, then a second run with his OK).
+- **Nothing switched:** audience, comment and private-reply switches, Human Agent and every mode untouched.
