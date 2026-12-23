@@ -702,6 +702,33 @@ const check = (ok, what) => {
   check(read('.github/workflows/server-checks.yml').split('guest_hub_messenger_label.sql').length === 3, 'M4 the SQL test guest_hub_messenger_label.sql runs in server-checks');
 }
 
+// ── N. four «السوشيال» lab items to the price flow of 6 Dec 2026 (Ahmed, 24 Dec 2026) ──
+{
+  const { migration: pfMig, OUT_PATH: PF_PATH, FIX } = await import('./hub-priceflow-bank-migration.mjs');
+  const fix = FIX();
+  const mig = read(PF_PATH);
+  check(mig === pfMig(), 'N1 the migration = its generator');
+  check(Object.keys(fix).sort().join() === 's1-02,s1-03,s3-03,s4-01', 'N2 exactly the four items');
+  check((mig.match(/^update public\.hub_test_items/gm) ?? []).length === 4 && (mig.match(/^ where key = '[^']+' and unit_key = 'social' and messages = /gm) ?? []).length === 4, 'N3 one guarded UPDATE per item');
+  for (const [k, v] of Object.entries(fix)) {
+    const st = v.expect.steps;
+    const q = st.findIndex((x) => x.outcome === 'quote');
+    check(q >= 0 && JSON.stringify(st[q].cards) === '[1,3]', `N4 ${k}: a room-cards step with 1–3 cards`);
+    const tap = v.messages.indexOf('[tap:book:1]');
+    if (k !== 's4-01') {
+      check(tap === q + 1 && st[tap]?.outcome === 'ask' && (st[tap].must_include ?? []).includes('الإفطار'), `N5 ${k}: «[tap:book:1]» right after the cards, then the meals question`);
+      check(!v.messages.slice(0, tap).some((m) => /إفطار|وجبات/.test(m) && m.length < 20), `N6 ${k}: no meals choice before the room is picked`);
+    }
+    // every check of the old expectation is still there
+    const words = (e) => e.steps.flatMap((x) => [...(x.must_include ?? []).map((w) => `+${w}`), ...(x.must_not_include ?? []).map((w) => `-${w}`)]);
+    const now = new Set(words(v.expect));
+    check(words(v.old.expect).every((w) => now.has(w)), `N7 ${k}: no check of the old expectation dropped`);
+    check(v.messages[0] === v.old.messages[0], `N8 ${k}: the guest's first message (its dates and branch) unchanged`);
+  }
+  const run = read('scripts/hub-bank-run.mjs');
+  check(/price-flow-2026-12-24\.json/.test(run), 'N9 the local runner applies the same file');
+}
+
 if (fails.length) {
   console.error(`hub-social-check: ${fails.length} of ${n} failed`);
   for (const f of fails) console.error('  ✗', f);
