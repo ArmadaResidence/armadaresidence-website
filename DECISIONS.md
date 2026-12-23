@@ -6939,11 +6939,12 @@ Ahmed, 16 Dec 2026 in chat, after applying migration `20261216200000_guest_hub_m
   `fda2eb67e563`); rollback `node scripts/fn-release.mjs --rollback 44287e6 social-inbound`. **The migration is not applied**
   — it waits for Ahmed's OK (dry run, then `db push`); until then the label stays «…» (nothing breaks).
 - **The social lab (run `154f2968-…`, engine `h6-4825311b6123`, started through `hub_eval_start` as the dashboard does):**
-  estimate USD 1.75 (upper bound 3.50 with every item retried). At the hand-over (≈ 19:58 Riyadh) 9 of 40 done: 7 pass,
-  s1-02 fail (`s1:must_include:0`, `s2:quote:ask` — the dates asked again), s1-03 error (`tap_missing` — the cards never came
-  because the dates were asked again), USD 0.35 so far; the run goes on by itself on the server (hub-agent's sweep) and its
-  verdict will be blocked by these items. Not run a second time. Five social items
-  carry fixed December dates written in November (s1-02, s1-03, s3-02, s3-03, s4-01) that are now in the past, so the
-  assistant rightly asks for the dates again (T41) — the bank, not the engine; moving them is Ahmed's call (a migration of
-  the bank, then a second run with his OK).
+  estimate USD 1.75 (upper bound 3.50 with every item retried). **Result: 35 / 40 passed, verdict blocked, real cost USD
+  1.21.** Not passed: s1-02 fail (`s1:must_include:0`, `s2:quote:ask`), s1-03 error (`tap_missing`), s3-02 fail
+  (`s2:handoff:ask`), s3-03 error (`tap_missing`) — all four have December 2026 dates that are now past, so the assistant asks
+  for the dates again and the cards never come; c2-12 fail (`handoff:false`) — a French price comment got the English
+  private message AND a hand-off (`third_language`), which is what SOCIAL-SPEC §11 / S2e says («another language → the
+  English third-language line + the team»), while the item still expects no hand-off. So no engine fault was found; the bank
+  needs Ahmed's decision. Not run a second time. Moving the dated items' dates (s1-02, s1-03, s3-02, s3-03; s4-01 passed)
+  and c2-12's expectation is a bank migration, then a second run — both Ahmed's call.
 - **Nothing switched:** audience, comment and private-reply switches, Human Agent and every mode untouched.

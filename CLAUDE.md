@@ -871,7 +871,8 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   inbox shows «ضيف ماسنجر» + the last four of the user id (`internal.hub_guest_label`, migration
   `20261223100000_guest_hub_messenger_label` — awaiting Ahmed's `db push`). social-inbound v16 (rollback
   `--rollback 44287e6 social-inbound`). «السوشيال» stays «حسابات التجربة فقط», comments and private replies OFF, until a
-  full social lab passes (S10); five social lab items carry December 2026 dates now past (bank, not engine). Go-live
+  full social lab passes (S10); the lab of 23 Dec 2026: 35 / 40, USD 1.21 — four items with December 2026 dates now past and
+  c2-12 expecting no hand-off for another language (S2e says the team) — the bank, not the engine; Ahmed decides. Go-live
   steps (Ahmed's, in «إعدادات المساعد» → «السوشيال»): «ربط الصفحة وحساب انستجرام» all ✓ → «جمهور الردود» «الكل» →
   per account «التعليقات» then «الرسائل الخاصة».
 - **Requests from public authorities for guest data (Ahmed, 3 Dec 2026 — DECISIONS.md 2026-12-04 «Meta App Review: data handling answers»):** `docs/guest-hub/privacy/public-authority-requests.md` — forwarded at once to management, never answered by staff; a legality review before any disclosure; only the records and fields needed; every request and answer documented in management's records. The App Review data handling answers (processors, responsible entity, no request in the past 12 months) are in that DECISIONS entry.
