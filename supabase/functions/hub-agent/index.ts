@@ -693,7 +693,8 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
 /** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer (eval.ts
  *  commentAnswerTurn — one turn of the real engine on «السوشيال» in test mode; the calls counted on the comment) */
 const commentAnswer = (unitKey: string, model: ModelFn) => async (body: string, L: 'ar' | 'en', other: boolean) =>
-  commentAnswerTurn(other ? {} : await rpc<Json>('hub_eval_context', { p_unit: unitKey }), body, L, other, deps(model));
+  // 24 Dec 2026 (Ahmed — SOCIAL-SPEC §11 §5.6): another language gets the same normal answer, in English — the unit's context too
+  commentAnswerTurn(await rpc<Json>('hub_eval_context', { p_unit: unitKey }), body, L, other, deps(model));
 
 /** S2: one comment through the worker (comment-run.ts) */
 const comment = (id: string, model: ModelFn) => runComment(id, { rpc: (n, a) => rpc(n, a), model, token: (page) => metaPageToken(Deno.env.get('META_PAGE_TOKEN'), page),

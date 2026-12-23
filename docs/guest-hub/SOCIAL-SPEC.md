@@ -141,7 +141,7 @@ Where the two ever differ, §11 wins.
 | Spam, abuse | `spam` | — | — | **«تعليقات تحتاج مراجعة»** — nothing posted, nothing hidden or deleted |
 | Anything else, an argument between commenters | `other` · `argument` | — | — | «تم تخطيه» |
 | Arabic or English | — | in the comment's language | in the comment's language | |
-| Any other language | — | **none** | **in English** (the English third-language notice of copy.md, and the team) | |
+| Any other language | — | **none** | **in English** — the assistant's normal answer from the sources (a price question asks for the dates); no hand-off and no staff alert for the language alone (Ahmed, 24 Dec 2026 — §11 §5.6; replaces «the English third-language notice of copy.md, and the team») | |
 
 - **The private message first (S2e):** every approved public text of a question, a price question or a complaint says a
   private message was sent («أرسلنا لك… في رسالة خاصة»), so the public reply goes up only after the private message

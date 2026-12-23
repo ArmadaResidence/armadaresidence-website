@@ -875,6 +875,14 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   c2-12 expecting no hand-off for another language (S2e says the team) — the bank, not the engine; Ahmed decides. Go-live
   steps (Ahmed's, in «إعدادات المساعد» → «السوشيال»): «ربط الصفحة وحساب انستجرام» all ✓ → «جمهور الردود» «الكل» →
   per account «التعليقات» then «الرسائل الخاصة».
+- **Comments in another language, and the bank's dates (Ahmed, 24 Dec 2026 — DECISIONS.md 2026-12-24):** a comment in a
+  language other than Arabic or English gets no public reply and ONE private message in English with the assistant's
+  normal answer from the sources (a price question asks for the dates) — no hand-off and no staff alert for the language
+  alone; a complaint still hands off (SOCIAL-SPEC §11 §5.6, which wins; the S2e «and the team» is superseded). DMs on every
+  channel keep the third-language rule of 13 Nov 2026 (the fixed bilingual line, then the team). The lab's stay dates are
+  tokens resolved from the run's today (`eval.ts → bankDates`: `{date:m2/10}` = day 10, two months after the run's
+  month; `tests/hub-bank/run-time-dates.json`, migration `20261224100000_guest_hub_bank_dates`) — a dated bank item never
+  expires; write new dated items with these tokens, never a fixed date. Engine mark e45.
 - **Requests from public authorities for guest data (Ahmed, 3 Dec 2026 — DECISIONS.md 2026-12-04 «Meta App Review: data handling answers»):** `docs/guest-hub/privacy/public-authority-requests.md` — forwarded at once to management, never answered by staff; a legality review before any disclosure; only the records and fields needed; every request and answer documented in management's records. The App Review data handling answers (processors, responsible entity, no request in the past 12 months) are in that DECISIONS entry.
 - **Reports, docs and commits never contain real booking references or phone numbers; counts only** (Ahmed, 4 Dec 2026 — «booking 1–N», «[removed]», or a fake test value such as a reference dated 2099). Enforced by `scripts/guest-data-guard.mjs` in `.githooks/pre-commit` (the added lines) and `.githooks/commit-msg`; fake values only in `scripts/guest-data-allow.json`. The git history is left as is: 11 real references (no names or phones) remain in older commits of the public repository (DECISIONS.md 2026-12-04).
 - **Later (not v1):** Nazeel integration (after their written reply), the lobby café (postponed), the rooftop restaurant (at its opening), payment links (Tap), joining «إياب» from the chat, a manual add of one departing guest, waves and the headroom line in «عروض إياب على واتساب», the arrival reminder for Nazeel guests; [مقترح — بانتظار اعتماد أحمد] a separate Anthropic workspace for development sessions.

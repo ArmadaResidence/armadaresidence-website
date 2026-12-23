@@ -475,7 +475,7 @@ const check = (ok, what) => {
     'I8 the private message first (the public texts name it), then the public reply; the private answer = the engine');
   const agent = read('supabase/functions/hub-agent/index.ts');
   // 3 Dec 2026: the turn itself lives in eval.ts commentAnswerTurn (shared with the lab)
-  check(/hub_eval_context', \{ p_unit: unitKey \}/.test(agent) && /fixed\('third_language', 'en'\)/.test(read('supabase/functions/_shared/hub/eval.ts')) && /answer: commentAnswer\('social', model\)/.test(agent),
+  check(/hub_eval_context', \{ p_unit: unitKey \}/.test(agent) && !/fixed\('third_language', 'en'\)/.test(read('supabase/functions/_shared/hub/eval.ts')) && /answer: commentAnswer\('social', model\)/.test(agent),
     'I9 hub-agent: the private answer is ONE engine turn on «السوشيال», nothing stored; another language → the English notice and the team');
   // the guest's own words rank the cards inside a topic (Ahmed, 26 Nov 2026)
   check(JSON.stringify(rt.STOP_WORDS) === JSON.stringify(s2e.STOP_WORDS) && JSON.stringify(rt.guestWords('عندكم الشامبو في الغرف؟')) === '["شامبو"]'
@@ -612,8 +612,16 @@ const check = (ok, what) => {
   const a4 = await commentAnswerTurn(ctxOf({ 'airport-road': false, 'shafa-road': false }), 'بكم الليلة؟', 'ar', false, deps(stub(null)));
   check(!a1.handoff && !!a1.text && !/سيكمل معك/.test(a1.text) && !a3.handoff && a2.handoff && a2.reason === 'prices_hidden' && a4.handoff && a4.reason === 'prices_hidden',
     `K4 the 30 Nov 2026 comment: one branch off and none named → the dates asked (${a1.handoff ? a1.reason : 'ask'}); the hidden branch named → the team (prices_hidden); the other branch → asked; both off → the team`);
-  const a5 = await commentAnswerTurn({}, 'Bonjour', 'en', true, deps(stub(null)));
-  check(a5.handoff && a5.reason === 'third_language' && !!a5.text, 'K5 another language → the English notice and the team, reason third_language');
+  // 24 Dec 2026 (Ahmed — SOCIAL-SPEC §11 §5.6, superseding the S2e «and the team»): another language → the normal answer
+  // in English, no hand-off for the language alone (the model read the comment as French: other:fr)
+  const stubFr = async (c) => c.layer === 'understand' ? { ok: true, text: JSON.stringify({ ...U(null), language: 'other:fr' }), input_tokens: 1, output_tokens: 1, latency_ms: 1 } : stub(null)(c);
+  let composedIn = null;
+  const spy = async (c) => { if (c.layer === 'compose') composedIn = c; return stubFr(c); };
+  const a5 = await commentAnswerTurn(ctxOf(AOFF), 'Combien coûte une chambre pour ce week-end ?', 'en', true, deps(spy));
+  check(!a5.handoff && a5.reason !== 'third_language' && !!a5.text && a5.state !== 'human', `K5 another language → the normal answer, no hand-off (${a5.reason ?? 'ask'})`);
+  check(!!composedIn && /"language":\s*"en"|LANGUAGE:\s*en|\ben\b/.test(JSON.stringify(composedIn)), 'K5b written in English');
+  const a5c = await commentAnswerTurn(ctxOf(AOFF), 'Combien coûte une chambre ?', 'en', false, deps(stubFr));
+  check(a5c.handoff && a5c.reason === 'third_language', 'K5c a DM-shaped turn (no comment flag) keeps the third-language rule unchanged');
   const lab = (ctxBy, branch) => labComment(stub(branch), 'claude-sonnet-5-5', { messages: ['كم سعر الغرفة؟'], context: { kind: 'instagram' } }, null,
     (b, L, o) => commentAnswerTurn(ctxOf(ctxBy), b, L, o, deps(stub(branch))));
   const l1 = await lab(AOFF, null);
@@ -625,7 +633,7 @@ const check = (ok, what) => {
   const run = read('supabase/functions/_shared/hub/comment-run.ts');
   const agent = read('supabase/functions/hub-agent/index.ts');
   check(/done\.answer_reason = why/.test(run) && /commentAnswerTurn\(ctx, b, L, o, deps\(model\), item\.context \?\? \{\}\)/.test(agent)
-    && /commentAnswerTurn\(other \? \{\} : await rpc<Json>\('hub_eval_context'/.test(agent),
+    && /commentAnswerTurn\(await rpc<Json>\('hub_eval_context'/.test(agent),
     'K7 the worker records the engine\'s reason; the worker and the lab share eval.ts commentAnswerTurn');
   const sp = await import('./hub-social-prices-migration.mjs');
   const sql = sp.migration();

@@ -4539,7 +4539,7 @@ Ahmed sent the comment sections of his spec (§5–§8, the texts approved 21 No
 
 - **The sections, verbatim:** `docs/guest-hub/SOCIAL-SPEC.md` §11 (his numbering kept); §8 now says how the build follows them and that §11 wins. **The texts** — 3 question, 2 price, 2 complaint, 3 praise, Arabic and English — word for word into `public.hub_comment_texts` (version `2026-11-21`, approved_by «Ahmed, 21 Nov 2026»), checked again in SQL; `hub-social-check` I2 compares every «…» / "…" pair of §11 §8 with what the migration writes. The comment switches stay OFF (the system admin's).
 - **The build compared with §5–§7 — the differences, all fixed:**
-  1. §5.3: the private message was a fixed text → **the assistant's normal answer** (one engine turn on «السوشيال», nothing stored, its calls counted on the comment; a price question asks for the dates; an answer the engine hands off → a hand-off of the comment, reason `comment_question`, «سؤال في تعليق على … يحتاج الفريق»); a complaint's private message → **copy.md's complaint hand-off notice** (it had none); another language → the English third-language line and the team. `hub_comment_texts` holds the public texts only.
+  1. §5.3: the private message was a fixed text → **the assistant's normal answer** (one engine turn on «السوشيال», nothing stored, its calls counted on the comment; a price question asks for the dates; an answer the engine hands off → a hand-off of the comment, reason `comment_question`, «سؤال في تعليق على … يحتاج الفريق»); a complaint's private message → **copy.md's complaint hand-off notice** (it had none); another language → the English third-language line and the team **[superseded 24 Dec 2026 by Ahmed's decision: another language → the assistant's normal answer in English, no hand-off for the language alone — see 2026-12-24 «c2-12: a comment in another language»]**. `hub_comment_texts` holds the public texts only.
   2. §5.1 / §5.4: every reply inside a thread was skipped by code → ignored only in **a thread a staff member answered** (`staff_thread`); a reply under **our own public reply** gets no public reply (`thread_ours`); a reply between users is the classifier's `argument` (prompts.md §11: `IN_THREAD`).
   3. Every approved public text says a private message was sent → **the private message goes first**, the public reply only after it reached the commenter; with «الرسائل الخاصة» off a question waits in «تعليقات تحتاج مراجعة» (`private_off`) and a complaint goes to the team with no public text (the session's reading — the texts would otherwise be untrue).
   4. §6 «Settings per channel: test / live / standby»: the audience was the unit's only → `hub_channels.social_mode` (NULL = the unit's), «جمهور كل قناة» in «السوشيال», `public.hub_channel_audience_set` (the system admin, audited, «تراجع»); the DM reply gate, standby and the comments follow it. Per-channel on / off = «الإرسال من المركز» (already there).
@@ -6992,3 +6992,27 @@ Ahmed's answers of 24 Dec 2026 (in chat) to the 23 Dec report.
   ends at `20261223100000`; no CLI on this machine for the dry run); the hub-agent release with e44 (`fn-release.mjs`,
   after the migration and after the c2-12 decision, since a fix there changes hub-agent too); the lab (≈ $1.75, upper
   bound ≈ $3.50). Nothing switched; «ربط الصفحة وحساب انستجرام» not pressed.
+
+## 2026-12-24 — c2-12: a comment in another language gets the normal answer in English (Ahmed); the bank dates applied
+
+Ahmed's decisions of 24 Dec 2026 (in chat), on the report above.
+
+- **c2-12: a comment in another language** (Ahmed — SOCIAL-SPEC §11 §5.6 and the §5 table): no public reply and ONE
+  private message in English with the assistant's normal answer from the sources (a price question asks for the dates);
+  no hand-off and no staff alert because of the language alone; a complaint still hands off as usual. Supersedes the S2e
+  line «another language → the English third-language line and the team» (marked in the 2026-11-26 S2e entry);
+  SOCIAL-SPEC §8.1's table row and copy.md's S2e row corrected. Built: `eval.ts → commentAnswerTurn` runs the engine turn
+  in English with the claim's `comment_other` (no early third-language return; the worker passes the unit's context for
+  every language — it passed `{}` for another language); `engine.ts` reads an `other:*` understanding of such a turn as
+  English, so `machine.ts`'s third-language rule never fires for it. The comment plan (`comments.ts → plan`) was already
+  §5.6 (no public reply, the private answer in English, a hand-off only for a complaint). Engine mark e45. Checks:
+  `hub-social-check` K5 (French price comment → the answer, no hand-off, written in English), K5c (a turn without the
+  flag keeps the third-language rule).
+- **DMs — reported, not changed:** the same «third language → team» rule exists for DMs on every channel (WhatsApp,
+  Instagram, Messenger — one engine: `machine.ts`, «a third language: the fixed bilingual reply, then the team (spec
+  §2.8)», copy.md §5 `third_language`). It is Ahmed's own decision of 13 Nov 2026 (DECISIONS.md 2026-11-13 «Guest Hub: no
+  AI shown…», «A third language. A fixed reply in Arabic and English that we help in both languages; the conversation goes
+  to the team.»; GUEST-HUB-SPEC §2.8 / the decisions table «13 Nov | Third language [مقرر — 13 نوفمبر 2026]»), not a
+  session's addition; unchanged.
+- **Migration `20261224100000_guest_hub_bank_dates`:** pushed by Ahmed; read on production — applied, and all 38 items
+  carry the run-time tokens.

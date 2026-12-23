@@ -778,7 +778,7 @@ Nothing below was changed by this listing; approved texts are marked so.
 | S2a | knowledge card «مستلزمات الحمام في الغرف» | «تتوفر في جميع الغرف مستلزمات الحمام: شامبو، وبلسم، وجل استحمام، وصابون.» | “All rooms have bathroom amenities: shampoo, conditioner, shower gel and soap.” | Ahmed's |
 | S2 | every staff-facing comments label | §10.2 above | — | for review |
 | S2 | the public replies (10 pairs) | §10.1 | §10.1 | **Ahmed's, 21 Nov 2026** (in force since S2e) |
-| S2e | the private message | the assistant's answer · §5 `complaint` · §5 `third_language` (English only) | the same | approved texts reused |
+| S2e | the private message | the assistant's answer · §5 `complaint` (another language: the assistant's answer in English, no `third_language` — Ahmed, 24 Dec 2026) | the same | approved texts reused |
 | S2e | «السوشيال» → «جمهور كل قناة», the new reasons and errors, «المحادثات حسب القناة», the alert {{5}} of a question | §10.2 | — | for review |
 | S3 | guest — «السوشيال», the hand-off and booking-request lines (11 social twins) | §4.7 | §4.7 | **Ahmed's final version, 26 Nov 2026** |
 | S3 | the staff alert {{1}} of a social hand-off | «أرمادا ريزيدنس — السوشيال» (with « (طريق المطار)» / « (طريق الشفا)» when the guest named a branch) | — | for review |

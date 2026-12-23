@@ -436,6 +436,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     if (!u && down) return modelDown(down);
     // a message with no letters (an emoji, «؟») is never a third language (H6 pass 5 — «👍» got the bilingual reply)
     if (u && u.language.startsWith('other:') && !/\p{L}/u.test(texts.join(''))) u = { ...u, language: L };
+    // 24 Dec 2026 (Ahmed — SOCIAL-SPEC §11 §5.6): the private answer to a comment in another language is the normal answer
+    // in English — never the third-language notice and hand-off for the language alone (a complaint is a separate plan)
+    if (u && claim.conversation?.comment_other === true && u.language.startsWith('other:')) u = { ...u, language: 'en' };
     // «باقات بسعر خاص» (Ahmed, 18 Nov 2026): while a packages offer of this branch is live, a question about the packages
     // or an order of one is the offers topic (answered from the offer, the order collected and handed to reception);
     // «التزيين والمناسبات» (always the team) keeps what the packages do not cover (the guest's own decorations, a request)
