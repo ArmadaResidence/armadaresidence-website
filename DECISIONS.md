@@ -7016,3 +7016,18 @@ Ahmed's decisions of 24 Dec 2026 (in chat), on the report above.
   session's addition; unchanged.
 - **Migration `20261224100000_guest_hub_bank_dates`:** pushed by Ahmed; read on production — applied, and all 38 items
   carry the run-time tokens.
+- **Released:** hub-agent v76 → v77 (bundle 19c00a20ba42), hub-admin v71 → v72 (bundle 48f1cad1b87b), commit `78c3ca9`
+  (both carry eval.ts / engine.ts); rollback `node scripts/fn-release.mjs --rollback 3658a5e hub-agent hub-admin` (their
+  previous release, 16 Dec 2026). wa-automation and social-inbound do not bundle the engine — unchanged.
+- **The «السوشيال» lab, once (run `a4a8bf52`, engine `h6-4c78894b3951`):** estimate USD 1.59 (40 items × 0.0346; upper
+  bound ≈ 3.18 only if every item failed and was retried — the run would have been cancelled at 2.80); **real cost USD
+  1.20; 36 / 40, verdict blocked.** c2-12 **pass** (the French price comment: the private answer, no hand-off); s3-02
+  **pass**. **Failed:** s1-02 (`s1:ask:quote`, `s1:must_include:0`), s4-01 (`s2:ask:quote`), s1-03 and s3-03 (error
+  `tap_missing`). The dates resolved as meant («الأربعاء 10 فبراير 2027 (3 رمضان 1448)»). Cause, read in the code only:
+  these four items (written 25 Nov – 3 Dec) expect the breakfast question before the price, but the price flow of 6 Dec
+  2026 (Ahmed) quotes the room alone first — `machine.ts`: «breakfast is no longer asked before the price — the stay is
+  quoted without it»; the meal choice comes after a room is picked. With past dates in December they were asked the
+  dates again and never reached this step, so the mismatch was hidden. The cards came on the first message, so «بدون
+  إفطار» got no cards and the next «[tap:book:1]» had no button (tap_missing). No engine fault found; nothing changed
+  after the run (Ahmed: «If anything fails, stop and report»). Fixing the four expectations to the price-flow order is
+  Ahmed's call, then a rerun (targeted ≈ USD 0.15, full ≈ 1.2). Nothing switched; «ربط الصفحة وحساب انستجرام» not pressed.
