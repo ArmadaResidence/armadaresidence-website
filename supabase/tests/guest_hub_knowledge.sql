@@ -375,6 +375,8 @@ select pg_temp._check('Q14 the queue''s audit never holds the guest''s words',
 
 -- ══ E — expiry ══
 select pg_temp._root();
+-- 24 Dec 2026: an offer a migration seeded ends on 31 Dec 2026 — this part counts its own two only, whatever today is
+update public.offers set valid_to = null, live = live || '{"valid_to": null}'::jsonb where live is not null;
 update public.hub_knowledge_cards set expires_on = internal.riyadh_today() + 10, live = jsonb_set(live, '{expires_on}', to_jsonb(internal.riyadh_today() + 10)) where key = 'k-direct-price';
 update public.hub_knowledge_cards set expires_on = internal.riyadh_today() + 30, live = jsonb_set(live, '{expires_on}', to_jsonb(internal.riyadh_today() + 30)) where key = 'k-eyab';
 insert into public.offers (slug, category, branches, title_ar, title_en, valid_to, live)

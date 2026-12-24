@@ -165,7 +165,7 @@ select pg_temp._check('C5 recorded, changed, the price before handed back for «
   and (select count(*) = 2 from public.audit_log a where a.entity = 'service_packages' and a.entity_id = 'qa-alpha' and a.actor_id = pg_temp._id('admin')));
 select pg_temp._check('C6 the package kept with its items and branches',
   (select name_ar = 'باقة أ' and items_ar = '["بند"]'::jsonb and branches = '{airport-road,shafa-road}' from public.service_packages where id = 'qa-alpha'));
-update public.offers set archived_at = now() where slug = 'qa-packages-s14';
+update public.offers set archived_at = now(), live = null where slug = 'qa-packages-s14';
 select pg_temp._as('admin');
 select pg_temp._save('l2', public.hub_service_prices());
 select pg_temp._save('s3', public.service_package_price_set('qa-alpha', null));

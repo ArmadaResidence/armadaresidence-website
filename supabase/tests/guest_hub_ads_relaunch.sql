@@ -201,9 +201,11 @@ select pg_temp._root();
 
 -- ══ W — the scheduled «تنبيه التحويل بلا رد» window ══
 select pg_temp._check('W1 two scheduled changes: ON 20 Dec 2026 00:00, OFF 11 Jan 2027 00:00 (Riyadh)',
-  (select count(*) = 2 from public.hub_switch_schedule where key = 'hub_handoff_email' and done_at is null
+  (select count(*) = 2 from public.hub_switch_schedule where key = 'hub_handoff_email'
      and ((value = 'true'::jsonb and at = timestamptz '2026-12-20 00:00 Asia/Riyadh') or (value = 'false'::jsonb and at = timestamptz '2027-01-11 00:00 Asia/Riyadh'))));
 update public.settings set value = 'false'::jsonb where key = 'hub_handoff_email';
+-- 24 Dec 2026: past 20 Dec the local pg_cron has already done the first change — the ticks below run on their own clock
+update public.hub_switch_schedule set done_at = null where key = 'hub_handoff_email';
 -- each tick in its own statement: a check's sub-select reads the statement's snapshot, not the tick's write
 select pg_temp._save('w2', to_jsonb(internal.hub_switch_schedule_tick(timestamptz '2026-12-19 23:55 Asia/Riyadh')));
 select pg_temp._check('W2 before the start nothing changes', pg_temp._j('w2') = '0'::jsonb

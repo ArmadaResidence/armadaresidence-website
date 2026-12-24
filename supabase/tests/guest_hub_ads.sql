@@ -46,6 +46,10 @@ create function pg_temp._d(p_days integer) returns date language sql stable as $
 grant execute on function pg_temp._d(integer) to service_role;
 
 -- ══ S — the settings ══
+-- 24 Dec 2026: from 20 Dec 2026 to 11 Jan 2027 the schedule of 20261216100000 has switched hub_handoff_email on (pg_cron runs
+-- on the local database too): put back inside this rolled-back transaction, only when the schedule did it
+update public.settings set value = 'false'::jsonb where key = 'hub_handoff_email'
+   and exists (select 1 from public.hub_switch_schedule h where h.key = 'hub_handoff_email' and h.done_at is not null);
 select pg_temp._check('S1 the three switches start OFF, the minutes 15',
   (select count(*) = 3 from public.settings where key in ('hub_price_first', 'hub_package_followup', 'hub_handoff_email') and value = 'false'::jsonb)
   and (select value = '15'::jsonb from public.settings where key = 'hub_handoff_email_min'));
