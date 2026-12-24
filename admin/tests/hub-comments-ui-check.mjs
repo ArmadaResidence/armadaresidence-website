@@ -131,7 +131,8 @@ for (const role of ['admin', 'management']) {
           return ok({ ok: true });
         }
         if (fn === 'hub_assistant_overview') return ok(OVERVIEW(sys));
-        if (fn === 'hub_social_overview') return ok({ ...SOCIAL, system_admin: sys });
+        // the system admin's run: the unit and its accounts at «الكل»; the other user's: «حسابات التجربة فقط»
+        if (fn === 'hub_social_overview') return ok({ ...SOCIAL, unit: { ...SOCIAL.unit, social_mode: sys ? 'live' : 'test' }, channels: SOCIAL.channels.map((c) => ({ ...c, audience: sys ? 'live' : 'test' })), system_admin: sys });
         if (fn === 'hub_data_deletions_list') return ok(sys ? [{ id: id(950), status: 'open', label: 'حساب تجربة', channel_kind: 'instagram', via: 'guest', requested_at: '2026-11-26T10:00:00Z', profile_id: id(951), is_test: true }] : []);
         // S3 (S8): «فريق السوشيال»
         if (fn === 'hub_social_team_get') return ok({ members: [{ id: id(960), name: 'أحمد', has_number: true }], candidates: [{ id: id(960), name: 'أحمد', has_number: true }, { id: id(961), name: 'مدير', has_number: false }], system_admin: sys });
@@ -209,6 +210,8 @@ for (const role of ['admin', 'management']) {
       // ── «إعدادات المساعد» → «السوشيال» → «التعليقات» ──
       await page.goto(`${BASE}/assistant?tab=social`, { waitUntil: 'load' });
       await page.locator('[data-comment-switches]').waitFor({ timeout: 30000 });
+      // 24 Dec 2026: the card names the audience in force (from the server) — it was typed, and said «حسابات التجربة فقط» under «الكل»
+      check((await page.locator('[data-comment-audience]').innerText()).trim() === (sys ? 'الكل' : 'حسابات التجربة فقط'), `${tag}: «التعليقات» shows the audience in force`);
       if (sys) {
         check(await page.locator('[data-texts-missing]').count() === 1 && await page.locator('[data-comment-channel="instagram"] [data-action="comments-switch"]').isDisabled(),
           `${tag}: without Ahmed's texts the note shows and «التعليقات» cannot be switched on`);
