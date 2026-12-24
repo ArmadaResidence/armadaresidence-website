@@ -7379,3 +7379,15 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
 - Engine mark e49. Checks: `hub-msid-check` (4230), the switch-OFF replay (483 turns through the engine of `69719d7` and this one: 0
   differences). No migration: the lab's expectations read the approved lines at run time (`{t:<key>}`), so none quoted a changed text.
 - **The switch «اللغات الإضافية (ماليزي وإندونيسي)» stays OFF**; it is Ahmed's, after the lab run with the 26 cases passes.
+- **Released from `5332ecf`** (server checks green, run 51654560920): hub-agent v81, hub-admin v76, wa-automation v59, social-inbound v21.
+  Rollback: `node scripts/fn-release.mjs --rollback cfa5642 hub-agent hub-admin wa-automation social-inbound`.
+- **The one «السوشيال» lab run Ahmed approved (up to USD 3.00): 70 / 74, USD 2.72, verdict blocked** (run `92399069`, engine
+  `h6-33a0daf9edd6`): the 48 Arabic / English cases all passed, the Malay / Indonesian ones 22 / 26. Each of the four failed on both tries:
+  - `ms-01` "Hai, selamat pagi" and `ms-11` "Berapa harga semalam untuk 2 orang?" read the same in both languages, so the assistant
+    answered in Indonesian — Ahmed's own rule (unclear → Indonesian). The sentences are ambiguous, not the engine wrong.
+  - `ms-08`, `id-08`: the reply gave the sales team's public contacts (`sales@armadaresidence.com`, contact.json and the card
+    `k-sales-contact`); the cases expect `sales-marketing@armadaresidence.com`, the internal mailbox. The expectation is wrong.
+  - No expectation was changed (the brief: only those quoting a changed line) and there was no second run. **Open for Ahmed:** correct the
+    four cases (a small migration on the test bank), then one more run (≈ USD 2.8). Until a run passes, the switch refuses to go on.
+- **Seen in the replies:** a sentence the model writes itself (not a fixed line) used "keberangkatan" for the departure once (`id-11`, which
+  passed). His one-word rule is enforced on the fixed lines only; the composing prompt does not state it. **Open for Ahmed.**

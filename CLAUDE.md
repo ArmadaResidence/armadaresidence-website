@@ -931,9 +931,11 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   the switch is ON an unsupported language gets copy.md §5 `third_language_extra` (the four languages). Next: a green «السوشيال» lab run →
   the switch (Ahmed's). Migration
   `20261224800000_guest_hub_extra_languages`; checks `hub-msid-check` (FAST), SQL `guest_hub_extra_languages.sql`; bank
-  `conversations-msid.jsonl` (26, not run); engine mark e48. Released 24 Dec 2026: hub-agent v80, hub-admin v75, wa-automation v58,
-  social-inbound v20 (rollback `--rollback 3510246 hub-agent hub-admin wa-automation social-inbound`); 483 replayed turns identical with
-  the switch off.
+  `conversations-msid.jsonl` (26); engine mark e49. Released 24 Dec 2026: hub-agent v81, hub-admin v76, wa-automation v59,
+  social-inbound v21 (rollback `--rollback cfa5642 hub-agent hub-admin wa-automation social-inbound`); 483 replayed turns identical with
+  the switch off. The lab run of 24 Dec 2026: 70 / 74, USD 2.72 — `ms-01`, `ms-11` (sentences that read the same in both languages) and
+  `ms-08`, `id-08` (they expect the internal sales mailbox) fail by their own expectations, not the engine; correcting them and a second run
+  wait for Ahmed, and the gate stays closed until a run passes.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
