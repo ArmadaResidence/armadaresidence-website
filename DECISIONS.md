@@ -7284,3 +7284,7 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   that token (CLAUDE.md §8 «Delivery», §14). The Instagram / Messenger and comment variants follow the same sentence — **awaiting his
   approval**.
 - **The audience:** not touched by the session; Ahmed switches «السوشيال» to «الكل» himself after the 48 / 48 lab.
+- **Released** (the two functions that send this email): wa-automation v55 → v56, social-inbound v17 → v18, commit `31edef4`. Rollback:
+  `node scripts/fn-release.mjs --rollback 9e80b46 wa-automation social-inbound`. hub-agent and hub-admin unchanged.
+- **Read on production after his answers:** the unit's audience is «الكل», but Instagram and Messenger each carry their own «حسابات
+  التجربة فقط» (set 24 Dec 2026 14:16), and a channel's own choice wins — he needs «جمهور كل قناة» on «مثل الوحدة» for both.
