@@ -7179,3 +7179,30 @@ wording; a package with no regular price recorded there goes to the team — nev
   alone, so it is empty from 1 January 2027 unless the offer is edited in «العروض».
 - **The lab:** every package item carries its own offer (`context.packages`), so none depends on the live end date; three
   items are dated after an offer's end, with test prices.
+
+## 2026-12-24 — Guest Hub e46: released, and the lab run (46 / 48)
+
+- **Released:** migrations `20261224400000` and `20261224500000` applied by Ahmed (`db push`), confirmed read-only (no
+  package price recorded by them). hub-agent v78, hub-admin v73 (commit `390ef16`; rollback
+  `node scripts/fn-release.mjs --rollback 78c3ca9 hub-agent hub-admin`), the dashboard deployed the same hour. The website
+  build is green again: `cf9a1c4` live, the first since 16 Dec.
+- **SQL tests that failed because of today's date** (not of this work): three hub tests met the packages offer's end date and
+  the scheduled `hub_handoff_email` switch; they no longer depend on the day.
+- **The «السوشيال» lab, once** (run `5b5348c4`, engine `h6-57758b1e6914`): estimate USD 1.54, upper bound USD 2.70, cost
+  **USD 1.65**, **46 / 48, verdict blocked**. Stopped there as the brief says: nothing re-run, and the 16 branch cases of S14
+  and the packages **not run yet**.
+  - `s14-02` (a partnership wish in English): the guard refused both answers (`non_answer` — a promise of a follow-up or «can't
+    confirm» wording; the refused text is not kept), so the guest got the team's hand-off line instead of the sales answer.
+    The Arabic one passes.
+  - `s14-14` (a twin room asked for at Shafa Road, in English): Shafa Road's cards, no line about Airport Road. The
+    jacuzzi and balcony types are found by the code's own words; a twin room depends on the model naming a type that the
+    guest's branch does not have — most likely it left the field empty (the understanding is not kept).
+- **A guest message that is not stored (found in the logs, not fixed):** `hub_ingest_inbound` and the end of an assistant turn
+  can lock the same conversation in opposite order; Postgres ends one of them (deadlock, 40P01), the webhook has already
+  answered 200, and nothing tries again. In the five days read (19 Dec 13:30 – 24 Dec 13:30 UTC): **three WhatsApp messages**
+  (two on 20–21 Dec, one on 24 Dec 05:26 UTC, Airport Road) — absent from «المحادثات» and unanswered; the branch's phone still has
+  them. The one of 24 Dec: the guest wrote again about 20 seconds later and was answered (checked against the stored messages; the two others by the same log line). A second deadlock on 24 Dec was the echo of our own
+  Instagram reply (no guest message). Proposed: try the store again once or twice after a deadlock (it is idempotent by the
+  message's id), in `wa-automation` and `social-inbound` — waits for Ahmed.
+- **The audience** was not touched: «السوشيال» itself is on «الكل», and each account (Instagram, Messenger) has its own «حسابات
+  التجربة فقط», which wins. Going live again = each account's own audience in «جمهور كل قناة».
