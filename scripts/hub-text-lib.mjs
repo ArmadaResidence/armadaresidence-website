@@ -288,6 +288,12 @@ const MULTI_CASES = {
   'Multi — rooms went before the request was sent, none left (then the team)': 'result_multi_gone',
 };
 
+// copy.md §4.16 (Ahmed's decision S14 of 24 Dec 2026 — a room type only the other branch has): the wording awaiting approval
+const OTHER_BRANCH_CASES = {
+  'Other branch — the room type is there only (then the dates question or its cards)': 'room_other_branch',
+  'Other branch — the guest prefers to talk to that branch': 'branch_whatsapp',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -541,6 +547,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0], en: en[0] };
     }
     for (const k of Object.values(MULTI_CASES)) if (!out[k]) throw new Error(`copy.md §4.15: the line ${k} is missing`);
+  }
+  {
+    const s416 = md.slice(md.indexOf('**4.16 A room type only the other branch has'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s416)) {
+      const key = OTHER_BRANCH_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.16: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(OTHER_BRANCH_CASES)) if (!out[k]) throw new Error(`copy.md §4.16: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

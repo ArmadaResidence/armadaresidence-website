@@ -33,6 +33,9 @@ export interface OfferItem {
   bases?: number[];
   /** the package question's choices (Ahmed, 27 Nov 2026): hubp:<the English name's slug>, the package's name */
   choices?: { id: string; title: string }[];
+  /** 24 Dec 2026 (Ahmed): the packages at their regular prices («أسعار الخدمات») once the offer ended — no offer at all: the
+   *  reply never says «عرض», «خصم» or «بدلًا من» about them (guard.ts offer_words) */
+  regular_prices?: boolean;
 }
 export interface Payload {
   cards: Card[];
@@ -52,7 +55,9 @@ type Json = any;
 
 /** the live offers a reply may describe (spec §4.3): published, active on the Riyadh day, of this branch */
 export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', today: string): OfferItem[] {
-  return (rows ?? [])
+  const regular = regularPackages(rows, branch, L, today);
+  return [...(regular ? [regular] : []), ...(rows ?? [])
+    .filter((r) => !r?.service_package)
     .map((r) => r?.live ?? r)
     .filter((o) => o && o.slug && (!o.valid_from || o.valid_from <= today) && (!o.valid_to || o.valid_to >= today))
     // S1: «السوشيال» with no branch known — every branch's offer (each names its branches)
@@ -65,14 +70,62 @@ export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', t
       // from a quote — spec §4.3, the discount rule)
       ...(o.category === 'dining' && typeof o.dining_price === 'number' ? { price: o.dining_price } : {}),
     }))
-    .filter((o) => o.title)
-    .slice(0, 5);
+    .filter((o) => o.title)].slice(0, 5);
 }
 
 /** a «باقات بسعر خاص» offer of this branch runs today (18 Nov 2026) */
-export function packagesLive(rows: Json[], branch: string | null, today: string): boolean {
+export function packagesRunning(rows: Json[], branch: string | null, today: string): boolean {
   return (rows ?? []).map((r) => r?.live ?? r).some((o) => o && o.kind === 'packages' && (!o.valid_from || o.valid_from <= today) && (!o.valid_to || o.valid_to >= today)
     && (!branch || !Array.isArray(o.branches) || o.branches.includes(branch)));
+}
+/** the packages can be sold today: their offer runs, or (Ahmed, 24 Dec 2026) it ended and their regular prices are recorded */
+export function packagesLive(rows: Json[], branch: string | null, today: string): boolean {
+  return packagesRunning(rows, branch, today) || !!regularPackages(rows, branch, 'ar', today);
+}
+
+/** the key of a package from its English name — the same as the package question's button (hubp:<key>) */
+export const packageKey = (nameEn: unknown, i = 0): string =>
+  String(nameEn ?? '').toLowerCase().replace(/\bpackages?\b/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `p${i + 1}`;
+
+/** wording that belongs to an offer — never in an item at its regular price */
+const OFFER_WORDS = /عرض|عروض|خصم|تخفيض|بدلًا من|بدلا من|\boffers?\b|\bdiscount|instead of|حتى \d|\buntil\b/i;
+
+/** 24 Dec 2026 (Ahmed): the celebration packages once their offer ended — the packages of «أسعار الخدمات» with a recorded
+ *  regular price (public.service_packages, handed over beside the offers as {service_package}), at that price. A package
+ *  without one is never listed, never given a price (packageUnpriced → the team). Null while the offer runs. */
+export function regularPackages(rows: Json[], branch: string | null, L: 'ar' | 'en', today: string): OfferItem | null {
+  if (packagesRunning(rows, branch, today)) return null;
+  const pk = (rows ?? []).map((r) => r?.service_package).filter((p) => p && Number(p.price) > 0 && (!branch || !Array.isArray(p.branches) || !p.branches.length || p.branches.includes(branch)));
+  if (!pk.length) return null;
+  const lines = pk.map((p: Json) => {
+    const items = ((L === 'en' ? p.items_en : p.items_ar) ?? []) as string[];
+    const choice = String((L === 'en' ? p.choice_en : p.choice_ar) ?? '');
+    return L === 'en' ? `${p.name_en}: SAR ${Number(p.price)} incl. VAT. Includes: ${items.join('; ')}.${choice ? ` ${choice}.` : ''}`
+      : `${p.name_ar}: ${Number(p.price)} ريال شامل الضريبة. تشمل: ${items.join('، ')}.${choice ? ` ${choice}.` : ''}`;
+  });
+  // the packages' own common note (without a sentence of the offer) and their branches
+  const note = String((L === 'en' ? pk[0].note_en : pk[0].note_ar) ?? '').split(/(?<=[.؟!])\s+|\n/).filter((x) => x.trim() && !OFFER_WORDS.test(x)).join(' ');
+  if (note) lines.push(note);
+  const at = [...new Set(pk.flatMap((p: Json) => (Array.isArray(p.branches) ? p.branches : [])))].map((b) => PK_BRANCH[String(b)]?.[L]).filter(Boolean);
+  if (at.length) lines.push(L === 'en' ? `Branches: ${at.join(' and ')}.` : `الفروع: ${at.join(' و')}.`);
+  return {
+    id: 'service:packages', category: 'service', packages: true, regular_prices: true,
+    title: String((L === 'en' ? pk[0].title_en : pk[0].title_ar) || (L === 'en' ? 'Celebration packages' : 'باقات المناسبات')),
+    text: lines.join('\n').slice(0, 2000), valid_to: null,
+    choices: pk.map((p: Json, i: number) => ({ id: `hubp:${p.key || packageKey(p.name_en, i)}`, title: [...String((L === 'en' ? p.name_en : p.name_ar) ?? '').trim()].slice(0, 20).join('') })).filter((c: { title: string }) => c.title).slice(0, 10),
+  };
+}
+
+/** 24 Dec 2026 (Ahmed — «if a package has no regular price recorded … hand off for that package once the offer ended»): the
+ *  package the guest names is one of the ended offer's, without a recorded regular price */
+export function packageUnpriced(rows: Json[], branch: string | null, today: string, words: string): boolean {
+  if (packagesRunning(rows, branch, today)) return false;
+  const fold = (x: unknown) => String(x ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/[ىئ]/g, 'ي').replace(/ة/g, 'ه').replace(/[ً-ْـ]/g, '');
+  const said = fold(words).split(/[^a-z0-9\u0621-\u064A]+/).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '')).filter(Boolean);
+  const priced = new Set((rows ?? []).map((r) => r?.service_package).filter((p) => p && Number(p.price) > 0).map((p: Json) => String(p.key || packageKey(p.name_en))));
+  const known = (rows ?? []).map((r) => r?.live ?? r).filter((o) => o?.kind === 'packages').flatMap((o: Json) => (Array.isArray(o.packages) ? o.packages : []) as Json[]);
+  return known.some((p, i) => !priced.has(packageKey(p.name_en, i))
+    && [p.name_ar, p.name_en].some((n) => fold(n).split(/\s+/).map((w) => w.replace(/^ال/, '')).filter((w) => w.length > 2 && !/^(باقه|باقات|packages?)$/.test(w)).some((w) => said.includes(w))));
 }
 
 const PK_BRANCH: Record<string, { ar: string; en: string }> = { 'airport-road': { ar: 'طريق المطار', en: 'Airport Road' }, 'shafa-road': { ar: 'طريق الشفا', en: 'Shafa Road' } };
@@ -102,7 +155,7 @@ export function packagesItem(o: Json, L: 'ar' | 'en'): OfferItem {
     text: lines.filter(Boolean).join('\n').slice(0, 2000), valid_to: o.valid_to ?? null,
     bases: pk.map((p: Json) => (p.was_price != null ? num(p.was_price) : null)).filter((x: number | null): x is number => typeof x === 'number'),
     choices: pk.map((p: Json, i: number) => {
-      const slug = String(p.name_en ?? '').toLowerCase().replace(/\bpackages?\b/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `p${i + 1}`;
+      const slug = packageKey(p.name_en, i);
       return { id: `hubp:${slug}`, title: [...String((L === 'en' ? p.name_en : p.name_ar) ?? slug).trim()].slice(0, 20).join('') };
     }).filter((c: { id: string; title: string }, i: number, all: { id: string }[]) => c.title && all.findIndex((x) => x.id === c.id) === i).slice(0, 10),
   };
@@ -140,6 +193,8 @@ export function guardPayload(p: Payload): GuardPayload {
     // a packages offer's «بدلًا من» prices are the base prices a discount may be stated with (guard rule 5)
     offers: (p.offers ?? []).flatMap((o) => (o.bases ?? []).map((b) => ({ base: b }))),
     cards_text: p.cards.map((c) => `${c.title}\n${c.text}`).join('\n'),
+    // 24 Dec 2026: the packages at their regular prices only — no offer wording in the reply
+    ...((p.offers ?? []).length && p.offers!.every((o) => o.regular_prices) ? { regular_only: true } : {}),
   };
 }
 

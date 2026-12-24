@@ -41,6 +41,7 @@ import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } fro
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed } from '../_shared/hub/copy.ts';
 import { claimOf, commentAnswerTurn, engineVersion, freshState, runItem, withBankDates } from '../_shared/hub/eval.ts';
+import { offerRows } from '../_shared/hub/offers-read.ts';
 import { riyadhClock } from '../_shared/hub/dates.ts';
 import { grade, type Item } from '../_shared/hub/grade.ts';
 import { runReplyJobs, runTeachJobs } from '../_shared/hub/learn-run.ts';
@@ -157,12 +158,8 @@ function deps(model: ModelFn, cards: string[] | null = null): Deps {
     knowledge: (unit, topics, lang, branch, words) => cards
       ? rpc('hub_knowledge_for_eval', { p_unit: unit, p_topics: topics, p_language: lang, p_branch: branch, p_cards: cards, p_text: words ?? null })
       : rpc('hub_knowledge_for', { p_unit: unit, p_topics: topics, p_language: lang, p_branch: branch, p_text: words ?? null }),
-    offers: async () => {
-      const res = await fetch(`${url()}/rest/v1/offers?select=live&live=not.is.null&archived_at=is.null&is_test=eq.false`, {
-        headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` },
-      });
-      return res.ok ? ((await res.json()) as Json[]) : [];
-    },
+    // the live offers + the packages' regular prices (24 Dec 2026)
+    offers: () => offerRows(url(), serviceKey()),
     adapter: dashboardAdapter(rpcAny),
     covers: roomCovers,
     content,

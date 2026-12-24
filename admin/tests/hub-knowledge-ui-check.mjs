@@ -84,7 +84,10 @@ const FAQ = [
   { id: id(61), key: 'breakfast', category: 'stay', q_ar: 'كم سعر الإفطار؟', q_en: 'Breakfast?', a_ar: 'الإفطار 20 ريالًا للشخص.', a_en: 'SAR 20.', pending: false, topics: [] },
 ];
 const EXP = { today, card_days: 14, offer_days: 7, items: [{ kind: 'offer', id: id(70), key: 'winter', title: 'عرض الشتاء', ends: plus(5) }, { kind: 'card', id: id(3), key: 'k-direct-price', title: 'السعر المباشر', ends: plus(10) }] };
-const PRICES = { breakfast: { adult: 20, child_tiers: [{ max_age: 5, price: 0 }, { max_age: 12, price: 10 }] }, extra_bed_per_night: 50, fees: { breakfast_adult: 20, extra_bed_per_night: 50 } };
+const PRICES = { breakfast: { adult: 20, child_tiers: [{ max_age: 5, price: 0 }, { max_age: 12, price: 10 }] }, extra_bed_per_night: 50, fees: { breakfast_adult: 20, extra_bed_per_night: 50 },
+  // 24 Dec 2026: the packages' regular prices (test values) — one recorded, one not
+  packages: [{ key: 'silver', offer: 'qa', name: 'الباقة الفضية', offer_price: 101, was_price: 202, valid_to: '2026-12-31', running: true, price: null },
+    { key: 'gold', offer: 'qa', name: 'الباقة الذهبية', offer_price: 303, was_price: 404, valid_to: '2026-12-31', running: true, price: 505 }] };
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -142,7 +145,8 @@ for (const [role, perms] of ROLES) {
         if (fn === 'hub_unanswered_list') return ok(body?.p_status === 'open' ? QUEUE : { open: 1, rows: [] });
         if (fn === 'hub_knowledge_faq') return ok(FAQ);
         if (fn === 'hub_expiring') return ok(EXP);
-        if (fn === 'hub_service_prices') return ok(PRICES);
+        if (fn === 'hub_service_prices') return ok({ ...PRICES, can_edit_packages: role === 'admin' });
+        if (fn === 'service_package_price_set') return ok({ ok: true, before: null, price: 202 });
         if (fn === 'hub_card_save') return ok({ ok: true, batch_id: id(900), id: id(99), key: 'k-new', check: { missing: [] } });
         if (fn === 'hub_card_archive' || fn === 'hub_card_restore') return ok({ ok: true, batch_id: id(901), changed: true });
         if (fn === 'hub_unanswered_resolve') return ok({ ok: true, batch_id: id(902), count: 3, card_id: id(99), faq_id: body?.p?.faq ? id(98) : null });
@@ -286,6 +290,18 @@ for (const [role, perms] of ROLES) {
       const where = await page.$$eval('[data-edit-link]', (a) => a.map((x) => x.getAttribute('data-edit-link')));
       check(where.filter((x) => x === '/settings').length === 4 && where.filter((x) => x === '/content').length === 3, `${tag}: each row says where it is edited`);
       check((await page.locator('[data-page="service-prices"] input, [data-page="service-prices"] textarea, [data-page="service-prices"] select').count()) === 0, `${tag}: nothing is editable here`);
+      // 24 Dec 2026: «باقات المناسبات» — the missing price named, the offer's «بدلًا من» only a suggestion, never filled by itself
+      check((await page.locator('[data-packages-missing]').innerText()).includes('الباقة الفضية') && !(await page.locator('[data-packages-missing]').innerText()).includes('الذهبية')
+        && (await page.locator('[data-package="gold"] [data-package-price]').innerText()).includes('505'), `${tag}: the package without a regular price is named`);
+      check((await page.locator('[data-action="package-price"]').count()) === (role === 'admin' ? 2 : 0), `${tag}: recorded by a settings editor of every branch only`);
+      if (role === 'admin') {
+        await page.locator('[data-package="silver"] [data-action="package-price"]').click();
+        check((await page.locator('[data-package-input]').inputValue()) === '' && await page.locator('[data-action="package-save"]').isDisabled(), `${tag}: the price starts empty`);
+        await page.locator('[data-action="package-was"]').click();
+        await page.locator('[data-action="package-save"]').click();
+        await page.locator('[data-package-input]').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+        check(calls.some((c) => c.fn === 'service_package_price_set' && c.body?.p_key === 'silver' && c.body?.p_price === 202), `${tag}: the price saved for that package only`);
+      }
       check((await page.locator('[data-tour~="prices-table"]').count()) === 1, `${tag}: the page tour target exists`);
       if (w === 1440 && role === 'admin') await page.screenshot({ path: join(SHOTS, `service-prices-${scheme}.png`), fullPage: true });
       await sane(page, `${tag} prices`);

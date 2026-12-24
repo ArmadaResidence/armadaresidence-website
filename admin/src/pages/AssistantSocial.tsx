@@ -240,7 +240,7 @@ export function SocialPanel() {
       </section>
 
       <SocialTeam />
-      <CommentSwitches />
+      <CommentSwitches overview={o} />
       <section className="card p-4 grid gap-2" data-social-accounts>
         <h3 className="font-bold">حسابات التجربة</h3>
         <p className="text-xs text-ink-muted">الحسابات التي راسلت الصفحة أو حساب انستجرام. في «حسابات التجربة فقط» يرد المساعد على المعلَّمة منها وحدها.</p>
@@ -288,7 +288,13 @@ export function SocialPanel() {
 
 /** S2 (26 Nov 2026): «التعليقات» and «الرسائل الخاصة» per account — both OFF; the system admin's, with «تراجع».
  *  «التعليقات» cannot go on before Ahmed's approved public reply texts exist (SOCIAL-SPEC.md §8). */
-function CommentSwitches() {
+function CommentSwitches({ overview }: { overview: Overview }) {
+  // the audience the comments really follow: each account's own, else the unit's (hub_comment_ingest / hub_comment_claim) —
+  // read from the server, never typed (24 Dec 2026: the card said «حسابات التجربة فقط» while the audience was «الكل»)
+  const label = (m?: string | null) => SOCIAL_MODES.find((x) => x.value === m)?.label ?? '—';
+  const audiences = overview.channels.map((c) => ({ kind: channelLabel(c.kind), label: label(c.audience ?? c.social_mode ?? overview.unit?.social_mode) }));
+  const audienceNow = !audiences.length || audiences.every((x) => x.label === audiences[0].label) ? audiences[0]?.label ?? label(overview.unit?.social_mode)
+    : audiences.map((x) => `${x.kind} ${x.label}`).join('، ');
   const toast = useToast();
   const [s, setS] = useState<CommentSettings | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -322,7 +328,7 @@ function CommentSwitches() {
   return (
     <section className="card p-4 grid gap-3" data-comment-switches data-tour="social-comments">
       <h3 className="font-bold">التعليقات</h3>
-      <p className="text-xs text-ink-muted">الرد على التعليقات العامة تحت منشورات انستجرام وفيسبوك: رد علني قصير بنص معتمد بلا أسعار، ورسالة خاصة واحدة للأسئلة، والشكاوى للفريق، والتعليقات المزعجة للمراجعة. لا يُخفى أو يُحذف شيء تلقائيًا. يتبع وضع الوحدة وجمهورها («حسابات التجربة فقط» الآن).</p>
+      <p className="text-xs text-ink-muted">الرد على التعليقات العامة تحت منشورات انستجرام وفيسبوك: رد علني قصير بنص معتمد بلا أسعار، ورسالة خاصة واحدة للأسئلة، والشكاوى للفريق، والتعليقات المزعجة للمراجعة. لا يُخفى أو يُحذف شيء تلقائيًا. يتبع وضع الوحدة وجمهور كل حساب، والجمهور الآن: <strong data-comment-audience>{audienceNow}</strong>.</p>
       {!s.texts_ready && (
         <p className="note-amber text-sm" role="note" data-texts-missing>لم تُعتمد نصوص الردود العامة بعد، فلا يمكن تشغيل «التعليقات». الناقص: <span className="num">{s.texts_missing.length}</span></p>
       )}

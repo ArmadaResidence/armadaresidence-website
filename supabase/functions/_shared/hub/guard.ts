@@ -20,6 +20,8 @@ export interface GuardPayload {
   cards_text?: string;
   /** H10: the guest has a confirmed upcoming booking — the only time an appointment line («بانتظارك في الموعد») may be written */
   confirmed_upcoming?: boolean;
+  /** 24 Dec 2026 (Ahmed): the packages at their regular prices after their offer ended — «عرض», «خصم», «بدلًا من» refused */
+  regular_only?: boolean;
 }
 export interface GuardOptions {
   language: 'ar' | 'en';
@@ -272,6 +274,8 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
     const bases = (p.offers ?? []).map((x) => x.base).filter((x): x is number => typeof x === 'number');
     if (!bases.some((b) => numberRuns(text).includes(String(Math.round(b))))) r.push('discount');
   }
+  // 5b · 24 Dec 2026: the packages after their offer ended are no offer
+  if (p.regular_only && /(?:^|[\s«(،])(?:و|ب|ف|ل)?(?:ال)?(?:عرض|عروض|خصم|خصومات|تخفيض)(?=[\s»)،.:؟!]|$)|بدلًا من|بدلا من|\boffers?\b|\bdiscount|\binstead of SAR/i.test(text)) r.push('offer_words');
   // 6 · the conversation's language
   // (links left out: a URL is Latin in any language)
   const ar = (noUrls.match(/[\u0621-\u064A]/g) ?? []).length;
@@ -321,6 +325,7 @@ export const RETRY_REASONS: Record<string, string> = {
   rooftop: 'Never mention a rooftop restaurant.',
   facility: 'Never mention a pool, spa, airport transfer or gym unless the PAYLOAD states it.',
   discount: 'A discount must appear with its base price from the PAYLOAD.',
+  offer_words: 'The packages in the PAYLOAD are at their regular prices, not an offer: never write «عرض», «خصم», «بدلًا من», "offer", "discount" or "instead of". Give the packages, their items and their prices only.',
   language: 'Reply in the conversation language only.',
   too_long: 'The reply is too long. Keep it under the limit.',
   questions: 'Ask at most two questions.',

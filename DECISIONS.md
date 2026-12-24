@@ -7112,3 +7112,70 @@ chat bookings (2026-12-06 part B) explain the three failures.
   (run `6b90b8c6`, engine `h6-4c78894b3951`, hub-agent v77): estimate USD 1.35, cost **USD 1.10**, **40 / 40, verdict
   pass**. The audience and the comment switches untouched; «ربط الصفحة وحساب انستجرام» not pressed — the go-live steps
   stay Ahmed's.
+
+## 2026-12-24 — Guest Hub: the first Instagram test, and what it showed (Ahmed's brief, 24 Dec 2026)
+
+«السوشيال» went live for everyone at 13:11 and Ahmed put it back to «حسابات التجربة فقط» until this session's fixes pass (a
+session never switches it). What one test conversation (10 turns, no engine error) showed, and the fixes:
+- **«المساعد لم يعرف» under every guest message is a button**, not a verdict: the action staff press to send a question to
+  «لم أعرف الإجابة». Nothing changed.
+- **A partnership read differently in the two languages:** English → the groups' sources; Egyptian Arabic → a group request,
+  so the booking flow asked for dates. Now a wish to become partners (`context.ts partnerWords`, prompts.md §1 rule 39) is
+  one question in every dialect and in English, answered from the groups' sources; with rooms, dates or guests it is a
+  company's request.
+- **«60 guests» was refused by a limit of 50** in the check of the understanding, on every channel: the whole message was
+  thrown away («كيف نساعدك؟», then nothing, since the same fixed line inside two minutes is dropped). Counts are read up to
+  999 guests; a count out of range is dropped alone; a message not understood whose only line was dropped goes to the team.
+- **A group by its size.** The rule stays Ahmed's (15 Nov and 7 Dec 2026): sales for a company, an agency, an Umrah office,
+  contract rates, or **5 rooms or more** (`hub_group_min_rooms`). It is now applied to the guests when the guest calls it a
+  group and gives no room count: a group that needs 5 rooms even in the largest bookable type (4 guests today → **17 guests
+  or more**) goes to sales at once — one question at most, for a missing date. A family is never a group by its headcount,
+  and a stated room count decides alone.
+- **What the guest gave follows the request** between a stay and a group (`machine.ts carryFields`).
+- **An extra request with no source** (a tour, a guide, a bus) is kept in the guest's words (`extra_request`, rule 40): in
+  the thread's note at once, in every hand-off note, in the sales enquiry, and handed to the team after an instant booking.
+- **Found on the way: no sales request from «السوشيال» could ever be stored** — `hub_partner_from_turn` took the unit's
+  branch, which that unit does not have, while the enquiry needs one; the guest would have been told it was received and no
+  email would have left. It now takes the request's branch, else the conversation's, else «both», with the mobile given in
+  the chat (migration `20261224400000_guest_hub_social_fixes`).
+
+**The same session's three reports:**
+- **«التعليقات» card:** the logic was right (`hub_comment_ingest` and `hub_comment_claim` read each account's audience, else
+  the unit's); the sentence «حسابات التجربة فقط الآن» was typed. The card now shows the audience in force.
+- **«المحادثات» did not load** (seen with the filter «واتساب», true of every view): the user's permission was worked out for
+  each of about 3,600 conversations, and the list ran past the 8-second limit (215 times in 24 hours). It is now worked out
+  once per unit (`internal.hub_visible_units`), with the same rows (measured without it: 0.3 s).
+- **The website build** failed on every run since 16 Dec 2026 14:40 UTC in one of our own checks:
+  `hub-assistant-ui-check` expected 8 switches in «إعدادات المساعد» after the ninth («حجز أكثر من غرفة») was added. The
+  count is corrected; everything published since then waited for it.
+
+## 2026-12-24 — Guest Hub S14: a room type only the other branch has (Ahmed, 24 Dec 2026, option «أ» in his brief)
+
+**S14:** when a guest on one branch's number — or on «السوشيال» — asks for a room type that exists only at the other branch,
+there is no hand-off. In the same conversation: one short line that the type is at the other branch, that branch's room
+cards with the prices of the guest's dates from the rate calendar, and the normal instant booking there (the booking's
+branch = that branch). A guest who prefers to talk to that branch gets its WhatsApp number from `content/contact.json`.
+- **The types at one branch only** (the dashboard's «الغرف», read 24 Dec 2026): Shafa Road — «غرفة مع بلكونة»، «استديو
+  بجاكوزي»، «جناح بغرفتي نوم وجاكوزي»; Airport Road — «غرفة سريرين منفصلين». The rule reads the rooms data on every turn,
+  so a type added or removed in «الغرف» follows by itself; no room data → no claim about a branch.
+- **Why the jacuzzi request had been handed to the team:** the assistant asked whether to show Shafa Road's prices; the
+  guest's yes was read together with the branch's name, which the code did not accept as a yes, so the question repeated and
+  the repeat rule passed it to reception. Both forms are now the same yes.
+- A feature named with no type («غرفة بجاكوزي») shows only the types that have it. Naming the first branch again, or a type
+  it has, goes back to it. A type merely switched off at one branch keeps H11's question.
+- The two guest lines (copy.md §4.16) are the session's wording — **awaiting Ahmed's approval**.
+
+## 2026-12-24 — The celebration packages after their offer (Ahmed, 24 Dec 2026, in his brief)
+
+The decoration packages stay on sale when their offer ends, at their regular prices from «أسعار الخدمات», with no offer
+wording; a package with no regular price recorded there goes to the team — never an invented one.
+- **Read on production:** the three packages (الفضية، الذهبية، البلاتينية) have an offer price, and the offer itself names a
+  «بدلًا من» price for each; «أسعار الخدمات» had **no regular price for any of the three**, and no place to record one.
+  Without this change the assistant would have had no source for the packages from 1 January 2027.
+- **Built:** «أسعار الخدمات» → «باقات المناسبات» (`public.service_packages`, `service_package_price_set`: settings: edit on
+  every branch, audited, «تراجع»). Nothing is filled by itself; the offer's «بدلًا من» is offered as a suggestion. The
+  engine uses a recorded price only once the offer ended; the guard refuses «عرض»، «خصم»، «بدلًا من» about it.
+- **Open for Ahmed:** record the three prices before 31 December 2026. The website's «المناسبات» page is fed by the offer
+  alone, so it is empty from 1 January 2027 unless the offer is edited in «العروض».
+- **The lab:** every package item carries its own offer (`context.packages`), so none depends on the live end date; three
+  items are dated after an offer's end, with test prices.

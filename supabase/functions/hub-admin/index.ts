@@ -60,6 +60,7 @@ import { buildPayload, guardPayload, type Payload } from '../_shared/hub/sources
 import { guard, type GuardResult } from '../_shared/hub/guard.ts';
 import { cors, preflight } from '../_shared/cors.ts';
 import { claimOf, engineVersion, nextState, type SimState } from '../_shared/hub/eval.ts';
+import { offerRows } from '../_shared/hub/offers-read.ts';
 import { runTurn, type Deps } from '../_shared/hub/engine.ts';
 import { openaiTranscribe, type TranscribeResult } from '../_shared/hub/media.ts';
 import { costOf, type ModelFn } from '../_shared/hub/model.ts';
@@ -642,10 +643,7 @@ Deno.serve(async (req) => {
         read.push({ cards: v?.cards ?? [], faq: v?.faq ?? [] });
         return v;
       },
-      offers: async () => {
-        const res = await fetch(`${url()}/rest/v1/offers?select=live&live=not.is.null&archived_at=is.null&is_test=eq.false`, { headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` } });
-        return res.ok ? await res.json() : [];
-      },
+      offers: () => offerRows(url(), serviceKey()),
       adapter: dashboardAdapter((fn: string, args: Record<string, unknown>) => rpc<unknown>(fn, args, null).then((x) => { if (!x.ok) throw new Error(x.error); return x.data; })),
       content,
       longDate: (iso, L) => longDate(content, iso, L),

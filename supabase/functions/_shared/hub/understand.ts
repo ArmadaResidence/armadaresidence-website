@@ -58,6 +58,9 @@ export interface Understanding {
   organisation?: string | null;
   layout?: string | null;
   coffee_break?: boolean | null;
+  /** 24 Dec 2026 (Ahmed — a tour asked together with a group was dropped): a request beside the stay or the group that no
+   *  other field or topic holds, in a few of the guest's own words — kept on the draft and handed to the team */
+  extra_request?: string | null;
   /** H9 (16 Nov 2026): the answer to the departure check of this morning — only while one waits (TurnInput.departure, prompts.md §1.3);
    *  leave = as planned, extend = longer, late = a late check-out question (an ordinary question) */
   departure?: 'leave' | 'extend' | 'late' | null;
@@ -103,15 +106,19 @@ export function extractJson(raw: string): unknown {
   return JSON.parse(s.slice(i, j + 1));
 }
 
+/** the largest counts a guest may state (24 Dec 2026: «60 guests» was refused by a limit of 50, so the whole message was read as
+ *  not understood). A count outside its range is dropped alone — it never fails the understanding */
+export const COUNT_RANGES: Record<string, [number, number]> = { nights: [1, 366], adults: [1, 999], children: [0, 500], extra_beds: [0, 50], rooms_count: [1, 500] };
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 const nullOr = <T>(v: unknown, ok: (x: unknown) => boolean): v is T | null => v === null || v === undefined || ok(v);
 
 /** the schema of prompts.md §1.2, checked in code: {ok, value} or {ok: false, errors} */
 export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; value: Understanding } | { ok: false; errors: string[] } {
   const e: string[] = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, errors: ['not_object'] };
   // deno-lint-ignore no-explicit-any
-  const o = raw as any;
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return { ok: false, errors: ['not_object'] };
+  const o = { ...(raw as any) };
+  for (const [k, [min, max]] of Object.entries(COUNT_RANGES)) if (typeof o[k] === 'number' && Number.isInteger(o[k]) && (o[k] < min || o[k] > max)) o[k] = null;
   const intents = Array.isArray(o.intents) ? o.intents : null;
   if (!intents || !intents.length || intents.some((x: unknown) => !(INTENTS as readonly string[]).includes(String(x)))) e.push('intents');
   const topics = Array.isArray(o.topics) ? o.topics : null;
@@ -124,10 +131,10 @@ export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; v
   if (!nullOr<string>(o.dates_calendar, (x) => ['gregorian', 'hijri', 'unclear'].includes(String(x)))) e.push('dates_calendar');
   if (!nullOr<string>(o.room_type, (x) => x === 'any' || lists.room_types.some((r) => r.key === x))) e.push('room_type');
   if (!nullOr<string>(o.breakfast, (x) => x === 'with' || x === 'without')) e.push('breakfast');
-  if (!nullOr<number>(o.adults, (x) => isInt(x, 1, 50))) e.push('adults');
-  if (!nullOr<number>(o.children, (x) => isInt(x, 0, 50))) e.push('children');
+  if (!nullOr<number>(o.adults, (x) => isInt(x, ...COUNT_RANGES.adults))) e.push('adults');
+  if (!nullOr<number>(o.children, (x) => isInt(x, ...COUNT_RANGES.children))) e.push('children');
   if (!nullOr<number[]>(o.child_ages, (x) => Array.isArray(x) && x.length <= 20 && x.every((a) => isInt(a, 0, 17)))) e.push('child_ages');
-  if (!nullOr<number>(o.extra_beds, (x) => isInt(x, 0, 10))) e.push('extra_beds');
+  if (!nullOr<number>(o.extra_beds, (x) => isInt(x, ...COUNT_RANGES.extra_beds))) e.push('extra_beds');
   if (!nullOr<number>(o.rooms_count, (x) => isInt(x, 1, 500))) e.push('rooms_count');
   if (!nullOr<boolean>(o.rooms_mixed, (x) => typeof x === 'boolean')) e.push('rooms_mixed');
   if (!nullOr<string>(o.guest_name, (x) => typeof x === 'string' && x.length <= 120 && !/\d{5,}/.test(x))) e.push('guest_name');
@@ -140,6 +147,7 @@ export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; v
   if (!nullOr<boolean>(o.frustrated, (x) => typeof x === 'boolean')) e.push('frustrated');
   if (!nullOr<string>(o.package, (x) => typeof x === 'string' && x.length <= 60 && !/\d{5,}/.test(x))) e.push('package');
   if (!nullOr<boolean>(o.has_room_booking, (x) => typeof x === 'boolean')) e.push('has_room_booking');
+  if (!nullOr<string>(o.extra_request, (x) => typeof x === 'string')) e.push('extra_request');
   if (typeof o.language !== 'string' || !/^(ar|en|other:[a-z]{2,3})$/.test(o.language)) e.push('language');
   if (typeof o.complaint !== 'boolean') e.push('complaint');
   if (!nullOr<string>(o.kind, (x) => (KINDS as readonly string[]).includes(String(x)))) e.push('kind');
@@ -159,10 +167,16 @@ export function validateUnderstanding(raw: unknown, lists: Lists): { ok: true; v
       extra_beds: o.extra_beds ?? null, rooms_count: o.rooms_count ?? null, rooms_mixed: o.rooms_mixed === true ? true : null, guest_name: o.guest_name ?? null, booking_ref: o.booking_ref ?? null,
       organisation: o.organisation ?? null, layout: o.layout ?? null, coffee_break: o.coffee_break ?? null, departure: o.departure ?? null,
       arrival_text: o.arrival_text ?? null, departure_text: o.departure_text ?? null, frustrated: o.frustrated === true,
-      package: o.package ?? null, has_room_booking: o.has_room_booking ?? null,
+      package: o.package ?? null, has_room_booking: o.has_room_booking ?? null, extra_request: cleanExtra(o.extra_request),
       language: o.language, complaint: o.complaint, confidence: conf as Record<string, number>,
     },
   };
+}
+
+/** the extra request as the note keeps it: one line, no long number (a phone or a card), at most 160 characters */
+function cleanExtra(v: unknown): string | null {
+  const s = String(v ?? '').replace(/\+?\d[\d\s-]{6,}\d/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160).trim();
+  return s.length >= 2 ? s : null;
 }
 
 /** the kind of an answer that names none (the fixtures recorded before H6 pass 5): from its intents */

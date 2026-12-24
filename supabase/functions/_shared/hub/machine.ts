@@ -168,6 +168,13 @@ export interface TurnFlags {
   ads_prefill?: boolean;
   /** Ahmed, 7 Dec 2026: the guest says they are a company, a travel agency or an Umrah office, or asks for contract / B2B rates */
   b2b?: boolean;
+  /** 24 Dec 2026 (Ahmed): a wish to become partners («نبغى نعمل شراكة معاكم»، "partnership") — context.ts partnerWords */
+  partnership?: boolean;
+  /** 24 Dec 2026: the guest names a group in this turn or earlier in the episode (engine.ts), or says they are a family */
+  group_words?: boolean;
+  family?: boolean;
+  /** S14 (24 Dec 2026): a room feature named without a type — the types whose key carries it */
+  room_feature?: 'jacuzzi' | 'balcony' | null;
 }
 /** H10: a booking the guest's phone holds, with what the claim knows of it (the context of every reply) */
 export interface GuestBooking {
@@ -221,6 +228,10 @@ export interface Context {
   out_of_scope: number;
   out_of_scope_max: number;
   group_min_rooms: number;
+  /** 24 Dec 2026: the most guests one bookable room type takes (its own beds, both branches) — how many rooms a group needs */
+  max_capacity?: number | null;
+  /** S14 (Ahmed, 24 Dec 2026): where each room type exists and where it can be booked, from the dashboard's rooms («الغرف») */
+  room_sites?: Record<string, { exists: string[]; bookable: string[] }>;
   /** 16 Dec 2026 (Ahmed — DECISIONS.md «Multi-room booking in the assistant»): 2 … group_min_rooms − 1 rooms of ONE type are
    *  booked in the chat as one request (settings hub_multi_room, OFF until he approves the texts) */
   multi_room?: boolean;
@@ -343,7 +354,7 @@ const handoff = (reason: string, notice: NoticeKey | null, note: Note, priority?
 export function noteSlots(u: Understanding | null): Record<string, unknown> {
   if (!u) return {};
   const s: Record<string, unknown> = {};
-  for (const k of ['branch', 'check_in', 'check_out', 'nights', 'room_type', 'adults', 'children', 'child_ages', 'extra_beds', 'breakfast', 'rooms_count', 'booking_ref'] as const) {
+  for (const k of ['branch', 'check_in', 'check_out', 'nights', 'room_type', 'adults', 'children', 'child_ages', 'extra_beds', 'breakfast', 'rooms_count', 'booking_ref', 'extra_request'] as const) {
     if (u[k] !== null && u[k] !== undefined) s[k] = u[k];
   }
   return s;
@@ -367,6 +378,81 @@ export function missingSlots(fields: Record<string, unknown>): string[] {
   return m;
 }
 
+/** the extra requests of the conversation in one line (≤ 300), a repeated one once */
+export function joinExtra(prev: unknown, next: string): string {
+  const p = typeof prev === 'string' ? prev.trim() : '';
+  if (!p) return next;
+  return p.includes(next) ? p : `${p}؛ ${next}`.slice(0, 300);
+}
+
+/** 24 Dec 2026 (Ahmed — the guest was asked again for what they had written): what the guest gave for a stay follows into the
+ *  group request and back, until that request is sent; the hall takes the name and the contact only (its date is its own) */
+const CARRY = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'guest_name', 'phone', 'organisation', 'extra_request', '_group', '_family'];
+export function carryFields(d: Draft | null, state: State, to: 'stay' | 'group' | 'hall'): Record<string, unknown> {
+  if (!d || state === 'booked' || d.kind === to || !(d.kind === 'stay' || d.kind === 'group') || d.fields._routed) return {};
+  const keys = to === 'hall' ? ['branch', 'guest_name', 'phone', 'organisation', 'extra_request'] : CARRY;
+  return Object.fromEntries(keys.filter((k) => d.fields[k] !== null && d.fields[k] !== undefined).map((k) => [k, d.fields[k]]));
+}
+
+/** 24 Dec 2026 (Ahmed): a group by its size — the existing rule (5 rooms or more → sales, hub_group_min_rooms) applied to the
+ *  guests: a group that needs that many rooms even in the largest type. Only when the guest calls it a group; a family is
+ *  never a group by its headcount (Ahmed, 7 Dec 2026), and a stated room count decides alone */
+export function groupBySize(adults: number, ctx: Pick<Context, 'max_capacity' | 'group_min_rooms'>): boolean {
+  const cap = Number(ctx.max_capacity ?? 0);
+  return cap > 0 && adults > 0 && Math.ceil(adults / cap) >= Math.max(2, Number(ctx.group_min_rooms || 5));
+}
+
+/** S14 (Ahmed, 24 Dec 2026): the one branch that has the room type (and books it) when it is not the branch at hand */
+export function otherBranchOnly(room: unknown, here: unknown, ctx: Pick<Context, 'room_sites'>): string | null {
+  if (typeof room !== 'string' || !room || room === 'any') return null;
+  const s = ctx.room_sites?.[room];
+  if (!s || s.exists.length !== 1 || s.exists[0] === here || !s.bookable.includes(s.exists[0])) return null;
+  return s.exists[0];
+}
+/** the types whose key carries a feature the guest named («غرفة بجاكوزي») — all of them at one branch → that branch */
+function featureSite(feature: string, ctx: Pick<Context, 'room_sites'>): { branch: string; room: string } | null {
+  const keys = Object.keys(ctx.room_sites ?? {}).filter((k) => k.includes(feature) && ctx.room_sites![k].bookable.length);
+  const at = [...new Set(keys.flatMap((k) => ctx.room_sites![k].exists))];
+  return keys.length && at.length === 1 ? { branch: at[0], room: keys[0] } : null;
+}
+/** S14: a stay for a room type that only the other branch has goes on there, in the same conversation: the stay's branch
+ *  becomes that branch (its cards, prices and instant booking), one short line says so, once; the guest who names the first
+ *  branch again, or a type it has, is back at it. `fields` is changed in place. */
+export function crossBranch(ctx: Context, u: Understanding | null, flags: TurnFlags | null | undefined, fields: Record<string, unknown>): Action[] {
+  if (!ctx.room_sites || !u) return [];
+  const home = typeof fields._cross_from === 'string' ? fields._cross_from : null;
+  const named = u.room_type && u.room_type !== 'any' ? u.room_type : null;
+  const feature = !named ? flags?.room_feature ?? null : null;
+  if (named) fields._match = null;
+  if (home && fields.branch !== home) {
+    const back = named ? !otherBranchOnly(named, home, ctx) && !!ctx.room_sites[named]?.exists.includes(home) && u.branch !== fields.branch
+      : u.branch === home && !feature;
+    if (back) {
+      fields.branch = home;
+      fields._cross_from = null;
+      fields._match = null;
+      if (!named) fields.room_type = 'any';
+    }
+  }
+  let at = otherBranchOnly(named ?? fields.room_type, fields.branch, ctx);
+  let room = String(named ?? fields.room_type ?? '');
+  if (feature) {
+    const f = featureSite(feature, ctx);
+    if (f) {
+      fields._match = feature;
+      fields.room_type = 'any';
+      at = f.branch !== fields.branch ? f.branch : null;
+      room = f.room;
+    }
+  }
+  if (!at) return [];
+  const from = typeof fields.branch === 'string' && fields.branch ? fields.branch : null;
+  fields.branch = at;
+  fields._cross_from = from;
+  // a social conversation with no branch yet: the type's own branch, nothing to explain about another one
+  return [{ type: 'fixed', key: 'room_other_branch', vars: { room, branch: at, feature: fields._match ? String(fields._match) : '' } }];
+}
+
 function mergeFields(f: Record<string, unknown>, u: Understanding, unitBranch: string | null, kind: 'branch' | 'dining' | 'brand'): Record<string, unknown> {
   const out: Record<string, unknown> = { ...f };
   // S1: a brand unit takes the branch the guest names, else the conversation's (unitBranch), else asks
@@ -378,6 +464,8 @@ function mergeFields(f: Record<string, unknown>, u: Understanding, unitBranch: s
                    'organisation', 'layout', 'coffee_break'] as const) {
     if (u[k] !== null && u[k] !== undefined) out[k] = u[k];
   }
+  // 24 Dec 2026: every extra request of the conversation (a tour, a guide …) stays on the draft — one after the other
+  if (u.extra_request) out.extra_request = joinExtra(out.extra_request, u.extra_request);
   // 7 Dec 2026: a meal plan typed (engine.ts matchPlan sets it beside breakfast 'with'); «بدون» clears it
   const mp = (u as unknown as { meal_plan?: string | null }).meal_plan;
   if (typeof mp === 'string' && /^[a-z][a-z_]{2,29}$/.test(mp)) out.meal_plan = mp;
@@ -435,10 +523,10 @@ export function multiEligible(input: DecideInput, u: Understanding): boolean {
   return !realOrg(f.organisation) && f._b2b !== true;
 }
 /** a group request in its own right: 2 rooms or more, or a company / office */
-export const groupReal = (f: Record<string, unknown>): boolean => Number(f.rooms_count ?? 0) >= 2 || realOrg(f.organisation) || f._b2b === true;
+export const groupReal = (f: Record<string, unknown>): boolean => Number(f.rooms_count ?? 0) >= 2 || realOrg(f.organisation) || f._b2b === true || f._size === true;
 export function groupRoute(kind: 'hall' | 'group', f: Record<string, unknown>, minRooms: number): 'sales' | 'reception' {
   // an Umrah trip alone is no office (7 Dec 2026): a family doing Umrah books its rooms with reception
-  if (kind === 'hall' || realOrg(f.organisation) || f._b2b === true) return 'sales';
+  if (kind === 'hall' || realOrg(f.organisation) || f._b2b === true || f._size === true) return 'sales';
   // no rooms count known → reception (it asks), never sales by default
   return Number(f.rooms_count ?? 0) >= minRooms ? 'sales' : 'reception';
 }
@@ -793,7 +881,9 @@ function decideCore(input: DecideInput): Decision {
     return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'fixed', key: 'how_help' }], failed: 'inc' });
   }
   const has = (i: string) => u.intents.includes(i as never);
-  const note = (intent: string) => ({ intent, slots: noteSlots(u), stopped: state });
+  // 24 Dec 2026: an extra request written earlier in the conversation (a tour …) is in every hand-off note
+  const note = (intent: string) => ({ intent, slots: { ...(input.draft?.fields.extra_request ? { extra_request: joinExtra(input.draft.fields.extra_request, u.extra_request ?? String(input.draft.fields.extra_request)) } : {}),
+    ...Object.fromEntries(Object.entries(noteSlots(u)).filter(([k]) => k !== 'extra_request' || !input.draft?.fields.extra_request)) }, stopped: state });
   const H = (reason: string, notice: NoticeKey | null, intent: string, priority?: 'high'): Decision => {
     t.push(state === 'new' ? 'T2' : 'T21');
     return out({ next: 'human', actions: [handoff(reason, notice, note(intent), priority)], reason, failed: 'reset', ...(priority ? { priority } : {}) });
@@ -811,6 +901,13 @@ function decideCore(input: DecideInput): Decision {
   // complaint, never «abuse», never a hand-off; a complaint is a problem with the stay or the service only
   const frustrated = u.frustrated === true;
   if (kind === 'sensitive' && u.sensitive === 'abuse' && !frustrated) return H('abuse', 'handoff', 'abuse', 'high');
+  // S14 (Ahmed, 24 Dec 2026): during a stay moved to the other branch, a guest who prefers to talk to THAT branch gets its
+  // WhatsApp number (content/contact.json) — a person asked for here stays the team's
+  const crossed = input.draft?.kind === 'stay' && typeof input.draft.fields._cross_from === 'string' && typeof input.draft.fields.branch === 'string' ? String(input.draft.fields.branch) : null;
+  if (crossed && u.branch === crossed && u.sensitive !== 'bot' && (has('human_request') || u.topics.includes('reception_contact'))) {
+    t.push('T64');
+    return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'fixed', key: 'branch_whatsapp', vars: { branch: crossed } }], failed: 'reset' });
+  }
   if (has('human_request') || (kind === 'sensitive' && !frustrated)) return H('human_request', 'handoff', 'human_request');
   // H10 (lab h10-03): «لماذا أُلغي حجزي؟» about a recorded cancellation is answered from the reason before any complaint
   // reading — only a dispute or a compensation request goes to the team
@@ -827,9 +924,10 @@ function decideCore(input: DecideInput): Decision {
   }
   // H11: «نعم» to «… يتوفر في فرع … هل ترغب أن نعرض لك أسعاره هناك؟» (a type switched off at this branch, on at the other)
   const offerBranch = input.draft?.kind === 'stay' ? input.draft.fields._offer_branch : null;
-  if ((offerBranch === 'airport-road' || offerBranch === 'shafa-road') && ev.affirm && !u.branch) {
+  // 24 Dec 2026 (the jacuzzi conversation): «نعم» read with the offered branch's name, or that branch named, is the same yes
+  if ((offerBranch === 'airport-road' || offerBranch === 'shafa-road') && ((ev.affirm && !u.branch) || u.branch === offerBranch)) {
     t.push('T50');
-    return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, branch: offerBranch, _offer_branch: null } });
+    return stayIntent(input, state, t, out, u.branch === offerBranch && !ev.affirm ? u : null, { fields: { ...input.draft!.fields, branch: offerBranch, _offer_branch: null } });
   }
   // H11c (Ahmed, 24 Nov 2026 — replaces the H11b Shafa Road rule: reception is 0 from the room phone at both branches):
   // an extension of a department no card gives (room service, housekeeping, maintenance…) goes to the team, never invented
@@ -992,6 +1090,20 @@ function decideCore(input: DecideInput): Decision {
   // an extension, or an early check-in (the guest's words about an arrival time): the fixed notice AND the team (H6 gaps)
   if (u.topics.includes('extension') || (u.topics.includes('early_late') && earlyArrival(u.dates_text) && (has('stay_service_request') || STAY_INTENTS.some(has) || has('policy_question') || has('other')))) {
     return H('early_extension', 'early_extension', 'stay_service_request');
+  }
+  // 24 Dec 2026 (Ahmed — "a group of 60 guests" went on as a room booking): a group whose guests need 5 rooms or more goes to
+  // sales at once, like 5 rooms stated; the guests or the group may have been written earlier in the conversation
+  {
+    const df = input.draft?.kind === 'stay' || input.draft?.kind === 'group' ? input.draft.fields : {};
+    const adults = Number(u.adults ?? (state === 'booked' ? 0 : df.adults) ?? 0);
+    const rooms = Number(u.rooms_count ?? df.rooms_count ?? 0);
+    const group = ev.flags?.group_words === true || has('group_request') || df._group === true;
+    const family = (ev.flags?.family === true || df._family === true) && ev.flags?.b2b !== true && ev.flags?.partnership !== true;
+    if (input.draft?.kind !== 'hall' && !has('hall_request') && group && !family && !(input.draft?.kind === 'group' && df._routed)
+        && (rooms === 0 || rooms >= ctx.group_min_rooms) && groupBySize(adults, ctx)
+        && (kind === 'booking' || !!u.adults || has('group_request') || STAY_INTENTS.some(has))) {
+      return groupOrHall(input, state, t, out, u, 'group', ev.flags?.b2b === true, true);
+    }
   }
   // something the team must do (an extension, a late check-out request, maintenance, an order to the room …): the hand-off
   // notice and the team — a request, never «لم أعرف الإجابة» (H6 pass 5)
@@ -1232,15 +1344,16 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
   return routed(f, 'T48');
 }
 
-function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u: Understanding, kind: 'hall' | 'group', b2b = false): Decision {
+function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u: Understanding, kind: 'hall' | 'group', b2b = false, size = false): Decision {
   const skill = kind === 'hall' ? 'hall_request' : 'group_request';
   if (!input.ctx.skills.includes(skill)) {
     // Ahmed, 15 Nov 2026 21:20: the details first (one or two natural questions, at most twice), then ONE routing with
     // them — reception for 2–4 rooms (the staff alert's line), sales for 5+ rooms, a company or office, Umrah or the hall
     // (a partner enquiry, the sales email, one confirmation with the sales contacts); a later detail updates that request
     const ctx = input.ctx;
-    const prev = input.draft?.kind === kind ? input.draft.fields : {};
+    const prev = input.draft?.kind === kind ? input.draft.fields : carryFields(input.draft, state, kind);
     const fields = mergeFields(prev, u, ctx.unit_branch, ctx.unit_kind);
+    if (size) fields._size = true;
     if (u.topics.includes('umrah')) fields._umrah = true;
     if (b2b || (input.event.type === 'guest' && input.event.flags?.b2b === true)) fields._b2b = true;
     const replace = !!input.draft && input.draft.kind !== kind;
@@ -1255,7 +1368,10 @@ function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u:
     }
     const missing = missingGroup(kind, fields);
     const asked = Number(prev._asks ?? 0);
-    if (missing.length && asked < 2) {
+    // 24 Dec 2026 (Ahmed): a group decided by its size reaches sales at once — with the date and the guests known nothing more is
+    // asked; otherwise one question, never two
+    const enough = fields._size === true && !!fields.check_in && !!fields.adults;
+    if (missing.length && !enough && asked < (fields._size === true ? 1 : 2)) {
       t.push(state === 'collecting' ? 'T8' : 'T3');
       const slots = asked === 0 && kind === 'group' && !fields.organisation ? [...missing.slice(0, 3), 'organisation'] : missing.slice(0, 3);
       return out({ next: 'collecting', actions: [...first, { type: 'ask', slots }], draft_patch: { kind, fields: { ...fields, _asks: asked + 1 } }, draft_replace: replace, failed: 'reset' });
@@ -1271,7 +1387,7 @@ function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u:
       draft_patch: { kind, fields: routed }, draft_replace: replace, reason: 'multi_room', failed: 'reset' });
   }
   // H8: collect the details, then the partner enquiry (T3 → T3b)
-  const fields = mergeFields(input.draft?.kind === kind ? input.draft.fields : {}, u, input.ctx.unit_branch, input.ctx.unit_kind);
+  const fields = mergeFields(input.draft?.kind === kind ? input.draft.fields : carryFields(input.draft, state, kind), u, input.ctx.unit_branch, input.ctx.unit_kind);
   const replace = !!input.draft && input.draft.kind !== kind;
   const missing = kind === 'hall' ? ['check_in', 'adults', 'guest_name'].filter((k) => !fields[k]) : ['rooms_count', 'check_in', 'adults', 'guest_name'].filter((k) => !fields[k]);
   if (missing.length) {
@@ -1337,21 +1453,28 @@ export function askGroup(missing: string[]): string[] {
 const QUESTION_ONLY = ['facility_question', 'policy_question', 'location_question', 'offer_question', 'eyab_question', 'payment_question', 'dining_menu'];
 
 type StayOpts = { price?: boolean; fields?: Record<string, unknown> };
+/** S14: what the line about the other branch already answers */
+const CROSS_TOPICS = new Set(['jacuzzi_balcony', 'room_types', 'facilities', 'branch_info', 'branch_compare', 'room_amenities']);
 
 /** H9 fix 3: the dates the resolver could not settle (a past date, a departure before the arrival, the weekend, «الأسبوع
  *  الجاي», a weekday that does not match the day, a bare day that passed) — ONE question with the candidate(s), the rest of
  *  the stay kept; a confirm keeps the dates shown as pending for «نعم» */
-function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, ctx: Context, t: string[], out: Out, replace: boolean): Decision | null {
+function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, ctx: Context, t: string[], out: Out, replace: boolean, flags: TurnFlags | null = null): Decision | null {
   const r = u?.dates_read;
   if (!r || r.status === 'exact' || r.status === 'none') return null;
   const fields = mergeFields(prev, { ...u!, check_in: null, check_out: null, nights: null } as Understanding, ctx.unit_branch, ctx.unit_kind);
   const pending = r.status === 'confirm' && r.check_in ? { check_in: r.check_in, check_out: r.check_out } : null;
+  if (flags?.group_words) fields._group = true;
+  if (flags?.family) fields._family = true;
+  // S14: the other branch's room type is said with the dates question too
+  const cross = crossBranch(ctx, u, flags, fields);
+  if (cross.length) t.push('T63');
   // H10 (89fa56da — the same date question five times): the same question is never asked twice; the second time the team
   const sig = `${r.status}:${r.why ?? ''}:${(r.candidates ?? []).join(',')}`;
   if (prev._dq === sig && !prev._dq_again) {
     // the review of 7 Dec 2026: one rephrased question (the days in words and numbers) before the team
     t.push('T41');
-    return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['dates'], again: true }],
+    return out({ next: 'collecting', actions: [...cross, { type: 'ask', slots: ['dates'], again: true }],
       draft_patch: { kind: 'stay', fields: { ...fields, _dates_pending: pending, _dq: sig, _dq_again: true } }, draft_replace: replace, failed: 'reset' });
   }
   if (prev._dq === sig) {
@@ -1360,7 +1483,7 @@ function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, c
       draft_patch: { kind: 'stay', fields: { ...prev, _dq: null } }, reason: 'dates_unclear', failed: 'reset' });
   }
   t.push('T41');
-  return out({ next: 'collecting', actions: [{ type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending, hijri: !!r.hijri }],
+  return out({ next: 'collecting', actions: [...cross, { type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending, hijri: !!r.hijri }],
     draft_patch: { kind: 'stay', fields: { ...fields, _dates_pending: pending, _dq: sig, _dq_again: null, _pick_nights: Number(u?.nights ?? 0) || null } }, draft_replace: replace, failed: 'reset' });
 }
 
@@ -1401,9 +1524,10 @@ export function quickDates(key: string, today: string): { check_in: string; chec
 function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: Understanding | null, opts: StayOpts = {}): Decision {
   const ctx = input.ctx;
   if (!ctx.skills.includes('room_booking') || ctx.instant_booking === false) return liteStay(input, state, t, out, u, opts);
-  const prev = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : {};
+  const prev = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : carryFields(input.draft, state, 'stay');
+  const flags = input.event.type === 'guest' ? input.event.flags : null;
   {
-    const q = datesQuestion(u, prev, ctx, t, out, !!input.draft && (input.draft.kind !== 'stay' || state === 'booked'));
+    const q = datesQuestion(u, prev, ctx, t, out, !!input.draft && (input.draft.kind !== 'stay' || state === 'booked'), flags);
     if (q) return q;
   }
   const base = opts.fields ?? prev;
@@ -1411,6 +1535,12 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   // new dates clear a confirm that was waiting; a price question counts how often the dates were asked for it
   const fields: Record<string, unknown> = u?.dates_read?.status === 'exact' ? { ...fields0, _dates_pending: null } : fields0;
   if (opts.price) fields._price_asks = Number(prev._price_asks ?? 0) + 1;
+  // 24 Dec 2026: a group or a family named once is remembered for the size rule above
+  if (flags?.group_words) fields._group = true;
+  if (flags?.family) fields._family = true;
+  // S14 (Ahmed, 24 Dec 2026): a room type only the other branch has — the stay goes on there, said in one line
+  const cross = crossBranch(ctx, u, flags, fields);
+  if (cross.length) t.push('T63');
   // 16 Dec 2026 (multi-room, same type): the room count the guest states (2 … max) — «غرفة واحدة» back to one room; the
   // switch off → always one room. A count above the max never reaches here (the group request for sales)
   {
@@ -1442,6 +1572,9 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   const topics = u ? answerTopics(u).filter((k) => !filled.has(k)) : [];
   const asks = !!u && topics.length > 0 && (u.intents.some((i) => QUESTION_ONLY.includes(i)) || state === 'new' || state === 'inquiry');
   const first: Action[] = asks ? [{ type: 'answer', topics, intents: u!.intents, branch: u!.branch, mixed: true, nogap: true }] : [];
+  // the line about the other branch says where the type is: no second answer about the same rooms beside it
+  if (cross.length) first.splice(0, first.length, ...cross, ...first.filter((a) => a.type === 'answer' && a.topics.some((k) => !CROSS_TOPICS.has(k)))
+    .map((a) => (a.type === 'answer' ? { ...a, topics: a.topics.filter((k) => !CROSS_TOPICS.has(k)) } : a)));
   if (stays) first.unshift({ type: 'fixed', key: 'stays_split', vars: { check_in: stays[0].check_in, check_out: stays[0].check_out, count: stays.length } });
   // 3 Dec 2026: on «السوشيال» the branch's own «إظهار الأسعار», checked as soon as the branch is known
   if (ctx.unit_kind === 'brand' && oneBranch(fields.branch) && !pricesShown(ctx, fields.branch)) {
@@ -1482,7 +1615,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
       return out({ next: 'collecting', actions: [...first, pf], draft_patch: { kind: 'stay', fields: { ...fields, _from_sent: true } }, draft_replace: replace, failed: 'reset' });
     }
     if (opts.price && Number(prev._price_asks ?? 0) >= 1 && (missing.includes('dates') || missing.includes('departure'))) {
-      return out({ next: 'collecting', actions: [{ type: 'fixed', key: 'price_needs_dates' }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
+      return out({ next: 'collecting', actions: [...cross, { type: 'fixed', key: 'price_needs_dates' }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
     }
     const slots = askGroup(missing);
     const r = repeat(slots.join(','), publicSlots(fields));
@@ -1578,21 +1711,27 @@ const publicSlots = (f: Record<string, unknown>): Record<string, unknown> =>
  *  team. A mixed message gets its sourced answer first, in the same composed reply that asks for what is missing. */
 function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Understanding | null, opts: StayOpts = {}): Decision {
   const ctx = input.ctx;
-  const prev = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : {};
+  const prev = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : carryFields(input.draft, state, 'stay');
   const replace = !!input.draft && (input.draft.kind !== 'stay' || state === 'booked');
   {
-    const q = datesQuestion(u, prev, ctx, t, out, replace);
+    const q = datesQuestion(u, prev, ctx, t, out, replace, input.event.type === 'guest' ? input.event.flags : null);
     if (q) return q;
   }
   const base = opts.fields ?? prev;
   const fields: Record<string, unknown> = u ? mergeFields(base, u, ctx.unit_branch, ctx.unit_kind) : { ...base, branch: base.branch ?? (ctx.unit_kind === 'branch' ? ctx.unit_branch : null) };
+  const cross = crossBranch(ctx, u, input.event.type === 'guest' ? input.event.flags : null, fields);
+  if (cross.length) {
+    t.push('T63');
+    const plain = out;
+    out = (d) => plain({ ...d, actions: [...cross, ...d.actions] });
+  }
   if (u?.dates_read?.status === 'exact') fields._dates_pending = null;
   if (opts.price) fields._price_asks = Number(prev._price_asks ?? 0) + 1;
   const missing: string[] = [];
   if (!fields.check_in) missing.push('dates');
   else if (!fields.check_out) missing.push('departure');
   if (!fields.adults) missing.push('adults');
-  const topics = u ? answerTopics(u) : [];
+  const topics = u ? answerTopics(u).filter((k) => !(cross.length && CROSS_TOPICS.has(k))) : [];
   // a feature named with the stay («أبغى غرفة فيها مطبخ») is answered first, as before the booking conversation (H6 gaps)
   const asks = !!u && topics.length > 0;
   if (state === 'new') t.push('T3');
@@ -1772,7 +1911,7 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
       // the review of 7 Dec 2026: the next stay of the same conversation — the party, the meals and the name kept, quoted now
       const rest = d?.kind === 'stay' && Array.isArray(d.fields._stays) ? (d.fields._stays as { check_in: string; check_out: string }[]) : [];
       if (rest.length && input.ctx.skills.includes('room_booking')) {
-        const keep = Object.fromEntries(['branch', 'adults', 'children', 'child_ages', 'breakfast', 'meal_plan', 'room_type', 'guest_name', 'phone', 'extra_beds']
+        const keep = Object.fromEntries(['branch', 'adults', 'children', 'child_ages', 'breakfast', 'meal_plan', 'room_type', 'guest_name', 'phone', 'extra_beds', 'extra_request', '_cross_from']
           .filter((k) => d!.fields[k] !== undefined && d!.fields[k] !== null).map((k) => [k, d!.fields[k]]));
         const nf = { ...keep, check_in: rest[0].check_in, check_out: rest[0].check_out, nights: null, _stays: rest.slice(1), _stays_split: true,
           other_stays: rest.slice(1).map((x) => `${x.check_in} → ${x.check_out}`) };
@@ -1785,8 +1924,15 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
       const pkg = d?.kind === 'stay' && typeof d.fields.package_request === 'string' && d.fields.package_request ? d.fields.package_request : null;
       if (pkg) {
         const slots = Object.fromEntries(['branch', 'check_in', 'check_out', 'room_type', 'guest_name'].filter((k) => d!.fields[k]).map((k) => [k, d!.fields[k]]));
-        return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_confirmed' }, handoff('package_order', 'package_handed', { intent: 'package_order', slots: { ...slots, package_request: pkg, has_room_booking: true }, stopped: 'booked' })],
+        return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_confirmed' }, handoff('package_order', 'package_handed', { intent: 'package_order', slots: { ...slots, package_request: pkg, has_room_booking: true, ...(d!.fields.extra_request ? { extra_request: d!.fields.extra_request } : {}) }, stopped: 'booked' })],
           draft_close: 'confirmed', reason: 'package_order' });
+      }
+      // 24 Dec 2026 (Ahmed): an extra request written with the stay (a tour …) goes to the team with the booking it belongs to
+      const extra = d?.kind === 'stay' && typeof d.fields.extra_request === 'string' ? d.fields.extra_request.trim() : '';
+      if (extra) {
+        const slots = Object.fromEntries(['branch', 'check_in', 'check_out', 'room_type', 'guest_name'].filter((k) => d!.fields[k]).map((k) => [k, d!.fields[k]]));
+        return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_confirmed' }, handoff('extra_request', 'handoff', { intent: 'extra_request', slots: { ...slots, extra_request: extra }, stopped: 'booked' })],
+          draft_close: 'confirmed', reason: 'extra_request' });
       }
       return out({ next: 'booked', actions: [{ type: 'fixed', key: 'result_confirmed' }], draft_close: 'confirmed', reason: 'booked' });
     }
@@ -1868,6 +2014,8 @@ export const INTENT_LABELS: Record<string, string> = {
   extension: 'تمديد الإقامة',
   // 18 Nov 2026: a celebration package ordered in the chat
   package_order: 'طلب باقة مناسبات',
+  // 24 Dec 2026: a request beside the stay (a tour …), handed over with the booking
+  extra_request: 'طلب إضافي مع الحجز',
 };
 const SLOT_LABELS: Record<string, string> = {
   branch: 'الفرع', check_in: 'الوصول', check_out: 'المغادرة', nights: 'الليالي', room_type: 'الغرفة', adults: 'البالغون', children: 'الأطفال',
@@ -1881,6 +2029,8 @@ const SLOT_LABELS: Record<string, string> = {
   package: 'الباقة', date: 'تاريخ المناسبة', has_room_booking: 'حجز غرفة', same_day: 'لنفس اليوم',
   // 16 Dec 2026: the package a stay was quoted for (packageOrder T57)
   package_request: 'طلب الباقة',
+  // 24 Dec 2026: what the guest asked for beside the stay or the group, in their words
+  extra_request: 'طلبات إضافية',
 };
 const BRANCH_AR: Record<string, string> = { 'airport-road': 'طريق المطار', 'shafa-road': 'طريق الشفا', both: 'الفرعان' };
 export function handoffNote(note: { intent: string; slots: Record<string, unknown>; stopped: string }, lastAction: string): string {

@@ -240,7 +240,7 @@ const ctx = (o = {}) => ({ unit_kind: 'branch', unit_branch: 'shafa-road', skill
 // ── F. the copy ──
 {
   const copy = read('docs/guest-hub/copy.md');
-  const sec = copy.slice(copy.indexOf('**4.10 '), copy.indexOf('## 5.'));
+  const sec = copy.slice(copy.indexOf('**4.10 '), copy.indexOf('**4.11 '));
   check(/\*\*Approved by Ahmed, 6 Dec 2026 in chat\*\*/.test(sec) && /a payment to refund[^|]*approved by Ahmed, 6 Dec 2026 in chat/.test(sec) && !/awaiting/.test(sec), 'F copy.md §4.10 approved by Ahmed (6 Dec 2026), the refund row included');
   for (const k of ['cancel_confirm_q', 'cancel_done', 'cancel_refund', 'cancel_requested', 'cancel_kept', 'cancel_already', 'no_avail_alts', 'no_avail_none', 'no_avail_named', 'extra_bed_pending']) {
     const t = TEXT[k];

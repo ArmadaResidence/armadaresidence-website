@@ -517,6 +517,15 @@ Payment on arrival at the hotel.
 
 Staff-facing lines of this section (approved by Ahmed, 16 Dec 2026 in chat): the WhatsApp alert's line (`hub_staff_alert` {{5}}, `internal.hub_multi_room_line`) «طلب حجز غرفتين من {room} — يحتاج تأكيد الاستقبال» / «طلب حجز {n} غرف من {room} — يحتاج تأكيد الاستقبال»; the reception emails (`ui.json → email.*.group_*`): the flag «عدد الغرف في هذا الحجز: {n} من النوع نفسه — تُؤكَّد الغرف وتُلغى معًا.» / “Rooms in this booking: {n} of the same type — confirmed and cancelled together.”, the rows «عدد الغرف في الحجز», «أرقام حجوزات الغرف», «إجمالي الغرف كلها», the subject ends « — عدد الغرف {n}» / “ — {n} rooms”; the room name in the guest's WhatsApp template and email «{n} × {room}» (the approved two_rooms format of §4.12); the dashboard («الحجوزات», `admin/src/pages/Bookings.tsx`): the chip «غرفتان في الحجز · الغرفة 1 من 2» on each room, the reason «أكثر من غرفة — يؤكدها الاستقبال», the details' «عدد الغرف في الحجز» (with «رقم الحجز عند الضيف» and the other rooms linked) and «تُؤكَّد الغرف كلها وتُلغى معًا.», the buttons «تأكيد الغرف كلها ({n})» / «إلغاء الغرف كلها ({n})», a refused confirm «تعذّر تأكيد الغرفة {ref}، فلم تُؤكَّد أي غرفة من الحجز.», the print sheet's «عدد الغرف»; «إعدادات المساعد» → the switch «حجز أكثر من غرفة في المحادثة» with its explanation.
 
+**4.16 A room type only the other branch has** [Ahmed's decision S14 of 24 Dec 2026 (option «أ») — DECISIONS.md 2026-12-24 «Guest Hub S14». The rule is his; the wording of the two lines below is the session's — awaiting Ahmed's approval.]
+
+A guest on one branch's number — or on «السوشيال» with a branch chosen or not — asks for a room type that exists at the other branch only: no hand-off; the first line, once, then the dates question or that branch's room cards with their prices, and the booking goes on there. The second line only when the guest prefers to talk to that branch directly. `{room}` = the type's name(s) in «الغرف»; `{other_branch}` / `{branch_name}` = «فرع طريق الشفا» — “our Shafa Road branch”; `{whatsapp}` = the branch's number in content/contact.json.
+
+| Case | Arabic | English |
+|---|---|---|
+| Other branch — the room type is there only (then the dates question or its cards) | «نوع الغرفة الذي طلبته ({room}) موجود في {other_branch} فقط، ويمكنك حجزه من هنا مباشرة.» | “The room type you asked for ({room}) is only at {other_branch}, and you can book it right here.” |
+| Other branch — the guest prefers to talk to that branch | «للتواصل مباشرة مع {branch_name}، هذا رقم واتساب الفرع: {whatsapp}» | “To talk to {branch_name} directly, here is its WhatsApp number: {whatsapp}” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |

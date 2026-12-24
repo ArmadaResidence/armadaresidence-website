@@ -229,7 +229,8 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
   const r = await run('ممكن صور استديو بجاكوزي؟', { unit: 'shafa-road' }, U({ intents: ['facility_question'], topics: ['room_types'], room_type: 'jacuzzi-studio', branch: 'shafa-road' }));
   const m = r.finish.messages[0];
   check(m?.payload?.header_image && m.body.includes('https://armadaresidence.com/shafa-road/jacuzzi-studio/') && r.finish.state !== 'human', `11 the room's published photo as a card with its page link (${m?.body})`);
-  const p = await run('أبغى صور الباقات', {}, U({ intents: ['offer_question'], topics: ['offers'] }));
+  // 24 Dec 2026: the packages' page while their offer runs (once it ended the page is empty → the team, hub-s14-check)
+  const p = await runTurn(claim('أبغى صور الباقات', {}), deps(adapter(), model(U({ intents: ['offer_question'], topics: ['offers'] })), { offers: async () => [{ live: { slug: 'pk', kind: 'packages', branches: ['airport-road', 'shafa-road'], valid_to: null, packages: [] } }] }));
   check(bodies(p).includes('https://armadaresidence.com/celebrations/') && p.finish.state !== 'human', '11 the packages\' page link');
   const pr = read('docs/guest-hub/prompts.md');
   check(/A package's price never depends on a date: never ask for a date to give it\. Never mention or offer the celebration or wedding packages unless the guest asks/.test(pr), '9 / 10 the compose rules (prompts.md §2)');

@@ -163,6 +163,29 @@ const B2B_EN = /\b(?:our company|a company|corporate (?:rate|rates|account)|trav
 export function b2bWords(texts: string[]): boolean {
   return texts.some((x) => B2B_AR.test(normalize(x)) || B2B_EN.test(x));
 }
+// 24 Dec 2026 (Ahmed — the first Instagram test: the partnership request answered in English, read as a room booking in Egyptian
+// Arabic): a wish to become partners, in either language — the same answer from the groups' sources (engine.ts). «شريك» alone
+// and "my partner" (a spouse) are no partnership
+const PARTNER_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:شراكه|شراكات|شراكتنا|شراكتكم)(?=\s|$)|(?:نكون|نصير|نبقي|تكونو[ا]?|تكونون|اكون|نبغي نكون|نصبح)\s+شركاء|شركاء\s+(?:لكم|معكم|معاكم|لارمادا|مع ارمادا)|شريك\s+(?:لكم|معكم|معاكم|تجاري|اعمال|استراتيجي)/;
+const PARTNER_EN = /\bpartnerships?\b|\b(?:become|be|becoming|being) (?:your |a |an |official |business )*partners?\b|\bpartner(?:ing)? (?:up )?with (?:you|armada|your (?:hotel|company|property))\b|\b(?:business|commercial|strategic) partners?\b/i;
+export function partnerWords(texts: string[]): boolean {
+  return texts.some((x) => PARTNER_AR.test(normalize(x)) || PARTNER_EN.test(x));
+}
+// the guest names a group («مجموعة»، «قروب»، «وفد»، "a group of 60") — or says they are a family, which is never a group by its
+// size (Ahmed, 7 Dec 2026)
+const GROUP_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:مجموعه|مجموعات|مجموعتنا|قروب|قروبات|كروب|جروب|جروبات|وفد|وفود|معتمرين|حجاج)(?=\s|$)/;
+const GROUP_EN = /\b(?:groups?|delegations?)\b/i;
+const FAMILY_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:عائله|عايله|عيله|عائلتي|عيلتي|عائلتنا|عوائل|اهلي|اهلنا|اهل|قرايب|قرايبي|اقارب|اقاربي)(?=\s|$)/;
+const FAMILY_EN = /\b(?:family|families|relatives)\b/i;
+export const groupWords = (texts: string[]): boolean => texts.some((x) => GROUP_AR.test(normalize(x)) || GROUP_EN.test(x));
+export const familyWords = (texts: string[]): boolean => texts.some((x) => FAMILY_AR.test(normalize(x)) || FAMILY_EN.test(x));
+/** 24 Dec 2026 (S14): a room's feature named without its type («غرفة بجاكوزي»، "a room with a balcony") — the part of the type
+ *  keys that carries it; the machine shows those types only */
+export function roomFeature(texts: string[]): 'jacuzzi' | 'balcony' | null {
+  const t = normalize(texts.join(' '));
+  if (/(?:بدون|بلا|من غير|ما ابغي|ما ابي|لا اريد|without|no|not)\s+(?:a\s+|ال)?(?:جاكوزي|جكوزي|بلكون|شرفه|jacuzzi|balcony)/i.test(t)) return null;
+  return /جاكوزي|جكوزي|جاكوزى|jacuzzi|hot tub/i.test(t) ? 'jacuzzi' : /بلكون|بلكونه|شرفه|balcony/i.test(t) ? 'balcony' : null;
+}
 export function adsPrefill(texts: string[]): boolean {
   return texts.length === 1 && (ADS_AR.test(normalize(texts[0])) || ADS_EN.test(texts[0].trim()));
 }
@@ -238,6 +261,10 @@ export function turnFlags(texts: string[]): TurnFlags {
     auto_reply: autoReplyText(texts),
     ads_prefill: adsPrefill(texts),
     b2b: b2bWords(texts),
+    partnership: partnerWords(texts),
+    group_words: groupWords(texts) || partnerWords(texts),
+    family: familyWords(texts),
+    room_feature: roomFeature(texts),
   };
 }
 
@@ -258,13 +285,14 @@ export function nearSame(a: string, b: string): boolean {
 
 /** H11 (Ahmed, 24 Nov 2026 — 0fb68f52): «غرفتين وصالة», «شقة غرفتين», «جناح غرفتين» name ONE unit, the type «جناح بغرفتي نوم
  *  وصالة» — never two one-bedroom suites, unless the guest clearly asks for two units («شقتين», «جناحين», «2 أجنحة»).
- *  At Shafa Road a jacuzzi in the same words names «جناح بغرفتي نوم وجاكوزي». Code, so the model's reading never decides. */
+ *  A jacuzzi in the same words names «جناح بغرفتي نوم وجاكوزي» (at Shafa Road only). Code, so the model's reading never decides. */
 const TWO_BED = /(?<![\p{L}])(?:غرفتين|غرفتان|غرفتي نوم|غرفتين نوم)\s*(?:و\s*)?(?:صاله|صالون|مجلس)|(?:شقه|جناح|سويت)\s*(?:ب|من|فيه?ا?)?\s*(?:غرفتين|غرفتي نوم|غرفتان)|two[- ]bed(?:room)?s?\b|2[- ]bed(?:room)?s?\b|two rooms and a (?:living|sitting)/u;
 const TWO_UNITS = /(?<![\p{L}])(?:شقتين|جناحين|شقتان|جناحان|(?:2|اثنين|اتنين|ثنتين)\s*(?:شقق|شقه|اجنحه|جناح|وحدات|وحده))(?![\p{L}])|two (?:suites|apartments|units)|2 (?:suites|apartments|units)/u;
 export function roomWords<U extends { room_type: string | null; rooms_count: number | null; branch?: string | null }>(u: U, texts: string[], numberBranch: string | null): U {
-  const branch = u.branch === 'airport-road' || u.branch === 'shafa-road' ? u.branch : numberBranch;
+  void numberBranch;
   const t = normalize(texts.join(' '));
   if (!TWO_BED.test(t) || TWO_UNITS.test(t)) return u;
-  const jac = branch === 'shafa-road' && /جاكوزي|jacuzzi/.test(t);
+  // S14 (Ahmed, 24 Dec 2026): on any number — a type of the other branch alone is quoted there (machine.ts crossBranch)
+  const jac = /جاكوزي|jacuzzi/.test(t);
   return { ...u, room_type: jac ? 'two-bedroom-jacuzzi-suite' : 'two-bedroom-suite', rooms_count: u.rooms_count && u.rooms_count > 1 ? null : u.rooms_count };
 }

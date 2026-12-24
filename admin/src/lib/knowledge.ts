@@ -170,8 +170,17 @@ export const expiring = () => rpc<{ today: string; card_days: number; offer_days
 export interface ServicePrices {
   breakfast: { adult: number; child_tiers: { max_age: number; price: number }[] } | null;
   extra_bed_per_night: number | null;
+  /** 24 Dec 2026: the celebration packages — the offer's price while it runs, the regular price the assistant gives after it */
+  packages?: ServicePackage[];
+  can_edit_packages?: boolean;
+}
+export interface ServicePackage {
+  key: string; offer: string; name: string; offer_price: number | null; was_price: number | null; valid_to: string | null; running: boolean; price: number | null;
 }
 export const servicePrices = () => rpc<ServicePrices>('hub_service_prices');
+/** record (or, with null, remove) the regular price of one package — the previous one comes back for «تراجع» */
+export const packagePriceSet = (key: string, price: number | null) =>
+  rpc<{ ok: boolean; before: number | null; price: number | null }>('service_package_price_set', { p_key: key, p_price: price });
 
 /** late check-out and the lost key card: content/policies.json, as the site publishes them («تعديل من المحتوى») */
 const P = policies as unknown as { late_checkout?: Record<string, number | boolean>; key_card_loss_sar?: number };

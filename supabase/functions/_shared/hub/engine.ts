@@ -14,7 +14,7 @@ import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as no
 import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
-import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, type OfferItem, type Payload } from './sources/index.ts';
+import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, type OfferItem, type Payload } from './sources/index.ts';
 import { guard, retryReason } from './guard.ts';
 import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
@@ -23,10 +23,10 @@ import {
   bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
-  cardBodyMulti, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
+  cardBodyMulti, matchesFeature, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
-import { confirmedUpcoming, guestBookings, nearSame, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags, pickBooking } from './context.ts';
+import { confirmedUpcoming, familyWords, groupWords, guestBookings, nearSame, partnerWords, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags, pickBooking } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import {
@@ -451,6 +451,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       u = { ...u, topics: u.topics.filter((k) => k !== 'decoration' && k !== 'offers'), intents: u.intents.filter((i) => i !== 'package_order' && i !== 'offer_question') };
       if (!u.intents.length) u = { ...u, intents: ['price_question'] };
     }
+    // 24 Dec 2026 (Ahmed — the first Instagram test): a wish to become partners is ONE question in both languages — answered
+    // from the groups' sources (the sales team's contacts), never read as a room booking, whatever the dialect
+    if (u && !u.complaint && turnFlags(texts).partnership && !stayDetails(u)) {
+      u = { ...u, kind: 'hotel_question', sensitive: null, intents: ['other'],
+            topics: ['groups_corporate', ...u.topics.filter((k) => !['groups_corporate', 'booking_new', 'price', 'availability', 'umrah', 'room_types'].includes(k))] };
+    }
     if (u) {
       finish.topics = u.topics;
       finish.understanding = u;
@@ -520,6 +526,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     })(),
     // H11 (Ahmed, 24 Nov 2026 — 8fc92754): a booking request of this phone still with reception (not ended)
     pending_request: (((claim.bookings ?? []) as Json[]).find((b) => b.status === 'request' && String(b.check_out ?? '') >= String(claim.today)) ?? null)?.ref ?? null,
+    // 24 Dec 2026 (Ahmed — S14 and the group's size): the dashboard's room types — where each exists and is booked, and the
+    // most guests one of them takes
+    ...roomFacts(u ? await roomsP.catch(() => []) : []),
   };
   // S1 (25 Nov 2026): «السوشيال» — the branch the guest named is kept on the conversation; a question that waited for it
   // («في أي فرع تقصد…؟») is answered now when this message only names the branch
@@ -593,7 +602,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         // H11: a photo request is read from the guest's own words only — never from an image's reading
         flags: texts.length ? (() => {
           const f = turnFlags(texts);
-          return { ...f, ...(kinds.includes('image') ? { photos: false } : {}), auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts),
+          // 24 Dec 2026: a group or a family named earlier in the episode still counts for the group's size
+          const said = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'guest').map((h) => String(h.body ?? ''));
+          const details = !!u && stayDetails(u);
+          return { ...f, ...(kinds.includes('image') ? { photos: false } : {}),
+            group_words: f.group_words || groupWords(said) || partnerWords(said), family: f.family || familyWords(said),
+            // a partnership with rooms, dates or guests is a company's request; alone it is the question answered above
+            b2b: f.partnership ? details : f.b2b, auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts),
             // Ahmed, 7 Dec 2026: the booking the guest's reply names (a ref, a branch, dates) after booking_found_many
             ...(ctx.prev_booking_many ? { booking_pick: pickBooking(texts, (claim.bookings ?? []) as Json[], u, String(claim.today ?? '')) } : {}) };
         })() : null,
@@ -736,7 +751,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     multiMiss = [];
     quoteMiss = { reasons: [], rooms: [], named: null };
     if (!split) return [];
-    const types = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key) && adults <= n * r.capacity);
+    const types = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key) && adults <= n * r.capacity && matchesFeature(r.key, f));
     const r2 = (x: number) => Math.round(x * 100) / 100;
     const cards = await Promise.all(types.map(async (r): Promise<QuoteCard | null> => {
       const free = deps.adapter.roomsFree ? await deps.adapter.roomsFree(branch, r.key, String(f.check_in), String(f.check_out)).catch(() => 0) : 0;
@@ -790,7 +805,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const quoteCards = async (f: Record<string, unknown>, exclude: string[]): Promise<QuoteCard[]> => {
     if (roomsOf(f) > 1) return quoteMulti(f, exclude);
     const branch = String(f.branch ?? unit.branch);
-    const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key));
+    const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => r.bookable && !exclude.includes(r.key) && matchesFeature(r.key, f));
     const adults = Math.max(1, Number(f.adults ?? 1));
     const asked = Math.max(0, Number(f.extra_beds ?? 0));
     const picked = f.room_type && f.room_type !== 'any' ? String(f.room_type) : null;
@@ -1048,6 +1063,25 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
             push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
           }
+          else if (a.key === 'room_other_branch' && a.vars) {
+            // S14 (Ahmed, 24 Dec 2026 — copy.md §4.16): the room type is at the other branch only; the stay goes on there. The
+            // names are the dashboard's («الغرف»); a feature («بجاكوزي») names every type that has it
+            const at = a.vars.branch === 'shafa-road' ? 'shafa-road' as const : 'airport-road' as const;
+            const rows = await deps.adapter.roomTypes(at).catch(() => []);
+            const list = a.vars.feature ? rows.filter((r) => r.bookable && r.key.includes(String(a.vars!.feature))) : rows.filter((r) => r.key === a.vars!.room);
+            const names = list.map((r) => (L === 'en' ? r.name_en : r.name_ar));
+            if (names.length) push(fixed('room_other_branch', L, { room: names.join(L === 'en' ? ' and ' : ' و'), other_branch: branchLabel(deps.content, at, L) }));
+            if (unit.kind === 'brand') finish.conversation_branch = at;
+            lastAction = 'نوع الغرفة في الفرع الآخر — أُكمل الحجز فيه';
+          }
+          else if (a.key === 'branch_whatsapp' && a.vars) {
+            // S14: the guest prefers to talk to that branch — its WhatsApp number from content/contact.json only
+            const b = (((deps.content as Json).branches ?? []) as Json[]).find((x) => x.slug === a.vars!.branch);
+            if (!b?.whatsapp) return decide({ state: dec.next, event: { type: 'answer_result', ok: false }, draft, ctx });
+            push(fixed('branch_whatsapp', L, { branch_name: branchLabel(deps.content, String(a.vars.branch), L), whatsapp: String(b.whatsapp).replace(/^(\+966)(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3 $4') }));
+            answered = true;
+            lastAction = 'أُرسل رقم واتساب الفرع';
+          }
           else if (a.key === 'booking_found_many' && a.vars) {
             // Ahmed, 7 Dec 2026 (§4.12, booking_found_many): the nearest arrival, then each other booking on its own line with
             // its ref, branch and dates; the guest's next reply is matched to one of them (context.ts → pickBooking)
@@ -1119,7 +1153,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // H11 (Ahmed, 24 Nov 2026 — 9 conversations): the room type's published photo as a card with its page link; the
           // packages' page; never a hand-off for a photo request alone
           const site = L === 'en' ? 'https://armadaresidence.com/en' : 'https://armadaresidence.com';
-          const branch = String(unit.branch ?? 'airport-road');
+          // S14: a type only the other branch has → that branch's photo and page
+          const sites = a.room ? ctx.room_sites?.[a.room]?.exists ?? [] : [];
+          const branch = sites.length === 1 ? sites[0] : String(unit.branch ?? 'airport-road');
+          // 24 Dec 2026 (Ahmed): once the packages' offer ended its page lists nothing — the photos come from the team
+          if (a.packages && !packagesRunning(await offersP, unit.branch, claim.today)) return decide({ state: dec.next, event: { type: 'answer_result', ok: false }, draft, ctx });
           if (a.packages) {
             push(fixed('photos_packages', L, { url: `${site}/celebrations/` }));
             lastAction = 'أُرسل رابط صور الباقات';
@@ -1211,6 +1249,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             break;
           }
           const wantOffers = a.intents.includes('offer_question') || a.topics.includes('offers');
+          // 24 Dec 2026 (Ahmed): the offer ended and the package the guest names has no regular price in «أسعار الخدمات» — the
+          // team, never a price of the ended offer and never an invented one
+          if (wantOffers && !a.mixed && packageUnpriced(await offersP, unit.branch, claim.today, `${u?.package ?? ''} ${texts.join(' ')}`)) {
+            return decide({ state: dec.next, event: { type: 'answer_result', ok: false }, draft, ctx });
+          }
           let offers = wantOffers ? offersFor(await offersP, unit.branch, L, claim.today) : null;
           // H10 (83b51d0b): a discount question — the individuals' offers that apply, else «السعر المعروض هو السعر الحالي
           // لهذه التواريخ»; never an invented discount, never «لا يوجد خصم»
@@ -1437,7 +1480,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                   const there = (await deps.adapter.roomTypes(other).catch(() => [])).find((r) => r.key === named && r.bookable);
                   const nm = (x: { name_ar: string; name_en: string } | undefined) => (x ? (L === 'en' ? x.name_en : x.name_ar) : named);
                   t2('T50');
-                  if (there && unit.kind === 'branch') {
+                  if (there && unit.kind !== 'dining') {
                     push(fixed('room_off_other', L, { room: nm(row ?? there), branch_name: branchLabel(deps.content, here, L), other_branch: branchLabel(deps.content, other, L) }));
                     dec.draft_patch = { kind: 'stay', fields: { ...f, _offer_branch: other } };
                     overrideNext = 'collecting';
@@ -1569,7 +1612,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           }
           const f = dec.draft_patch?.fields ?? draft?.fields ?? {};
           const branch = String(f.branch ?? unit.branch);
-          const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => !f.room_type || f.room_type === 'any' || r.key === f.room_type);
+          const rooms = (await deps.adapter.roomTypes(branch).catch(() => [])).filter((r) => (!f.room_type || f.room_type === 'any' || r.key === f.room_type) && matchesFeature(r.key, f));
           const lines: string[] = [];
           for (const r of rooms) {
             const q = await deps.adapter.quote({ branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults: Number(f.adults ?? 1),
@@ -2051,7 +2094,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const kept = answers.filter((m) => m.kind === 'text' ? !recentUs.includes(normDates(m.body)) : !(m.body && (recentUs.includes(normDates(m.body)) || block.includes(normDates(m.body)))));
     if (kept.length < answers.length) {
       answers.splice(0, answers.length, ...kept);
-
+      // 24 Dec 2026 (the first Instagram test — the last message got no reply at all): a message not understood whose only line
+      // was the repeat goes to the team with the notice, never silence
+      if (!answers.length && ev.type === 'guest' && ev.kind === 'text' && !u && texts.length && final.next !== 'human') {
+        if (!noticeOpen) answers.push({ seq: 1, kind: 'text', body: fixed('handoff', L), payload: {}, source_card_ids: [], notice: true, handoff: true });
+        note = note ?? handoffNote({ intent: 'failed_understanding', slots: publicFields((draft?.fields ?? {}) as Record<string, unknown>), stopped: String(conv.state) }, 'رسالة لم تُفهم مرتين');
+        final = { ...final, next: 'human', reason: 'failed_understanding', transitions: [...final.transitions, 'T30'] };
+      }
     }
   }
   // H10 (Ahmed, 18 Nov 2026 — the price list three times, the Wi-Fi four times): never the same or nearly the same text as
@@ -2124,6 +2173,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   finish.draft_replace = replaced || (final.draft_replace ?? false);
   if (noCover.length) finish.no_cover = noCover;
   finish.tags_add = conflictNote ? [...(final.tags_add ?? []), 'price_conflict'] : final.tags_add;
+  // 24 Dec 2026 (Ahmed — the tour request was ignored): an extra request with no hand-off this turn is written in the thread for
+  // the team now; it stays on the draft and is in every later hand-off note
+  if (u?.extra_request && !note && claim.turn.kind !== 'tag') note = `طلب إضافي من الضيف: ${u.extra_request}`;
   finish.note = conflictNote ? (note ? `${note}\n${conflictNote}` : conflictNote) : note;
   finish.unanswered = unanswered;
   // H6c: «مع الفريق» split in two — the flow under a waiting hand-off, a resumed turn, an addition to the hand-off
@@ -2192,6 +2244,21 @@ export function packageAlertLine(f: Record<string, unknown>): string {
   else if (f.has_room_booking === false) parts.push('بلا حجز غرفة');
   return parts.join(' — ').slice(0, 120);
 }
+
+/** 24 Dec 2026: the room types of the dashboard as the machine reads them (S14 and the group's size) */
+export function roomFacts(rows: { key: string; branch: string; bookable: boolean; capacity: number }[]): { room_sites?: Record<string, { exists: string[]; bookable: string[] }>; max_capacity?: number } {
+  if (!rows.length) return {};
+  const sites: Record<string, { exists: string[]; bookable: string[] }> = {};
+  for (const r of rows) {
+    const s = (sites[r.key] ??= { exists: [], bookable: [] });
+    if (!s.exists.includes(r.branch)) s.exists.push(r.branch);
+    if (r.bookable && !s.bookable.includes(r.branch)) s.bookable.push(r.branch);
+  }
+  const caps = rows.filter((r) => r.bookable).map((r) => Number(r.capacity)).filter((x) => x > 0);
+  return { room_sites: sites, ...(caps.length ? { max_capacity: Math.max(...caps) } : {}) };
+}
+/** the message gives something of a stay or a group (rooms, guests, dates, a type) */
+const stayDetails = (u: Understanding): boolean => !!(u.rooms_count || u.adults || u.check_in || u.check_out || u.nights || (u.room_type && u.room_type !== 'any') || (u.dates_read && u.dates_read.status !== 'none'));
 
 /** a request's details without the machine's own keys (_asks, _routed, _route, _ref, _umrah) */
 export function publicFields(f: Record<string, unknown>): Record<string, unknown> {

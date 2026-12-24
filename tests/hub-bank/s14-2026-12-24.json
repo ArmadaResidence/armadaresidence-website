@@ -1,0 +1,26 @@
+{
+ "_note": "24 Dec 2026 (Ahmed's brief): the lab items about the celebration packages never depend on the live offer's end date — their own offer (tests/hub-bank/conversations-packages.jsonl pk-01) in the item's context, running around the run's today (eval.ts bankOffers); q072 (a balcony room asked at Airport Road) expects S14's line and the dates question. Applied by 20261224500000_guest_hub_s14_bank.sql.",
+ "packages": [
+  "h11-12",
+  "h11-14",
+  "h11-17",
+  "q067",
+  "s1-04"
+ ],
+ "expect": {
+  "q072": {
+   "old": {
+    "action": "answer",
+    "cards": [
+     "k-shafa-jacuzzi-balcony"
+    ]
+   },
+   "expect": {
+    "action": "ask",
+    "must_include": [
+     "طريق الشفا"
+    ]
+   }
+  }
+ }
+}

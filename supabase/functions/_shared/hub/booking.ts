@@ -117,8 +117,12 @@ export const QUOTE_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'childre
 /** 16 Dec 2026: a multi-room stay adds its room count — a one-room key stays exactly as before (the drafts already stored) */
 export const quoteKey = (f: Record<string, unknown>): string => {
   const base = QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? mealEff(f) : k === 'child_ages' && mealEff(f) === 'without' ? null : f[k] ?? null));
-  return JSON.stringify(roomsOf(f) > 1 ? [...base, roomsOf(f)] : base);
+  // S14 (24 Dec 2026): the types of a named feature only («غرفة بجاكوزي») — its own key; every other key as before
+  const key = roomsOf(f) > 1 ? [...base, roomsOf(f)] : base;
+  return JSON.stringify(typeof f._match === 'string' && f._match ? [...key, f._match] : key);
 };
+/** S14: a room type shown for the stay — any, or the types carrying the feature the guest named */
+export const matchesFeature = (key: string, f: Record<string, unknown>): boolean => !(typeof f._match === 'string' && f._match) || key.includes(f._match);
 
 // ── the breakfast prices (Ahmed, 6 Dec 2026): ALWAYS the dashboard Settings (breakfast.adult, breakfast.child_tiers) as the
 // claim hands them over — never a typed amount; the same prices for hotel guests and for visitors (item 4) ──

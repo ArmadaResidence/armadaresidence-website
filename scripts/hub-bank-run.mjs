@@ -68,7 +68,9 @@ const H10 = [...jsonl('tests/hub-bank/conversations-h10.jsonl'), ...jsonl('tests
 const PACKAGES = (() => {
   // 16 Dec 2026: + the ads relaunch's cases (an ad conversation's dates question first; a package with a stay range)
   // 16 Dec 2026: + the multi-room cases (context.multi_room — the switch on for that item)
-  const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl'), ...jsonl('tests/hub-bank/conversations-multiroom.jsonl')];
+  const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl'), ...jsonl('tests/hub-bank/conversations-multiroom.jsonl'),
+    // 24 Dec 2026: the first Instagram test (paraphrased), S14 and the packages after their offer
+    ...jsonl('tests/hub-bank/conversations-s14.jsonl')];
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
 })();
 // H11b (24 Nov 2026): --cards <file.json> — more knowledge cards (the production cards, never a Wi-Fi password card) for every
