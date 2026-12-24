@@ -7234,8 +7234,17 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   الخدمات» (`scripts/service-packages.mjs`, read by `offers-build.mjs`): no offer wording, no date, no «بدلًا من»; a package with no
   recorded price is left out alone and stays listed under «بلا سعر عادي» in the dashboard. The change happens in the daily 00:07
   build; a price saved after the offer ended rebuilds the site at once. The package's WhatsApp message then uses the page's
-  existing sentence «أرغب في الاستفسار عن {title}.» with the package's name. **Today none of the three packages (الفضية، الذهبية،
-  البلاتينية) has a regular price**, so the page would be empty from 1 January 2027 until Ahmed records them.
+  existing sentence «أرغب في الاستفسار عن {title}.» with the package's name.
+- **Ahmed's addition the same day (24 Dec 2026, in his message):** he recorded the three regular prices in «أسعار الخدمات» — Silver
+  450, Gold 600, Platinum 1200 SAR, VAT included (read on production). From 1 January 2027 `/celebrations/` and
+  `/en/celebrations/` show only those, with nothing struck through and no «ساري حتى…»; the sentence is his: «تزيين الغرف لمناسبة
+  تبقى في الذاكرة. ثلاث باقات في فرعي طريق المطار وطريق الشفا.» / “Room decoration for an occasion to remember. Three packages at our
+  Airport Road and Shafa Road branches.” (`ui.json → celebrations.regular_short`, shown only while there are three packages at both
+  branches). Names, contents and the cover stay.
+- **How the page changes by itself:** (1) in the visitor's browser at 00:00 Riyadh on 1 January — the regular prices are already in the
+  page, hidden (`data-offer-from`, `src/lib/offers.ts`), so nothing depends on a build; (2) the scheduled builds of `deploy.yml` at
+  00:05 on 1 January and 00:07 every day then write the page without the offer. The first way was added because the scheduled
+  build alone is not certain: failed checks kept every deploy off the site from 16 to 24 December.
 - Migration `20261224600000_guest_hub_ingest_guard` (new alert kind, three functions; no switch, mode or audience); checks
   `hub-ingest-check` (FAST), `hub-s14-check`, SQL `guest_hub_ingest_guard.sql`, `hub-assistant-ui-check`; the fixture
   `packages-ended-sample.json`; engine mark e47.

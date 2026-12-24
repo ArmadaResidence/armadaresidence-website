@@ -35,7 +35,13 @@ function initList(list: HTMLElement) {
   const today = riyadhDate();
   const cards = Array.from(list.querySelectorAll<HTMLElement>('[data-offer]'));
   // an offer that ended after this page was built leaves at once (the daily build removes it from the HTML)
-  for (const c of cards) if (c.dataset.offerUntil && c.dataset.offerUntil < today) c.hidden = true;
+  for (const c of cards) {
+    if (!c.dataset.offerUntil || c.dataset.offerUntil >= today) continue;
+    c.hidden = true;
+    if (c.parentElement?.tagName === 'LI') c.parentElement.hidden = true;
+  }
+  // … and what follows it is shown from its day: the packages at their regular prices (/celebrations/, 24 Dec 2026)
+  for (const x of list.querySelectorAll<HTMLElement>('[data-offer-from]')) if ((x.dataset.offerFrom || '') <= today) x.hidden = false;
   const slots = Array.from(list.querySelectorAll<HTMLElement>('[data-offer-price]'));
   const url = list.dataset.supaUrl || '';
   const key = list.dataset.supaKey || '';
@@ -70,7 +76,7 @@ function initList(list: HTMLElement) {
     },
     { threshold: 0.5 },
   );
-  for (const c of cards) if (!c.hidden) io.observe(c);
+  for (const c of cards) if (!c.closest('[hidden]')) io.observe(c);
   document.addEventListener('astro:before-swap', () => io.disconnect(), { once: true });
   list.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLElement>('[data-offer-cta]');

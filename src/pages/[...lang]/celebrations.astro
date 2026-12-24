@@ -7,6 +7,8 @@
  * BreadcrumbList only (no Offer markup — decision of 11 Nov 2026). og:image: the first offer's cover, else the default.
  * With no such offer the page keeps one line with a link to /offers/ and is noindex and out of the sitemap
  * (astro.config.mjs applies the same rule); the menu item exists only while it lists one (Header.astro).
+ * The day after a packages offer ends (Ahmed, 24 Dec 2026) the same packages stay at their regular prices from «أسعار الخدمات»:
+ * already in the page, hidden, and shown by the browser from that day; the daily build then writes the page without the offer.
  * The hall is a business venue and is never part of this page.
  */
 import Base from '@layouts/Base.astro';
@@ -15,7 +17,7 @@ import OfferList from '@components/OfferList.astro';
 import { langPaths } from '@lib/paths';
 import { breadcrumbs, webPage } from '@lib/jsonld';
 import { localePath, offersPageLive, pageSeo, ui, type Locale } from '@lib/content';
-import { celebrationsOffers, offerCover } from '@lib/offers-data';
+import { celebrationsNext, celebrationsOffers, offerCover } from '@lib/offers-data';
 
 export const getStaticPaths = langPaths;
 
@@ -54,7 +56,7 @@ const jsonld = [
       ) : (
         <>
           <p class="mt-4 max-w-3xl text-ink-muted leading-relaxed md:text-lg">{c.intro}</p>
-          <OfferList locale={locale} offers={offers} placement="celebrations" level={2} anchors full class="mt-10" />
+          <OfferList locale={locale} offers={offers} next={celebrationsNext} placement="celebrations" level={2} anchors full class="mt-10" />
         </>
       )
     }

@@ -56,6 +56,8 @@ export interface Offer {
   note_en?: string;
   /** 24 Dec 2026 (Ahmed): no offer — the celebration packages at their regular prices from «أسعار الخدمات» (offers-build.mjs) */
   regular?: boolean;
+  /** the offer whose cover a `regular` entry keeps */
+  cover_slug?: string;
   sort: number;
   /** a fixture's own cover (checks); a published one comes from «الصور» (media.offers) */
   cover?: SitePhoto;
@@ -140,6 +142,9 @@ export const offersFor = (placement: Placement, category?: OfferCategory, branch
  *  item and its sitemap entry exist only while there is one (astro.config.mjs reads the same file and rule) */
 export const celebrationsOffers: Offer[] = offersFor('show_celebrations');
 export const celebrationsLive: boolean = celebrationsOffers.length > 0;
+/** the same packages at their regular prices for the day after the running offer (Ahmed, 24 Dec 2026): hidden on the page, shown
+ *  by the browser from `valid_from` (src/lib/offers.ts) — the page never waits for a build to change */
+export const celebrationsNext: Offer[] = live.filter((o) => o.regular && !!o.valid_from && o.valid_from > offersToday);
 /** the announcement bar — one system since 3 Nov 2026 («المحتوى والظهور» → «شريط الإعلان»; the offers' own bar
  *  placement is retired): today's published announcement (Riyadh, this build's day), either a featured offer — shown as
  *  before, its title and «التفاصيل» — or a custom text with an optional link. `id` keys the visitor's dismissal (an
@@ -174,7 +179,7 @@ export const offerText = (locale: Locale, o: Offer, key: 'description' | 'terms'
 export const offerAnchor = (o: Offer): string => `offer-${o.slug}`;
 /** the offer's cover from «الصور» (target offer, key = slug), else a fixture's own */
 export function offerCover(o: Offer): SitePhoto | null {
-  const m = (media as { offers?: Record<string, { photos: SitePhoto[] }> }).offers?.[o.slug]?.photos?.[0];
+  const m = (media as { offers?: Record<string, { photos: SitePhoto[] }> }).offers?.[o.cover_slug ?? o.slug]?.photos?.[0];
   return m ?? o.cover ?? null;
 }
 /** an offer's button: where it leads and its label (ui.json → offers) */
@@ -213,7 +218,11 @@ export const offersText = T;
 
 /** a «باقات بسعر خاص» offer (18 Nov 2026) — it never touches a booking: its own prices, the WhatsApp chooser */
 export const isPackages = (o: Offer): boolean => o.kind === 'packages';
-export const offerShort = (locale: Locale, o: Offer): string => (locale === 'en' ? o.short_en : o.short_ar) ?? '';
+export const offerShort = (locale: Locale, o: Offer): string => {
+  // after the offer: Ahmed's sentence of 24 Dec 2026 («ثلاث باقات في فرعي …») — only while it is true: three packages, both branches
+  if (o.regular) return o.packages?.length === 3 && branches.every((b) => o.branches.includes(b.slug)) ? ui(locale).celebrations.regular_short : '';
+  return (locale === 'en' ? o.short_en : o.short_ar) ?? '';
+};
 export const offerNote = (locale: Locale, o: Offer): string => (locale === 'en' ? o.note_en : o.note_ar) ?? '';
 export const packageName = (locale: Locale, p: OfferPackage): string => (locale === 'en' ? p.name_en : p.name_ar);
 export const packageItems = (locale: Locale, p: OfferPackage): string[] => (locale === 'en' ? p.items_en : p.items_ar) ?? [];

@@ -1598,7 +1598,9 @@ def check_offers(rep: "Report") -> None:
     offers = data.get("offers") or []
     def on_site(o: dict) -> bool:
         return o.get("show_site") and (not o.get("valid_from") or o["valid_from"] <= today) and (not o.get("valid_to") or o["valid_to"] >= today)
-    gone = {o["slug"] for o in offers if not on_site(o)}
+    # the packages at their regular prices for the day after the running offer (24 Dec 2026): in the page, hidden until that day
+    upcoming = {o["slug"]: o["valid_from"] for o in offers if o.get("regular") and o.get("valid_from") and o["valid_from"] > today}
+    gone = {o["slug"] for o in offers if not on_site(o)} - set(upcoming)
     live = {o["slug"]: o for o in offers if on_site(o)}
     # the bar is one system since 3 Nov 2026 («المحتوى والظهور» → content/content.generated.json → announcements): today's
     # announcement — a custom text, or a featured offer that is on the site today
@@ -1616,6 +1618,8 @@ def check_offers(rep: "Report") -> None:
         for slug in re.findall(r'data-offer="([a-z0-9-]+)"', html):
             if slug in gone:
                 rep.f(G, f"{rel}: offer {slug!r} is shown although it has ended, not started or is off the site")
+            if slug in upcoming and not re.search(rf'<li\b(?=[^>]*\shidden\b)(?=[^>]*data-offer-from="{upcoming[slug]}")[^>]*>\s*<article\b[^>]*data-offer="{slug}"', html):
+                rep.f(G, f"{rel}: {slug!r} (the regular prices) must stay hidden until {upcoming[slug]}")
         for m in re.finditer(r'<p\b[^>]*\bdata-offer-price="[^"]*"[^>]*>(.*?)</p>', html, re.S):
             if m.group(1).strip():
                 rep.f(G, f"{rel}: the runtime offer price line must be empty in the build")

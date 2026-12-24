@@ -34,6 +34,10 @@ const today = gen.today || new Date(Date.now() + 3 * 3600_000).toISOString().sli
 const runs = (o) => o.show_site && (!o.valid_from || o.valid_from <= today) && (!o.valid_to || o.valid_to >= today);
 const live = gen.source === 'none' ? [] : (gen.offers ?? []).filter(runs);
 const cel = live.filter((o) => o.show_celebrations);
+// 24 Dec 2026: the packages at their regular prices for the day after the running offer — hidden until that day
+const next = gen.source === 'none' ? [] : (gen.offers ?? []).filter((o) => o.regular && o.valid_from && o.valid_from > today);
+const both = (o) => ['airport-road', 'shafa-road'].every((b) => o.branches.includes(b));
+const shortOf = (o, L) => (o.regular ? (o.packages.length === 3 && both(o) ? ui[L].celebrations.regular_short : '') : (L === 'en' ? o.short_en : o.short_ar) ?? '');
 const packages = live.filter((o) => o.kind === 'packages');
 const fails = [];
 let checks = 0;
@@ -106,12 +110,12 @@ try {
           check(i < 0 || order[i + 1] === '/celebrations/', `${tag}: «المناسبات» right after «العروض»`, order.join(' '));
         }
         check(norm(await page.locator('[data-celebrations-page]').textContent()).includes(S.celebrations.intro), `${tag}: the intro`);
-        const slugs = await page.locator('[data-celebrations-page] [data-offer]').evaluateAll((e) => e.map((x) => x.dataset.offer));
+        const slugs = await page.locator('[data-celebrations-page] [data-offer]').evaluateAll((e) => e.filter((x) => !x.closest('[hidden]')).map((x) => x.dataset.offer));
         check(JSON.stringify([...slugs].sort()) === JSON.stringify(cel.map((o) => o.slug).sort()), `${tag}: every «يظهر في المناسبات» offer once`, slugs.join(','));
         for (const o of cel.filter((x) => x.kind === 'packages')) {
           const card = page.locator(`#offer-${o.slug}`);
           const text = norm(await card.textContent());
-          check(text.includes(L === 'en' ? o.title_en : o.title_ar) && text.includes(norm(L === 'en' ? o.short_en : o.short_ar)), `${tag} ${o.slug}: the title and the short text`);
+          check(text.includes(L === 'en' ? o.title_en : o.title_ar) && text.includes(norm(shortOf(o, L))), `${tag} ${o.slug}: the title and the short text`);
           const cards = card.locator('[data-package]');
           check((await cards.count()) === o.packages.filter((p) => p.price != null).length, `${tag} ${o.slug}: one column per package`);
           for (const [i, p] of o.packages.filter((x) => x.price != null).entries()) {
@@ -206,6 +210,48 @@ try {
           await page.addScriptTag({ content: AXE });
           const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => ['serious', 'critical'].includes(x.impact)).map((x) => x.id));
           check(v.length === 0, `${tag}: axe ${v.join(', ')}`);
+        }
+      }
+      // 24 Dec 2026 (Ahmed): the page changes by itself the day after the offer — the visitor's clock moved, the same build
+      for (const o of next) {
+        const ended = cel.filter((x) => x.valid_to && x.valid_to < o.valid_from);
+        for (const L of ['ar', 'en']) {
+          const tag = `${L}@${form.name}-${theme} ${o.slug}`;
+          const url = `${BASE}${L === 'en' ? '/en' : ''}/celebrations/`;
+          const at = async (iso) => {
+            const p = await ctx.newPage();
+            await p.clock.setFixedTime(new Date(iso));
+            await p.goto(url, { waitUntil: 'load' });
+            await p.waitForFunction(() => !!document.querySelector('[data-offer-list]'));
+            await p.waitForTimeout(300);
+            return p;
+          };
+          const midnight = Date.parse(`${o.valid_from}T00:00:00+03:00`);
+          const before = await at(midnight - 60_000);
+          check(!(await before.locator(`#offer-${o.slug}`).isVisible()) && (await before.locator(`#offer-${ended[0]?.slug}`).isVisible()), `${tag}: one minute before midnight — the offer only`);
+          await before.close();
+          const after = await at(midnight + 60_000);
+          const card = after.locator(`#offer-${o.slug}`);
+          check(await card.isVisible(), `${tag}: one minute after midnight — the regular prices are on the page`);
+          for (const x of ended) check(!(await after.locator(`#offer-${x.slug}`).isVisible()), `${tag}: … and the ended offer «${x.slug}» is gone`);
+          const text = norm(await after.locator('[data-celebrations-page]').innerText());
+          const names = o.packages.map((p) => `${L === 'en' ? p.name_en : p.name_ar} ${sarText(p.price, L)}`);
+          check(names.every((x) => text.includes(x)), `${tag}: every package with its regular price`, text.slice(0, 200));
+          check((await card.locator('s').count()) === 0 && !text.includes(norm(ui[L].offers.package_instead.split('{')[0])), `${tag}: nothing struck through`);
+          check(!/ساري حتى|حتى \d|valid until|until \d|2026/i.test(text), `${tag}: no end date`, (text.match(/.{0,30}(ساري حتى|until \d|2026).{0,20}/i) ?? [''])[0]);
+          check(!shortOf(o, L) || text.includes(norm(shortOf(o, L))), `${tag}: the sentence without the date`);
+          for (const p of o.packages) for (const item of L === 'en' ? p.items_en : p.items_ar) check(text.includes(norm(item)), `${tag}: item «${item}»`);
+          const hrefs = await card.locator('a[href*="wa.me/"]').evaluateAll((e) => e.map((a) => decodeURIComponent(a.href)));
+          check(hrefs.length > 0 && hrefs.every((h) => !/عرض|offer/i.test(h)), `${tag}: the WhatsApp messages name no offer`, hrefs.find((h) => /عرض|offer/i.test(h)) ?? String(hrefs.length));
+          check((await after.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, `${tag}: no horizontal scroll`);
+          const imgs = await card.locator('img').evaluateAll((e) => e.length);
+          check(imgs > 0 === (await after.locator(`#offer-${ended[0]?.slug} img`).count()) > 0, `${tag}: the same cover as the offer`);
+          if (form.name === '1440' && theme === 'light') {
+            await after.addScriptTag({ content: AXE });
+            const v = await after.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => ['serious', 'critical'].includes(x.impact)).map((x) => x.id));
+            check(v.length === 0, `${tag}: axe ${v.join(', ')}`);
+          }
+          await after.close();
         }
       }
       // the other placements of a packages offer, and the bar

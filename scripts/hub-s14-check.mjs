@@ -257,15 +257,22 @@ const DW = { ...DATES, arrival_text: '14 يناير', departure_text: '16 ينا
   const offer = { slug: 'celebration-packages', kind: 'packages', category: 'individuals', valid_from: '2026-11-18', valid_to: '2026-12-31', packages: [pk('Silver', 299), pk('Gold', 600), pk('Platinum', 799)] };
   const row = (id, sort, price) => ({ id, offer_slug: 'celebration-packages', sort, title_ar: 'باقات', title_en: 'Packages', note_ar: 'ملاحظة', note_en: 'Note', name_ar: `باقة ${id}`, name_en: `${id} Package`, items_ar: ['بند'], items_en: ['Item'], choice_ar: '', choice_en: '', branches: ['airport-road', 'shafa-road'], price });
   const rows = [row('gold', 2, '725.00'), row('silver', 1, 515)];
-  check(regularPackageOffers(rows, [offer], '2026-12-31').length === 0, 'D2 the last day of the offer: only the offer');
+  const wait = regularPackageOffers(rows, [offer], '2026-12-31');
+  check(wait.length === 1 && wait[0].valid_from === '2027-01-01' && wait[0].slug === 'celebration-packages-regular' && wait[0].cover_slug === 'celebration-packages', `D2 while the offer runs: ready for the day after it, the offer's own cover (${JSON.stringify(wait.map((x) => [x.slug, x.valid_from]))})`);
+  check(regularPackageOffers(rows, [{ ...offer, valid_to: null }], '2026-12-31').length === 0, 'D2 an offer with no end date: nothing waits');
   const [r, ...more] = regularPackageOffers(rows, [], '2027-01-01');
   check(r && more.length === 0 && r.packages.map((p) => p.price).join() === '515,725' && r.packages.every((p) => p.was_price === undefined), `D2 after it: the recorded packages in order at the regular prices (${JSON.stringify(r?.packages.map((p) => [p.name_en, p.price]))})`);
   check(regularPackageOffers(rows, [offer], '2027-01-01')[0]?.packages.length === 2, 'D2 the same while the ended offer is still in the list');
+  check(r.valid_from === null && r.slug === 'celebration-packages', 'D2 after it: shown at once, under the offer\'s own address');
   check(r.valid_to === null && !r.short_ar && !r.whatsapp_prefill_ar && r.show_celebrations && !r.show_home && !r.show_offers && !r.show_branch && !r.show_bar, 'D2 no date, no offer text, only on «المناسبات»');
   check(regularPackageOffers([], [], '2027-01-01').length === 0 && regularPackageOffers([row('silver', 1, null)], [], '2027-01-01').length === 0, 'D2 no recorded price → not on the page');
   check(packageKey('Silver Package', 1) === 'silver' && packageKey('Packages', 3) === 'p3' && packageKey(null, 2) === 'p2', 'D2 the key = internal.package_key');
   const B = read('scripts/offers-build.mjs');
   check(B.includes('/rest/v1/service_packages?select=') && B.includes('regularPackageOffers(packages, listed, day)'), 'D2 the build reads the recorded prices');
+  const O = read('src/lib/offers.ts');
+  check(O.includes("[data-offer-from]") && read('src/components/OfferList.astro').includes('hidden data-offer-from={o.valid_from}') && /cron: '5 21 31 12 \*'/.test(read('.github/workflows/deploy.yml')) && /cron: '7 21 \* \* \*'/.test(read('.github/workflows/deploy.yml')), 'D2 the switch: the browser from the day after, and the scheduled builds');
+  const U = JSON.parse(read('content/ui.json'));
+  check(U.ar.celebrations.regular_short === 'تزيين الغرف لمناسبة تبقى في الذاكرة. ثلاث باقات في فرعي طريق المطار وطريق الشفا.' && !/2026|until/.test(U.en.celebrations.regular_short), 'D2 the sentence without the date (Ahmed, 24 Dec 2026)');
   const P = read('admin/src/pages/ServicePrices.tsx');
   check((P.match(/if \(!r\.running\) void api\.siteRebuild\('settings'\)/g) ?? []).length === 2, 'D2 a price saved after the offer (and its «تراجع») rebuilds the site');
 }

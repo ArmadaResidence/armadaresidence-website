@@ -20,9 +20,11 @@ interface Props {
   narrow?: boolean;
   /** a «باقات بسعر خاص» offer in full, across the whole row (/offers/, /celebrations/ — 18 Nov 2026) */
   full?: boolean;
+  /** packages at their regular prices for the day after the running offer: in the page, hidden until `valid_from` (24 Dec 2026) */
+  next?: Offer[];
   class?: string;
 }
-const { locale, offers, placement, level = 3, anchors = false, narrow = false, full = false, class: className = '' } = Astro.props;
+const { locale, offers, placement, level = 3, anchors = false, narrow = false, full = false, next = [], class: className = '' } = Astro.props;
 const endpoint = import.meta.env.PUBLIC_BOOKING_ENDPOINT ?? '';
 const supaUrl = (() => {
   try {
@@ -48,6 +50,11 @@ const supaKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? '';
           </li>
         ),
       )}
+      {next.map((o) => (
+        <li class:list={['flex', narrow ? 'sm:col-span-2' : 'md:col-span-2 lg:col-span-3']} hidden data-offer-from={o.valid_from}>
+          <OfferPackages locale={locale} offer={o} placement={placement} level={level} anchor={anchors} />
+        </li>
+      ))}
     </ul>
   )
 }

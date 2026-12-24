@@ -25,6 +25,7 @@ on:
     - cron: '7 21 * * *'
     # 1 Jan 2027 00:05 Riyadh (31 Dec 21:05 UTC): the meal prices that start the new year (breakfast 25, lunch 55,
     # dinner 60 — Settings «الوجبات والخطط») reach /policies/ and /faq/ at once (DECISIONS.md 2026-12-06)
+    # and /celebrations/ is written without the ended packages offer (its regular prices; DECISIONS.md 2026-12-24)
     - cron: '5 21 31 12 *'
   push:
     branches: [main]
