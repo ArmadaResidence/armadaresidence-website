@@ -7057,3 +7057,19 @@ Ahmed approved updating s1-02, s1-03, s3-03, s4-01, with conditions.
   name and the mobile number as before. s1-02 gains «[tap:book:1]» as its 2nd message (its «بدون إفطار» moves to the 3rd).
   s4-01 has no tap: its 2nd step expects the cards instead of a question.
 - **Checks:** `hub-social-check` N1–N9 (228). Dry run listed only `20261224200000`.
+
+## 2026-12-24 — The social lab after the four items: 37 / 40, blocked (Ahmed's call)
+
+- Migration `20261224200000_guest_hub_social_price_flow_bank` applied by Ahmed (`db push`); confirmed read-only (in
+  `schema_migrations`; the four items carry the new values).
+- **Full «السوشيال» lab, once** (run `5f10007f`, engine `h6-4c78894b3951`, hub-agent v77): estimate USD 1.49, cost
+  USD 1.48 (ceiling 2); **37 / 40, verdict blocked**. s4-01 now passes; every other item passes.
+- **Failed (after the automatic retry):** s1-02 and s1-03 (`s2:must_include:0`), s3-03 (`s2:must_include:0`,
+  `s5:must_include:0`). What the engine does on these stays: the dated room cards (room only, «بدون إفطار») →
+  `[tap:book:1]` → the full name at once (T11b) — **no meals question after the pick** and no breakfast line on the
+  cards; then the summary with «تأكيد فوري» (an instant booking — so s3-03's «واتساب» line, the social *request* text,
+  is not shown).
+- So the 24 Dec expectations (a meals question with «الإفطار» after the tap; s3-03's «واتساب») do not match the engine,
+  and the engine itself does not show point b) of the 6 Dec price-flow decision (the breakfast prices with the room price)
+  on «السوشيال». Which one is wrong is Ahmed's call. Nothing changed after the run; the audience and the comment
+  switches untouched; «ربط الصفحة وحساب انستجرام» not pressed.
