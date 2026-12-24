@@ -7415,3 +7415,9 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
 - Migration `20261224900000_guest_hub_msid_bank` (four UPDATEs of the lab's own questions, nothing else). Engine mark e50. Checks:
   `hub-msid-check` (block I), SQL `guest_hub_extra_languages.sql` E1b; the switch-OFF replay against `fa73419`: 483 turns, 0 replies and 0 of
   909 prompts differ. **The switch stays OFF.**
+- **Released from `15b45e5`** (server checks green, run 51660990205; the migration first, by rule «ج»): hub-agent v82, hub-admin v77
+  (wa-automation v59 and social-inbound v21 as they were). Rollback: `node scripts/fn-release.mjs --rollback 5332ecf hub-agent hub-admin`.
+- **The one «السوشيال» lab run Ahmed pre-approved (ceiling USD 3.00; 25 Dec 2026, 00:00 Riyadh): 74 / 74 on the first try, USD 2.60, verdict
+  pass** (run `c2aa7f3f`, engine `h6-b0af2286d15a`). No reply held a banned term and none had to be asked again for its words. The gate of
+  «اللغات الإضافية (ماليزي وإندونيسي)» is open, so the system admin can switch it on in «إعدادات المساعد» → «الإعدادات» → «المفاتيح العامة»;
+  **it is still OFF** — Ahmed's switch. No further lab run without him.

@@ -923,19 +923,21 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   failing `msid` case never blocks a unit's mode. **The fixed lines are `docs/guest-hub/copy-ms-id.md`** (283, every one approved
   by Ahmed, 24 Dec 2026, in the planning chat — DECISIONS.md 2026-12-24 «S15: the Malay and Indonesian texts approved…»; the switch still
   OFF); after an edit there or in copy.md run `node scripts/hub-text-build.mjs`; **a new or changed copy.md line needs its row
-  there** (`hub-msid-check` fails otherwise). ms / id sit beside `language = 'en'` (`hub_conversations.guest_language`): `lang.ts` —
+  there** (`hub-msid-check` fails otherwise). **The replies the model writes use the approved words too** (prompts.md §12, a line per
+  language; `guard.ts → MSID_WORDING`: one retry, never a hand-off for a word alone), and "pangsapuri servis", "apartmen servis",
+  "apartemen servis" and "serviced apartment" never leave in a reply of any language (`SERVICED_TERMS`); those four, "semalam" (ms) and
+  "keberangkatan" (id) fail a lab case (`bannedTerms`). The guest-facing sales address is always `sales@armadaresidence.com`, never the
+  internal mailbox. ms / id sit beside `language = 'en'` (`hub_conversations.guest_language`): `lang.ts` —
   `baseOf` for what exists in Arabic / English only (prices, cards, offers, links, templates, emails: English for these guests), `pick`
   for names and lines, `gloss` for the code's readers; the models get the guest's own words. One of the two but unclear → Indonesian. Staff
   text stays Arabic. Never "semalam" for a night's price
   in Malay, never "Pesan" alone in Indonesian; ms / id cancellation button ids end with the language (their titles are the same). While
-  the switch is ON an unsupported language gets copy.md §5 `third_language_extra` (the four languages). Next: a green «السوشيال» lab run →
-  the switch (Ahmed's). Migration
-  `20261224800000_guest_hub_extra_languages`; checks `hub-msid-check` (FAST), SQL `guest_hub_extra_languages.sql`; bank
-  `conversations-msid.jsonl` (26); engine mark e49. Released 24 Dec 2026: hub-agent v81, hub-admin v76, wa-automation v59,
-  social-inbound v21 (rollback `--rollback cfa5642 hub-agent hub-admin wa-automation social-inbound`); 483 replayed turns identical with
-  the switch off. The lab run of 24 Dec 2026: 70 / 74, USD 2.72 — `ms-01`, `ms-11` (sentences that read the same in both languages) and
-  `ms-08`, `id-08` (they expect the internal sales mailbox) fail by their own expectations, not the engine; correcting them and a second run
-  wait for Ahmed, and the gate stays closed until a run passes.
+  the switch is ON an unsupported language gets copy.md §5 `third_language_extra` (the four languages). The gate is open since the
+  «السوشيال» lab run of 25 Dec 2026 (74 / 74, USD 2.60); a later full run with a failing `msid` case closes it again. Next: the switch
+  (Ahmed's). Migrations `20261224800000_guest_hub_extra_languages`, `20261224900000_guest_hub_msid_bank`; checks `hub-msid-check` (FAST), SQL `guest_hub_extra_languages.sql`; bank
+  `conversations-msid.jsonl` (26, four corrected in `msid-2026-12-24.json`); engine mark e50. Released 24 Dec 2026: hub-agent v82, hub-admin
+  v77 (rollback `--rollback 5332ecf hub-agent hub-admin`), wa-automation v59, social-inbound v21; 483 replayed turns identical with the
+  switch off.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
