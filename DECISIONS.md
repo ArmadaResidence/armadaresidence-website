@@ -7107,3 +7107,8 @@ chat bookings (2026-12-06 part B) explain the three failures.
   file `tests/hub-bank/meal-closure-2026-12-24.json`; each UPDATE guarded by the value of 20261224200000 — matched on
   production); the local runner applies the file. Checks `hub-social-check` O1–O10 (246). Dry run listed only this
   migration. Waits for Ahmed's `db push`, then the full «السوشيال» lab once (ceiling USD 2).
+- **Result (24 Dec 2026):** migration `20261224300000` applied by Ahmed (`db push --linked`), confirmed read-only (in
+  `schema_migrations`; the three items on `{date:m3/20}` → `{date:m3/22}`, s3-03's instant line). Full «السوشيال» lab once
+  (run `6b90b8c6`, engine `h6-4c78894b3951`, hub-agent v77): estimate USD 1.35, cost **USD 1.10**, **40 / 40, verdict
+  pass**. The audience and the comment switches untouched; «ربط الصفحة وحساب انستجرام» not pressed — the go-live steps
+  stay Ahmed's.
