@@ -7310,3 +7310,5 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   line — an English name is never inside an Arabic sentence. The subject keeps `AR-HUB-{yyyymmdd}` at its end. The line pointing to
   «التنبيهات», approved with the WhatsApp email, stays under the three.
 - **The audience:** Ahmed set Instagram and Messenger to «مثل الوحدة» («الكل») himself; read on production the same evening.
+- **Released:** wa-automation v56 → v57, social-inbound v18 → v19 (commit `717534e`). Rollback: `node scripts/fn-release.mjs --rollback
+  31edef4 wa-automation social-inbound`.
