@@ -365,6 +365,8 @@ export const ALERT_LABELS: Record<string, string> = {
   handoff_unanswered: 'محادثة محوّلة لم يصلها رد مكتوب من الفريق',
   // 16 Dec 2026: an escalation that found nobody else in «الفريق والتقارير»
   escalation_admin: 'تصعيد لم يجد أحدًا من الفريق — وصل لمدير النظام',
+  // 24 Dec 2026: a guest message no try could store — checked on the branch's phone, then closed by the system admin
+  ingest_failed: 'رسالة ضيف لم تُسجَّل',
 };
 export const VERIFY_ERRORS: Record<string, string> = {
   hub_channel_not_found: 'لم يُعثر على هذا الرقم في حساب واتساب للأعمال على YCloud.',
@@ -397,6 +399,12 @@ export function phoneText(e164: string): string {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** «تمت المراجعة» (24 Dec 2026): the system admin closes an «ingest_failed» alert after checking the phone */
+export async function alertAck(id: string): Promise<void> {
+  const { error } = await supabase.rpc('hub_alert_ack', { p_id: id });
+  if (error) api.fail(error, 'hub_alert_ack');
+}
 
 /** H9 «حد الإرسال المشترك» (assistant: view): the unique recipients of templates in the last 24 hours, the limit, the 20 %
  *  reserve, what is held back now, and the tier each number reports */

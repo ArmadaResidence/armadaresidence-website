@@ -8,9 +8,12 @@
 //      migration seeded as the b2b offers), so a build without the key renders /offers/ exactly as the dashboard's seed.
 // The manifest holds every live offer that has not ended; the pages drop the ones that start later (content.ts) and the
 // daily scheduled build brings them in.
+// 24 Dec 2026 (Ahmed): the celebration packages recorded in «أسعار الخدمات» (public.service_packages) are listed on «المناسبات» at
+// their regular prices once no offer that runs today carries them (service-packages.mjs) — the daily build makes the change.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { regularPackageOffers } from './service-packages.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DATA = resolve(process.env.OFFERS_DATA || join(ROOT, 'content', 'offers.generated.json'));
@@ -23,8 +26,10 @@ const mediaFixture = process.env.MEDIA_FIXTURE ? join(resolve(process.env.MEDIA_
 const fixture = process.env.OFFERS_FIXTURE || (mediaFixture && existsSync(mediaFixture) ? mediaFixture : '');
 let manifest;
 let source;
+let packages = [];
 if (fixture) {
   manifest = JSON.parse(readFileSync(resolve(fixture), 'utf8'));
+  packages = Array.isArray(manifest.service_packages) ? manifest.service_packages : [];
   source = 'fixture';
 } else if (KEY && URL_) {
   const res = await fetch(`${URL_}/rest/v1/rpc/offers_site_manifest`, {
@@ -37,12 +42,23 @@ if (fixture) {
     process.exit(1);
   }
   manifest = await res.json();
+  const reg = await fetch(`${URL_}/rest/v1/service_packages?select=id,offer_slug,sort,title_ar,title_en,note_ar,note_en,name_ar,name_en,items_ar,items_en,choice_ar,choice_en,branches,price`, {
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}` },
+  });
+  if (!reg.ok) {
+    console.error(`offers-build: service_packages HTTP ${reg.status} ${(await reg.text()).slice(0, 200)}`);
+    process.exit(1);
+  }
+  packages = await reg.json();
   source = 'supabase';
 } else {
   write({ source: 'none' });
   console.log('NOTE: offers from the dashboard skipped (no SUPABASE_SERVICE_ROLE_KEY) — the pages use content/offers.json');
   process.exit(0);
 }
-const offers = Array.isArray(manifest.offers) ? manifest.offers : [];
+const listed = Array.isArray(manifest.offers) ? manifest.offers : [];
+const day = manifest.today || new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+const regular = regularPackageOffers(packages, listed, day);
+const offers = [...listed, ...regular];
 write({ source, at: manifest.at ?? new Date().toISOString(), today: manifest.today ?? null, offers, popup: manifest.popup ?? null });
-console.log(`✓ offers (${source}): ${offers.length} live offer(s)${manifest.popup ? ' + a pop-up' : ''}`);
+console.log(`✓ offers (${source}): ${listed.length} live offer(s)${manifest.popup ? ' + a pop-up' : ''}${regular.length ? ` + ${regular.reduce((n, o) => n + o.packages.length, 0)} celebration package(s) at the regular price` : ''}`);

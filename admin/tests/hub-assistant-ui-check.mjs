@@ -102,6 +102,7 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
     for (const scheme of ['light', 'dark']) {
       const tag = `${role} ${w} ${scheme}`;
       const calls = [];
+      let acked = false; // 24 Dec 2026: «تمت المراجعة» of a lost guest message
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'ar-SA', colorScheme: scheme });
       await ctx.route(`${STUB}/**`, async (r) => {
         const u = r.request().url();
@@ -113,7 +114,9 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
         try { body = r.request().postDataJSON(); } catch { /* none */ }
         if (fn) calls.push({ fn, body });
         if (fn === 'my_staff') return ok(me(role, level));
-        if (fn === 'hub_assistant_overview') return ok(OVERVIEW(edit, role === 'admin'));
+        if (fn === 'hub_assistant_overview') return ok({ ...OVERVIEW(edit, role === 'admin'), alerts: acked ? [] : [
+          { id: id(970), kind: 'ingest_failed', unit: 'airport-road', payload: { item: 'x', channel: 'whatsapp', branch: 'airport-road', comment: false, at: '2026-12-24T05:26:00Z', attempts: 4, code: 'deadlock' }, created_at: '2026-12-24T05:26:05Z' }] });
+        if (fn === 'hub_alert_ack') { acked = true; return ok({ ok: true }); }
         if (fn === 'hub_budget_overview') return ok(BUDGET_OVERVIEW(role === 'admin'));
         if (fn === 'hub_webhook_status') return ok({ system_admin: role === 'admin', registered: true, events: ['whatsapp.inbound_message.received', 'whatsapp.message.updated'], registered_at: '2026-11-09T07:44:00Z' });
         if (fn === 'hub_setting_set') return ok({ ok: true, batch_id: id(901) });
@@ -170,7 +173,15 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
       check(await page.$$eval('[data-switch-input="hub_cards_followup"], [data-switch-input="hub_ad_attribution"], [data-switch-input="hub_multi_room"]', (a) => a.length === 3 && a.every((x) => !x.checked)), `${tag}: «متابعة بعد عرض الغرف», «ربط الحجز بالإعلان بنفس رقم الجوال» and «حجز أكثر من غرفة في المحادثة» listed and OFF`);
       check((await page.locator('[data-template-status="APPROVED"]').count()) === 4 && (await page.locator('[data-templates] tbody').textContent()).includes('معتمد'), `${tag}: hub_reply_ready ar + en «معتمد» on both numbers`);
       check((await page.locator('[data-channel="+966536622277"]').textContent()).includes('+966 53 662 2277'), `${tag}: the Airport Road number spaced`);
-      check(await page.locator('[data-alerts-empty]').isVisible(), `${tag}: «لا تنبيهات مفتوحة»`);
+      // 24 Dec 2026: a guest message no try could store — where, when (Riyadh) and what to do; closed by the system admin only
+      const lost = (await page.locator('[data-alert="ingest_failed"]').textContent()) ?? '';
+      check(lost.includes('رسالة ضيف لم تُسجَّل') && lost.includes('واتساب') && lost.includes('جوال الفرع') && /0?8:26/.test(lost) && !/deadlock|undefined|null/.test(lost), `${tag}: a lost guest message in «التنبيهات»`, lost);
+      check((await page.locator('[data-action="alert-ack"]').count()) === (role === 'admin' ? 1 : 0), `${tag}: «تمت المراجعة» for the system admin only`);
+      if (role === 'admin') {
+        await page.locator('[data-action="alert-ack"]').click();
+        await page.locator('[data-alerts-empty]').waitFor({ timeout: 8000 }).catch(() => {});
+        check(calls.some((x) => x.fn === 'hub_alert_ack' && x.body?.p_id === id(970)) && (await page.locator('[data-alerts-empty]').isVisible()), `${tag}: closed → «لا تنبيهات مفتوحة»`);
+      }
       // H6 gaps: «الرسائل التلقائية من الجوال» under each number; the remove for the system admin only
       check((await page.locator('[data-phone-autos="+966536622277"]').textContent())?.includes('نحن خارج أوقات العمل الآن.') && (await page.locator('[data-phone-autos="+966536663030"]').textContent())?.includes('لا توجد'),
         `${tag}: the saved automatic texts listed under their number`);

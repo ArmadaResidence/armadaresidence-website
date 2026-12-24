@@ -164,7 +164,8 @@ try {
             const key = (p.name_en.toLowerCase().match(/\b(silver|gold|platinum)\b/) ?? [])[1];
             const c = cards.nth(i).locator('[data-package-wa]');
             const name = L === 'en' ? p.name_en : p.name_ar;
-            const pText = S.offers.package_whatsapp_prefill.replace('{package}', name).replace('{title}', L === 'en' ? o.title_en : o.title_ar);
+            const pText = o.regular ? S.offers.package_prefill.replace('{title}', name)
+              : S.offers.package_whatsapp_prefill.replace('{package}', name).replace('{title}', L === 'en' ? o.title_en : o.title_ar);
             const pWant = o.branches.map((b) => `https://wa.me/${contact.branches[b].whatsapp.replace(/\D/g, '')}?text=${pText}`);
             check((await c.count()) === 1 && norm(await c.textContent()).includes(S.offers.package_whatsapp.replace('{package}', name)), `${tag} ${o.slug} #${i + 1}: «${S.offers.package_whatsapp.replace('{package}', name)}»`);
             check(!!key, `${tag} ${o.slug} #${i + 1}: the package is silver / gold / platinum by its English name`, p.name_en);

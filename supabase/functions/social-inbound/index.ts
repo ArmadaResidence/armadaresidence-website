@@ -19,9 +19,10 @@
 // token; the Page token is read from GET /me/accounts), META_VERIFY_TOKEN, BOOKING_TEST_TOKEN, RESEND_API_KEY.
 // Deployed with verify_jwt = false (supabase/config.toml). No log line carries a text, a name, a user id or a token.
 import content from '../booking-request/content.generated.json' with { type: 'json' };
-import { hubDataDeleteMail } from '../booking-request/email.ts';
+import { hubDataDeleteMail, hubIngestFailedMail } from '../booking-request/email.ts';
 import { downloadAttachment, isDataDelete, pageToken, parseWebhook, safeEqual, sendHub, userProfile, verifyChallenge, verifySignature, type MetaEvent } from '../_shared/hub/meta.ts';
 import { MEDIA_MAX_BYTES, mediaExt } from '../_shared/hub/webhook.ts';
+import { reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
 import { fixed } from '../_shared/hub/copy.ts';
 import { codeSkip, parseComments, unreadComments, type CommentEvent } from '../_shared/hub/comments.ts';
 
@@ -59,6 +60,13 @@ async function sendAdminMail(to: string[], mail: { subject: string; html: string
   } catch {
     return false;
   }
+}
+
+/** 24 Dec 2026: a guest message or comment no try could store → the alert and one email (the channel and the time only) */
+async function alertLost(x: Lost): Promise<void> {
+  const a = await reportLost(rpc, x);
+  if (!a) console.error('social-inbound: LOST guest message — the alert could not be stored either', x.kind, x.sent_at ?? '');
+  else if (a.recipients.length && !x.test) await sendAdminMail(a.recipients, hubIngestFailedMail(content as J, { channel: x.kind, branch: a.branch ?? null, at: a.at ?? new Date().toISOString(), comment: x.comment }));
 }
 
 const appId = () => Deno.env.get('META_APP_ID') ?? '2403025080470166';
@@ -132,7 +140,7 @@ async function storeMedia(e: Extract<MetaEvent, { type: 'message' }>, unit: stri
 
 /** the assistant's turn (the same queue as WhatsApp); hub-agent runs it after the burst — the minute sweep catches a miss */
 async function queueTurn(conversation: string, message: string, test: boolean): Promise<string> {
-  const q = await rpc<J>('hub_turn_queue', { p_conversation: conversation, p_message: message });
+  const { r: q } = await withRetry<J>(rpc, 'hub_turn_queue', { p_conversation: conversation, p_message: message });
   if (!q.ok) return 'error';
   if (!q.data?.queued) return q.data?.reason ?? 'not_queued';
   if ((q.data.joined && !q.data.woke) || !q.data.turn_id || test || q.data.standby_until) return q.data.standby_until ? 'standby' : q.data.joined ? 'joined' : 'queued';
@@ -178,19 +186,22 @@ export async function handleEvent(e: MetaEvent, test: boolean): Promise<Record<s
   if (e.type === 'echo') {
     // our own send (the Send API echoes it with our app id): already recorded as ours
     if (e.appId && e.appId === appId()) return { kind: 'echo', ours: true };
-    const r = await rpc<J>('hub_ingest_social_echo', { p: { kind: e.kind, channel: e.channel, user: e.user, provider_id: e.mid, sent_at: e.at, kind_msg: e.msgKind, body: e.text || null, is_test: test } });
+    const { r } = await withRetry<J>(rpc, 'hub_ingest_social_echo', { p: { kind: e.kind, channel: e.channel, user: e.user, provider_id: e.mid, sent_at: e.at, kind_msg: e.msgKind, body: e.text || null, is_test: test } });
     console.log('social-inbound: staff echo', e.kind, r.ok ? (r.data?.stored ? 'stored' : r.data?.reason) : 'failed');
     return { kind: 'echo', stored: r.ok && !!r.data?.stored };
   }
   // a guest message
   const page = await pageOf(e.kind, e.channel);
   const who = test ? { name: null, username: null } : await nameOf(e.kind, e.user, page);
-  const ing = await rpc<J>('hub_ingest_social', {
-    p: { kind: e.kind, channel: e.channel, user: e.user, provider_id: e.mid, sent_at: e.at, kind_msg: e.msgKind, body: e.text || null, payload: e.payload,
-         media: e.media ? { url: e.media.url } : null, name: who.name, username: who.username, is_test: test },
-  });
+  // 24 Dec 2026 (Ahmed): tried again after a collision, the system admin told when every try failed (_shared/hub/ingest.ts)
+  const { r: ing, attempts } = await storeGuestMessage<J>(rpc, 'hub_ingest_social', {
+    kind: e.kind, channel: e.channel, user: e.user, provider_id: e.mid, sent_at: e.at, kind_msg: e.msgKind, body: e.text || null, payload: e.payload,
+    media: e.media ? { url: e.media.url } : null, name: who.name, username: who.username, is_test: test,
+  }, { kind: e.kind, channel: e.channel, id: e.mid });
+  if (ing.ok && attempts > 1) console.log('social-inbound: stored after', attempts, 'tries');
   if (!ing.ok) {
-    console.error('social-inbound: ingest failed', ing.status, ing.message.slice(0, 120));
+    console.error('social-inbound: ingest failed', ing.status, ing.message.slice(0, 120), `tries=${attempts}`);
+    await alertLost({ kind: e.kind, channel: e.channel, id: e.mid, sent_at: e.at ?? null, attempts, status: ing.status, message: ing.message, test });
     return { kind: 'message', stored: false };
   }
   if (!ing.data?.stored) return { kind: 'message', stored: false, reason: ing.data?.reason };
@@ -218,12 +229,13 @@ export async function handleEvent(e: MetaEvent, test: boolean): Promise<Record<s
 async function handleComment(e: CommentEvent, test: boolean): Promise<Record<string, unknown>> {
   if (e.verb !== 'add') return { kind: 'comment', verb: e.verb };
   const skip = codeSkip(e);
-  const ing = await rpc<J>('hub_comment_ingest', {
+  const { r: ing, attempts } = await withRetry<J>(rpc, 'hub_comment_ingest', {
     p: { kind: e.kind, channel: e.channel, comment_id: e.comment_id, parent_id: e.parent_id, post_id: e.post_id, author_id: e.from_id, author_name: e.from_name,
          body: e.text || null, commented_at: e.created_at, ad: e.ad, skip, is_test: test },
   });
   if (!ing.ok) {
-    console.error('social-inbound: comment ingest failed', ing.status, ing.message.slice(0, 120));
+    console.error('social-inbound: comment ingest failed', ing.status, ing.message.slice(0, 120), `tries=${attempts}`);
+    await alertLost({ kind: e.kind === 'facebook' ? 'messenger' : 'instagram', channel: e.channel, id: e.comment_id, sent_at: e.created_at ?? null, attempts, status: ing.status, message: ing.message, comment: true, test });
     return { kind: 'comment', stored: false };
   }
   console.log('social-inbound: comment', e.kind, ing.data?.stored ? (ing.data.process ? 'queued' : `skipped:${ing.data.skip}`) : ing.data?.reason, test ? 'TEST' : '');

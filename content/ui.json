@@ -642,6 +642,18 @@
         "action": "أضف أرقام موظفي الورديات في «مركز الضيوف» ← «الفريق والتقارير» ← «فريق الاستقبال»، أو رد على الضيف من المحادثة.",
         "button": "فتح المحادثة"
       },
+      "hub_ingest_failed": {
+        "_note": "Guest Hub (Ahmed, 24 Dec 2026 — copy.md §7; the session's wording, for his review): a guest message (or a comment) that could not be recorded after every try goes to the system admin — a dashboard alert and one email at most every 15 minutes. The channel, the branch and the time only: no guest words, no phone.",
+        "subject": "رسالة ضيف لم تُسجَّل — {where} — AR-HUB-{yyyymmdd}",
+        "lead": "وصلت رسالة ضيف على {where} يوم {date} الساعة {time} ولم تُسجَّل في «المحادثات» بعد عدة محاولات، ولم يصلها رد.",
+        "lead_comment": "وصل تعليق على {where} يوم {date} الساعة {time} ولم يُسجَّل في «المحادثات» بعد عدة محاولات.",
+        "action_phone": "راجعها من جوال الفرع ورد على الضيف منه.",
+        "action_social": "راجعها من Meta Business Suite.",
+        "more": "تجد كل الرسائل التي لم تُسجَّل في «إعدادات المساعد» ← «التنبيهات».",
+        "channels": {"whatsapp": "واتساب", "instagram": "انستجرام", "messenger": "ماسنجر"},
+        "branches": {"airport-road": "طريق المطار", "shafa-road": "طريق الشفا"},
+        "button": "فتح التنبيهات"
+      },
       "hub_complaint": {
         "_note": "Guest Hub H5 (14 Nov 2026, copy.md §7 row 2): a complaint handed to the team — once per conversation, to the branch's reception recipients (the central ones when the branch has none). No guest words, no phone.",
         "subject": "شكوى من ضيف — {unit_name} — AR-HUB-{id}",

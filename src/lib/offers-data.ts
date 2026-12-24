@@ -54,6 +54,8 @@ export interface Offer {
   packages?: OfferPackage[];
   note_ar?: string;
   note_en?: string;
+  /** 24 Dec 2026 (Ahmed): no offer — the celebration packages at their regular prices from «أسعار الخدمات» (offers-build.mjs) */
+  regular?: boolean;
   sort: number;
   /** a fixture's own cover (checks); a published one comes from «الصور» (media.offers) */
   cover?: SitePhoto;
@@ -238,7 +240,9 @@ export function packageKey(p: OfferPackage | null | undefined): string {
  *  (19 Nov 2026, /celebrations/): the message names the package («أرغب في طلب {package} من عرض {title}.») */
 export function offerWhatsApp(locale: Locale, o: Offer, pkg?: OfferPackage): { branch: string; label: string; href: string; phone: string }[] {
   const text = pkg
-    ? fill(T(locale).package_whatsapp_prefill, { package: packageName(locale, pkg), title: offerTitle(locale, o) })
+    ? o.regular
+      ? fill(T(locale).package_prefill, { title: packageName(locale, pkg) }) // no offer to name: «أرغب في الاستفسار عن {package}.»
+      : fill(T(locale).package_whatsapp_prefill, { package: packageName(locale, pkg), title: offerTitle(locale, o) })
     : offerText(locale, o, 'whatsapp_prefill') || fill(T(locale).package_prefill, { title: offerTitle(locale, o) });
   return branches
     .filter((b) => o.branches.includes(b.slug))

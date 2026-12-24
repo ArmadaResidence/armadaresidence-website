@@ -7206,3 +7206,36 @@ wording; a package with no regular price recorded there goes to the team — nev
   message's id), in `wa-automation` and `social-inbound` — waits for Ahmed.
 - **The audience** was not touched: «السوشيال» itself is on «الكل», and each account (Instagram, Messenger) has its own «حسابات
   التجربة فقط», which wins. Going live again = each account's own audience in «جمهور كل قناة».
+
+## 2026-12-24 — Guest messages lost to a deadlock, the two open lab items, «المناسبات» after the offer (Ahmed's answers of 24 Dec 2026)
+
+Ahmed's answers, relayed in the planning chat on 24 Dec 2026: fix the English partnership, the twin beds at Shafa Road, the lost
+messages, and keep «المناسبات» filled after the offer; no audience switched.
+
+- **Approved:** the two guest lines of copy.md §4.16 as written, Arabic and English — **approved by Ahmed, relayed in the
+  planning chat, 24 Dec 2026**.
+- **The English partnership (`s14-02`) — the cause:** on «السوشيال» with no branch known, `sharedAnswer` keeps only the cards that
+  hold one of the guest's own words. "with" is such a word: it matched one groups card and dropped the sales contacts, so the
+  model had only «our sales team will contact you» to say, and the guard refused it twice. Now a wish to become partners is
+  given every groups card, English words that name no fact no longer count, and if the guard still refuses both answers the
+  guest gets the sales card itself, word for word — never the team's line.
+- **Twin beds (`s14-14`):** «غرفة بسريرين منفصلين» / "twin room" is read by the code (`context.ts twinWords`) when the model names
+  no type; extra beds, twins (children) and suites are not it. From Shafa Road: the approved line, then Airport Road's cards.
+- **A guest message is never lost to a collision:** `_shared/hub/ingest.ts` tries the store again (4 tries in about 3 seconds) after a
+  deadlock or a busy database, never after a refusal. One row per provider id, so nothing is doubled; when the answer never came
+  but the first try was saved, `public.hub_ingest_found` hands that row back and the turn goes on. Used by `wa-automation` and
+  `social-inbound` for messages, echoes, comments and the turn's queueing. If every try fails: an alert in «إعدادات المساعد» →
+  «التنبيهات» (closed by the system admin with «تمت المراجعة») and one email to the system admins, at most every 15 minutes, with the
+  channel, the branch and the time only. It is a system fault, so the conversation-alert email switch does not apply. The email's
+  and the alert's wording is the session's — **awaiting Ahmed's approval** (copy.md §7).
+- **The three lost WhatsApp messages (Riyadh time), for the branch phones:** 20 Dec 2026 21:48 Shafa Road; 21 Dec 2026 14:04 Airport
+  Road; 24 Dec 2026 08:26 Airport Road. The branch is read from the only turn that ended at that second.
+- **«المناسبات» after the offer:** from the day after the offer ends the page lists the packages at their regular prices from «أسعار
+  الخدمات» (`scripts/service-packages.mjs`, read by `offers-build.mjs`): no offer wording, no date, no «بدلًا من»; a package with no
+  recorded price is left out alone and stays listed under «بلا سعر عادي» in the dashboard. The change happens in the daily 00:07
+  build; a price saved after the offer ended rebuilds the site at once. The package's WhatsApp message then uses the page's
+  existing sentence «أرغب في الاستفسار عن {title}.» with the package's name. **Today none of the three packages (الفضية، الذهبية،
+  البلاتينية) has a regular price**, so the page would be empty from 1 January 2027 until Ahmed records them.
+- Migration `20261224600000_guest_hub_ingest_guard` (new alert kind, three functions; no switch, mode or audience); checks
+  `hub-ingest-check` (FAST), `hub-s14-check`, SQL `guest_hub_ingest_guard.sql`, `hub-assistant-ui-check`; the fixture
+  `packages-ended-sample.json`; engine mark e47.

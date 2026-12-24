@@ -55,8 +55,9 @@
 import content from '../booking-request/content.generated.json' with { type: 'json' };
 import { waErrorCode } from '../booking-request/whatsapp.ts';
 import { buttonsPayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
-import { hubDataDeleteMail, hubExpiryMail, hubQualityMail, hubWaitingMail } from '../booking-request/email.ts';
+import { hubDataDeleteMail, hubExpiryMail, hubIngestFailedMail, hubQualityMail, hubWaitingMail } from '../booking-request/email.ts';
 import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
+import { reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
 import { allowedOrigins, ALLOWED_HEADERS } from '../_shared/cors.ts';
 import {
   EVENT_ECHO, EVENT_INBOUND, EVENT_QUALITY, EVENT_STATUS, HUB_EVENTS, MEDIA_MAX_BYTES, cancelQuestion, describe, e164, mediaExt, parseEcho, parseInbound, parseQuality,
@@ -367,7 +368,7 @@ async function releaseHeld(conversation: string): Promise<number> {
 
 /** Guest Hub H5: queue the assistant's turn and ask hub-agent to run it (the one-minute sweep catches a missed call) */
 async function queueTurn(conversation: string, message: string, test: boolean): Promise<string> {
-  const q = await rpc<{ queued: boolean; joined?: boolean; turn_id?: string; reason?: string; standby_until?: string | null; woke?: boolean }>('hub_turn_queue', { p_conversation: conversation, p_message: message });
+  const { r: q } = await withRetry<{ queued: boolean; joined?: boolean; turn_id?: string; reason?: string; standby_until?: string | null; woke?: boolean }>(rpc, 'hub_turn_queue', { p_conversation: conversation, p_message: message });
   if (!q.ok) {
     console.error('wa-automation: turn queue failed', q.status, q.message.slice(0, 120));
     return 'error';
@@ -494,11 +495,17 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   let convId: string | null = null;
   let msgId: string | null = null;
   if (m.id && m.from && m.to) {
-    const ing = await rpc<{ stored: boolean; reason?: string; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean }>('hub_ingest_inbound', {
-      p: { channel: m.to, phone: m.from, provider_id: m.id, sent_at: m.sentAt, kind: m.kind, body: m.text || null, payload: m.payload,
-           media: m.media ? { id: m.media.id, mime: m.media.mime } : null, profile_name: m.profileName, referral: m.referral, is_test: test },
-    });
-    if (!ing.ok) console.error('wa-automation: hub ingest failed', ing.status, ing.message.slice(0, 120));
+    // 24 Dec 2026 (Ahmed): a collision with an assistant turn being saved is tried again (_shared/hub/ingest.ts); every try
+    // failed → the system admin is told, so the message is looked up on the branch's phone
+    const { r: ing, attempts } = await storeGuestMessage<{ stored: boolean; reason?: string; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean }>(rpc, 'hub_ingest_inbound', {
+      channel: m.to, phone: m.from, provider_id: m.id, sent_at: m.sentAt, kind: m.kind, body: m.text || null, payload: m.payload,
+      media: m.media ? { id: m.media.id, mime: m.media.mime } : null, profile_name: m.profileName, referral: m.referral, is_test: test,
+    }, { kind: 'whatsapp', channel: m.to, id: m.id });
+    if (ing.ok && attempts > 1) console.log('wa-automation: hub ingest stored after', attempts, 'tries');
+    if (!ing.ok) {
+      console.error('wa-automation: hub ingest failed', ing.status, ing.message.slice(0, 120), `tries=${attempts}`);
+      await alertLost({ kind: 'whatsapp', channel: m.to, id: m.id, sent_at: m.sentAt ?? null, attempts, status: ing.status, message: ing.message, test });
+    }
     else if (ing.data.stored) {
       stored = true;
       convId = ing.data.conversation_id ?? null;
@@ -728,13 +735,20 @@ async function handleEcho(raw: any, test: boolean): Promise<Record<string, unkno
   // H6c: the branch phone writing to a colleague is never a guest conversation
   const who = await rpc<{ kind: string; test_as_guest: boolean } | null>('hub_staff_number', { p_phone: e.to });
   if (who.ok && who.data && !who.data.test_as_guest) return { kind: 'echo', stored: false, reason: 'staff_number' };
-  const r = await rpc<{ stored: boolean; reason?: string }>('hub_ingest_echo', {
+  const { r } = await withRetry<{ stored: boolean; reason?: string }>(rpc, 'hub_ingest_echo', {
     p: { channel: e.from, phone: e.to, provider_id: e.id, sent_at: e.sentAt, kind: e.kind, body: e.text || null, payload: e.payload, is_test: test },
   });
   if (!r.ok) console.error('wa-automation: hub echo failed', r.status, r.message.slice(0, 120));
   // acknowledged either way; while «تخزين المحادثات» is off nothing is stored (the reason only — never the text)
   else if (!r.data.stored) console.log('wa-automation: echo acknowledged', r.data.reason ?? '');
   return { kind: 'echo', stored: r.ok && r.data.stored, reason: r.ok ? r.data.reason ?? null : 'error' };
+}
+
+/** 24 Dec 2026: a guest message no try could store → the alert of «إعدادات المساعد» and one email (the channel, the branch, the time) */
+async function alertLost(x: Lost): Promise<void> {
+  const a = await reportLost(rpc, x);
+  if (!a) console.error('wa-automation: LOST guest message — the alert could not be stored either', x.kind, x.sent_at ?? '');
+  else if (a.recipients.length && !x.test) await sendAdminMail(a.recipients, hubIngestFailedMail(content, { channel: x.kind, branch: a.branch ?? null, at: a.at ?? new Date().toISOString() }));
 }
 
 async function sendAdminMail(to: string[], mail: { subject: string; html: string; text: string }): Promise<boolean> {

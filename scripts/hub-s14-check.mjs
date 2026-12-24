@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { crossBranch, groupBySize, joinExtra } from '../supabase/functions/_shared/hub/machine.ts';
 import { validateUnderstanding } from '../supabase/functions/_shared/hub/understand.ts';
-import { familyWords, groupWords, partnerWords, roomFeature } from '../supabase/functions/_shared/hub/context.ts';
+import { familyWords, groupWords, partnerWords, roomFeature, twinWords } from '../supabase/functions/_shared/hub/context.ts';
 import { offersFor, packagesLive, packageUnpriced, buildPayload, guardPayload } from '../supabase/functions/_shared/hub/sources/index.ts';
 import { bankOffers } from '../supabase/functions/_shared/hub/eval.ts';
 import { guard } from '../supabase/functions/_shared/hub/guard.ts';
@@ -23,6 +23,7 @@ import { fixed } from '../supabase/functions/_shared/hub/copy.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
+import { packageKey, regularPackageOffers } from './service-packages.mjs';
 
 let n = 0;
 const fails = [];
@@ -92,6 +93,22 @@ const DW = { ...DATES, arrival_text: '14 يناير', departure_text: '16 ينا
   const en = await run('Good evening, we would like a partnership with you', U({ intents: ['other'], topics: ['groups_corporate'], language: 'en' }), { social: true, lang: 'en', reply: 'Our sales team is glad to help.' });
   check(JSON.stringify(acts(eg)) === JSON.stringify(['answer']) && JSON.stringify(acts(eg)) === JSON.stringify(acts(en)), `A the same decision in both languages (${acts(eg)} / ${acts(en)})`);
   check(!eg.finish.draft && JSON.stringify(eg.finish.topics) === JSON.stringify(['groups_corporate']), `A no booking draft, topic groups_corporate (${eg.finish.topics})`);
+  // the lab's s14-02 (24 Dec 2026): the model promised «our sales team will contact you» twice — the guard refuses it, and the
+  // guest still gets the sales contacts (the approved card, word for word), never the team with no answer
+  for (const [L, q, reply] of [['en', 'Good evening, we would like a partnership with you', 'Thank you! Our sales team will contact you shortly.'], ['ar', 'نبغى نعمل شراكة معاكم', 'سيتواصل معك فريق المبيعات قريبًا.']]) {
+    const p = await run(q, U({ intents: ['other'], topics: ['groups_corporate'], language: L }), { social: true, lang: L, reply });
+    check(p.finish.state !== 'human' && !acts(p).includes('handoff') && p.finish.guard_refusals.length > 0, `A ${L}: refused twice → no hand-off (${p.finish.state} ${acts(p)} ${JSON.stringify(p.finish.guard_refusals)})`);
+    check(/sales@/.test(bodies(p)) && !/will contact|سيتواصل/.test(bodies(p)), `A ${L}: … the sales contacts themselves (${bodies(p).slice(0, 160)})`);
+  }
+  // the cause: on «السوشيال» the word «with» kept one groups card and dropped the sales contacts from the model's facts
+  for (const q of ['Good evening, we would like to set up a partnership with your hotel', 'Hi, can we partner with you?']) {
+    composed.length = 0;
+    await run(q, U({ topics: ['groups_corporate'], language: 'en' }), { social: true, lang: 'en', reply: 'Our sales team is glad to help.' });
+    check(composed.at(-1)?.includes('sales@') && composed.at(-1).includes('k-sales-contact'), `A the model is given the sales contacts: ${q}`);
+  }
+  // another question the guard refuses twice is still the team's
+  const other = await run('Is the pool heated?', U({ topics: ['facilities'], language: 'en' }), { lang: 'en', reply: 'Our team will contact you shortly.' });
+  check(!/sales@/.test(bodies(other)), 'A only a partnership falls back to the sales contacts');
   const stay = await run('نبغى نعمل شراكة معاكم ونحجز 8 غرف يوم 14 يناير', U({ ...STAY, intents: ['group_request'], ...DW, rooms_count: 8, adults: 16, guest_name: 'سالم أحمد' }));
   check(acts(stay).includes('partner_enquiry'), `A a partnership with rooms and dates → the sales request (${acts(stay)})`);
 }
@@ -162,6 +179,18 @@ const DW = { ...DATES, arrival_text: '14 يناير', departure_text: '16 ينا
   // Shafa Road → the twin room of Airport Road
   const d = await run('أبغى غرفة بسريرين منفصلين من 14 إلى 16 يناير لشخصين', U({ ...STAY, ...DW, adults: 2, room_type: 'twin-room' }), { unit: 'shafa-road' });
   check(bodies(d).startsWith(line('غرفة سريرين منفصلين', 'ar', 'airport-road')) && d.finish.draft?.fields.branch === 'airport-road' && bodies(d).includes('400'), `C Shafa Road → Airport Road's twin room (${bodies(d).slice(0, 140)})`);
+  // the lab's s14-14: the model named no type — the code reads the two separate beds
+  for (const [q, L] of [["Hello, I'd like a twin room from January 14 to 16 for 2 people", 'en'], ['أبغى غرفة بسريرين منفصلين من 14 إلى 16 يناير لشخصين', 'ar']]) {
+    const x = await run(q, U({ ...STAY, ...DW, adults: 2, language: L }), { unit: 'shafa-road', lang: L });
+    check(bodies(x).startsWith(line(L === 'en' ? 'Twin Room' : 'غرفة سريرين منفصلين', L, 'airport-road')) && cardsOf(x).length > 0 && cardsOf(x).every((k) => k.includes('twin')) && !acts(x).includes('handoff'),
+      `C ${L}: twin beds read by the code at Shafa Road → the line, then Airport Road's cards (${tr(x)} ${bodies(x).slice(0, 140)})`);
+  }
+  for (const x of ['غرفة بسريرين منفصلين', 'غرفة سريرين', 'غرفه توين', 'أبي سريرين مفردة', 'a twin room please', 'room with two separate beds', 'twin beds']) check(twinWords([x]), `C twin beds: ${x}`);
+  for (const x of ['غرفة مع سريرين إضافيين', 'two extra beds', 'we have twins, 4 years old', 'our twin boys', 'غرفة بدون سريرين', 'not a twin room', 'غرفة بسرير كينج', 'جناح غرفتين نوم']) check(!twinWords([x]), `C not twin beds: ${x}`);
+  const suite = await run('two-bedroom suite with twin beds from January 14 to 16 for 4', U({ ...STAY, ...DW, adults: 4, language: 'en' }), { unit: 'shafa-road', lang: 'en' });
+  check(!tr(suite).includes('T63'), `C a suite with twin beds is not the twin room (${tr(suite)})`);
+  const named = await run('غرفة كينج بسريرين منفصلين من 14 إلى 16 يناير لشخصين', U({ ...STAY, ...DW, adults: 2, room_type: 'king-room' }), { unit: 'shafa-road' });
+  check(!tr(named).includes('T63'), 'C the type the model read stays');
   // «السوشيال»: a branch chosen, and English
   const s = await run('I want a jacuzzi studio from January 14 to 16 for 2', U({ ...STAY, ...DW, adults: 2, room_type: 'jacuzzi-studio', language: 'en' }), { social: true, branch: 'airport-road', lang: 'en', draft: { id: 'd1', kind: 'stay', version: 1, fields: { branch: 'airport-road' } }, state: 'collecting' });
   check(bodies(s).startsWith(line('Jacuzzi Studio', 'en')) && s.finish.conversation_branch === 'shafa-road' && !acts(s).includes('handoff'), `C «السوشيال» with a branch chosen (${tr(s)} ${bodies(s).slice(0, 140)})`);
@@ -220,6 +249,25 @@ const DW = { ...DATES, arrival_text: '14 يناير', departure_text: '16 ينا
   check(photos.finish.state === 'human' && !bodies(photos).includes('celebrations'), 'D photos of ended packages → the team, never the empty page');
   const gp = guardPayload(buildPayload({ cards: [], faq: [] }, { offers: offersFor(run1, 'airport-road', 'ar', '2029-05-01'), cancellation: '' }));
   check(guard('عرض الباقة الفضية بسعر 299 ريال بدلًا من 450 ريال.', gp, { language: 'ar', max_chars: 600, forbidden: [] }).ok, 'D while the offer runs its own wording is allowed');
+}
+
+// ═══ D2. «المناسبات» on the website after the offer (Ahmed, 24 Dec 2026) ═══
+{
+  const pk = (name, price) => ({ name_ar: `باقة ${name}`, name_en: `${name} Package`, price, was_price: 999, items_ar: ['بند'], items_en: ['Item'], choice_ar: '', choice_en: '' });
+  const offer = { slug: 'celebration-packages', kind: 'packages', category: 'individuals', valid_from: '2026-11-18', valid_to: '2026-12-31', packages: [pk('Silver', 299), pk('Gold', 600), pk('Platinum', 799)] };
+  const row = (id, sort, price) => ({ id, offer_slug: 'celebration-packages', sort, title_ar: 'باقات', title_en: 'Packages', note_ar: 'ملاحظة', note_en: 'Note', name_ar: `باقة ${id}`, name_en: `${id} Package`, items_ar: ['بند'], items_en: ['Item'], choice_ar: '', choice_en: '', branches: ['airport-road', 'shafa-road'], price });
+  const rows = [row('gold', 2, '725.00'), row('silver', 1, 515)];
+  check(regularPackageOffers(rows, [offer], '2026-12-31').length === 0, 'D2 the last day of the offer: only the offer');
+  const [r, ...more] = regularPackageOffers(rows, [], '2027-01-01');
+  check(r && more.length === 0 && r.packages.map((p) => p.price).join() === '515,725' && r.packages.every((p) => p.was_price === undefined), `D2 after it: the recorded packages in order at the regular prices (${JSON.stringify(r?.packages.map((p) => [p.name_en, p.price]))})`);
+  check(regularPackageOffers(rows, [offer], '2027-01-01')[0]?.packages.length === 2, 'D2 the same while the ended offer is still in the list');
+  check(r.valid_to === null && !r.short_ar && !r.whatsapp_prefill_ar && r.show_celebrations && !r.show_home && !r.show_offers && !r.show_branch && !r.show_bar, 'D2 no date, no offer text, only on «المناسبات»');
+  check(regularPackageOffers([], [], '2027-01-01').length === 0 && regularPackageOffers([row('silver', 1, null)], [], '2027-01-01').length === 0, 'D2 no recorded price → not on the page');
+  check(packageKey('Silver Package', 1) === 'silver' && packageKey('Packages', 3) === 'p3' && packageKey(null, 2) === 'p2', 'D2 the key = internal.package_key');
+  const B = read('scripts/offers-build.mjs');
+  check(B.includes('/rest/v1/service_packages?select=') && B.includes('regularPackageOffers(packages, listed, day)'), 'D2 the build reads the recorded prices');
+  const P = read('admin/src/pages/ServicePrices.tsx');
+  check((P.match(/if \(!r\.running\) void api\.siteRebuild\('settings'\)/g) ?? []).length === 2, 'D2 a price saved after the offer (and its «تراجع») rebuilds the site');
 }
 
 // ═══ E. the migrations and the wiring ═══

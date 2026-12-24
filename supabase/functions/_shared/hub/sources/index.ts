@@ -48,7 +48,14 @@ export interface Payload {
   /** H9 fix 3 (Ahmed, 17 Nov 2026): the owner's reply rules for the turn's topics — HOW to answer, never a fact (not a
    *  source, never in the guard's facts) */
   rules?: { id: string; title: string; text: string }[];
+  /** 24 Dec 2026 (Ahmed): the turn is a wish to become partners — the reply gives the sales team's contacts and never says that
+   *  anyone will write or call (no request was recorded) */
+  partnership?: boolean;
 }
+
+/** 24 Dec 2026 (Ahmed — the lab's s14-02: the guard refused both English answers and the guest got the team's line): the sales
+ *  team's own card, word for word, when the model's partnership reply is refused — the card that carries the sales email */
+export const salesCard = (p: Payload, salesEmail: string): Card | null => (salesEmail && p.cards.find((c) => c.text.includes(salesEmail) && c.text.length <= 600)) || null;
 
 // deno-lint-ignore no-explicit-any
 type Json = any;

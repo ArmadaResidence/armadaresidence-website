@@ -14,7 +14,7 @@ import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as no
 import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
-import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, type OfferItem, type Payload } from './sources/index.ts';
+import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, salesCard, type OfferItem, type Payload } from './sources/index.ts';
 import { guard, retryReason } from './guard.ts';
 import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
@@ -183,7 +183,9 @@ export const sharedCard = (c: Json): boolean => {
 };
 const SHARED_STOP = new Set(['عندكم', 'عندكوا', 'عندكو', 'عندك', 'فيه', 'في', 'هل', 'يوجد', 'موجود', 'متوفر', 'متوفره', 'غرف', 'الغرف', 'الغرفه', 'غرفه', 'الغرفة',
   'تجهيزات', 'التجهيزات', 'ايش', 'وش', 'شو', 'ماذا', 'كيف', 'ممكن', 'لو', 'سمحت', 'الفندق', 'فندق',
-  'do', 'you', 'have', 'the', 'rooms', 'room', 'in', 'is', 'are', 'there', 'any', 'what', 'your', 'a', 'an', 'amenities', 'hotel', 'please']);
+  'do', 'you', 'have', 'the', 'rooms', 'room', 'in', 'is', 'are', 'there', 'any', 'what', 'your', 'a', 'an', 'amenities', 'hotel', 'please',
+  // 24 Dec 2026 (the lab's s14-02): English words that name no fact — «with» alone kept one groups card and dropped the sales contacts
+  'with', 'would', 'like', 'want', 'need', 'and', 'for', 'our', 'can', 'could', 'how', 'much', 'this', 'that', 'from', 'about', 'some', 'set', 'get', 'good', 'hello', 'dear', 'morning', 'evening', 'thanks', 'thank']);
 const sharedNorm = (x: string) => String(x ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْـ]/g, '');
 /** S2 (the lab — s2-01 «عندكوا شامبو؟» asked «في أي فرع تقصد…؟»): on «السوشيال» with no branch known, a card of both
  *  branches that names the guest's own word answers for both — those cards only, no branch question. A general
@@ -378,6 +380,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
 
   // ── 1. understand (also for tagging while the conversation is with staff) ──
   let u: Understanding | null = null;
+  // 24 Dec 2026: the turn is a wish to become partners (alone — no rooms, dates or guests with it)
+  let partnershipTurn = false;
   const lists: Lists = {
     topics: (claim.topics as Json[]).map((t) => t.key),
     topic_labels: Object.fromEntries((claim.topics as Json[]).map((t) => [t.key, { en: t.label_en ?? null, ar: t.label_ar ?? null }])),
@@ -416,7 +420,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         const v = validateUnderstanding(extractJson(r.text), lists);
         // H9 fix 3: the dates from the guest's words, resolved by code against today (the open draft's dates for a correction)
         // 30 Nov 2026: the Riyadh hour («الليلة» / "now" between 00:00 and 06:00 is asked, never guessed)
-        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today, deps.now?.() ?? Date.now())), texts, unit.branch);
+        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today, deps.now?.() ?? Date.now())), texts, unit.branch, lists.room_types.map((x) => x.key));
         else note = `invalid fields: ${v.errors.join(', ')}`;
       } catch {
         note = 'not a JSON object';
@@ -454,6 +458,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     // 24 Dec 2026 (Ahmed — the first Instagram test): a wish to become partners is ONE question in both languages — answered
     // from the groups' sources (the sales team's contacts), never read as a room booking, whatever the dialect
     if (u && !u.complaint && turnFlags(texts).partnership && !stayDetails(u)) {
+      partnershipTurn = true;
       u = { ...u, kind: 'hotel_question', sensitive: null, intents: ['other'],
             topics: ['groups_corporate', ...u.topics.filter((k) => !['groups_corporate', 'booking_new', 'price', 'availability', 'umrah', 'room_types'].includes(k))] };
     }
@@ -1240,7 +1245,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           // first, with the two branches as quick replies; the question waits on the conversation (topics and intents only)
           // S2: a card of both branches that names the guest's own word answers for both (no branch question)
           const shared = unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') ? sharedAnswer(k, texts.join(' ')) : null;
-          if (shared) k = shared;
+          // a wish to become partners is answered from every groups card (the sales team's contacts among them), whatever its words
+          if (shared && !partnershipTurn) k = shared;
           if (!shared && unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') && !a.mixed && branchDepends(k)) {
             push(fixed('social_which_branch', L), { kind: 'interactive', payload: { buttons: branchButtons(deps.content, L) } });
             finish.branch_pending = { topics: a.topics.slice(0, 8), intents: a.intents.slice(0, 6) };
@@ -1277,6 +1283,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             }
           }
           const payload: Payload = buildPayload(k, { offers, venue, first_name: claim.guest?.first_name ?? null, cancellation: String(deps.content.cancellation_line[L]) });
+          if (partnershipTurn) payload.partnership = true;
           // a mixed message (H6 gaps): the hand-off after this answer happens whatever the answer gives; a question it could
           // not answer from a source is a real gap («لم أعرف الإجابة»), a refused or failed reply is simply left out. During
           // the booking conversation (H6 pass 5) the same reply asks for what is missing (ASK_FOR) and the ask is skipped
@@ -2025,6 +2032,9 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       finish.guard_refusals.push(g.detail?.dialect ? [...g.reasons, `dialect:${g.detail.dialect}`] : g.reasons);
       reason = retryReason(g.reasons, g.detail);
     }
+    // 24 Dec 2026 (Ahmed): a partnership request always gets the sales team's contacts — their own card, never the team's line
+    const own = payload.partnership ? salesCard(payload, String(deps.content.sales_email ?? '')) : null;
+    if (own) return { reply: own.text, used_card_ids: [own.id], unanswered: [] };
     return 'guard';
   };
 

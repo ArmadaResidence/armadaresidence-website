@@ -1922,6 +1922,21 @@ export function hubEscalationAdminMail(c: Content, d: HubEscalationAdminMail): M
   return hubPlainMail(c, subject, lines, hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
 }
 
+/** «رسالة ضيف لم تُسجَّل» (copy.md §7, Ahmed's request of 24 Dec 2026; the session's wording): a guest message that no try could
+ *  store — the system admin(s), one email at most every 15 minutes; the channel, the branch and the time, never a guest word */
+export function hubIngestFailedMail(c: Content, d: { channel: string; branch: string | null; at: string; comment?: boolean; test?: boolean }): Mail {
+  const M = c.staff_email.ar.hub_ingest_failed;
+  const D = c.staff_email.ar.deploy_alert;
+  const channel = String((M.channels as Record<string, string>)[d.channel] ?? d.channel);
+  const branch = String((M.branches as Record<string, string>)[d.branch ?? ''] ?? '');
+  const where = branch ? `${channel} — ${branch}` : channel;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d.at));
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(d.at));
+  const subject = `${d.test ? D.test_prefix : ''}${fill(M.subject, { where, yyyymmdd: hubDay(d.at) })}`;
+  const lines = [fill(d.comment ? M.lead_comment : M.lead, { where, date: day, time }), d.branch ? M.action_phone : M.action_social, M.more];
+  return hubPlainMail(c, subject, lines, hubAdmin(c, '/assistant'), M.button);
+}
+
 /** «رصيد كلود انتهى — المساعد متوقف» (copy.md §7, Ahmed's brief of 14 Nov 2026): ONE email to the active admins */
 export function hubApiCreditMail(c: Content, d: { at: string; test?: boolean }): Mail {
   const M = c.staff_email.ar.hub_api_credit;

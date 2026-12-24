@@ -288,9 +288,20 @@ export function nearSame(a: string, b: string): boolean {
  *  A jacuzzi in the same words names «جناح بغرفتي نوم وجاكوزي» (at Shafa Road only). Code, so the model's reading never decides. */
 const TWO_BED = /(?<![\p{L}])(?:غرفتين|غرفتان|غرفتي نوم|غرفتين نوم)\s*(?:و\s*)?(?:صاله|صالون|مجلس)|(?:شقه|جناح|سويت)\s*(?:ب|من|فيه?ا?)?\s*(?:غرفتين|غرفتي نوم|غرفتان)|two[- ]bed(?:room)?s?\b|2[- ]bed(?:room)?s?\b|two rooms and a (?:living|sitting)/u;
 const TWO_UNITS = /(?<![\p{L}])(?:شقتين|جناحين|شقتان|جناحان|(?:2|اثنين|اتنين|ثنتين)\s*(?:شقق|شقه|اجنحه|جناح|وحدات|وحده))(?![\p{L}])|two (?:suites|apartments|units)|2 (?:suites|apartments|units)/u;
-export function roomWords<U extends { room_type: string | null; rooms_count: number | null; branch?: string | null }>(u: U, texts: string[], numberBranch: string | null): U {
+/** 24 Dec 2026 (Ahmed — the lab's s14-14: "a twin room" asked for at Shafa Road, which has none, was read with no type): a room
+ *  with two separate beds is the type «غرفة سريرين منفصلين», whichever branch has it — in code, like the jacuzzi and the balcony.
+ *  Extra beds, twins (children) and a two-bedroom suite are not it. */
+const TWIN = /سريرين\s*(?:منفصل|مفصول|منفرد|مفرد|فردي|سنجل|سينجل|توين)|(?<![\p{L}])غرف\p{L}*\s*(?:فيها\s*|بها\s*|ب\s*)?سريرين(?!\s*(?:اضافي|زياد))|(?<![\p{L}])توين(?![\p{L}])|\btwin[- ]?(?:bed(?:ded|s)?|rooms?)\b|\b(?:two|2) (?:single|separate|twin|individual) beds\b|\broom with (?:two|2) beds\b/iu;
+const NOT_TWIN = /(?:بدون|بلا|من غير|مو|مش|ليس|لا اريد|ما ابغي|ما ابي|not|no|without)\s+(?:a\s+)?(?:غرف\p{L}*\s*)?(?:ب?سريرين|توين|twin)/iu;
+export const twinWords = (texts: string[]): boolean => {
+  const t = normalize(texts.join(' '));
+  return TWIN.test(t) && !NOT_TWIN.test(t);
+};
+export function roomWords<U extends { room_type: string | null; rooms_count: number | null; branch?: string | null; rooms_mixed?: boolean | null }>(u: U, texts: string[], numberBranch: string | null, types: string[] = []): U {
   void numberBranch;
   const t = normalize(texts.join(' '));
+  // only when the model named no type, one kind of room is asked for and the dashboard has the type
+  if (twinWords(texts) && types.includes('twin-room') && !u.rooms_mixed && (!u.room_type || u.room_type === 'any') && !/جناح|سويت|شقه|suite|apartment|bedroom/i.test(t)) return { ...u, room_type: 'twin-room' };
   if (!TWO_BED.test(t) || TWO_UNITS.test(t)) return u;
   // S14 (Ahmed, 24 Dec 2026): on any number — a type of the other branch alone is quoted there (machine.ts crossBranch)
   const jac = /جاكوزي|jacuzzi/.test(t);

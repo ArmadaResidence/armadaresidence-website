@@ -91,10 +91,13 @@ function Packages({ rows, canEdit, reload }: { rows: ServicePackage[]; canEdit: 
     setError(null);
     try {
       const x = await packagePriceSet(r.key, price);
+      // the offer ended: «المناسبات» on the website shows this price — rebuilt now (while it runs, the daily build after its end does it)
+      if (!r.running) void api.siteRebuild('settings');
       setRow(null);
       await reload();
       toast.undo(price == null ? `أُزيل السعر العادي: ${r.name}` : `حُفظ السعر العادي: ${r.name}`, async () => {
         await packagePriceSet(r.key, x.before);
+        if (!r.running) void api.siteRebuild('settings');
         await reload();
       });
     } catch (e) {
@@ -108,7 +111,7 @@ function Packages({ rows, canEdit, reload }: { rows: ServicePackage[]; canEdit: 
   return (
     <section className="card p-4 grid gap-3" data-packages>
       <h2 className="font-bold">باقات المناسبات</h2>
-      <p className="text-sm text-ink-muted">السعر العادي هو ما يذكره المساعد بعد انتهاء عرض الباقات، شاملًا الضريبة. باقة بلا سعر عادي يحوّلها المساعد إلى الفريق بعد انتهاء العرض.</p>
+      <p className="text-sm text-ink-muted">السعر العادي هو ما يذكره المساعد وتعرضه صفحة «المناسبات» في الموقع بعد انتهاء عرض الباقات، شاملًا الضريبة. باقة بلا سعر عادي لا تظهر في الموقع بعد انتهاء العرض، ويحوّل المساعد السؤال عنها إلى الفريق.</p>
       {missing.length > 0 && <p className="note-amber text-sm" role="note" data-packages-missing>بلا سعر عادي: {missing.map((r) => r.name).join('، ')}</p>}
       <ul className="grid gap-2 text-sm">
         {rows.map((r) => (

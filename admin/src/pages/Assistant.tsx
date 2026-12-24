@@ -38,7 +38,7 @@ import {
 } from '../lib/hub';
 import { CancelButton, Confirm, DirtyScope, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
 import { sendRefusalText } from '../lib/team';
-import { sendLimitStatus, type LimitStatus } from '../lib/hub';
+import { alertAck, sendLimitStatus, type LimitStatus } from '../lib/hub';
 
 type Row = { id?: string; email: string; active: boolean; filter_confirmed: boolean };
 type Tab = 'settings' | 'persona' | 'licences' | 'lab' | 'sim' | 'social';
@@ -205,6 +205,19 @@ export default function Assistant() {
       await phoneAutoRemove(row.id);
       setAutoDel(null);
       toast('حُذف النص المحفوظ. إذا أرسل الجوال هذه الرسالة مرة أخرى تُعامل كرد من الجوال.');
+      await load();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** 24 Dec 2026: a lost guest message checked on the phone → its alert closed (the system admin) */
+  async function ackAlert(id: string) {
+    setBusy(`ack:${id}`);
+    try {
+      await alertAck(id);
       await load();
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -617,6 +630,17 @@ export default function Assistant() {
                     <span className="block text-xs text-ink-muted" data-alert-detail>
                       {br && <>الفرع: {br} · </>}{why && <>السبب: {why} · </>}{mail && <>{mail} · </>}
                       <a className="link-bronze" href={`${import.meta.env.BASE_URL}inbox?c=${encodeURIComponent(String(p.conversation_id ?? ''))}`}>فتح المحادثة</a>
+                    </span>
+                  );
+                })()}
+                {/* 24 Dec 2026: a guest message no try could store — where and when, and «تمت المراجعة» for the system admin */}
+                {a.kind === 'ingest_failed' && (() => {
+                  const p = (a.payload ?? {}) as Record<string, unknown>;
+                  const ch = p.channel === 'instagram' ? 'انستجرام' : p.channel === 'messenger' ? 'ماسنجر' : 'واتساب';
+                  return (
+                    <span className="block text-xs text-ink-muted" data-alert-detail>
+                      {p.comment ? 'تعليق على ' : ''}{ch} · <span className="num-ar">{p.at ? riyadhDateTime(String(p.at)) : ''}</span> · {ch === 'واتساب' ? 'راجعها من جوال الفرع' : 'راجعها من Meta Business Suite'}
+                      {o.system_admin && <button type="button" className="btn btn-ghost btn-sm ms-2" data-action="alert-ack" disabled={busy === `ack:${a.id}`} onClick={() => void ackAlert(a.id)}>تمت المراجعة</button>}
                     </span>
                   );
                 })()}
