@@ -116,6 +116,7 @@ const store = (d, id = 'w1') => storeGuestMessage(d.call, 'hub_ingest_inbound', 
   }
   const M = read('supabase/migrations/20261224600000_guest_hub_ingest_guard.sql');
   check(M.includes("md5(coalesce(p ->> 'provider_id'") && !/'(phone|body|text|name|profile_name)'/.test(M) && !/\+?9665\d{8}/.test(M), '4 the migration: no phone, name or text; the provider id hashed');
+  check(M.includes("'^(deadlock|timeout|unreachable|http_[0-9]{3})$'") && [[0, ''], [503, ''], [500, 'deadlock detected'], [500, 'canceling statement due to statement timeout']].every(([s, m]) => /^(deadlock|timeout|unreachable|http_[0-9]{3})$/.test(lostCode(s, m))), '4 only known error codes are kept — never a free text');
   check((M.match(/revoke all on function/g) ?? []).length === 3 && /hub_alert_ack\(uuid\) from public, anon/.test(M) && M.includes('internal.is_system_admin()'), '4 the grants');
   check([...M.matchAll(/^\s*(update|delete from) public\.[\s\S]*?;/gm)].every((x) => /\bwhere\b/i.test(x[0])), '4 every UPDATE has a WHERE');
   check(!/hub_set_mode|social_mode|hub_licence|assistant_mode/.test(M), '4 no mode, audience or licence');

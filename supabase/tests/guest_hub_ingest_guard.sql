@@ -86,7 +86,7 @@ select pg_temp._check('B2 the first lost message: its branch and time, the syste
 select pg_temp._check('B3 the same message again: no second alert', not (pg_temp._j('l2') ->> 'created')::boolean and pg_temp._j('l2') -> 'recipients' = '[]'::jsonb);
 select pg_temp._check('B4 another one within 15 minutes: listed, no second email', (pg_temp._j('l3') ->> 'created')::boolean and pg_temp._j('l3') -> 'recipients' = '[]'::jsonb and (select sent_at is null from public.hub_alerts where id = (pg_temp._j('l3') ->> 'alert_id')::uuid));
 select pg_temp._check('B5 an unknown account is still told', (pg_temp._j('l4') ->> 'created')::boolean and (select unit_id is null and (payload ->> 'comment')::boolean and payload -> 'attempts' = 'null'::jsonb from public.hub_alerts where id = (pg_temp._j('l4') ->> 'alert_id')::uuid), pg_temp._j('l4')::text);
-select pg_temp._check('B6 no provider id and no number kept', (select count(*) = 4 and bool_and(payload::text !~ 'qa-lost' and payload::text !~ '\+' and payload ->> 'item' ~ '^[0-9a-f]{32}$') from public.hub_alerts where kind = 'ingest_failed'),
+select pg_temp._check('B6 no provider id and no number kept', (select count(*) = 4 and bool_and(payload::text !~ 'qa-lost' and payload::text !~ '5005550111' and payload ->> 'code' in ('deadlock', 'other') and payload ->> 'item' ~ '^[0-9a-f]{32}$') from public.hub_alerts where kind = 'ingest_failed'),
   (select string_agg(payload::text, ' ') from public.hub_alerts where kind = 'ingest_failed'));
 update public.hub_alerts set sent_at = now() - interval '16 minutes' where id = (pg_temp._j('l1') ->> 'alert_id')::uuid;
 select pg_temp._service();

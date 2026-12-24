@@ -47,7 +47,7 @@ begin
   insert into public.hub_alerts (kind, unit_id, payload, is_test)
   values ('ingest_failed', u.id, jsonb_build_object('item', md5(coalesce(p ->> 'provider_id', '') || ':' || coalesce(p ->> 'channel', '')), 'channel', v_kind, 'branch', u.branch_slug,
             'comment', coalesce((p ->> 'comment')::boolean, false), 'at', v_at, 'attempts', case when p ->> 'attempts' ~ '^[0-9]{1,2}$' then (p ->> 'attempts')::integer end,
-            'code', left(regexp_replace(lower(coalesce(p ->> 'code', '')), '[^a-z0-9_]+', '_', 'g'), 40)), v_test)
+            'code', case when p ->> 'code' ~ '^(deadlock|timeout|unreachable|http_[0-9]{3})$' then p ->> 'code' else 'other' end), v_test)
   on conflict do nothing returning id into v_id;
   if v_id is null then return jsonb_build_object('created', false, 'recipients', '[]'::jsonb); end if;
   -- one email at most every 15 minutes (a longer fault is one email; every message stays listed in «التنبيهات»)
