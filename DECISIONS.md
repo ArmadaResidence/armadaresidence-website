@@ -7073,3 +7073,23 @@ Ahmed approved updating s1-02, s1-03, s3-03, s4-01, with conditions.
   and the engine itself does not show point b) of the 6 Dec price-flow decision (the breakfast prices with the room price)
   on «السوشيال». Which one is wrong is Ahmed's call. Nothing changed after the run; the audience and the comment
   switches untouched; «ربط الصفحة وحساب انستجرام» not pressed.
+
+## 2026-12-24 — Why the meals question is skipped in s1-02 / s1-03 / s3-03: the Ramadan meal closure, not «السوشيال»
+
+Ahmed's brief (24 Dec 2026): the assistant is wrong; find why «السوشيال» skips the meals question. Read-only findings —
+**the session stopped before any code change, deploy or lab run** (Ahmed's call):
+- **The cause is the dashboard's meal periods, not the unit.** Every plan, «شامل الإفطار» included, is **closed at both
+  branches from 7 Feb to 9 Mar 2027** (10 `meal_plan_periods` rows, state closed, all weekdays; inserted 17 Dec 2026 from
+  the dashboard by the system admin — the audit). `meal_plans_quote` for 10–12 Feb 2027 answers `bed_and_breakfast`
+  `ok: false, reason: closed` at both branches. The bank's run-time dates (`{date:m2/10}` → 10 Feb 2027 for a December run)
+  fall inside it. With no plan offered the engine marks the stay room only (`engine.ts → syncPlans`, mode `none` →
+  `breakfast: 'without'`), so `machine.ts → preSummary` asks the name next (T11b) — the rule of 7 Dec 2026 («none offered
+  → no meals question») and of 13 Dec 2026 (a closed plan is hidden). The meals code has no social-only path
+  (`stayPlans` reads the stay's branch); the branch numbers do exactly the same for those dates — the c120 fixes of 16 Dec
+  ran on December dates, when breakfast was open.
+- **Instant confirmation on «السوشيال»:** DECISIONS.md 2026-12-06 part B — «chat bookings are instant like the website's
+  (replaces H10 D1 of 18 Nov 2026) … the assistant never stores a request» — covers every chat booking (no channel
+  excluded) and is later than S9 (26 Nov 2026, the social *request* routing). So instant stays and only s3-03's summary
+  check «واتساب» (the request wording) would change — not done yet, it goes with the date question below.
+- **Open for Ahmed:** move these three items' dates out of the closure (e.g. `{date:m3/20}`–`{date:m3/22}`, which a
+  December run puts on 20–22 Mar 2027; a later run moves with it), or keep the closure dates and expect no meals question.
