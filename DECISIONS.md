@@ -7298,10 +7298,13 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   3. no file deletes data or structure: no DROP, TRUNCATE or DELETE (except deletes limited to rows the same migration inserted), and
      no UPDATE of guest, booking or conversation rows;
   4. after applying, it confirms read-only that the migrations are applied, and lists the file names in its report.
-- **The command:** `npx.cmd supabase@2.120.0 db push --linked` — never `--yes`, never `npx` without `.cmd` on this machine. (The function
-  releases keep `scripts/fn-release.mjs`, unchanged.)
-- **The allow rule in `.claude/settings.local.json` is Ahmed's to add:** a session does not loosen its own permission settings, even when
-  asked. Until he adds it, the permission check decides on each push; a refused push goes to him as the command.
+- **The command** (wording corrected by Ahmed the same day): in the session's own shell, whichever of the two exact commands works —
+  `npx supabase@2.120.0 db push --linked` or `npx.cmd supabase@2.120.0 db push --linked` — never `--yes` or any other flag; the dry run
+  before it is a separate command (`--dry-run`) and applies nothing. «Never `npx` without `.cmd`» is only for commands Ahmed runs in
+  PowerShell. (The function releases keep `scripts/fn-release.mjs`, unchanged.)
+- **The allow rules in `.claude/settings.local.json` are Ahmed's:** a session does not loosen its own permission settings, even when asked.
+  He edited the file himself on 24 Dec 2026: the broad `Bash(npx supabase@2.120.0 db push:*)` replaced by the two exact commands above
+  (read back: valid JSON, both present, the old one gone). A push the permission check refuses goes to him as the command.
 - **First use:** `20261224700000_guest_hub_bank_q100.sql` — the dry run listed it alone; created by this session (commit `31edef4`);
   server-checks run 51619156670 passed on that commit; one UPDATE of a lab-bank row, nothing deleted. Applied 24 Dec 2026 and confirmed
   read-only (the version is recorded; `q100` expects `ask`).
