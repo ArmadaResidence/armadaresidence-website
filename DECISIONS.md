@@ -7344,3 +7344,14 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   ONE social run covers direct messages and comments. **Not run** (spending ceiling of the session: USD 0).
 - Migration `20261224800000_guest_hub_extra_languages` (generator `scripts/hub-extra-languages-migration.mjs`; no drop, no delete, no guest
   row written); engine mark e48; checks `hub-msid-check` (FAST_CHECKS), SQL `guest_hub_extra_languages.sql`.
+- **Released 24 Dec 2026** (order: migration → functions → dashboard). The migration applied by the session under rule «ج»: the dry run
+  listed `20261224800000_guest_hub_extra_languages.sql` alone; the full server-checks run 51638492650 passed on the same commit
+  (`cfa5642`; the new file 30 / 30); no drop, delete or guest-row update; confirmed read-only on production. hub-agent v79 → v80,
+  hub-admin v74 → v75, wa-automation v57 → v58, social-inbound v19 → v20. Rollback: `node scripts/fn-release.mjs --rollback 3510246
+  hub-agent hub-admin wa-automation social-inbound` (the migration needs none: with the switch off its functions answer as before).
+- **Nothing changed for guests with the switch OFF, checked:** 483 turns (the 45 recorded answers and every Arabic, English and
+  third-language message of the banks) replayed offline through the engine of `3510246` and the released one: 0 differences. On
+  production: the units' modes, the audience and every other switch as before, `hub_extra_languages` false, no conversation or comment
+  carries a Malay / Indonesian mark, guest turns after the release done.
+- **Open:** the planning review of `docs/guest-hub/copy-ms-id.md` → Ahmed's approval → ONE full «السوشيال» lab run (48 + 26 = 74 cases;
+  about USD 2.4, upper bound USD 2.8 — the 48 cost USD 1.55 on 24 Dec) → the switch. The run needs his OK for its cost.

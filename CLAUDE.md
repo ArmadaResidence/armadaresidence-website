@@ -927,7 +927,9 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   for names and lines, `gloss` for the code's readers; the models get the guest's own words. One of the two but unclear → Indonesian. Staff
   text stays Arabic. Next: the planning review → Ahmed's approval → ONE «السوشيال» lab run → the switch. Migration
   `20261224800000_guest_hub_extra_languages`; checks `hub-msid-check` (FAST), SQL `guest_hub_extra_languages.sql`; bank
-  `conversations-msid.jsonl` (26, not run); engine mark e48.
+  `conversations-msid.jsonl` (26, not run); engine mark e48. Released 24 Dec 2026: hub-agent v80, hub-admin v75, wa-automation v58,
+  social-inbound v20 (rollback `--rollback 3510246 hub-agent hub-admin wa-automation social-inbound`); 483 replayed turns identical with
+  the switch off.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
