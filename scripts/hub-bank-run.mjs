@@ -46,7 +46,9 @@ const KEPT = Object.fromEntries(Object.entries(JSON.parse(read('tests/hub-bank/c
 // 20261224100000_guest_hub_bank_dates — the bank files stay as seeded); resolved by withBankDates from today
 const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json')),
   // 24 Dec 2026: four «السوشيال» items to the price flow (20261224200000) — over the run-time dates
-  ...JSON.parse(read('tests/hub-bank/price-flow-2026-12-24.json')).items };
+  ...JSON.parse(read('tests/hub-bank/price-flow-2026-12-24.json')).items,
+  // 24 Dec 2026: three of them out of the meal closure 7 Feb – 9 Mar 2027 (20261224300000) — over the price flow
+  ...JSON.parse(read('tests/hub-bank/meal-closure-2026-12-24.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules

@@ -7093,3 +7093,17 @@ Ahmed's brief (24 Dec 2026): the assistant is wrong; find why «السوشيال
   check «واتساب» (the request wording) would change — not done yet, it goes with the date question below.
 - **Open for Ahmed:** move these three items' dates out of the closure (e.g. `{date:m3/20}`–`{date:m3/22}`, which a
   December run puts on 20–22 Mar 2027; a later run moves with it), or keep the closure dates and expect no meals question.
+
+## 2026-12-24 — Three social items out of the meal closure (Ahmed, 24 Dec 2026 in chat)
+
+Ahmed's correction: the assistant is right — the meal closure (7 Feb – 9 Mar 2027, set 17 Dec 2026) and the instant
+chat bookings (2026-12-06 part B) explain the three failures.
+- **s1-02, s1-03, s3-03:** the stay moves `{date:m2/10}` → `{date:m3/20}`, `{date:m2/12}` → `{date:m3/22}` (a December run:
+  20–22 Mar 2027 — «شامل الإفطار» open at both branches, read on production); the expectations kept, the meals question
+  with «الإفطار» after the room pick included.
+- **s3-03:** instant confirmation stays; the summary step expects copy.md's instant line «يتأكد حجزك فورًا» instead of
+  «واتساب» (the social *request* wording); «هنا في أقرب» still refused.
+- One migration `20261224300000_guest_hub_social_meal_closure_bank` (generator `scripts/hub-mealclosure-bank-migration.mjs`,
+  file `tests/hub-bank/meal-closure-2026-12-24.json`; each UPDATE guarded by the value of 20261224200000 — matched on
+  production); the local runner applies the file. Checks `hub-social-check` O1–O10 (246). Dry run listed only this
+  migration. Waits for Ahmed's `db push`, then the full «السوشيال» lab once (ceiling USD 2).

@@ -729,6 +729,32 @@ const check = (ok, what) => {
   check(/price-flow-2026-12-24\.json/.test(run), 'N9 the local runner applies the same file');
 }
 
+// ── O. three «السوشيال» lab items out of the meal closure 7 Feb – 9 Mar 2027 (Ahmed, 24 Dec 2026) ──
+{
+  const { migration: mcMig, OUT_PATH: MC_PATH, FIX } = await import('./hub-mealclosure-bank-migration.mjs');
+  const { FIX: PF } = await import('./hub-priceflow-bank-migration.mjs');
+  const fix = FIX();
+  const pf = PF();
+  const mig = read(MC_PATH);
+  check(mig === mcMig(), 'O1 the migration = its generator');
+  check(Object.keys(fix).sort().join() === 's1-02,s1-03,s3-03', 'O2 exactly the three items');
+  check((mig.match(/^update public\.hub_test_items/gm) ?? []).length === 3 && (mig.match(/^ where key = '[^']+' and unit_key = 'social' and messages = /gm) ?? []).length === 3, 'O3 one guarded UPDATE per item');
+  for (const [k, v] of Object.entries(fix)) {
+    check(JSON.stringify(v.old.messages) === JSON.stringify(pf[k].messages) && JSON.stringify(v.old.expect) === JSON.stringify(pf[k].expect), `O4 ${k}: old = the value of 20261224200000`);
+    const moved = v.old.messages.map((m) => m.replace('{date:m2/10}', '{date:m3/20}').replace('{date:m2/12}', '{date:m3/22}'));
+    check(JSON.stringify(v.messages) === JSON.stringify(moved) && /\{date:m3\/20\}.*\{date:m3\/22\}/.test(v.messages[0]), `O5 ${k}: only the dates moved, to {date:m3/20} → {date:m3/22}`);
+    const tap = v.messages.indexOf('[tap:book:1]');
+    check(v.expect.steps[tap]?.outcome === 'ask' && (v.expect.steps[tap].must_include ?? []).includes('الإفطار'), `O6 ${k}: the meals question with «الإفطار» after the room pick kept`);
+    const strip = (e) => JSON.stringify(e.steps.map((x, i) => (k === 's3-03' && i === 4 ? { ...x, must_include: null } : x)));
+    check(strip(v.expect) === strip(v.old.expect), `O7 ${k}: nothing else in the expectation changed`);
+  }
+  const s5 = fix['s3-03'].expect.steps[4];
+  check(s5.outcome === 'summary' && JSON.stringify(s5.must_include) === '["يتأكد حجزك فورًا"]' && (s5.must_not_include ?? []).includes('هنا في أقرب'),
+    'O8 s3-03: the summary expects the instant line «يتأكد حجزك فورًا» (DECISIONS.md 2026-12-06 part B) instead of «واتساب»; «هنا في أقرب» still refused');
+  check(read('docs/guest-hub/copy.md').includes('«يتأكد حجزك فورًا عند الضغط على «تأكيد الحجز».»'), 'O9 that line is copy.md\'s instant line');
+  check(/meal-closure-2026-12-24\.json/.test(read('scripts/hub-bank-run.mjs')), 'O10 the local runner applies the same file');
+}
+
 if (fails.length) {
   console.error(`hub-social-check: ${fails.length} of ${n} failed`);
   for (const f of fails) console.error('  ✗', f);
