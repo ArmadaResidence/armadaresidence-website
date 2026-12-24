@@ -1065,7 +1065,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     for (const a of dec.actions) {
       switch (a.type) {
         case 'fixed': {
-          if (a.key === 'third_language') push(thirdLanguage(), { notice: true });
+          if (a.key === 'third_language') push(thirdLanguage(extraOn), { notice: true });
           else if (['result_confirmed', 'result_request', 'result_chat_request', 'result_second_tap'].includes(a.key)) {
             // the result line after the official template (copy.md §4.2): the booking's reference
             const ref = lastBook && 'ref' in lastBook ? String(lastBook.ref) : '';

@@ -48,8 +48,9 @@ export function fixed(key: string, L: Lang, vars: Record<string, string | number
   return fill(L === 'ar' ? m.ar : L === 'en' ? m.en : (m as any)[L], vars);
 }
 
-/** the third-language reply: both lines, Arabic first (copy.md §5) */
-export const thirdLanguage = () => `${C.third_language.ar}\n${C.third_language.en}`;
+/** the third-language reply: both lines, Arabic first (copy.md §5); `extra`: «اللغات الإضافية» is on — the line names the four languages
+ *  (Ahmed, 24 Dec 2026) */
+export const thirdLanguage = (extra = false) => (extra ? `${C.third_language_extra.ar}\n${C.third_language_extra.en}` : `${C.third_language.ar}\n${C.third_language.en}`);
 
 export interface Persona {
   tone?: number;

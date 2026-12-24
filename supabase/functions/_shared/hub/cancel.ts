@@ -9,10 +9,12 @@
 // The cancellation itself is the database's (the ONE core of the dashboard — inventory, status, history, audit as «المساعد»)
 // and the guest's email + WhatsApp template are notify.ts notifyCancellation — the dashboard's path.
 import { COPY, fixed } from './copy.ts';
+import { isExtra, type ExtraLang } from './lang.ts';
 
 import type { Lang } from './copy.ts';
 
-export const CANCEL_CONFIRM_RE = /^hubcx:(yes|no):(AR-[0-9]{8}-[A-Z0-9]{4,8})$/;
+// 24 Dec 2026: a Malay / Indonesian confirmation's ids end with its language — its two titles read the same in both
+export const CANCEL_CONFIRM_RE = /^hubcx:(yes|no):(AR-[0-9]{8}-[A-Z0-9]{4,8})(?::(ms|id))?$/;
 export const CANCEL_MAX = 3;
 
 export interface CancelCandidate {
@@ -24,19 +26,20 @@ export interface CancelCandidate {
   pending?: boolean;
 }
 
-/** a tap on one of the confirmation's buttons → its choice and ref; anything else → null */
-export function cancelTap(buttonId: string | null | undefined): { choice: 'yes' | 'no'; ref: string } | null {
+/** a tap on one of the confirmation's buttons → its choice and ref (and the language of a Malay / Indonesian one); anything else → null */
+export function cancelTap(buttonId: string | null | undefined): { choice: 'yes' | 'no'; ref: string; lang?: ExtraLang } | null {
   const m = CANCEL_CONFIRM_RE.exec(String(buttonId ?? ''));
-  return m ? { choice: m[1] as 'yes' | 'no', ref: m[2] } : null;
+  return m ? { choice: m[1] as 'yes' | 'no', ref: m[2], ...(isExtra(m[3]) ? { lang: m[3] } : {}) } : null;
 }
 
 /** the confirmations to send: one per candidate (soonest first, at most CANCEL_MAX), its body and its two buttons (≤ 20 letters) */
 export function cancelConfirmations(cands: CancelCandidate[], L: Lang, branchName: (slug: string, L: Lang) => string, date: (iso: string, L: Lang) => string): { ref: string; body: string; buttons: { id: string; title: string }[] }[] {
   const titles = cancelButtonTitles(L);
+  const tail = isExtra(L) ? `:${L}` : '';
   return [...cands].sort((a, b) => a.check_in.localeCompare(b.check_in) || a.ref.localeCompare(b.ref)).slice(0, CANCEL_MAX).map((c) => ({
     ref: c.ref,
     body: fixed('cancel_confirm_q', L, { ref: c.ref, branch_name: branchName(c.branch, L), check_in: date(c.check_in, L), check_out: date(c.check_out, L) }),
-    buttons: [{ id: `hubcx:yes:${c.ref}`, title: titles[0] }, { id: `hubcx:no:${c.ref}`, title: titles[1] }],
+    buttons: [{ id: `hubcx:yes:${c.ref}${tail}`, title: titles[0] }, { id: `hubcx:no:${c.ref}${tail}`, title: titles[1] }],
   }));
 }
 

@@ -17,7 +17,8 @@ import { guard } from '../supabase/functions/_shared/hub/guard.ts';
 import { commentLanguage, complaintNotice, gradeComment, plan, publicGuard } from '../supabase/functions/_shared/hub/comments.ts';
 import { composeSystem, suggestSystem } from '../supabase/functions/_shared/hub/compose/index.ts';
 import { grade } from '../supabase/functions/_shared/hub/grade.ts';
-import { cancelButtonTitles } from '../supabase/functions/_shared/hub/cancel.ts';
+import { cancelButtonTitles, cancelConfirmations, cancelTap } from '../supabase/functions/_shared/hub/cancel.ts';
+import { route } from '../supabase/functions/_shared/hub/webhook.ts';
 import { turnFlags } from '../supabase/functions/_shared/hub/context.ts';
 import { isOptOut } from '../supabase/functions/wa-automation/templates.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
@@ -69,13 +70,17 @@ const XL = ['ms', 'id'];
   const LIST = /^(price_from_ask\.extra|package_pick\.extra)/;
   const OPT = [];
   for (const r of rows) {
-    if (r.key === 'third_language') continue;
+    if (r.key === 'third_language' || r.key === 'third_language_extra') continue;
     for (const L of XL) {
       const t = r[L];
       check(!!t && t !== '—', `A7 ${r.key}.${L}: empty`);
       check(ph(t) === ph(r.en === '—' ? r.ar : r.en), `A8 ${r.key}.${L}: the placeholders differ (${ph(t)} / ${ph(r.en)})`);
       // «لدي سؤال» is the guest's own words, on a button
       if (r.key !== 'quick_branch.1') check(!/(?:ber)?servis\b|serviced|deposit|cagaran|jaminan|uang muka|kolam renang|\bspa\b|\bgim\b|\bsaya\b|\baku\b|[\u0600-\u06FF٠-٩]/i.test(t), `A9 ${r.key}.${L}: a forbidden term — ${t}`);
+      // «semalam» is also "yesterday" (Ahmed, 24 Dec 2026): a night's price is «untuk satu malam»
+      if (L === 'ms') check(!/\bsemalam\b/i.test(t), `A9 ${r.key}.ms: «semalam» also means yesterday — ${t}`);
+      if (L === 'id') check(!/(?:tanggal|hari|akan) (?:keluar|keberangkatan)\b/i.test(t), `A9 ${r.key}.id: the departure is «check-out» — ${t}`);
+      else check(!/(?:tarikh|hari|akan) (?:keluar|pelepasan)\b/i.test(t), `A9 ${r.key}.ms: the departure is «daftar keluar» — ${t}`);
       check(!/\b(?:Iyab|Iyaab)\b/.test(t) && !/[«»]/.test(t), `A9 ${r.key}.${L}: «إياب» is "Eyab", no Arabic quotes`);
       if (isOptOut(t)) OPT.push(`${r.key}.${L}`);
     }
@@ -92,7 +97,7 @@ const XL = ['ms', 'id'];
   }
   for (const L of XL) {
     const s = pick(L, CONTENT.cancellation_line.ar, CONTENT.cancellation_line.en);
-    check(/2:00/.test(s) && (L === 'ms' ? /percuma sehingga pukul 2:00 petang pada hari ketibaan/.test(s) && /tidak hadir, malam pertama akan dicaj/.test(s) : /gratis hingga pukul 2:00 siang pada hari kedatangan/.test(s) && /tidak datang, malam pertama/.test(s)), `A13 the cancellation policy says it all — ${s}`);
+    check(L === 'ms' ? /percuma sehingga pukul 2:00 petang pada hari ketibaan/.test(s) && /tidak hadir, anda akan dicaj untuk malam pertama/.test(s) : /gratis hingga pukul 14\.00 pada hari kedatangan/.test(s) && /tidak datang, Anda akan dikenakan biaya malam pertama/.test(s), `A13 the cancellation policy says it all — ${s}`);
   }
 }
 
@@ -124,7 +129,7 @@ const XL = ['ms', 'id'];
 {
   const G = [['ms', 'Dari 10 hingga 12 Februari, 2 orang dewasa', 'from 10 to 12 february, 2 adults'], ['ms', '10hb sampai 12hb Februari', 'the 10 to the 12 february'], ['id', 'tanggal 10 sampai 12 Februari', 'on 10 to 12 february'],
     ['ms', 'esok, dua malam', 'tomorrow, 2 nights'], ['id', 'besok sampai lusa', 'tomorrow to day after tomorrow'], ['id', 'malam Jumat', 'night of friday'], ['ms', 'Khamis depan', 'next thursday'], ['id', 'hari Minggu, 3 malam', 'sunday, 3 nights'],
-    ['id', 'minggu depan', 'next week'], ['ms', 'makan malam', 'dinner'], ['ms', 'Tanpa makanan', 'no meals'], ['id', 'Tanpa makan', 'no meals'], ['id', 'ya', 'yes'], ['ms', 'boleh', 'yes'], ['id', 'tidak, terima kasih', 'no thanks'],
+    ['id', 'minggu depan', 'next week'], ['ms', 'makan malam', 'dinner'], ['ms', 'Tanpa makanan', 'no meals'], ['id', 'Tanpa makan', 'no meals'], ['ms', 'Tanpa pelan makan', 'no meals'], ['id', 'Tanpa paket makan', 'no meals'], ['id', 'ya', 'yes'], ['ms', 'boleh', 'yes'], ['id', 'tidak, terima kasih', 'no thanks'],
     ['ms', 'terima kasih atas kerjasama anda', 'terima kasih atas kerjasama anda'], ['id', 'Ada diskon?', 'Ada discount?'], ['ms', 'rombongan 30 orang', 'group 30 people']];
   for (const [l, t, w] of G) check(gloss(t, l) === w, `C1 ${l} «${t}» → «${gloss(t, l)}», expected «${w}»`);
   check(turnFlags([gloss('Perusahaan kami ingin menjalin kerja sama dengan hotel Anda', 'id')]).partnership === true && turnFlags([gloss('syarikat kami ingin menjalin kerjasama dengan hotel anda', 'ms')]).partnership === true, 'C2 a partnership is recognised');
@@ -180,6 +185,14 @@ for (const [lang, msg] of [['ms', 'Berapa harga bilik di Airport Road esok?'], [
   check(strip(none) === strip(off) && off.guest_language === undefined, `D1 ${lang}: switch off = no setting at all`);
   check(off.reason === 'third_language' && off.messages.length === 1 && off.messages[0].body === `${COPY.third_language.ar}\n${COPY.third_language.en}`.trim() || off.messages[0]?.body.includes(COPY.third_language.en), `D1 ${lang}: switch off → the fixed bilingual line and the team — ${bodies(off)}`);
 }
+// a language still not supported (Urdu): OFF the line of copy.md as it is, ON the line that names the four languages (Ahmed, 24 Dec 2026)
+{
+  const go = async (on) => (await runTurn(claimOf(CTX(on), { key: 'x', language: 'ur', context: {} }, 'کیا آپ کے پاس کمرہ دستیاب ہے؟', freshState(), null, 0), deps(adapter(), model([U({ language: 'other:ur', intents: ['availability_question'], kind: 'hotel_question' })])))).finish;
+  const [none, off, on] = [await go(undefined), await go(false), await go(true)];
+  const line = (k) => `${COPY[k].ar}\n${COPY[k].en}`;
+  check(strip(none) === strip(off) && off.reason === 'third_language' && bodies(off).endsWith(line('third_language')) && !/Malay|الملايوية/.test(bodies(off)), `D1b off: the third-language line as before — ${bodies(off)}`);
+  check(on.reason === 'third_language' && bodies(on).endsWith(line('third_language_extra')) && !bodies(on).includes(COPY.third_language.en) && /الملايوية أو الإندونيسية/.test(bodies(on)) && /Arabic, English, Malay or Indonesian/.test(bodies(on)), `D1b on: the line of the four languages, then the team — ${bodies(on)}`);
+}
 // ON changes nothing for an Arabic or English conversation
 {
   const AR = [[['أبغى أحجز', U({ language: 'ar', arrival_text: '8 أبريل', departure_text: '10 أبريل', adults: 2 })], ['محمد أحمد', U({ language: 'ar', intents: ['other'], guest_name: 'محمد أحمد' })]], ['أبغى أحجز من 8 إلى 10 أبريل لشخصين', '[tap:book:1]', 'بدون إفطار', 'محمد أحمد', '[tap:confirm]'], 'ar'];
@@ -193,8 +206,8 @@ for (const [lang, msg] of [['ms', 'Berapa harga bilik di Airport Road esok?'], [
 }
 // ON: a whole booking in each language, with the plans and with breakfast alone
 const BOOK = {
-  ms: ['Saya nak tempah bilik di Airport Road dari 8 hingga 10 April untuk 2 orang dewasa', 'Tanpa makanan', 'Ahmad Farid', '8', '10 April'],
-  id: ['Saya mau pesan kamar di Airport Road dari 8 sampai 10 April untuk 2 orang dewasa', 'Tanpa makan', 'Budi Santoso', '8', '10 April'],
+  ms: ['Saya nak tempah bilik di Airport Road dari 8 hingga 10 April untuk 2 orang dewasa', 'Tanpa pelan makan', 'Ahmad Farid', '8', '10 April'],
+  id: ['Saya mau pesan kamar di Airport Road dari 8 sampai 10 April untuk 2 orang dewasa', 'Tanpa paket makan', 'Budi Santoso', '8', '10 April'],
 };
 for (const L of XL) for (const plans of [true, false]) {
   const [ask, none, name, a1, a2] = BOOK[L];
@@ -246,13 +259,19 @@ check(greeting(null, 'ms', 'Armada Residence', null) === 'Selamat datang ke Arma
 {
   const p = { text: `Parking is free. SAR 185. 24 hours. ${CONTENT.cancellation_line.en}`, cards_text: 'Parking is free.', cancellation_sentence: MSID.names[CONTENT.cancellation_line.en].ms, offers: [] };
   const g = (t, L = 'ms', x = {}) => guard(t, { ...p, ...x }, { language: L, max_chars: 600, forbidden: base.forbidden }).reasons;
-  const BAD = [['ms', 'Kami menawarkan pangsapuri servis yang luas untuk anda.', 'forbidden:serviced'], ['id', 'Kami punya apartemen servis untuk Anda.', 'forbidden:serviced'], ['ms', 'Anda perlu membayar deposit semasa tiba.', 'deposit'], ['id', 'Ada uang jaminan yang harus dibayar.', 'deposit'],
+  const BAD = [['ms', 'Kami menawarkan pangsapuri servis yang luas untuk anda.', 'forbidden:serviced'], ['id', 'Kami punya apartemen servis untuk Anda.', 'forbidden:serviced'], ['ms', 'Kami menawarkan apartmen servis yang luas untuk anda.', 'forbidden:serviced'],
+    ['ms', 'Kami ada serviced apartment untuk anda.', 'forbidden:serviced'], ['id', 'Kami punya serviced apartment untuk Anda.', 'forbidden:serviced'], ['ms', 'Anda perlu membayar deposit semasa tiba.', 'deposit'], ['id', 'Ada uang jaminan yang harus dibayar.', 'deposit'],
     ['id', 'Saya bisa membantu Anda dengan pemesanan.', 'first_person_msid'], ['ms', 'Kami ada kolam renang untuk tetamu.', 'facility'], ['id', 'Kami menyediakan antar jemput bandara untuk tamu.', 'facility'], ['ms', 'Harga bermula dari SAR 185 untuk semalam.', 'from_price'],
     ['id', 'Harga mulai dari SAR 185 per malam untuk Anda.', 'from_price'], ['id', 'Pembayaran dilakukan tunai saat tiba di hotel kami.', 'payment'], ['ms', 'Pembatalan adalah percuma pada bila-bila masa untuk anda.', 'cancellation'], ['id', 'Tim kami akan menghubungi Anda sebentar lagi.', 'non_answer'],
     ['ms', 'Parking is free for all of our guests at the hotel.', 'language'], ['ms', 'Kamar kami gratis parkir dan bisa dipesan besok untuk tamu.', 'language'], ['ms', 'Ada diskaun untuk anda jika menginap lama.', 'discount'], ['ms', 'Harga bilik ialah SAR 999 untuk semalam.', 'number']];
   for (const [L, t, w] of BAD) check(g(t, L).includes(w), `E1 ${L} «${t}» → ${g(t, L).join()}, expected ${w}`);
   const OK = [['ms', 'Ya, tempat letak kereta adalah percuma untuk tetamu.'], ['id', 'Ya, parkir gratis untuk tamu selama 24 jam.'], ['ms', 'Terima kasih. Bilakah tarikh ketibaan anda?'], ['id', 'Tentu, untuk berapa malam Anda ingin menginap?'], ['ms', MSID.names[CONTENT.cancellation_line.en].ms]];
   for (const [L, t] of OK) check(!g(t, L).length, `E2 ${L} «${t}» passes (${g(t, L).join()})`);
+  {
+    const s = MSID.names[CONTENT.cancellation_line.en].id;
+    const r = guard(s, { ...p, text: `${p.text} ${s}`, cancellation_sentence: s }, { language: 'id', max_chars: 600, forbidden: base.forbidden }).reasons;
+    check(!r.length, `E2 id the cancellation sentence passes (${r.join()})`);
+  }
   check(!guard('Pets are not allowed in the rooms.', p, { language: 'en', max_chars: 600, forbidden: base.forbidden }).reasons.length, 'E3 an English reply is judged as before');
 }
 
@@ -291,7 +310,18 @@ check(greeting(null, 'ms', 'Armada Residence', null) === 'Selamat datang ke Arma
   const eng = read('supabase/functions/_shared/hub/engine.ts');
   check(/const extraOn = claim\.settings\?\.extra_languages === true;/.test(eng) && /const deps = extraOn \? extraDeps\(deps0\) : deps0;/.test(eng), 'G7 the engine reads the switch once, from the claim');
   for (const f of ['wa-automation', 'social-inbound']) check(/extraDeletion\([^)]*\) && \(await extraLanguagesOn\(\)\)/.test(read(`supabase/functions/${f}/index.ts`)), `G8 ${f}: a deletion request in the two languages only while the switch is on`);
-  check(XL.every((l) => new Set(['ar', 'en', ...XL].flatMap((x) => (x === l ? [] : cancelButtonTitles(x)))).isDisjointFrom(new Set(cancelButtonTitles(l)))), 'G9 the cancellation buttons name their language');
+  // the two titles read the same in both languages (Ahmed, 24 Dec 2026): the id carries the language, Arabic and English ids as before
+  const cand = [{ ref: 'AR-20991231-CX01', branch: 'airport-road', status: 'confirmed', check_in: '2099-12-10', check_out: '2099-12-12' }];
+  const ids = (L) => cancelConfirmations(cand, L, () => 'x', (d) => d)[0].buttons.map((b) => b.id);
+  check(['ar', 'en'].every((L) => ids(L).join() === 'hubcx:yes:AR-20991231-CX01,hubcx:no:AR-20991231-CX01'), 'G9 the Arabic and English cancellation buttons as before');
+  for (const l of XL) {
+    const t = ids(l).map(cancelTap);
+    check(t[0]?.choice === 'yes' && t[1]?.choice === 'no' && t.every((x) => x.ref === cand[0].ref && x.lang === l), `G9 ${l}: a cancellation tap names its language`);
+    const r = route({ kind: 'button_reply', buttonId: ids(l)[1], buttonSource: 'interactive', text: cancelButtonTitles(l)[1], payload: {} }, CONTENT.club_whatsapp ?? {});
+    check(r.kind === 'cancel_confirm' && r.choice === 'no' && r.lang === l, `G9 ${l}: … through the webhook's route (${JSON.stringify(r)})`);
+  }
+  check(cancelTap('hubcx:yes:AR-20991231-CX01:fr') === null && !('lang' in cancelTap('hubcx:yes:AR-20991231-CX01')), 'G9 no other language in an id');
+  check(/cancelConfirm\(m, r\.choice, r\.ref, r\.lang \?\? replyLocale\(m\.text\), convId, test\)/.test(read('supabase/functions/wa-automation/index.ts')), 'G9 the reply is written in it');
 }
 
 // ── H. the lab items ──

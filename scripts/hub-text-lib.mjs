@@ -63,6 +63,7 @@ const COPY_CASES = {
   'Booking status (same phone only)': 'booking_status',
   "Outside Armada's services": 'out_of_scope',
   'A third language (both lines sent)': 'third_language',
+  'A third language while «اللغات الإضافية (ماليزي وإندونيسي)» is on (both lines sent; approved by Ahmed, 24 Dec 2026 in the planning chat)': 'third_language_extra',
   'Added to a waiting hand-off (the fallback of the model-written line)': 'handoff_added',
   // H7 (15 Nov 2026): a problem photo's acknowledgement when the model cannot write it
   'Problem photo acknowledgement (the fallback of the model-written line)': 'problem_ack',

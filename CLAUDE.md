@@ -920,12 +920,16 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   and channel, behind `hub_extra_languages` «اللغات الإضافية (ماليزي وإندونيسي)», **OFF** — on only by the system admin, and only when the
   latest finished full lab run holding every `msid` case passed (`internal.hub_extra_languages_gate`); sessions never switch it. While OFF
   today's rules stay exactly (a DM in another language → the fixed line and the team; a comment → one private message in English) and a
-  failing `msid` case never blocks a unit's mode. **The fixed lines are `docs/guest-hub/copy-ms-id.md`** (283, every one «بانتظار المراجعة» —
-  not approved); after an edit there or in copy.md run `node scripts/hub-text-build.mjs`; **a new or changed copy.md line needs its row
+  failing `msid` case never blocks a unit's mode. **The fixed lines are `docs/guest-hub/copy-ms-id.md`** (283, every one approved
+  by Ahmed, 24 Dec 2026, in the planning chat — DECISIONS.md 2026-12-24 «S15: the Malay and Indonesian texts approved…»; the switch still
+  OFF); after an edit there or in copy.md run `node scripts/hub-text-build.mjs`; **a new or changed copy.md line needs its row
   there** (`hub-msid-check` fails otherwise). ms / id sit beside `language = 'en'` (`hub_conversations.guest_language`): `lang.ts` —
   `baseOf` for what exists in Arabic / English only (prices, cards, offers, links, templates, emails: English for these guests), `pick`
   for names and lines, `gloss` for the code's readers; the models get the guest's own words. One of the two but unclear → Indonesian. Staff
-  text stays Arabic. Next: the planning review → Ahmed's approval → ONE «السوشيال» lab run → the switch. Migration
+  text stays Arabic. Never "semalam" for a night's price
+  in Malay, never "Pesan" alone in Indonesian; ms / id cancellation button ids end with the language (their titles are the same). While
+  the switch is ON an unsupported language gets copy.md §5 `third_language_extra` (the four languages). Next: a green «السوشيال» lab run →
+  the switch (Ahmed's). Migration
   `20261224800000_guest_hub_extra_languages`; checks `hub-msid-check` (FAST), SQL `guest_hub_extra_languages.sql`; bank
   `conversations-msid.jsonl` (26, not run); engine mark e48. Released 24 Dec 2026: hub-agent v80, hub-admin v75, wa-automation v58,
   social-inbound v20 (rollback `--rollback 3510246 hub-agent hub-admin wa-automation social-inbound`); 483 replayed turns identical with

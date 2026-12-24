@@ -52,7 +52,8 @@ check(fixed('no_source', 'en') === 'We’ll check with the team, and one of them
 check(fixed('complaint', 'ar').startsWith('نأسف لما واجهته.'), 'the complaint notice');
 check(fixed('media', 'ar') === 'وصلتنا رسالتك، وسيطّلع عليها أحد أفراد فريقنا ويرد عليك هنا.', 'the media notice (until H7)');
 check(fixed('out_of_scope', 'ar') === 'نستطيع مساعدتك هنا في الحجز والإقامة وخدمات أرمادا ريزيدنس فقط.', 'the out-of-scope reply');
-check(thirdLanguage() === `${fixed('third_language', 'ar')}\n${fixed('third_language', 'en')}`, 'the third-language reply: both lines, Arabic first');
+check(thirdLanguage() === `${fixed('third_language', 'ar')}\n${fixed('third_language', 'en')}` && thirdLanguage(false) === thirdLanguage(), 'the third-language reply: both lines, Arabic first');
+check(thirdLanguage(true) === 'نستطيع مساعدتك بالعربية أو الإنجليزية أو الملايوية أو الإندونيسية، وسيطّلع الفريق على رسالتك.\nWe can help you in Arabic, English, Malay or Indonesian, and our team will see your message.', '… while «اللغات الإضافية» is on: the four languages (Ahmed, 24 Dec 2026)');
 check(fixed('dates_hijri', 'ar').startsWith('نتعامل مع التواريخ بالتقويم الميلادي.'), 'the Hijri-date reply (copy.md §2.2)');
 check(greeting(null, 'ar', 'أرمادا ريزيدنس – طريق المطار', null) === 'مرحبًا بك في أرمادا ريزيدنس – طريق المطار.', 'the greeting of a new guest (copy.md §1.1)');
 check(greeting(null, 'en', 'Armada Residence – Airport Road', 'Sara') === 'Welcome back, Sara.', 'the greeting of a returning guest (copy.md §1.2)');

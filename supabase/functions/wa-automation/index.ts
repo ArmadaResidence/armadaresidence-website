@@ -72,8 +72,8 @@ import { openaiTranscribe } from '../_shared/hub/media.ts';
 import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
 import { fixed, type Lang } from '../_shared/hub/copy.ts';
-import { baseOf, EXTRA_LANGS, extraDeletion, resolveExtra } from '../_shared/hub/lang.ts';
-import { cancelButtonTitles, cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
+import { baseOf, extraDeletion, resolveExtra } from '../_shared/hub/lang.ts';
+import { cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
 import { notifyCancellation, notifyCancelRequest, notifyRefund } from '../booking-request/notify.ts';
 import { longDate } from '../booking-request/email.ts';
 import { branchName } from '../booking-request/whatsapp.ts';
@@ -551,7 +551,7 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   // 6 Dec 2026 (Ahmed): «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» under the cancellation confirmation — by its id, never the model
   if (r.kind === 'cancel_confirm') {
     if (!m.from || !m.to) return { kind: 'cancel_confirm', ok: false, stored };
-    return { ...(await cancelConfirm(m, r.choice, r.ref, convId, test)), stored };
+    return { ...(await cancelConfirm(m, r.choice, r.ref, r.lang ?? replyLocale(m.text), convId, test)), stored };
   }
   if (r.kind === 'none' || r.kind === 'hub_button' || r.kind === 'departure_answer') {
     // the assistant's turn (H5): after the «إلغاء» handling above, only for a stored message, only while «المساعد يعمل»
@@ -659,9 +659,8 @@ async function sendCancelConfirmations(m: Inbound, cands: CancelCandidate[], L: 
 /** the tap: yes → public.hub_cancel_booking (within the free-cancellation deadline, confirmed, the booking's own number →
  *  cancelled as «المساعد» through the dashboard's core, then the official cancellation template + email first; else a
  *  pending request and the approvers' email); no → «أبقينا حجزك…». Then the one fixed line. */
-async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, conversation: string | null, test: boolean): Promise<Record<string, unknown>> {
-  // 24 Dec 2026: the buttons went in the guest's language — a Malay / Indonesian title is answered in it
-  const L: Lang = EXTRA_LANGS.find((l) => cancelButtonTitles(l).includes(String(m.text ?? '').trim())) ?? replyLocale(m.text);
+async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, L: Lang, conversation: string | null, test: boolean): Promise<Record<string, unknown>> {
+  // 24 Dec 2026: answered in the language the buttons went in (`L`: a Malay / Indonesian button's id names it — the two read the same)
   let status = 'kept';
   let extra: Record<string, unknown> = {};
   let paid = false;

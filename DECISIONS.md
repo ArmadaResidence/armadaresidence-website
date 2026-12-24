@@ -7355,3 +7355,27 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   carries a Malay / Indonesian mark, guest turns after the release done.
 - **Open:** the planning review of `docs/guest-hub/copy-ms-id.md` → Ahmed's approval → ONE full «السوشيال» lab run (48 + 26 = 74 cases;
   about USD 2.4, upper bound USD 2.8 — the 48 cost USD 1.55 on 24 Dec) → the switch. The run needs his OK for its cost.
+
+## 2026-12-24 — S15: the Malay and Indonesian texts approved; the switch still OFF
+
+- **Approved (Ahmed, 24 Dec 2026, in the planning chat):** the 283 lines of `docs/guest-hub/copy-ms-id.md`, as drafted by the session of
+  the same day with his changes — every line's status «معتمد — أحمد، 2026-12-24، محادثة التخطيط». 73 lines changed (67 in Malay, 52 in
+  Indonesian); the other 210 are approved as drafted, the salaam spellings, "katil bujang", "termasuk VAT", "pemesanan" and
+  "malam nanti" / "nanti malam" among them.
+- **His rules, applied to every line they fit:** a night's price in Malay is "untuk satu malam", never "semalam" (also "yesterday" — now
+  refused by `hub-msid-check`); the Indonesian book button is "Pesan Kamar" ("Pesan" alone is also "message"); the hand-off reads
+  "akan menyambung perbualan ini dengan anda" / "akan melanjutkan percakapan ini dengan Anda"; Malay questions in the polite form
+  "Adakah anda ingin …?"; one word for the departure ("daftar keluar" / "check-out"); the cancellation sentence says the guest is
+  charged the first night, 14.00 in Indonesian; «شقق فندقية» = "apartmen hotel" / "apartemen hotel"; "Kamar Ramah Disabilitas"; "Half
+  board" and "Full board" stay in English.
+- **A new Arabic / English line (approved by Ahmed, the same chat; copy.md §5, key `third_language_extra`):** while the switch is ON, a
+  guest who writes in a language still not supported gets «نستطيع مساعدتك بالعربية أو الإنجليزية أو الملايوية أو الإندونيسية، وسيطّلع
+  الفريق على رسالتك.» / "We can help you in Arabic, English, Malay or Indonesian, and our team will see your message." With the
+  switch OFF the line of 13 Nov 2026 goes out unchanged. Comments in such a language stay as SOCIAL-SPEC §11 says (no public reply, one
+  private message in English with the normal answer).
+- **The cancellation buttons read the same in both languages now** ("Ya, batalkan" / "Jangan batalkan"), and the webhook told the language
+  by the title: a Malay / Indonesian button's id ends with its language (`hubcx:yes:<ref>:ms`), so the reply after the tap is in the
+  guest's own. The Arabic and English ids are as before.
+- Engine mark e49. Checks: `hub-msid-check` (4230), the switch-OFF replay (483 turns through the engine of `69719d7` and this one: 0
+  differences). No migration: the lab's expectations read the approved lines at run time (`{t:<key>}`), so none quoted a changed text.
+- **The switch «اللغات الإضافية (ماليزي وإندونيسي)» stays OFF**; it is Ahmed's, after the lab run with the 26 cases passes.
