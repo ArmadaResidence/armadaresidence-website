@@ -10,7 +10,7 @@ import * as api from './api';
 import type { Saved } from './api';
 
 export type UnitMode = 'off' | 'test' | 'shadow' | 'licensed';
-export type GateCode = 'hidden' | 'channel' | 'persona' | 'skills' | 'menu_link' | 'test_lab' | 'engine' | 'inbox_engine' | 'inbox_on' | 'decided_off' | 'budget' | 'system_admin';
+export type GateCode = 'hidden' | 'channel' | 'persona' | 'skills' | 'menu_link' | 'test_lab' | 'engine' | 'inbox_engine' | 'inbox_on' | 'decided_off' | 'budget' | 'system_admin' | 'extra_lab';
 
 export interface HubChannel {
   id: string;
@@ -293,6 +293,7 @@ export const GATE_LABELS: Record<GateCode, string> = {
   engine: 'محرك المساعد',
   budget: 'تحديد الميزانية اليومية والشهرية في «الميزانية»',
   system_admin: 'يشغّله مدير النظام وحده',
+  extra_lab: 'آخر تشغيل في «مختبر الاختبار» يشمل أسئلة الماليزي والإندونيسي، ناجحًا بلا سؤال راسب منها',
   inbox_engine: 'استقبال الرسائل وتخزينها — يُبنى في الجلسة التالية',
   inbox_on: 'تشغيل «تخزين المحادثات» أولًا',
   decided_off: 'قرار 13 نوفمبر 2026: ملخص الصباح بلا أرقام مالية',
@@ -301,7 +302,7 @@ export const gateText = (g: string) => GATE_LABELS[g as GateCode] ?? g;
 export const KIND_LABELS: Record<HubUnit['kind'], string> = { branch: 'فرع', dining: 'مطعم أو مقهى' };
 export const STATUS_LABELS: Record<HubUnit['status'], string> = { active: 'ظاهرة', hidden: 'مخفية' };
 /** the switches of «المفاتيح العامة» (spec §7.1) */
-export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email' | 'hub_meal_events_offer' | 'hub_cards_followup' | 'hub_ad_attribution' | 'hub_multi_room'; label: string; text: string }[] = [
+export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_first' | 'hub_package_followup' | 'hub_handoff_email' | 'hub_meal_events_offer' | 'hub_cards_followup' | 'hub_ad_attribution' | 'hub_multi_room' | 'hub_extra_languages'; label: string; text: string }[] = [
   { key: 'hub_assistant_on', label: 'المساعد يعمل', text: 'المفتاح العام: عند إيقافه لا يكتب المساعد شيئًا في أي وحدة، وتبقى الرسائل التلقائية الحالية كما هي.' },
   { key: 'hub_inbox_on', label: 'تخزين المحادثات', text: 'تخزين رسائل واتساب وعرضها في «المحادثات» (نص الرسالة يُحفظ 12 شهرًا والوسائط 90 يومًا).' },
   // Ahmed, 27 Nov 2026 — from the ads analysis (docs/whatsapp-ads-analysis-2026-11-27.md)
@@ -316,6 +317,9 @@ export const SWITCHES: { key: 'hub_assistant_on' | 'hub_inbox_on' | 'hub_price_f
   { key: 'hub_ad_attribution', label: 'ربط الحجز بالإعلان بنفس رقم الجوال', text: 'إذا حجز ضيف من الموقع أو عن طريق الاستقبال برقم جوال بدأ محادثة من إعلان خلال الأيام السبعة السابقة، يُنسب الحجز لذلك الإعلان في «التقارير» ← «حسب إعلان واتساب». لا يُرسل شيء إلى أي منصة إعلانية. يُشغَّل بعد نشر جملة الخصوصية المحدّثة في صفحة السياسات.' },
   // Ahmed, 16 Dec 2026 (multi-room booking in the chat): OFF until he approves its texts (copy.md §4.15) and the targeted lab is green
   { key: 'hub_multi_room', label: 'حجز أكثر من غرفة في المحادثة', text: 'يحجز المساعد غرفتين أو أكثر من نوع الغرفة نفسه في الفرع نفسه وللتواريخ نفسها (حتى 4 غرف؛ 5 غرف فأكثر تذهب للمبيعات كطلب مجموعة). يتأكد من توفر كل الغرف معًا، ويرسل ملخصًا واحدًا بالسعر لكل غرفة ولكل ليلة والإجمالي، ويسجّل الحجز «طلبًا» يؤكده الاستقبال دائمًا — يظهر عدد الغرف في الحجوزات والإيميل وتنبيه واتساب، وتُؤكَّد الغرف وتُلغى معًا. أنواع غرف مختلفة في الطلب نفسه تذهب للفريق كما هي اليوم.' },
+  // Ahmed, 24 Dec 2026: OFF until the translations (docs/guest-hub/copy-ms-id.md) are reviewed and approved and the lab with the
+  // new cases passes
+  { key: 'hub_extra_languages', label: 'اللغات الإضافية (ماليزي وإندونيسي)', text: 'عند تشغيله يرد المساعد بالماليزية أو الإندونيسية على من يكتب بهما، في واتساب وانستجرام وماسنجر والتعليقات، بالأسعار والمعلومات نفسها. ملاحظات الفريق وتنبيهاته تبقى بالعربية، ورسائل القوالب والإيميلات تصل هؤلاء الضيوف بالإنجليزية. عند إيقافه تبقى القاعدة الحالية: رسالة ثابتة ثم تحويل للفريق.' },
   { key: 'hub_meal_events_offer', label: 'عرض وجبات المناسبات في المحادثة', text: 'عندما تشمل الإقامة ليلة عليها وجبة مناسبة متاحة في «الوجبات والخطط» (الفرع مشغَّل، قبل آخر موعد للحجز، والمقاعد تكفي)، يعرضها المساعد مرة واحدة بعد اختيار الوجبات بسعرها لكل الضيوف، بزرّي «أضف المناسبة» و«لا، شكرًا». لا تُعرض لمن لا يقيم في الفندق.' },
 ];
 export const NOT_YET = 'في «تجربة» لا يصل شيء للضيف وتبقى المحادثة مع الفريق. «بموافقة الفريق» يحتاج آخر تشغيل كامل لأسئلة الوحدة في «مختبر الاختبار» بلا سؤال راسب إلا «فجوة معروفة»، ثم ينتظر كل رد ضغطة من الفريق. «يرد تلقائيًا» يرسل وحده فقط في المواضيع التي فعّلها مدير النظام في «التراخيص».';
@@ -332,7 +336,7 @@ export const TEMPLATE_STATUS: Record<string, string> = {
   LIMIT_EXCEEDED: 'تجاوز الحد',
 };
 export const templateStatus = (s: string) => TEMPLATE_STATUS[s] ?? s;
-export const LANGUAGE_LABELS: Record<string, string> = { ar: 'العربية', en: 'الإنجليزية' };
+export const LANGUAGE_LABELS: Record<string, string> = { ar: 'العربية', en: 'الإنجليزية', ms: 'الماليزية', id: 'الإندونيسية' };
 export const CATEGORY_LABELS: Record<string, string> = { UTILITY: 'خدمي', MARKETING: 'تسويقي', AUTHENTICATION: 'تحقق' };
 export const QUALITY_LABELS: Record<string, string> = { GREEN: 'عالية', HIGH: 'عالية', YELLOW: 'متوسطة', MEDIUM: 'متوسطة', RED: 'منخفضة', LOW: 'منخفضة', UNKNOWN: 'غير معروفة' };
 export const qualityText = (q: string | null) => (q ? QUALITY_LABELS[q.toUpperCase()] ?? q : 'لم تُقرأ بعد');

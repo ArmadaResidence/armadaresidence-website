@@ -7,6 +7,7 @@
  */
 import text from '../text.generated.json' with { type: 'json' };
 import type { Payload } from '../sources/index.ts';
+import { isExtra, languageBlock, type Lang } from '../lang.ts';
 import { scrub } from '../understand.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -23,11 +24,14 @@ export const toneLine = (tone: number | null | undefined) => (P.tones[String(ton
 const fillSystem = (tpl: string, unitName: string, language: string, tone: number | null | undefined) =>
   tpl.replace(/\{unit_name\}/g, unitName).replace(/\{language\}/g, language).replace(/\{tone_line\}/g, toneLine(tone));
 
-export function composeSystem(unitName: string, L: 'ar' | 'en', tone?: number | null): string {
-  return fillSystem(P.compose_system, unitName, L, tone);
+export function composeSystem(unitName: string, L: Lang, tone?: number | null): string {
+  const base = fillSystem(P.compose_system, unitName, L, tone);
+  // 24 Dec 2026: the Malay / Indonesian block (prompts.md §12) after the same prompt — Arabic and English unchanged
+  return isExtra(L) ? `${base}\n\n${languageBlock(L)}` : base;
 }
-export function suggestSystem(unitName: string): string {
-  return P.suggest_system.replace(/\{unit_name\}/g, unitName);
+export function suggestSystem(unitName: string, L: Lang = 'ar'): string {
+  const base = P.suggest_system.replace(/\{unit_name\}/g, unitName);
+  return isExtra(L) ? `${base}\n\n${languageBlock(L)}` : base;
 }
 export const translateSystem = () => P.translate_system;
 /** H6c: prompts.md §8 (the staff alert's line) and §9 (the colleague chat) */

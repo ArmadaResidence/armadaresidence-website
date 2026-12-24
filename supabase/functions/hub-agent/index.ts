@@ -39,7 +39,8 @@ import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
 import { askOnly, dropAsk } from '../_shared/hub/supersede.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
-import { COPY, fixed } from '../_shared/hub/copy.ts';
+import { COPY, fixed, type Lang } from '../_shared/hub/copy.ts';
+import { baseOf, isExtra } from '../_shared/hub/lang.ts';
 import { claimOf, commentAnswerTurn, engineVersion, freshState, runItem, withBankDates } from '../_shared/hub/eval.ts';
 import { offerRows } from '../_shared/hub/offers-read.ts';
 import { riyadhClock } from '../_shared/hub/dates.ts';
@@ -163,8 +164,8 @@ function deps(model: ModelFn, cards: string[] | null = null): Deps {
     adapter: dashboardAdapter(rpcAny),
     covers: roomCovers,
     content,
-    longDate: (iso, L) => longDate(content, iso, L),
-    sarText: (n, L) => sarText(n, L),
+    longDate: (iso, L) => longDate(content, iso, baseOf(L)),
+    sarText: (n, L) => sarText(n, baseOf(L)),
   };
 }
 
@@ -238,12 +239,15 @@ async function sendAll(fin: Json, typedAlready = false): Promise<number> {
   return sent;
 }
 
+/** the languages a fixed line exists in (ms / id: copy-ms-id.md — only a conversation the engine marked reads them) */
+const ALL_LANGS: readonly Lang[] = ['ar', 'en', 'ms', 'id'];
+
 /** H10 (Ahmed, 18 Nov 2026): the alternatives offer (copy.md §4.4) after reception cancelled a chat booking or request for
  *  no availability — ONE message inside the 24-hour window, its two buttons by id (hubx:alts / hubx:no); never a backfill */
 async function altOffers(): Promise<number> {
-  const text = Object.fromEntries((['ar', 'en'] as const).map((L) => [L, {
+  const text = Object.fromEntries(ALL_LANGS.map((L) => [L, {
     body: fixed('alt_offer', L),
-    buttons: [{ id: 'hubx:alts', title: String(COPY.alt_offer.extra[L][0]) }, { id: 'hubx:no', title: String(COPY.alt_offer.extra[L][1]) }],
+    buttons: [{ id: 'hubx:alts', title: String((COPY.alt_offer.extra as Record<string, string[]>)[L][0]) }, { id: 'hubx:no', title: String((COPY.alt_offer.extra as Record<string, string[]>)[L][1]) }],
   }]));
   let r: Json;
   try {
@@ -263,8 +267,10 @@ async function altOffers(): Promise<number> {
 async function followups(): Promise<number> {
   // 16 Dec 2026: the follow-up after the room cards (switch hub_cards_followup, OFF until Ahmed approves its text, copy.md
   // §4.14); the top-level ar / en stay the package's for a claim of before
-  const pkg = { ar: fixed('package_followup', 'ar'), en: fixed('package_followup', 'en') };
-  const text = { ...pkg, package: pkg, cards: { ar: fixed('cards_followup', 'ar'), en: fixed('cards_followup', 'en') } };
+  // 24 Dec 2026: ms / id beside them — the database picks the conversation's language (internal.hub_guest_lang)
+  const inAll = (k: string) => Object.fromEntries(ALL_LANGS.map((l) => [l, fixed(k, l)]));
+  const pkg = inAll('package_followup');
+  const text = { ar: pkg.ar, en: pkg.en, package: pkg, cards: inAll('cards_followup') };
   let r: Json;
   try {
     r = await rpc('hub_followups_claim', { p_text: text });
@@ -488,7 +494,7 @@ async function evalStep(model: ModelFn, deadline: number): Promise<number> {
     if (!items.length) break;
     await Promise.all(items.map(async (r: Json) => {
       const it = r.item as Json;
-      const item0: Item = { key: it.key, unit_key: it.unit_key, language: it.language === 'en' ? 'en' : 'ar', messages: it.messages ?? [], context: it.context ?? {}, expect: it.expect ?? { action: 'answer' }, note: it.note ?? null };
+      const item0: Item = { key: it.key, unit_key: it.unit_key, language: String(it.language ?? 'ar'), messages: it.messages ?? [], context: it.context ?? {}, expect: it.expect ?? { action: 'answer' }, note: it.note ?? null };
       let item: Item = item0;
       try {
         if (!ctxs.has(item.unit_key)) ctxs.set(item.unit_key, await rpc<Json>('hub_eval_context', { p_unit: item.unit_key }));
@@ -587,7 +593,8 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   } catch (e) {
     // the executor's rule: any error → the team, with the error in the note (never the guest's words)
     console.error('hub-agent: turn failed', String((e as Error)?.message ?? e).slice(0, 120));
-    const L = claim.conversation?.language === 'en' ? 'en' : 'ar';
+    const gl = claim.settings?.extra_languages === true ? claim.conversation?.guest_language : null;
+    const L: Lang = isExtra(gl) ? gl : claim.conversation?.language === 'en' ? 'en' : 'ar';
     outcome = {
       complaint: false, credit: null,
       finish: { status: 'failed', error: 'engine_error', models: [], guard_refusals: [], topics: [], failed: 'keep', state: 'human', reason: 'engine_error',
@@ -689,7 +696,8 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
 
 /** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer (eval.ts
  *  commentAnswerTurn — one turn of the real engine on «السوشيال» in test mode; the calls counted on the comment) */
-const commentAnswer = (unitKey: string, model: ModelFn) => async (body: string, L: 'ar' | 'en', other: boolean) =>
+const commentAnswer = (unitKey: string, model: ModelFn) => async (body: string, L: Lang, other: boolean) =>
+  // (a Malay / Indonesian comment, while its switch is on, is answered in its language — comment-run.ts)
   // 24 Dec 2026 (Ahmed — SOCIAL-SPEC §11 §5.6): another language gets the same normal answer, in English — the unit's context too
   commentAnswerTurn(await rpc<Json>('hub_eval_context', { p_unit: unitKey }), body, L, other, deps(model));
 

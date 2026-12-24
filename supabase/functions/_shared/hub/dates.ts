@@ -22,6 +22,7 @@
  * «الأسبوع الجاي» alone, the weekend or a bare day that has passed → a status other than 'exact' and the candidate(s), and
  * the engine asks ONE short question showing them (copy.md §2).
  */
+import { extraDate, isExtra, type Lang } from './lang.ts';
 
 export type DateStatus = 'none' | 'exact' | 'confirm' | 'ambiguous' | 'past' | 'order';
 export interface StayRead {
@@ -133,9 +134,9 @@ export function hijriOf(iso: string): { d: number; m: number; y: number } {
   return { d: get('day'), m: get('month'), y: get('year') };
 }
 /** «9 جمادى الآخرة 1448» / "9 Jumada al-Akhirah 1448" */
-export function hijriText(iso: string, L: 'ar' | 'en'): string {
+export function hijriText(iso: string, L: Lang): string {
   const h = hijriOf(iso);
-  return `${h.d} ${(L === 'en' ? EN_HIJRI_NAMES : AR_HIJRI_NAMES)[h.m - 1]} ${h.y}`;
+  return `${h.d} ${(L === 'ar' ? AR_HIJRI_NAMES : EN_HIJRI_NAMES)[h.m - 1]} ${h.y}`;
 }
 /** the Gregorian day of a Hijri date, on or after `from` (the year given or the first one that comes), within two years */
 export function fromHijri(d: number, m: number, y: number | null, from: string): string | null {
@@ -149,7 +150,8 @@ export function fromHijri(d: number, m: number, y: number | null, from: string):
 }
 /** a stay date as every reply shows it (H9 fix 3): «الخميس 19 نوفمبر 2026 (9 جمادى الآخرة 1448)» — the booking form's
  *  long date (deps.longDate) followed by the Umm al-Qura date */
-export const stayDateText = (longDate: (iso: string, L: 'ar' | 'en') => string, iso: string, L: 'ar' | 'en'): string => `${longDate(iso, L)} (${hijriText(iso, L)})`;
+// 24 Dec 2026: Malay and Indonesian guests read the Gregorian date alone (weekday, day, month's name, year)
+export const stayDateText = (longDate: (iso: string, L: Lang) => string, iso: string, L: Lang): string => (isExtra(L) ? longDate(iso, L) : `${longDate(iso, L)} (${hijriText(iso, L)})`);
 
 const AR_WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const EN_WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -157,7 +159,8 @@ const AR_MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 
 const EN_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** the dates confirmation line's dates (copy.md §2.1 — Ahmed, 1 Dec 2026 in chat): «الاثنين 30 نوفمبر» / "Monday 30 November";
  *  the year only when the day is not in today's year; the Hijri date only when the guest wrote a Hijri date */
-export function confirmDateText(iso: string, L: 'ar' | 'en', today: string, hijri = false): string {
+export function confirmDateText(iso: string, L: Lang, today: string, hijri = false): string {
+  if (isExtra(L)) return extraDate(iso, L, today);
   const d = new Date(`${iso}T12:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
   const wd = (L === 'en' ? EN_WEEKDAY_NAMES : AR_WEEKDAY_NAMES)[d.getUTCDay()];

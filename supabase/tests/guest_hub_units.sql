@@ -164,8 +164,8 @@ select pg_temp._check('G3 «تخزين المحادثات» is off and has no ga
 select pg_temp._fails('G3 the summary''s money lines stay off (Ahmed, 13 Nov 2026)', $$update public.settings set value = 'true' where key = 'hub_summary_money'$$, 'hub_not_ready');
 
 -- ══ S — the settings keys of spec §7.6 ══
-select pg_temp._check('S1 44 hub keys (spec §7.6 + H7''s hub_voice_daily_minutes + the four of 27 Nov 2026 + hub_meal_events_offer of 13 Dec 2026 + the two of 16 Dec 2026 + hub_multi_room), each seeded',
-  (select count(*) = 44 from public.settings where key = any(internal.hub_setting_keys())) and cardinality(internal.hub_setting_keys()) = 44);
+select pg_temp._check('S1 45 hub keys (spec §7.6 + H7''s hub_voice_daily_minutes + the four of 27 Nov 2026 + hub_meal_events_offer of 13 Dec 2026 + the two of 16 Dec 2026 + hub_multi_room + hub_extra_languages of 24 Dec 2026), each seeded',
+  (select count(*) = 45 from public.settings where key = any(internal.hub_setting_keys())) and cardinality(internal.hub_setting_keys()) = 45);
 select pg_temp._check('S1 the event meals offer in the chat starts OFF (13 Dec 2026)',
   (select value = 'false'::jsonb from public.settings where key = 'hub_meal_events_offer'));
 select pg_temp._check('S1 defaults: switches off, timers and limits as listed',

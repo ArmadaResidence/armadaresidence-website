@@ -71,8 +71,9 @@ import { staffVoiceText } from '../_shared/hub/staff-voice.ts';
 import { openaiTranscribe } from '../_shared/hub/media.ts';
 import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
-import { fixed } from '../_shared/hub/copy.ts';
-import { cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
+import { fixed, type Lang } from '../_shared/hub/copy.ts';
+import { baseOf, EXTRA_LANGS, extraDeletion, resolveExtra } from '../_shared/hub/lang.ts';
+import { cancelButtonTitles, cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
 import { notifyCancellation, notifyCancelRequest, notifyRefund } from '../booking-request/notify.ts';
 import { longDate } from '../booking-request/email.ts';
 import { branchName } from '../booking-request/whatsapp.ts';
@@ -530,12 +531,14 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   }
   // S6 (Ahmed, 25 Nov 2026): «احذف بياناتي» — the request (the stored conversation, or the phone while storage is off),
   // the fixed acknowledgement (copy.md §4.6) from the number written to, ONE email to the admins; no assistant turn
-  if (r.kind === 'data_delete') {
+  // 24 Dec 2026: «padam data saya» / «hapus data saya» too, only while «اللغات الإضافية» is on
+  const xl = r.kind === 'none' && m.kind === 'text' && extraDeletion(m.text ?? '') && (await extraLanguagesOn()) ? resolveExtra([String(m.text)], 'other:id', null) : null;
+  if (r.kind === 'data_delete' || xl) {
     if (!m.from || !m.to) return { kind: 'data_delete', created: false, stored };
     const d = await rpc<{ created: boolean; request_id?: string; recipients?: string[]; reason?: string }>('hub_data_delete_request', {
       p: convId ? { conversation: convId, kind: 'whatsapp', is_test: test } : { phone: m.from, kind: 'whatsapp', is_test: test },
     });
-    const L = replyLocale(m.text);
+    const L: Lang = xl ?? replyLocale(m.text);
     const ack = await sendSession({ payload: textPayload(m.to, m.from, fixed('data_delete_ack', L)), windowExpiresAt: windowOf(m.sentAt), test, log: null })
       .catch(() => ({ status: 'failed' }));
     if (d.ok && d.data.created && !test) {
@@ -628,9 +631,15 @@ async function cancelCandidates(phone: string, test: boolean): Promise<CancelCan
   return (r.data ?? []).filter((c) => !c.pending);
 }
 
+/** the switch «اللغات الإضافية (ماليزي وإندونيسي)» — read only for a message that asks for a deletion in one of the two */
+const extraLanguagesOn = async (): Promise<boolean> => {
+  const r = await rpc<boolean>('hub_extra_languages_on', {}).catch(() => null);
+  return !!r?.ok && r.data === true;
+};
+
 /** a fixed line of ours inside the window, recorded in the conversation first (so «المحادثات» shows it and it is never a staff reply) */
-async function sendFixed(m: Inbound, key: string, payload: ReturnType<typeof textPayload>, body: string, L: Locale, conversation: string | null, test: boolean): Promise<string> {
-  const row = conversation ? await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conversation, p_key: key, p_body: body, p_language: L, p_is_test: test }) : null;
+async function sendFixed(m: Inbound, key: string, payload: ReturnType<typeof textPayload>, body: string, L: Lang, conversation: string | null, test: boolean): Promise<string> {
+  const row = conversation ? await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conversation, p_key: key, p_body: body, p_language: baseOf(L), p_is_test: test }) : null;
   const r = await sendSession({ payload, windowExpiresAt: windowOf(m.sentAt), test, log: null }).catch(() => ({ accepted: false, status: 'failed', messageId: null, errorCode: 'exception' }) as WaResult);
   if (row?.ok && row.data) await rpc('hub_social_fixed_done', { p_message: row.data, p_status: r.accepted ? r.status : 'failed', p_mid: r.messageId, p_error: r.errorCode });
   return r.status;
@@ -639,7 +648,7 @@ async function sendFixed(m: Inbound, key: string, payload: ReturnType<typeof tex
 /** the cancellation confirmation: ONE message per booking with «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» (copy.md §4.10) */
 async function sendCancelConfirmations(m: Inbound, cands: CancelCandidate[], L: Locale, conversation: string | null, test: boolean): Promise<string[]> {
   const out: string[] = [];
-  const list = cancelConfirmations(cands, L, (slug, l) => branchName(content, slug, l), (iso, l) => longDate(content, iso, l));
+  const list = cancelConfirmations(cands, L, (slug, l) => branchName(content, slug, baseOf(l)), (iso, l) => longDate(content, iso, baseOf(l)));
   for (const c of list) {
     out.push(await sendFixed(m, 'cancel_confirm_q', buttonsPayload(m.to!, m.from!, c.body, c.buttons), c.body, L, conversation, test));
   }
@@ -651,7 +660,8 @@ async function sendCancelConfirmations(m: Inbound, cands: CancelCandidate[], L: 
  *  cancelled as «المساعد» through the dashboard's core, then the official cancellation template + email first; else a
  *  pending request and the approvers' email); no → «أبقينا حجزك…». Then the one fixed line. */
 async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, conversation: string | null, test: boolean): Promise<Record<string, unknown>> {
-  const L: Locale = replyLocale(m.text);
+  // 24 Dec 2026: the buttons went in the guest's language — a Malay / Indonesian title is answered in it
+  const L: Lang = EXTRA_LANGS.find((l) => cancelButtonTitles(l).includes(String(m.text ?? '').trim())) ?? replyLocale(m.text);
   let status = 'kept';
   let extra: Record<string, unknown> = {};
   let paid = false;

@@ -51,7 +51,8 @@ import { interactivePayload, sendSession, sendTemplate, textPayload, type WaResu
 import { hubReplyReadyPayload, staffTemplateBodyOk, staffTemplatePayload, STAFF_TEMPLATES, typingUrl, type HubUnitRef, type TemplateShapeRef } from '../_shared/hub/send.ts';
 import { buttonsPayload } from '../booking-request/whatsapp-send.ts';
 import { GRAPH as META_GRAPH, metaError, pageToken as metaPageToken, sendHub as metaSend, typing as metaTyping } from '../_shared/hub/meta.ts';
-import { fixed as fixedCopy } from '../_shared/hub/copy.ts';
+import { fixed as fixedCopy, type Lang } from '../_shared/hub/copy.ts';
+import { baseOf, isExtra, pick } from '../_shared/hub/lang.ts';
 import { publicGuard, replyPrivate, replyPublic, type CommentKind } from '../_shared/hub/comments.ts';
 import { openDm } from '../_shared/hub/comment-run.ts';
 import { anthropicModel } from '../_shared/hub/model.ts';
@@ -378,7 +379,7 @@ async function commentReply(req: Request, body: Record<string, unknown>, jwt: st
 async function dataDelete(req: Request, body: Record<string, unknown>, jwt: string): Promise<Response> {
   const profile = String(body.profile ?? '');
   if (!UUID.test(profile)) return json(req, 400, { ok: false, error: 'invalid body' });
-  const done = { ar: fixedCopy('data_delete_done', 'ar'), en: fixedCopy('data_delete_done', 'en') };
+  const done = { ar: fixedCopy('data_delete_done', 'ar'), en: fixedCopy('data_delete_done', 'en'), ms: fixedCopy('data_delete_done', 'ms'), id: fixedCopy('data_delete_done', 'id') };
   const r = await rpc<AnyJ>('hub_data_delete', { p_profile: profile, p_done_text: done }, jwt);
   if (!r.ok) return refused(req, r);
   const n = r.data?.notify;
@@ -434,6 +435,8 @@ interface AssistCtx {
   unit_name_ar: string;
   branch: string;
   language: string;
+  /** 24 Dec 2026: ms | id while «اللغات الإضافية» is on */
+  guest_language?: string | null;
   topics: string[];
   test: boolean;
   models?: Record<string, string>;
@@ -444,12 +447,15 @@ interface AssistCtx {
 async function assistContext(conv: string, jwt: string): Promise<{ ok: true; data: AssistCtx; payload: Payload; forbidden: string[] } | { ok: false; status: number; error: string }> {
   const c = await rpc<AssistCtx>('hub_assist_context', { p_kind: 'suggest', p_id: conv }, jwt);
   if (!c.ok) return c;
-  const L = c.data.language === 'en' ? 'en' : 'ar';
+  const X = assistLang(c.data);
+  const L = baseOf(X);
   const k = await rpc<{ cards: unknown[]; faq: unknown[] }>('hub_knowledge_for', { p_unit: c.data.unit_key, p_topics: c.data.topics ?? [], p_language: L, p_branch: null }, null);
   // deno-lint-ignore no-explicit-any
-  return { ok: true, data: c.data, payload: buildPayload(k.ok ? (k.data as any) : null, { cancellation: String(content.cancellation_line[L]) }), forbidden: c.data.forbidden ?? [] };
+  return { ok: true, data: c.data, payload: buildPayload(k.ok ? (k.data as any) : null, { cancellation: pick(X, content.cancellation_line.ar, content.cancellation_line.en) }), forbidden: c.data.forbidden ?? [] };
 }
-const guardOf = (text: string, p: Payload, L: 'ar' | 'en', forbidden: string[]): GuardResult => guard(text, guardPayload(p), { language: L, max_chars: 4096, forbidden });
+/** the language the suggested replies are written in: the guest's */
+const assistLang = (d: AssistCtx): Lang => (isExtra(d.guest_language) ? d.guest_language : d.language === 'en' ? 'en' : 'ar');
+const guardOf = (text: string, p: Payload, L: Lang, forbidden: string[]): GuardResult => guard(text, guardPayload(p), { language: L, max_chars: 4096, forbidden });
 
 /** «المحاكي»: the run's state as the page holds it (bounded) */
 function simState(x: unknown): SimState {
@@ -468,6 +474,9 @@ function simState(x: unknown): SimState {
     state_before_human: states.includes(o.state_before_human) && o.state_before_human !== 'human' && o.state_before_human !== 'closed' ? o.state_before_human : null,
     clock: 0,
     staff_at: null,
+    // 24 Dec 2026: the language the simulated conversation is in (Malay / Indonesian beside 'en')
+    language: o.language === 'en' || o.language === 'ar' ? o.language : null,
+    guest_language: isExtra(o.guest_language) ? o.guest_language : null,
   };
 }
 /** an unsaved persona (only its known fields) */
@@ -501,7 +510,7 @@ Deno.serve(async (req) => {
       // a suggested reply (prompts.md §3) passes the guard before it leaves (spec §2.4.2)
       const ctx = await assistContext(conv, jwt);
       if (!ctx.ok) return refused(req, ctx);
-      const g = guardOf(body.body, ctx.payload, ctx.data.language === 'en' ? 'en' : 'ar', ctx.forbidden);
+      const g = guardOf(body.body, ctx.payload, assistLang(ctx.data), ctx.forbidden);
       if (!g.ok) return json(req, 200, { ok: false, error: 'hub_guard', reasons: g.reasons });
     }
     const b = await rpc<Begin>('hub_send_begin', { p_conversation: conv, p_mode: mode, p_body: typeof body.body === 'string' ? body.body : null, p_key: k, p_language: lang }, jwt);
@@ -563,7 +572,7 @@ Deno.serve(async (req) => {
     if (!ctx.ok) return refused(req, ctx);
     const model = String(ctx.data.models?.suggest ?? 'claude-sonnet-5-5');
     const user = composeUser({ action: 'answer', branch: ctx.data.branch, turn: [], history: ctx.data.history ?? [], payload: ctx.payload });
-    const r = await anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '')({ layer: 'suggest', model, system: suggestSystem(ctx.data.unit_name_ar), user });
+    const r = await anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '')({ layer: 'suggest', model, system: suggestSystem(ctx.data.unit_name_ar, assistLang(ctx.data)), user });
     await rpc('hub_usage_record', { p_unit: ctx.data.unit_id, p_layer: 'suggest', p_model: model, p_in: r.input_tokens, p_out: r.output_tokens, p_test: !!ctx.data.test }, null);
     if (!r.ok) return json(req, 200, { ok: false, error: r.error === 'credit' ? 'hub_api_credit' : 'hub_model' });
     let list: string[] = [];
@@ -572,7 +581,7 @@ Deno.serve(async (req) => {
     } catch {
       return json(req, 200, { ok: false, error: 'hub_model' });
     }
-    const L = ctx.data.language === 'en' ? 'en' : 'ar';
+    const L = assistLang(ctx.data);
     return json(req, 200, { ok: true, suggestions: list.map((text) => ({ text, ...guardOf(text, ctx.payload, L, ctx.forbidden) })) });
   }
 
@@ -614,7 +623,8 @@ Deno.serve(async (req) => {
     if (c.budget?.capped || c.budget?.unset) return json(req, 200, { ok: false, error: 'hub_budget_cap' });
     const sim = simState(body.sim);
     const persona = body.persona && typeof body.persona === 'object' ? personaOf(body.persona as Record<string, unknown>) : null;
-    const language = body.language === 'en' ? 'en' : 'ar';
+    // 24 Dec 2026: «المحاكي» tries Malay and Indonesian also while «اللغات الإضافية» is off for guests (nothing is sent)
+    const language = body.language === 'en' || isExtra(body.language) ? body.language : 'ar';
     const cards = Array.isArray(c.draft_cards) ? (c.draft_cards as string[]) : [];
     const read: { cards: any[]; faq: any[] }[] = [];
     const live = anthropicModel(Deno.env.get('ANTHROPIC_API_KEY') ?? '');
@@ -646,12 +656,12 @@ Deno.serve(async (req) => {
       offers: () => offerRows(url(), serviceKey()),
       adapter: dashboardAdapter((fn: string, args: Record<string, unknown>) => rpc<unknown>(fn, args, null).then((x) => { if (!x.ok) throw new Error(x.error); return x.data; })),
       content,
-      longDate: (iso, L) => longDate(content, iso, L),
-      sarText: (n, L) => sarText(n, L),
+      longDate: (iso, L) => longDate(content, iso, baseOf(L)),
+      sarText: (n, L) => sarText(n, baseOf(L)),
     };
     let out;
     try {
-      out = await runTurn(claimOf(c, { key: 'sim', language, context: {} }, text, sim, persona, sim.history.length, inline), deps);
+      out = await runTurn(claimOf(c, { key: 'sim', language, context: isExtra(language) ? { extra_languages: true } : {} }, text, sim, persona, sim.history.length, inline), deps);
     } catch (e) {
       console.error('hub-admin: simulate failed', String((e as Error)?.message ?? e).slice(0, 100));
       return json(req, 200, { ok: false, error: 'hub_engine' });

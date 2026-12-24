@@ -1049,5 +1049,1148 @@
   "voice_failed": "معرفتش أسمع الفويس كويس 😅 ممكن تكتبهولي؟",
   "tap_already": "تم تطبيقها من قبل.",
   "tap_expired": "انتهت صلاحية هذا الطلب، أرسله من جديد."
+ },
+ "msid": {
+  "copy": {
+   "greeting_new": {
+    "ms": "Selamat datang ke {unit_name}.",
+    "id": "Selamat datang di {unit_name}."
+   },
+   "greeting_returning": {
+    "ms": "Selamat kembali, {first_name}.",
+    "id": "Selamat datang kembali, {first_name}."
+   },
+   "how_help": {
+    "ms": "Ada apa-apa yang boleh kami bantu?",
+    "id": "Ada yang bisa kami bantu?"
+   },
+   "salaam_new": {
+    "ms": "Waalaikumussalam, selamat datang ke {unit_name}.",
+    "id": "Waalaikumsalam, selamat datang di {unit_name}."
+   },
+   "salaam_how_help": {
+    "ms": "Waalaikumussalam, ada apa-apa yang boleh kami bantu?",
+    "id": "Waalaikumsalam, ada yang bisa kami bantu?"
+   },
+   "salaam_line": {
+    "ms": "Waalaikumussalam.",
+    "id": "Waalaikumsalam."
+   },
+   "thanks": {
+    "ms": "Sama-sama, kami sedia membantu bila-bila masa.",
+    "id": "Sama-sama, kami senang membantu kapan saja."
+   },
+   "ask_question": {
+    "ms": "Silakan tulis soalan anda.",
+    "id": "Silakan tulis pertanyaan Anda."
+   },
+   "quick_branch.0": {
+    "ms": "Tempah penginapan",
+    "id": "Pesan penginapan"
+   },
+   "quick_branch.1": {
+    "ms": "Saya ada soalan",
+    "id": "Saya ada pertanyaan"
+   },
+   "quick_branch.2": {
+    "ms": "Hubungi pasukan kami",
+    "id": "Hubungi tim kami"
+   },
+   "quick_dining.0": {
+    "ms": "Menu",
+    "id": "Menu"
+   },
+   "quick_dining.1": {
+    "ms": "Tawaran",
+    "id": "Penawaran"
+   },
+   "quick_dining.2": {
+    "ms": "Hubungi pasukan kami",
+    "id": "Hubungi tim kami"
+   },
+   "dates_confirm": {
+    "ms": "Untuk pengesahan: penginapan anda dari {check_in} hingga {check_out}, {nights_text}. Betul?",
+    "id": "Untuk memastikan: Anda menginap dari {check_in} sampai {check_out}, {nights_text}. Benar?"
+   },
+   "dates_confirm.buttons.0": {
+    "ms": "Ya",
+    "id": "Ya"
+   },
+   "dates_confirm.buttons.1": {
+    "ms": "Tarikh lain",
+    "id": "Tanggal lain"
+   },
+   "dates_hijri": {
+    "ms": "Kami menggunakan kalendar Masihi. Sila hantar tarikh ketibaan dan tarikh keluar anda mengikut kalendar Masihi.",
+    "id": "Kami menggunakan kalender Masehi. Silakan kirim tanggal kedatangan dan keberangkatan Anda dalam kalender Masehi."
+   },
+   "dates_confirm_arrival": {
+    "ms": "Adakah anda tiba pada {check_in}?",
+    "id": "Apakah Anda tiba pada {check_in}?"
+   },
+   "dates_which": {
+    "ms": "Maksud anda {date_a} atau {date_b}?",
+    "id": "Maksud Anda {date_a} atau {date_b}?"
+   },
+   "dates_night": {
+    "ms": "Adakah anda tiba sekarang, atau malam nanti, {weekday_date}?",
+    "id": "Apakah Anda tiba sekarang, atau nanti malam, {weekday_date}?"
+   },
+   "dates_night.buttons.0": {
+    "ms": "Tiba sekarang",
+    "id": "Tiba sekarang"
+   },
+   "dates_night.buttons.1": {
+    "ms": "Malam nanti",
+    "id": "Nanti malam"
+   },
+   "dates_past": {
+    "ms": "{date} sudah berlalu. Bilakah anda akan tiba?",
+    "id": "{date} sudah lewat. Kapan Anda akan tiba?"
+   },
+   "dates_order": {
+    "ms": "Tarikh keluar mestilah selepas ketibaan anda pada {check_in}. Bilakah anda akan keluar, atau berapa malam anda akan menginap?",
+    "id": "Tanggal keluar harus setelah kedatangan Anda pada {check_in}. Kapan Anda akan keluar, atau berapa malam Anda akan menginap?"
+   },
+   "dates_week": {
+    "ms": "Hari apa anda akan tiba minggu depan? Minggu depan bermula pada {date}.",
+    "id": "Hari apa Anda akan tiba minggu depan? Minggu depan dimulai pada {date}."
+   },
+   "dates_unclear": {
+    "ms": "Sila beritahu kami hari ketibaan dan hari keluar anda, contohnya: Khamis 19 November.",
+    "id": "Mohon beri tahu kami hari kedatangan dan hari keberangkatan Anda, misalnya: Kamis 19 November."
+   },
+   "apology": {
+    "ms": "Maaf atas salah faham ini.",
+    "id": "Maaf atas kesalahpahaman ini."
+   },
+   "price_needs_dates": {
+    "ms": "Harga bilik bergantung pada tarikh penginapan anda, dan kami sedia menyemak mana-mana tarikh untuk anda: beritahu kami hari ketibaan dan bilangan malam. Anda juga boleh melihat harga dan menempah di laman web kami: {booking_url}",
+    "id": "Harga kamar bergantung pada tanggal menginap Anda, dan kami siap memeriksa tanggal mana pun untuk Anda: beri tahu kami hari kedatangan dan jumlah malam. Anda juga bisa melihat harga dan memesan di situs web kami: {booking_url}"
+   },
+   "price_from_head": {
+    "ms": "Harga bilik di {branch_name} untuk 30 hari akan datang:",
+    "id": "Harga kamar di {branch_name} untuk 30 hari ke depan:"
+   },
+   "price_from_line": {
+    "ms": "{room}: Bermula dari {price} semalam termasuk VAT",
+    "id": "{room}: Mulai dari {price} per malam termasuk VAT"
+   },
+   "price_from_ask": {
+    "ms": "Harga bergantung pada tarikh anda. Bilakah anda mahu menginap?",
+    "id": "Harga bergantung pada tanggal Anda. Kapan Anda ingin menginap?"
+   },
+   "price_from_ask.extra.0": {
+    "ms": "Malam ini",
+    "id": "Malam ini"
+   },
+   "price_from_ask.extra.1": {
+    "ms": "Esok",
+    "id": "Besok"
+   },
+   "price_from_ask.extra.2": {
+    "ms": "Hujung minggu ini",
+    "id": "Akhir pekan ini"
+   },
+   "price_from_ask.extra.3": {
+    "ms": "Tarikh lain",
+    "id": "Tanggal lain"
+   },
+   "price_from_ask.extra.4": {
+    "ms": "Pilih",
+    "id": "Pilih"
+   },
+   "ask_dates_free": {
+    "ms": "Sila tulis tarikh ketibaan anda dan bilangan malam.",
+    "id": "Silakan tulis tanggal kedatangan Anda dan jumlah malam."
+   },
+   "booking_ask": {
+    "ms": "Bilakah anda tiba dan keluar, dan berapa orang tetamu yang akan menginap?",
+    "id": "Kapan Anda tiba dan keluar, dan berapa orang tamu yang akan menginap?"
+   },
+   "booking_quote_head": {
+    "ms": "Harga penginapan anda dari {check_in} hingga {check_out} ({nights_text}), termasuk VAT:",
+    "id": "Harga menginap Anda dari {check_in} sampai {check_out} ({nights_text}), termasuk VAT:"
+   },
+   "booking_link": {
+    "ms": "Anda boleh melengkapkan tempahan di laman web kami: {booking_url}\nAtau pilih “Hubungi pasukan kami” dan pasukan kami akan meneruskan dengan anda.",
+    "id": "Anda bisa menyelesaikan pemesanan di situs web kami: {booking_url}\nAtau pilih “Hubungi tim kami” dan tim kami akan melanjutkan dengan Anda."
+   },
+   "room_card": {
+    "ms": "{room_name}\n{size_m2} m² · {beds}\n{check_in} hingga {check_out}\n{breakfast_text} · {nights_text}\nJumlah: {total} termasuk VAT\n{badge}",
+    "id": "{room_name}\n{size_m2} m² · {beds}\n{check_in} sampai {check_out}\n{breakfast_text} · {nights_text}\nTotal: {total} termasuk VAT\n{badge}"
+   },
+   "summary": {
+    "ms": "Ringkasan tempahan anda\nCawangan: {branch_name}\nDaftar masuk: {check_in}\nDaftar keluar: {check_out} ({nights_text})\nBilik: {room_name}\nTetamu: {guests_text}\n[Katil tambahan: {extra_beds_text}]\nSarapan: {breakfast_text}\nNama: {guest_name}\nJumlah: {total} termasuk VAT\n[Diskaun tawaran: {discount} — {offer_name}]\n{instant_line}\nBayaran semasa ketibaan di hotel.\n{cancellation_sentence}",
+    "id": "Ringkasan pemesanan Anda\nCabang: {branch_name}\nCheck-in: {check_in}\nCheck-out: {check_out} ({nights_text})\nKamar: {room_name}\nTamu: {guests_text}\n[Tempat tidur tambahan: {extra_beds_text}]\nSarapan: {breakfast_text}\nNama: {guest_name}\nTotal: {total} termasuk VAT\n[Diskon penawaran: {discount} — {offer_name}]\n{instant_line}\nPembayaran saat tiba di hotel.\n{cancellation_sentence}"
+   },
+   "btn_book": {
+    "ms": "Tempah",
+    "id": "Pesan"
+   },
+   "cards_more": {
+    "ms": "Kami ada lebih banyak bilik untuk penginapan anda.",
+    "id": "Kami punya lebih banyak kamar untuk Anda."
+   },
+   "btn_more": {
+    "ms": "Bilik lain",
+    "id": "Kamar lain"
+   },
+   "btn_summary": {
+    "ms": "Sahkan tempahan",
+    "id": "Konfirmasi pemesanan"
+   },
+   "btn_summary.extra.0": {
+    "ms": "Ubah",
+    "id": "Ubah"
+   },
+   "btn_summary.extra.1": {
+    "ms": "Bukan sekarang",
+    "id": "Nanti saja"
+   },
+   "ask_breakfast": {
+    "ms": "Anda mahu penginapan dengan sarapan atau tanpa sarapan?",
+    "id": "Anda ingin menginap dengan sarapan atau tanpa sarapan?"
+   },
+   "ask_child_ages": {
+    "ms": "Berapakah umur setiap kanak-kanak? Kami memerlukan umur mereka hanya untuk mengira harga sarapan.",
+    "id": "Berapa umur setiap anak? Kami memerlukan umurnya hanya untuk menghitung harga sarapan."
+   },
+   "ask_guest_name": {
+    "ms": "Apakah nama penuh untuk tempahan ini?",
+    "id": "Siapa nama lengkap untuk pemesanan ini?"
+   },
+   "ask_departure": {
+    "ms": "Anda tiba pada {check_in}. Berapa malam anda akan menginap, atau bilakah anda akan keluar?",
+    "id": "Anda tiba pada {check_in}. Berapa malam Anda akan menginap, atau kapan Anda akan keluar?"
+   },
+   "ask_change": {
+    "ms": "Apa yang anda mahu ubah dalam tempahan anda?",
+    "id": "Apa yang ingin Anda ubah dalam pemesanan Anda?"
+   },
+   "instant_line": {
+    "ms": "Tempahan anda disahkan serta-merta apabila anda menekan “Sahkan tempahan”.",
+    "id": "Pemesanan Anda langsung dikonfirmasi saat Anda menekan “Konfirmasi pemesanan”."
+   },
+   "request_line": {
+    "ms": "Ini ialah permintaan tempahan yang akan disemak dan disahkan oleh kaunter penyambut tetamu dengan anda. Sebab: {reason}",
+    "id": "Ini adalah permintaan pemesanan yang akan diperiksa dan dikonfirmasi resepsionis kepada Anda. Alasan: {reason}"
+   },
+   "breakfast_text": {
+    "ms": "Dengan sarapan",
+    "id": "Dengan sarapan"
+   },
+   "breakfast_text.extra.0": {
+    "ms": "Tanpa sarapan",
+    "id": "Tanpa sarapan"
+   },
+   "total_line": {
+    "ms": "Jumlah: {total} termasuk VAT",
+    "id": "Total: {total} termasuk VAT"
+   },
+   "stay_dates_line": {
+    "ms": "Penginapan anda: dari {check_in} hingga {check_out}, {nights_text}.",
+    "id": "Anda menginap: dari {check_in} sampai {check_out}, {nights_text}."
+   },
+   "chat_request_footer": {
+    "ms": "Permintaan tempahan anda akan sampai kepada pasukan penyambut tetamu kami, yang akan mengesahkannya dengan anda di sini secepat mungkin.",
+    "id": "Permintaan pemesanan Anda akan diterima tim resepsionis kami, yang akan mengonfirmasinya kepada Anda di sini secepat mungkin."
+   },
+   "btn_send_request": {
+    "ms": "Hantar permintaan",
+    "id": "Kirim permintaan"
+   },
+   "cards_again": {
+    "ms": "Kad di atas menunjukkan bilik yang sesuai untuk penginapan anda dan jumlah harga setiap satu. Tekan butang tempah di bawah bilik yang anda suka, atau tulis namanya.",
+    "id": "Kartu di atas menunjukkan kamar yang cocok untuk Anda dan total harga masing-masing. Tekan tombol pesan di bawah kamar yang Anda suka, atau tulis namanya."
+   },
+   "summary_pending": {
+    "ms": "Ringkasan tempahan anda di atas sudah sedia. Tekan “Hantar permintaan” di bawahnya untuk menghantar permintaan anda kepada pasukan penyambut tetamu kami.",
+    "id": "Ringkasan pemesanan Anda di atas sudah siap. Tekan “Kirim permintaan” di bawahnya untuk mengirim permintaan Anda ke tim resepsionis kami."
+   },
+   "ask_phone": {
+    "ms": "Nombor telefon bimbit manakah untuk tempahan ini?",
+    "id": "Nomor ponsel mana yang dipakai untuk pemesanan ini?"
+   },
+   "phone_unclear": {
+    "ms": "Kami tidak dapat membaca nombor itu; sila tulis dengan lengkap bersama kod negara.",
+    "id": "Kami tidak dapat membaca nomornya; mohon tulis lengkap dengan kode negara."
+   },
+   "chat_request_footer_social": {
+    "ms": "Permintaan tempahan anda akan sampai kepada pasukan penyambut tetamu kami, yang akan mengesahkannya secepat mungkin; pengesahan akan dihantar melalui WhatsApp ke nombor telefon bimbit anda.",
+    "id": "Permintaan pemesanan Anda akan diterima tim resepsionis kami, yang akan mengonfirmasinya secepat mungkin; konfirmasinya akan dikirim lewat WhatsApp ke nomor ponsel Anda."
+   },
+   "bf_offer": {
+    "ms": "Harga di atas ialah untuk penginapan anda tanpa sarapan.\nSarapan sehari, termasuk VAT:\n{breakfast_list}\nAnda mahu menambah sarapan?",
+    "id": "Harga di atas adalah untuk menginap tanpa sarapan.\nSarapan per hari, termasuk VAT:\n{breakfast_list}\nApakah Anda ingin menambahkan sarapan?"
+   },
+   "bf_included": {
+    "ms": "Harga di atas termasuk sarapan.",
+    "id": "Harga di atas sudah termasuk sarapan."
+   },
+   "bf_ask": {
+    "ms": "Sarapan sehari, termasuk VAT:\n{breakfast_list}\nAnda mahu penginapan dengan sarapan atau tanpa sarapan?",
+    "id": "Sarapan per hari, termasuk VAT:\n{breakfast_list}\nAnda ingin menginap dengan sarapan atau tanpa sarapan?"
+   },
+   "bf_ages": {
+    "ms": "Berapakah umur setiap kanak-kanak? Kami memerlukan umur mereka untuk mengira harga sarapan kanak-kanak.",
+    "id": "Berapa umur setiap anak? Kami memerlukan umurnya untuk menghitung harga sarapan anak."
+   },
+   "bf_fact": {
+    "ms": "Bufet sarapan dihidangkan setiap hari di restoran setiap cawangan, dengan harga {adult} bagi setiap dewasa sehari{children}, termasuk VAT. Harganya sama untuk tetamu hotel dan pelawat.",
+    "id": "Prasmanan sarapan disajikan setiap hari di restoran setiap cabang, dengan harga {adult} per dewasa per hari{children}, termasuk VAT. Harganya sama untuk tamu hotel dan pengunjung."
+   },
+   "bf_list_adult": {
+    "ms": "• Dewasa: {adult}",
+    "id": "• Dewasa: {adult}"
+   },
+   "bf_list_free": {
+    "ms": "• Kanak-kanak hingga {age}: percuma",
+    "id": "• Anak hingga {age}: gratis"
+   },
+   "bf_list_paid": {
+    "ms": "• Kanak-kanak hingga {age}: {price}",
+    "id": "• Anak hingga {age}: {price}"
+   },
+   "bf_list_over": {
+    "ms": "• Melebihi {age}: harga dewasa",
+    "id": "• Di atas {age}: harga dewasa"
+   },
+   "bf_child_free": {
+    "ms": ", percuma untuk kanak-kanak hingga {age}",
+    "id": ", gratis untuk anak hingga {age}"
+   },
+   "bf_child_paid": {
+    "ms": ", {price} bagi setiap kanak-kanak hingga {age}",
+    "id": ", {price} per anak hingga {age}"
+   },
+   "bf_child_over": {
+    "ms": ", dan harga dewasa bagi umur melebihi {age}",
+    "id": ", dan harga dewasa untuk usia di atas {age}"
+   },
+   "typed_details": {
+    "ms": "Permintaan anda: {branch_name}, {check_in} hingga {check_out} ({nights_text}), {guests_text}{room}.",
+    "id": "Permintaan Anda: {branch_name}, {check_in} sampai {check_out} ({nights_text}), {guests_text}{room}."
+   },
+   "typed_link": {
+    "ms": "Anda juga boleh melengkapkan tempahan di laman web kami, dengan butiran yang sudah diisi: {url}",
+    "id": "Anda juga bisa menyelesaikan pemesanan di situs web kami, dengan detail yang sudah terisi: {url}"
+   },
+   "extra_bed_pending": {
+    "ms": "Katil tambahan anda disahkan oleh pasukan penyambut tetamu kami tertakluk pada ketersediaan ({fee} semalam), dan tidak termasuk dalam jumlah.",
+    "id": "Tempat tidur tambahan Anda dikonfirmasi oleh tim resepsionis kami sesuai ketersediaan ({fee} per malam), dan tidak termasuk dalam total."
+   },
+   "meals_offer": {
+    "ms": "Harga di atas ialah untuk penginapan anda tanpa makanan.\nPelan makan yang tersedia untuk penginapan anda; harga adalah untuk satu malam, termasuk VAT:\n{plans_list}\nAnda mahu menambah pelan makan?",
+    "id": "Harga di atas adalah untuk menginap tanpa makan.\nPaket makan yang tersedia untuk Anda; harga per malam, termasuk VAT:\n{plans_list}\nApakah Anda ingin menambahkan paket makan?"
+   },
+   "meals_ask": {
+    "ms": "Pelan makan yang tersedia untuk penginapan anda; harga adalah untuk satu malam, termasuk VAT:\n{plans_list}\nPilih pelan yang sesuai untuk anda, atau pilih “Tanpa makanan”.",
+    "id": "Paket makan yang tersedia untuk Anda; harga per malam, termasuk VAT:\n{plans_list}\nPilih paket yang cocok untuk Anda, atau pilih “Tanpa makan”."
+   },
+   "meals_line": {
+    "ms": "• {plan}: {amount} semalam",
+    "id": "• {plan}: {amount} per malam"
+   },
+   "meals_line_adults": {
+    "ms": "• {plan}: {amount} semalam untuk dewasa; makanan kanak-kanak mengikut umur",
+    "id": "• {plan}: {amount} per malam untuk dewasa; makan anak sesuai umur"
+   },
+   "meals_line_noprice": {
+    "ms": "• {plan}",
+    "id": "• {plan}"
+   },
+   "meals_included": {
+    "ms": "Harga di atas termasuk pelan makan: {plan}.",
+    "id": "Harga di atas sudah termasuk paket makan: {plan}."
+   },
+   "meals_ages": {
+    "ms": "Berapakah umur setiap kanak-kanak? Kami memerlukan umur mereka untuk mengira harga makanan kanak-kanak.",
+    "id": "Berapa umur setiap anak? Kami memerlukan umurnya untuk menghitung harga makan anak."
+   },
+   "meals_none": {
+    "ms": "Tiada pelan makan tersedia untuk tarikh ini; harga di atas ialah untuk penginapan anda tanpa makanan.",
+    "id": "Tidak ada paket makan yang tersedia untuk tanggal ini; harga di atas adalah untuk menginap tanpa makan."
+   },
+   "meals_lite": {
+    "ms": "Pelan makan yang tersedia untuk penginapan anda; harga adalah untuk satu malam, termasuk VAT:\n{plans_list}\nAnda boleh memilih pelan semasa melengkapkan tempahan.",
+    "id": "Paket makan yang tersedia untuk Anda; harga per malam, termasuk VAT:\n{plans_list}\nAnda bisa memilih paketnya saat menyelesaikan pemesanan."
+   },
+   "summary_meals_line": {
+    "ms": "Makanan: {meal_text}",
+    "id": "Makan: {meal_text}"
+   },
+   "meals_none_button": {
+    "ms": "Tanpa makanan",
+    "id": "Tanpa makan"
+   },
+   "meals_list_button": {
+    "ms": "Pilih pelan",
+    "id": "Pilih paket"
+   },
+   "meals_visitor": {
+    "ms": "Harga makan tengah hari dan makan malam disahkan oleh pasukan penyambut tetamu kami; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Harga makan siang dan makan malam dikonfirmasi oleh tim resepsionis kami; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "stays_split": {
+    "ms": "Permintaan anda mengandungi lebih daripada satu penginapan, dan kami akan menempah setiap satu secara berasingan. Kita mulakan dengan yang pertama: dari {check_in} hingga {check_out} ({nights_text}).",
+    "id": "Permintaan Anda berisi lebih dari satu masa menginap, dan kami akan memesan masing-masing secara terpisah. Kita mulai dengan yang pertama: dari {check_in} sampai {check_out} ({nights_text})."
+   },
+   "stay_next": {
+    "ms": "Sekarang penginapan anda yang seterusnya: dari {check_in} hingga {check_out} ({nights_text}).",
+    "id": "Sekarang masa menginap Anda berikutnya: dari {check_in} sampai {check_out} ({nights_text})."
+   },
+   "fit_extra_bed": {
+    "ms": "Pilihan yang sesuai dengan bilangan tetamu dalam tempahan anda: {rooms} dengan katil tambahan pada kadar tambahan; pasukan penyambut tetamu kami akan mengesahkan ketersediaan katil tambahan.",
+    "id": "Pilihan yang sesuai dengan jumlah tamu dalam pemesanan Anda: {rooms} dengan tempat tidur tambahan dengan biaya tambahan; tim resepsionis kami akan mengonfirmasi ketersediaan tempat tidur tambahan."
+   },
+   "two_rooms": {
+    "ms": "Bilangan tetamu dalam tempahan anda memerlukan lebih daripada satu bilik; pilihan yang sesuai untuk anda: {rooms}.",
+    "id": "Jumlah tamu dalam pemesanan Anda memerlukan lebih dari satu kamar; pilihan yang cocok untuk Anda: {rooms}."
+   },
+   "ask_again_dates": {
+    "ms": "Sila tulis tarikh ketibaan dan tarikh keluar anda dengan hari dan bulan, contohnya: 24 Disember hingga 27 Disember.",
+    "id": "Mohon tulis tanggal kedatangan dan keberangkatan Anda dengan tanggal dan bulan, misalnya: 24 Desember sampai 27 Desember."
+   },
+   "ask_again_departure": {
+    "ms": "Bilakah tarikh keluar anda? Tulis hari dan bulan, atau bilangan malam, contohnya: 3 malam.",
+    "id": "Kapan tanggal keberangkatan Anda? Tulis tanggal dan bulan, atau jumlah malam, misalnya: 3 malam."
+   },
+   "ask_again_adults": {
+    "ms": "Berapa orang dewasa dalam tempahan ini? Tulis nombornya sahaja, contohnya: 2.",
+    "id": "Berapa orang dewasa dalam pemesanan ini? Tulis angkanya saja, misalnya: 2."
+   },
+   "ask_again_ages": {
+    "ms": "Sila tulis umur setiap kanak-kanak dalam angka, contohnya: 4 dan 7.",
+    "id": "Mohon tulis umur setiap anak dalam angka, misalnya: 4 dan 7."
+   },
+   "ask_again_breakfast": {
+    "ms": "Sila tekan salah satu butang dalam mesej sebelum ini, atau tulis nama pilihan seperti yang tertera pada butang.",
+    "id": "Silakan tekan salah satu tombol di pesan sebelumnya, atau tulis nama pilihannya seperti yang tertera di tombol."
+   },
+   "ask_again_branch": {
+    "ms": "Cawangan mana yang anda pilih: Airport Road atau Shafa Road?",
+    "id": "Cabang mana yang Anda pilih: Airport Road atau Shafa Road?"
+   },
+   "ask_again_name": {
+    "ms": "Sila tulis nama penuh anda seperti yang sepatutnya tertera pada tempahan.",
+    "id": "Mohon tulis nama lengkap Anda seperti yang harus tertera di pemesanan."
+   },
+   "event_offer": {
+    "ms": "Penginapan anda bertepatan dengan {event} pada malam {event_night}.\n{event_desc}\nHarganya {amount} untuk semua tetamu, dicaj sekali sahaja, termasuk VAT.\nAnda mahu menambah acara ini pada tempahan anda?",
+    "id": "Masa menginap Anda bertepatan dengan {event} pada malam {event_night}.\n{event_desc}\nHarganya {amount} untuk semua tamu, dikenakan satu kali, termasuk VAT.\nApakah Anda ingin menambahkan acara ini ke pemesanan Anda?"
+   },
+   "event_offer_adults": {
+    "ms": "Penginapan anda bertepatan dengan {event} pada malam {event_night}.\n{event_desc}\nHarganya {amount} untuk dewasa, dan harga kanak-kanak mengikut umur; dicaj sekali sahaja, termasuk VAT.\nAnda mahu menambah acara ini pada tempahan anda?",
+    "id": "Masa menginap Anda bertepatan dengan {event} pada malam {event_night}.\n{event_desc}\nHarganya {amount} untuk dewasa, dan harga anak sesuai umur; dikenakan satu kali, termasuk VAT.\nApakah Anda ingin menambahkan acara ini ke pemesanan Anda?"
+   },
+   "event_add_button": {
+    "ms": "Tambah acara",
+    "id": "Tambahkan acara"
+   },
+   "event_no_button": {
+    "ms": "Tidak, terima kasih",
+    "id": "Tidak, terima kasih"
+   },
+   "summary_event_line": {
+    "ms": "Acara khas: {event}, malam {event_night} — {amount}",
+    "id": "Acara khusus: {event}, malam {event_night} — {amount}"
+   },
+   "cards_followup": {
+    "ms": "Anda mahu melengkapkan tempahan? Tekan “Tempah” di bawah bilik yang sesuai untuk anda, atau tulis kepada kami jika ada soalan.",
+    "id": "Apakah Anda ingin menyelesaikan pemesanan? Tekan “Pesan” di bawah kamar yang cocok untuk Anda, atau tulis kepada kami jika ada pertanyaan."
+   },
+   "summary_multi": {
+    "ms": "Ringkasan permintaan tempahan anda\nCawangan: {branch_name}\nDaftar masuk: {check_in}\nDaftar keluar: {check_out} ({nights_text})\nBilik: {rooms_count} × {room_name}\nTetamu: {guests_text}\n{price_lines}\nSarapan: {breakfast_text}\n[{meals_line}]\nNama: {guest_name}\nJumlah untuk semua bilik: {total} termasuk VAT\n[Diskaun tawaran: {discount} — {offer_name}]\n{instant_line}\nBayaran semasa ketibaan di hotel.\n{cancellation_sentence}",
+    "id": "Ringkasan permintaan pemesanan Anda\nCabang: {branch_name}\nCheck-in: {check_in}\nCheck-out: {check_out} ({nights_text})\nKamar: {rooms_count} × {room_name}\nTamu: {guests_text}\n{price_lines}\nSarapan: {breakfast_text}\n[{meals_line}]\nNama: {guest_name}\nTotal untuk semua kamar: {total} termasuk VAT\n[Diskon penawaran: {discount} — {offer_name}]\n{instant_line}\nPembayaran saat tiba di hotel.\n{cancellation_sentence}"
+   },
+   "multi_price_same": {
+    "ms": "Harga sebilik semalam: {price} × {rooms_text} × {nights_text} = {rooms_total}",
+    "id": "Harga per kamar per malam: {price} × {rooms_text} × {nights_text} = {rooms_total}"
+   },
+   "multi_price_night": {
+    "ms": "Malam {night}: {price} sebilik",
+    "id": "Malam {night}: {price} per kamar"
+   },
+   "multi_price_rooms": {
+    "ms": "Bilik: {per_room_total} sebilik × {rooms_text} = {rooms_total}",
+    "id": "Kamar: {per_room_total} per kamar × {rooms_text} = {rooms_total}"
+   },
+   "multi_meals_total": {
+    "ms": "Makanan untuk semua bilik: {meals_total}",
+    "id": "Makan untuk semua kamar: {meals_total}"
+   },
+   "multi_card_line": {
+    "ms": "{rooms_text} jenis ini · {per_room_total} sebilik",
+    "id": "{rooms_text} jenis ini · {per_room_total} per kamar"
+   },
+   "btn_take_free": {
+    "ms": "Tempah yang ada",
+    "id": "Pesan yang tersedia"
+   },
+   "result_confirmed": {
+    "ms": "Tempahan anda {ref} telah disahkan; butirannya ada dalam mesej pengesahan. Ada apa-apa lagi yang boleh kami bantu?",
+    "id": "Pemesanan Anda {ref} sudah dikonfirmasi; detailnya ada di pesan konfirmasi. Ada lagi yang bisa kami bantu?"
+   },
+   "result_request": {
+    "ms": "Kami telah menerima permintaan tempahan anda {ref}; kaunter penyambut tetamu akan menyemak dan mengesahkannya dengan anda. Butirannya ada dalam mesej permintaan.",
+    "id": "Kami sudah menerima permintaan pemesanan Anda {ref}; resepsionis akan memeriksa dan mengonfirmasinya kepada Anda. Detailnya ada di pesan permintaan."
+   },
+   "result_price_changed": {
+    "ms": "Harga penginapan ini telah berubah sejak ditunjukkan kepada anda: sebelum ini {old_total}, sekarang {new_total} termasuk VAT. Ini ringkasan anda yang terkini:",
+    "id": "Harga menginap ini sudah berubah sejak ditampilkan kepada Anda: sebelumnya {old_total}, sekarang {new_total} termasuk VAT. Ini ringkasan terbaru Anda:"
+   },
+   "result_sold_out": {
+    "ms": "Seorang tetamu lain baru sahaja mengambil bilik terakhir jenis ini untuk tarikh anda. Bilik-bilik ini tersedia untuk tarikh yang sama:",
+    "id": "Tamu lain baru saja mengambil kamar terakhir jenis ini untuk tanggal Anda. Kamar-kamar ini tersedia untuk tanggal yang sama:"
+   },
+   "result_nothing_instant": {
+    "ms": "Tiada bilik yang boleh disahkan serta-merta untuk tarikh ini. Kami boleh mendaftarkan permintaan tempahan untuk disemak oleh kaunter penyambut tetamu.",
+    "id": "Tidak ada kamar yang bisa dikonfirmasi langsung untuk tanggal ini. Kami bisa mendaftarkan permintaan pemesanan untuk diperiksa resepsionis."
+   },
+   "result_nothing_instant.extra.0": {
+    "ms": "Daftar permintaan",
+    "id": "Ajukan permintaan"
+   },
+   "result_nothing_instant.extra.1": {
+    "ms": "Tarikh lain",
+    "id": "Tanggal lain"
+   },
+   "result_second_tap": {
+    "ms": "Tempahan anda sudah didaftarkan dengan nombor {ref}.",
+    "id": "Pemesanan Anda sudah terdaftar dengan nomor {ref}."
+   },
+   "result_older_summary": {
+    "ms": "Ringkasan ini telah berubah; ini yang terkini:",
+    "id": "Ringkasan ini sudah berubah; ini yang terbaru:"
+   },
+   "result_refreshed": {
+    "ms": "Kami telah mengemas kini harga dan ketersediaan untuk anda:",
+    "id": "Kami sudah memperbarui harga dan ketersediaan untuk Anda:"
+   },
+   "result_not_now": {
+    "ms": "Baiklah. Bila-bila masa anda mahu meneruskan, tulis kepada kami di sini.",
+    "id": "Baik. Kapan pun Anda ingin melanjutkan, tulis kepada kami di sini."
+   },
+   "booking_status": {
+    "ms": "Tempahan {ref} di {branch_name}, {check_in} hingga {check_out}: {status_text}.",
+    "id": "Pemesanan {ref} di {branch_name}, {check_in} sampai {check_out}: {status_text}."
+   },
+   "booking_status.extra.0": {
+    "ms": "disahkan",
+    "id": "dikonfirmasi"
+   },
+   "booking_status.extra.1": {
+    "ms": "permintaan yang sedang disemak oleh kaunter penyambut tetamu",
+    "id": "permintaan yang sedang diperiksa resepsionis"
+   },
+   "booking_status.extra.2": {
+    "ms": "dibatalkan",
+    "id": "dibatalkan"
+   },
+   "result_chat_request": {
+    "ms": "Kami telah menerima permintaan tempahan anda {ref}; pasukan penyambut tetamu kami akan mengesahkannya dengan anda di sini secepat mungkin.",
+    "id": "Kami sudah menerima permintaan pemesanan Anda {ref}; tim resepsionis kami akan mengonfirmasinya kepada Anda di sini secepat mungkin."
+   },
+   "thanks_after_cancel": {
+    "ms": "Sama-sama; kami sedia membantu bila-bila masa.",
+    "id": "Sama-sama; kami senang membantu kapan saja."
+   },
+   "alt_offer": {
+    "ms": "Kami boleh menunjukkan bilik yang tersedia untuk tarikh yang sama atau di cawangan kami yang satu lagi. Anda mahu?",
+    "id": "Kami bisa menunjukkan kamar yang tersedia untuk tanggal yang sama atau di cabang kami yang lain. Apakah Anda mau?"
+   },
+   "alt_offer.extra.0": {
+    "ms": "Tunjukkan pilihan",
+    "id": "Tunjukkan pilihan"
+   },
+   "alt_offer.extra.1": {
+    "ms": "Tidak, terima kasih",
+    "id": "Tidak, terima kasih"
+   },
+   "cancel_reason": {
+    "ms": "Kami memohon maaf: tempahan anda {ref} telah dibatalkan. Sebab: {reason}.",
+    "id": "Kami mohon maaf: pemesanan Anda {ref} telah dibatalkan. Alasan: {reason}."
+   },
+   "alt_same": {
+    "ms": "Bilik-bilik ini tersedia untuk tarikh yang sama:",
+    "id": "Kamar-kamar ini tersedia untuk tanggal yang sama:"
+   },
+   "alt_other": {
+    "ms": "Tiada bilik tersedia di {branch_name} untuk tarikh ini; bilik-bilik ini tersedia di {other_branch}:",
+    "id": "Tidak ada kamar tersedia di {branch_name} untuk tanggal ini; kamar-kamar ini tersedia di {other_branch}:"
+   },
+   "alt_none": {
+    "ms": "Tiada bilik tersedia di kedua-dua cawangan untuk tarikh ini. Tarikh lain manakah yang sesuai untuk anda?",
+    "id": "Tidak ada kamar tersedia di kedua cabang untuk tanggal ini. Tanggal lain mana yang cocok untuk Anda?"
+   },
+   "no_discount": {
+    "ms": "Harga yang ditunjukkan ialah harga semasa untuk tarikh ini.",
+    "id": "Harga yang ditampilkan adalah harga saat ini untuk tanggal tersebut."
+   },
+   "request_pending": {
+    "ms": "Permintaan tempahan anda masih dengan pasukan penyambut tetamu kami, dan mereka akan mengesahkannya di sini secepat mungkin.",
+    "id": "Permintaan pemesanan Anda masih ada pada tim resepsionis kami, dan mereka akan mengonfirmasinya di sini secepat mungkin."
+   },
+   "room_off_other": {
+    "ms": "Tempahan untuk {room} di {branch_name} tidak tersedia buat masa ini, tetapi anda boleh menempah jenis bilik yang sama di {other_branch}. Anda mahu melihat harga di sana?",
+    "id": "Pemesanan {room} di {branch_name} saat ini tidak tersedia, tetapi Anda bisa memesan jenis kamar yang sama di {other_branch}. Apakah Anda ingin melihat harganya di sana?"
+   },
+   "room_off_here": {
+    "ms": "Tempahan untuk {room} di {branch_name} tidak tersedia buat masa ini.",
+    "id": "Pemesanan {room} di {branch_name} saat ini tidak tersedia."
+   },
+   "result_chat_request_social": {
+    "ms": "Kami telah menerima permintaan tempahan anda {ref}; pasukan penyambut tetamu kami akan mengesahkannya secepat mungkin, dan pengesahan akan sampai kepada anda melalui WhatsApp.",
+    "id": "Kami sudah menerima permintaan pemesanan Anda {ref}; tim resepsionis kami akan mengonfirmasinya secepat mungkin, dan konfirmasinya akan sampai kepada Anda lewat WhatsApp."
+   },
+   "request_pending_social": {
+    "ms": "Permintaan tempahan anda masih dengan pasukan penyambut tetamu kami; pengesahan akan sampai kepada anda melalui WhatsApp secepat mungkin.",
+    "id": "Permintaan pemesanan Anda masih ada pada tim resepsionis kami; konfirmasinya akan sampai kepada Anda lewat WhatsApp secepat mungkin."
+   },
+   "cancel_confirm_q": {
+    "ms": "Anda mahu membatalkan tempahan {ref} di {branch_name}, {check_in} hingga {check_out}?",
+    "id": "Apakah Anda ingin membatalkan pemesanan {ref} di {branch_name}, {check_in} sampai {check_out}?"
+   },
+   "cancel_confirm_q.extra.0": {
+    "ms": "Ya, batal tempahan",
+    "id": "Ya, batalkan"
+   },
+   "cancel_confirm_q.extra.1": {
+    "ms": "Tidak, kekalkan",
+    "id": "Tidak, pertahankan"
+   },
+   "cancel_done": {
+    "ms": "Tempahan {ref} telah dibatalkan, dan kami telah menghantar butiran pembatalan kepada anda. Kami berbesar hati menyambut anda pada masa lain.",
+    "id": "Pemesanan {ref} sudah dibatalkan, dan kami sudah mengirimkan detail pembatalannya kepada Anda. Kami senang menyambut Anda di lain waktu."
+   },
+   "cancel_refund": {
+    "ms": "Pasukan kami akan menghubungi anda tentang bayaran balik.",
+    "id": "Tim kami akan menghubungi Anda tentang pengembalian dana."
+   },
+   "cancel_requested": {
+    "ms": "Permintaan anda untuk membatalkan tempahan {ref} telah sampai kepada pasukan kami; kami akan membalas anda dalam perbualan ini.",
+    "id": "Permintaan Anda untuk membatalkan pemesanan {ref} sudah diterima tim kami; kami akan membalas Anda di percakapan ini."
+   },
+   "cancel_kept": {
+    "ms": "Baik, tempahan {ref} kekal seperti sedia ada.",
+    "id": "Baik, pemesanan {ref} tetap seperti semula."
+   },
+   "cancel_already": {
+    "ms": "Tempahan {ref} sudah pun dibatalkan.",
+    "id": "Pemesanan {ref} memang sudah dibatalkan."
+   },
+   "no_avail_alts": {
+    "ms": "Maaf, tiada bilik tersedia untuk tarikh ini. Tarikh terdekat yang tersedia untuk bilangan malam yang sama:\n{options}\nBeritahu kami tarikh yang sesuai untuk anda.",
+    "id": "Maaf, tidak ada kamar tersedia untuk tanggal ini. Tanggal terdekat yang tersedia untuk jumlah malam yang sama:\n{options}\nBeri tahu kami tanggal yang cocok untuk Anda."
+   },
+   "no_avail_named": {
+    "ms": "{room_name} tidak tersedia untuk tarikh ini. Bilik-bilik ini tersedia untuk tarikh yang sama:",
+    "id": "{room_name} tidak tersedia untuk tanggal ini. Kamar-kamar ini tersedia untuk tanggal yang sama:"
+   },
+   "no_avail_none": {
+    "ms": "Maaf, tiada bilik tersedia untuk tarikh ini. Hantarkan tarikh lain dan kami akan menyemaknya.",
+    "id": "Maaf, tidak ada kamar tersedia untuk tanggal ini. Kirimkan tanggal lain dan kami akan memeriksanya."
+   },
+   "rates_closed": {
+    "ms": "Harga untuk tarikh ini belum dibuka.",
+    "id": "Harga untuk tanggal ini belum dibuka."
+   },
+   "booking_found": {
+    "ms": "Kami menemui tempahan anda {ref} di {branch_name}, dari {check_in} hingga {check_out}. Apa yang boleh kami bantu tentangnya?",
+    "id": "Kami menemukan pemesanan Anda {ref} di {branch_name}, dari {check_in} sampai {check_out}. Apa yang bisa kami bantu tentang pemesanan ini?"
+   },
+   "booking_found_many": {
+    "ms": "Kami menemui lebih daripada satu tempahan akan datang pada nombor telefon bimbit anda. Yang terdekat ialah {ref} di {branch_name}, dari {check_in} hingga {check_out}; yang lain: {others}. Tempahan manakah yang anda maksudkan?",
+    "id": "Kami menemukan lebih dari satu pemesanan mendatang di nomor ponsel Anda. Yang terdekat adalah {ref} di {branch_name}, dari {check_in} sampai {check_out}; yang lainnya: {others}. Pemesanan mana yang Anda maksud?"
+   },
+   "booking_found_other": {
+    "ms": "{ref} di {branch_name}, dari {check_in} hingga {check_out}",
+    "id": "{ref} di {branch_name}, dari {check_in} sampai {check_out}"
+   },
+   "booking_not_found": {
+    "ms": "Kami tidak menemui tempahan akan datang yang didaftarkan pada nombor telefon bimbit anda. Jika tempahan itu didaftarkan dengan nombor lain atau dibuat melalui laman tempahan, tulis kepada kami nombor tempahan dan nama padanya, dan kami akan menyemaknya.",
+    "id": "Kami tidak menemukan pemesanan mendatang yang terdaftar di nomor ponsel Anda. Jika pemesanannya terdaftar dengan nomor lain atau dibuat lewat situs pemesanan, tulis kepada kami nomor pemesanan dan nama yang tertera, dan kami akan memeriksanya."
+   },
+   "result_multi_request": {
+    "ms": "Kami telah menerima permintaan tempahan anda {ref} ({rooms_text} — {room_name}); pasukan penyambut tetamu kami akan mengesahkannya dengan anda di sini secepat mungkin. Butirannya ada dalam mesej permintaan.",
+    "id": "Kami sudah menerima permintaan pemesanan Anda {ref} ({rooms_text} — {room_name}); tim resepsionis kami akan mengonfirmasinya kepada Anda di sini secepat mungkin. Detailnya ada di pesan permintaan."
+   },
+   "multi_rooms_short": {
+    "ms": "{rooms_text} {room_name} tidak tersedia untuk tarikh anda; yang tersedia {free_text}. Anda mahu kami teruskan dengan yang tersedia?",
+    "id": "{rooms_text} {room_name} tidak tersedia untuk tanggal Anda; yang tersedia {free_text}. Apakah Anda ingin kami lanjutkan dengan yang tersedia?"
+   },
+   "multi_rooms_none": {
+    "ms": "{rooms_text} daripada satu jenis yang sama tidak tersedia untuk tarikh anda; pasukan penyambut tetamu kami akan meneruskan dengan anda di sini untuk mengatur tempahan anda.",
+    "id": "{rooms_text} dari satu jenis yang sama tidak tersedia untuk tanggal Anda; tim resepsionis kami akan melanjutkan dengan Anda di sini untuk mengatur pemesanan Anda."
+   },
+   "result_multi_short": {
+    "ms": "Maaf, hanya {free_text} {room_name} yang tinggal untuk tarikh anda, dan tiada apa-apa yang ditempah. Anda mahu kami teruskan dengan yang tersedia?",
+    "id": "Maaf, hanya {free_text} {room_name} yang tersisa untuk tanggal Anda, dan belum ada yang dipesan. Apakah Anda ingin kami lanjutkan dengan yang tersedia?"
+   },
+   "result_multi_gone": {
+    "ms": "Maaf, {room_name} sudah habis untuk tarikh anda, dan tiada apa-apa yang ditempah. Pasukan penyambut tetamu kami akan meneruskan dengan anda di sini untuk mengatur tempahan anda.",
+    "id": "Maaf, {room_name} sudah habis untuk tanggal Anda, dan belum ada yang dipesan. Tim resepsionis kami akan melanjutkan dengan Anda di sini untuk mengatur pemesanan Anda."
+   },
+   "room_other_branch": {
+    "ms": "Jenis bilik yang anda minta ({room}) hanya ada di {other_branch}, dan anda boleh menempahnya terus di sini.",
+    "id": "Jenis kamar yang Anda minta ({room}) hanya ada di {other_branch}, dan Anda bisa langsung memesannya di sini."
+   },
+   "branch_whatsapp": {
+    "ms": "Untuk menghubungi {branch_name} terus, ini nombor WhatsApp cawangan itu: {whatsapp}",
+    "id": "Untuk menghubungi {branch_name} langsung, ini nomor WhatsApp cabangnya: {whatsapp}"
+   },
+   "handoff": {
+    "ms": "Seorang ahli pasukan kami akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Seorang anggota tim kami akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "no_source": {
+    "ms": "Kami akan menyemak dengan pasukan kami, dan salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Kami akan menanyakannya kepada tim, dan salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "complaint": {
+    "ms": "Kami memohon maaf atas apa yang anda alami. Kami telah memaklumkan pasukan kami, dan salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Kami mohon maaf atas apa yang Anda alami. Kami sudah memberi tahu tim, dan salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "change_cancel": {
+    "ms": "Perubahan dan pembatalan diuruskan oleh pasukan penyambut tetamu kami; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Perubahan dan pembatalan ditangani oleh tim resepsionis kami; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "multi_room": {
+    "ms": "Tempahan lebih daripada satu bilik diuruskan oleh pasukan penyambut tetamu kami; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Pemesanan lebih dari satu kamar diatur oleh tim resepsionis kami; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "early_extension": {
+    "ms": "Daftar masuk awal dan lanjutan penginapan bergantung pada ketersediaan dan disahkan oleh pasukan penyambut tetamu kami. Salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Check-in lebih awal dan perpanjangan menginap bergantung pada ketersediaan dan dikonfirmasi oleh tim resepsionis kami. Salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "media": {
+    "ms": "Kami telah menerima mesej anda; seorang ahli pasukan kami akan melihatnya dan membalas di sini.",
+    "id": "Kami sudah menerima pesan Anda; seorang anggota tim kami akan melihatnya dan membalas di sini."
+   },
+   "problem_ack": {
+    "ms": "Kami memohon maaf atas perkara ini; gambar itu telah sampai kepada pasukan kami.",
+    "id": "Kami mohon maaf atas hal ini; fotonya sudah diterima tim kami."
+   },
+   "hall_group_ack": {
+    "ms": "Kami telah menerima permintaan anda {ref}; pasukan jualan kami akan menghubungi anda.",
+    "id": "Kami sudah menerima permintaan Anda {ref}; tim penjualan kami akan menghubungi Anda."
+   },
+   "group_sales_ack": {
+    "ms": "Kami telah menerima permintaan anda {ref}; pasukan jualan kami akan menghubungi anda. Anda juga boleh menghubungi mereka terus di {sales_phone} atau {sales_email}.",
+    "id": "Kami sudah menerima permintaan Anda {ref}; tim penjualan kami akan menghubungi Anda. Anda juga bisa menghubungi mereka langsung di {sales_phone} atau {sales_email}."
+   },
+   "group_ask": {
+    "ms": "Berapa bilik yang anda perlukan, apakah tarikh ketibaan dan tarikh keluar anda, dan berapa orang tetamu? Atas nama siapa permintaan ini didaftarkan?",
+    "id": "Berapa kamar yang Anda butuhkan, kapan tanggal kedatangan dan keberangkatan Anda, dan berapa orang tamu? Atas nama siapa permintaan ini didaftarkan?"
+   },
+   "hall_ask": {
+    "ms": "Bilakah tarikh majlis itu dan berapa orang akan hadir, susun atur mana yang anda pilih, dan adakah anda mahu rehat kopi? Atas nama siapa permintaan ini didaftarkan?",
+    "id": "Kapan tanggal acaranya dan berapa orang yang akan hadir, susunan ruang mana yang Anda pilih, dan apakah Anda ingin rehat kopi? Atas nama siapa permintaan ini didaftarkan?"
+   },
+   "request_updated": {
+    "ms": "Baik, kami telah menambahkannya pada permintaan anda.",
+    "id": "Baik, kami sudah menambahkannya ke permintaan Anda."
+   },
+   "menu_link": {
+    "ms": "Menu {venue_name} dan harganya ada di sini, dan anda boleh menghantar pesanan terus dari situ: {menu_url}",
+    "id": "Menu {venue_name} dan harganya ada di sini, dan Anda bisa mengirim pesanan langsung dari sana: {menu_url}"
+   },
+   "out_of_scope": {
+    "ms": "Di sini kami hanya dapat membantu tentang tempahan, penginapan dan perkhidmatan Armada Residence.",
+    "id": "Di sini kami hanya bisa membantu soal pemesanan, menginap dan layanan Armada Residence."
+   },
+   "handoff_added": {
+    "ms": "Kami telah menambahkannya pada permintaan anda dengan pasukan kami; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Kami sudah menambahkannya ke permintaan Anda pada tim; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "departure_leave": {
+    "ms": "Terima kasih kerana menginap bersama kami, dan kami doakan perjalanan anda selamat.",
+    "id": "Terima kasih sudah menginap bersama kami, dan semoga perjalanan Anda selamat."
+   },
+   "departure_extend": {
+    "ms": "Dengan senang hati. Pasukan penyambut tetamu kami akan meneruskan dengan anda dalam perbualan ini untuk mengatur lanjutan penginapan.",
+    "id": "Dengan senang hati. Tim resepsionis kami akan melanjutkan dengan Anda di percakapan ini untuk mengatur perpanjangan."
+   },
+   "package_ask_lead": {
+    "ms": "Kami berbesar hati menyediakan {package} untuk anda.",
+    "id": "Kami dengan senang hati menyiapkan {package} untuk Anda."
+   },
+   "package_ask_lead_any": {
+    "ms": "Kami berbesar hati menyediakan pakej untuk anda.",
+    "id": "Kami dengan senang hati menyiapkan paket untuk Anda."
+   },
+   "package_ask_branch": {
+    "ms": "Cawangan mana yang anda pilih: Airport Road atau Shafa Road?",
+    "id": "Cabang mana yang Anda pilih: Airport Road atau Shafa Road?"
+   },
+   "package_ask_date": {
+    "ms": "Bilakah tarikh majlis anda?",
+    "id": "Kapan tanggal acara Anda?"
+   },
+   "package_ask_date_branch": {
+    "ms": "Bilakah tarikh majlis anda di {branch_name}?",
+    "id": "Kapan tanggal acara Anda di {branch_name}?"
+   },
+   "package_ask_booking": {
+    "ms": "Adakah anda sudah mempunyai tempahan bilik dengan kami?",
+    "id": "Apakah Anda sudah memiliki pemesanan kamar dengan kami?"
+   },
+   "package_ask_booking_branch": {
+    "ms": "Adakah anda sudah mempunyai tempahan bilik dengan kami di {branch_name}?",
+    "id": "Apakah Anda sudah memiliki pemesanan kamar dengan kami di {branch_name}?"
+   },
+   "package_ask_other_branch": {
+    "ms": "Jika anda lebih suka {other_branch}, beritahu sahaja kami.",
+    "id": "Jika Anda lebih memilih {other_branch}, beri tahu saja kami."
+   },
+   "package_same_day": {
+    "ms": "Kami akan menyemak dengan pasukan penyambut tetamu sama ada ia boleh disediakan hari ini; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Kami akan menanyakan kepada tim resepsionis apakah ini bisa disiapkan hari ini; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "package_handed_summary": {
+    "ms": "Permintaan anda telah sampai kepada pasukan penyambut tetamu kami: {package} di {branch_name} pada {date}. Salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini untuk mengesahkan butirannya.",
+    "id": "Permintaan Anda sudah diterima tim resepsionis kami: {package} di {branch_name} pada {date}. Salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasi detailnya."
+   },
+   "package_handed": {
+    "ms": "Permintaan anda telah sampai kepada pasukan penyambut tetamu kami; salah seorang daripada mereka akan meneruskan dengan anda dalam perbualan ini untuk mengesahkan butirannya.",
+    "id": "Permintaan Anda sudah diterima tim resepsionis kami; salah satu dari mereka akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasi detailnya."
+   },
+   "still_waiting": {
+    "ms": "Permintaan anda masih dengan pasukan penyambut tetamu kami; mereka akan membalas anda di sini.",
+    "id": "Permintaan Anda masih ada pada tim resepsionis kami; mereka akan membalas Anda di sini."
+   },
+   "link_only": {
+    "ms": "Kami telah menerima pautan itu. Apa yang anda perlukan tentangnya?",
+    "id": "Kami sudah menerima tautannya. Apa yang Anda perlukan tentang tautan itu?"
+   },
+   "unsupported_media": {
+    "ms": "Kami telah menerima mesej anda tetapi tidak dapat membukanya. Bolehkah anda menulisnya sebagai teks?",
+    "id": "Kami sudah menerima pesan Anda, tetapi tidak dapat membukanya. Bisakah Anda menulisnya sebagai teks?"
+   },
+   "extend_ask_date": {
+    "ms": "Dengan senang hati. Sehingga tarikh berapa anda mahu melanjutkan penginapan?",
+    "id": "Dengan senang hati. Sampai tanggal berapa Anda ingin memperpanjang?"
+   },
+   "extend_handed": {
+    "ms": "Kami telah mencatat permintaan lanjutan anda sehingga {date}; pasukan penyambut tetamu kami akan meneruskan dengan anda dalam perbualan ini untuk mengesahkannya.",
+    "id": "Kami sudah mencatat permintaan perpanjangan Anda sampai {date}; tim resepsionis kami akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasinya."
+   },
+   "photos_room": {
+    "ms": "{room} di {branch_name}. Lebih banyak gambar dan butiran ada di halaman ini: {url}",
+    "id": "{room} di {branch_name}. Foto lain dan detailnya ada di halaman ini: {url}"
+   },
+   "photos_room_link": {
+    "ms": "Gambar {room} dan semua butirannya ada di halaman ini: {url}",
+    "id": "Foto {room} dan semua detailnya ada di halaman ini: {url}"
+   },
+   "photos_packages": {
+    "ms": "Gambar dan butiran pakej ada di halaman majlis kami: {url}",
+    "id": "Foto dan detail paket ada di halaman acara kami: {url}"
+   },
+   "photos_which": {
+    "ms": "Dengan senang hati. Gambar setiap jenis bilik ada di halaman cawangan: {url}",
+    "id": "Dengan senang hati. Foto setiap jenis kamar ada di halaman cabang: {url}"
+   },
+   "data_delete_ack": {
+    "ms": "Kami telah menerima permintaan anda untuk memadam data anda; kami akan memaklumkan anda di sini apabila selesai.",
+    "id": "Kami sudah menerima permintaan Anda untuk menghapus data Anda; kami akan memberi tahu Anda di sini setelah selesai."
+   },
+   "data_delete_done": {
+    "ms": "Data perbualan anda dengan kami telah dipadam.",
+    "id": "Data percakapan Anda dengan kami sudah dihapus."
+   },
+   "social_which_branch": {
+    "ms": "Cawangan mana yang anda maksudkan: Airport Road atau Shafa Road?",
+    "id": "Cabang mana yang Anda maksud: Airport Road atau Shafa Road?"
+   },
+   "change_cancel_social": {
+    "ms": "Pasukan kami menguruskan perubahan dan pembatalan tempahan; seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Tim kami menangani perubahan dan pembatalan pemesanan; seorang anggota tim akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "multi_room_social": {
+    "ms": "Pasukan kami menguruskan tempahan lebih daripada satu bilik; seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Tim kami mengatur pemesanan lebih dari satu kamar; seorang anggota tim akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "early_extension_social": {
+    "ms": "Daftar masuk awal dan lanjutan penginapan bergantung pada ketersediaan dan disahkan oleh pasukan kami. Seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Check-in lebih awal dan perpanjangan menginap bergantung pada ketersediaan dan dikonfirmasi oleh tim kami. Seorang anggota tim akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "still_waiting_social": {
+    "ms": "Permintaan anda masih dengan pasukan kami; seorang ahli pasukan akan membalas anda di sini.",
+    "id": "Permintaan Anda masih ada pada tim kami; seorang anggota tim akan membalas Anda di sini."
+   },
+   "extend_handed_social": {
+    "ms": "Kami telah mencatat permintaan lanjutan anda sehingga {date}; pasukan kami akan meneruskan dengan anda dalam perbualan ini untuk mengesahkannya.",
+    "id": "Kami sudah mencatat permintaan perpanjangan Anda sampai {date}; tim kami akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasinya."
+   },
+   "package_same_day_social": {
+    "ms": "Kami akan menyemak dengan pasukan kami sama ada ia boleh disediakan hari ini; seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini.",
+    "id": "Kami akan menanyakan kepada tim apakah ini bisa disiapkan hari ini; seorang anggota tim akan melanjutkan dengan Anda di percakapan ini."
+   },
+   "package_handed_summary_social": {
+    "ms": "Permintaan anda telah sampai kepada pasukan kami: {package} di {branch_name} pada {date}. Seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini untuk mengesahkan butirannya.",
+    "id": "Permintaan Anda sudah diterima tim kami: {package} di {branch_name} pada {date}. Seorang anggota tim akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasi detailnya."
+   },
+   "package_handed_social": {
+    "ms": "Permintaan anda telah sampai kepada pasukan kami; seorang ahli pasukan akan meneruskan dengan anda dalam perbualan ini untuk mengesahkan butirannya.",
+    "id": "Permintaan Anda sudah diterima tim kami; seorang anggota tim akan melanjutkan dengan Anda di percakapan ini untuk mengonfirmasi detailnya."
+   },
+   "package_pick": {
+    "ms": "Pakej manakah yang sesuai untuk anda? Pilih satu dan beritahu kami tarikh majlis anda.",
+    "id": "Paket mana yang cocok untuk Anda? Pilih satu dan beri tahu kami tanggal acara Anda."
+   },
+   "package_pick.extra.0": {
+    "ms": "Pilih",
+    "id": "Pilih"
+   },
+   "package_followup": {
+    "ms": "Pakej majlis kami masih tersedia jika anda berminat. Pilih satu pakej dan beritahu kami tarikh majlis anda, dan kami akan menguruskan selebihnya.",
+    "id": "Paket acara kami masih tersedia jika Anda berminat. Pilih satu paket dan beri tahu kami tanggal acara Anda, dan kami akan mengatur sisanya."
+   },
+   "media_ask_text": {
+    "ms": "Kami telah menerima apa yang anda hantar, tetapi kami tidak dapat membukanya di sini. Sila tulis permintaan anda sebagai mesej teks supaya kami dapat membantu anda dengan segera.",
+    "id": "Kami sudah menerima kiriman Anda, tetapi kami tidak dapat membukanya di sini. Silakan tulis permintaan Anda sebagai pesan teks supaya kami bisa langsung membantu Anda."
+   }
+  },
+  "names": {
+   "Cancellation is free until 2:00 pm on the day of arrival. If you cancel after that or don't arrive, the first night is charged.": {
+    "ms": "Pembatalan adalah percuma sehingga pukul 2:00 petang pada hari ketibaan. Jika anda membatalkan selepas itu atau tidak hadir, malam pertama akan dicaj.",
+    "id": "Pembatalan gratis hingga pukul 2:00 siang pada hari kedatangan. Jika Anda membatalkan setelah itu atau tidak datang, malam pertama akan dikenakan biaya."
+   },
+   "Instant confirmation": {
+    "ms": "Pengesahan serta-merta",
+    "id": "Konfirmasi langsung"
+   },
+   "Booking request — confirmed by reception": {
+    "ms": "Permintaan tempahan — disahkan oleh kaunter penyambut tetamu",
+    "id": "Permintaan pemesanan — dikonfirmasi oleh resepsionis"
+   },
+   "No room type was chosen.": {
+    "ms": "Jenis bilik tidak dipilih.",
+    "id": "Jenis kamar belum dipilih."
+   },
+   "This room type cannot be booked instantly.": {
+    "ms": "Jenis bilik ini tidak boleh ditempah dengan pengesahan serta-merta.",
+    "id": "Jenis kamar ini tidak bisa dipesan dengan konfirmasi langsung."
+   },
+   "The reception confirms bookings for now.": {
+    "ms": "Buat masa ini, tempahan disahkan oleh kaunter penyambut tetamu.",
+    "id": "Untuk saat ini, pemesanan dikonfirmasi oleh resepsionis."
+   },
+   "The party size needs to be arranged with the reception.": {
+    "ms": "Bilangan tetamu perlu diatur bersama kaunter penyambut tetamu.",
+    "id": "Jumlah tamu perlu diatur bersama resepsionis."
+   },
+   "Extra-bed availability is confirmed by the reception.": {
+    "ms": "Ketersediaan katil tambahan disahkan oleh kaunter penyambut tetamu.",
+    "id": "Ketersediaan tempat tidur tambahan dikonfirmasi oleh resepsionis."
+   },
+   "Stays longer than {n} nights are confirmed by the reception.": {
+    "ms": "Penginapan melebihi {n} malam disahkan oleh kaunter penyambut tetamu.",
+    "id": "Menginap lebih dari {n} malam dikonfirmasi oleh resepsionis."
+   },
+   "Same-day arrivals after {time} are confirmed by the reception.": {
+    "ms": "Ketibaan pada hari yang sama selepas pukul {time} disahkan oleh kaunter penyambut tetamu.",
+    "id": "Kedatangan di hari yang sama setelah pukul {time} dikonfirmasi oleh resepsionis."
+   },
+   "Some nights have no price yet.": {
+    "ms": "Sebahagian malam belum mempunyai harga.",
+    "id": "Beberapa malam belum memiliki harga."
+   },
+   "Some nights are not open for instant booking.": {
+    "ms": "Sebahagian malam tidak dibuka untuk pengesahan serta-merta.",
+    "id": "Beberapa malam tidak dibuka untuk konfirmasi langsung."
+   },
+   "No room of this type is left on some nights.": {
+    "ms": "Bilik jenis ini sudah habis untuk sebahagian malam.",
+    "id": "Kamar jenis ini sudah habis untuk beberapa malam."
+   },
+   "The children's ages are needed to price the meals.": {
+    "ms": "Umur kanak-kanak diperlukan untuk mengira harga makanan.",
+    "id": "Umur anak diperlukan untuk menghitung harga makan."
+   },
+   "Bookings made in the chat are confirmed by our reception team for now.": {
+    "ms": "Buat masa ini, tempahan yang dibuat dalam perbualan disahkan oleh pasukan penyambut tetamu kami.",
+    "id": "Untuk saat ini, pemesanan lewat percakapan dikonfirmasi oleh tim resepsionis kami."
+   },
+   "At your request": {
+    "ms": "Atas permintaan anda",
+    "id": "Atas permintaan Anda"
+   },
+   "The room is not available for the requested dates": {
+    "ms": "Bilik tidak tersedia untuk tarikh yang diminta",
+    "id": "Kamar tidak tersedia untuk tanggal yang diminta"
+   },
+   "Duplicate booking": {
+    "ms": "Tempahan berganda",
+    "id": "Pemesanan ganda"
+   },
+   "Payment was not completed": {
+    "ms": "Bayaran tidak selesai",
+    "id": "Pembayaran tidak selesai"
+   },
+   "The booking could not be confirmed": {
+    "ms": "Tempahan tidak dapat disahkan",
+    "id": "Pemesanan tidak dapat dikonfirmasi"
+   },
+   "Twin Room": {
+    "ms": "Bilik Twin",
+    "id": "Kamar Twin"
+   },
+   "King Room": {
+    "ms": "Bilik King",
+    "id": "Kamar King"
+   },
+   "One-Bedroom Suite": {
+    "ms": "Suite Satu Bilik Tidur",
+    "id": "Suite Satu Kamar Tidur"
+   },
+   "Two-Bedroom Suite": {
+    "ms": "Suite Dua Bilik Tidur",
+    "id": "Suite Dua Kamar Tidur"
+   },
+   "Accessible Room": {
+    "ms": "Bilik Mesra OKU",
+    "id": "Kamar Ramah Difabel"
+   },
+   "Room with Balcony": {
+    "ms": "Bilik dengan Balkoni",
+    "id": "Kamar dengan Balkon"
+   },
+   "Studio with Jacuzzi": {
+    "ms": "Studio dengan Jakuzi",
+    "id": "Studio dengan Jacuzzi"
+   },
+   "Two-Bedroom Suite with Jacuzzi": {
+    "ms": "Suite Dua Bilik Tidur dengan Jakuzi",
+    "id": "Suite Dua Kamar Tidur dengan Jacuzzi"
+   },
+   "Two single beds": {
+    "ms": "Dua katil bujang",
+    "id": "Dua tempat tidur single"
+   },
+   "King bed": {
+    "ms": "Katil king",
+    "id": "Tempat tidur king"
+   },
+   "King bed + two single beds": {
+    "ms": "Katil king + dua katil bujang",
+    "id": "Tempat tidur king + dua tempat tidur single"
+   },
+   "Room only": {
+    "ms": "Bilik sahaja",
+    "id": "Kamar saja"
+   },
+   "Breakfast included": {
+    "ms": "Termasuk sarapan",
+    "id": "Termasuk sarapan"
+   },
+   "Half board": {
+    "ms": "Half board",
+    "id": "Half board"
+   },
+   "Full board": {
+    "ms": "Full board",
+    "id": "Full board"
+   },
+   "Lunch only": {
+    "ms": "Makan tengah hari sahaja",
+    "id": "Makan siang saja"
+   },
+   "Dinner only": {
+    "ms": "Makan malam sahaja",
+    "id": "Makan malam saja"
+   }
+  },
+  "units": {
+   "hotel_apartments": {
+    "ms": "pangsapuri hotel",
+    "id": "apartemen hotel"
+   },
+   "branch_label": {
+    "ms": "cawangan {branch} kami",
+    "id": "cabang {branch} kami"
+   },
+   "nights": {
+    "ms": "{n} malam",
+    "id": "{n} malam"
+   },
+   "adults": {
+    "ms": "{n} dewasa",
+    "id": "{n} dewasa"
+   },
+   "children": {
+    "ms": "{n} kanak-kanak",
+    "id": "{n} anak"
+   },
+   "extra_beds": {
+    "ms": "{n} katil tambahan",
+    "id": "{n} tempat tidur tambahan"
+   },
+   "rooms": {
+    "ms": "{n} bilik",
+    "id": "{n} kamar"
+   },
+   "years": {
+    "ms": "{n} tahun",
+    "id": "{n} tahun"
+   },
+   "and": {
+    "ms": "dan",
+    "id": "dan"
+   },
+   "option": {
+    "ms": "{check_in} hingga {check_out}",
+    "id": "{check_in} sampai {check_out}"
+   }
+  },
+  "comments": {
+   "question": {
+    "ms": [
+     "Selamat datang! Kami telah menghantar butirannya kepada anda melalui mesej peribadi.",
+     "Terima kasih atas soalan anda. Butirannya ada dalam mesej anda.",
+     "Kami telah membalas anda secara peribadi. Kami sedia membantu."
+    ],
+    "id": [
+     "Selamat datang! Kami sudah mengirim detailnya kepada Anda lewat pesan pribadi.",
+     "Terima kasih atas pertanyaannya. Detailnya ada di pesan Anda.",
+     "Kami sudah membalas Anda secara pribadi. Kami senang membantu."
+    ]
+   },
+   "price": {
+    "ms": [
+     "Harga bergantung pada tarikh anda. Kami telah menghantar mesej peribadi untuk bertanya tarikhnya.",
+     "Harga bergantung pada tarikh penginapan anda. Sila semak mesej anda."
+    ],
+    "id": [
+     "Harga bergantung pada tanggal Anda. Kami sudah mengirim pesan pribadi untuk menanyakan tanggalnya.",
+     "Harga bergantung pada tanggal menginap Anda. Silakan cek pesan Anda."
+    ]
+   },
+   "complaint": {
+    "ms": [
+     "Kami memohon maaf atas pengalaman anda. Kami telah menghubungi anda secara peribadi untuk tindakan lanjut.",
+     "Kami memohon maaf. Kami telah menghantar mesej peribadi supaya pasukan kami dapat mengambil tindakan lanjut."
+    ],
+    "id": [
+     "Kami mohon maaf atas pengalaman Anda. Kami sudah menghubungi Anda secara pribadi untuk menindaklanjutinya.",
+     "Kami mohon maaf. Kami sudah mengirim pesan pribadi agar tim kami bisa menindaklanjutinya."
+    ]
+   },
+   "praise": {
+    "ms": [
+     "Terima kasih atas kata-kata baik anda.",
+     "Terima kasih, ia sangat bermakna bagi kami.",
+     "Kami gembira mendengarnya. Terima kasih."
+    ],
+    "id": [
+     "Terima kasih atas kata-kata baik Anda.",
+     "Terima kasih, itu sangat berarti bagi kami.",
+     "Kami senang mendengarnya. Terima kasih."
+    ]
+   }
+  },
+  "system": "THE LANGUAGE OF THIS REPLY\n- This guest writes in {language_name}. \"{language}\" above means {language_name}: write the whole reply in {language_name}, never in English or Arabic, whatever the language of the PAYLOAD and of the examples.\n- Standard, polite and short, as a good hotel writes to a guest. Address the guest as «{you}» (one person) and speak as «kami», never «saya» or «aku». No slang, even when the guest uses it.\n- The PAYLOAD is in English: translate its facts faithfully and add nothing. Keep exactly as written every number, price, link, phone number, email and booking reference, and \"SAR\", \"VAT\", \"WhatsApp\", Armada Residence, Airport Road, Shafa Road, Taif and Eyab.\n- Our names in {language_name}: {glossary}.\n- The Airport Road branch is «{hotel_apartments}». Never «apartmen servis», «pangsapuri servis», «apartemen servis» or \"serviced apartments\".\n- A date is the day, then the month's name in {language_name}, e.g. «{date_example}». Gregorian only.\n- The cancellation policy: copy the PAYLOAD's cancellation sentence word for word; it is already in {language_name}.\n- \"unanswered\" stays in short English phrases."
  }
 }

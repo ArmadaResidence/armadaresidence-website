@@ -6,10 +6,23 @@
  * Pure TypeScript with erasable syntax only (hub-agent under Deno; the checks under Node).
  */
 import text from './text.generated.json' with { type: 'json' };
+import { EXTRA_LANGS, isExtra, MSID, type Lang } from './lang.ts';
 
-export type Lang = 'ar' | 'en';
+export type { BaseLang, ExtraLang, Lang } from './lang.ts';
 // deno-lint-ignore no-explicit-any
 const C = (text as any).copy as Record<string, { ar: string; en: string; extra?: { ar: string[]; en: string[] }; buttons?: { ar: string[]; en: string[] } }>;
+// 24 Dec 2026 (Ahmed): the Malay and Indonesian lines of copy-ms-id.md beside the Arabic and English ones — COPY[key][L], its
+// `extra` and `buttons`; a line without a translation keeps the English (hub-msid-check fails on a missing one). Reached only
+// for a guest whose language is ms / id (the switch hub_extra_languages)
+for (const [k, v] of Object.entries(C)) {
+  // deno-lint-ignore no-explicit-any
+  const m = v as any;
+  for (const l of EXTRA_LANGS) {
+    if (Array.isArray(m.en)) m[l] = m.en.map((x: string, i: number) => MSID.copy[`${k}.${i}`]?.[l] ?? x);
+    else m[l] = MSID.copy[k]?.[l] ?? m.en;
+    for (const s of ['extra', 'buttons']) if (m[s]) m[s][l] = m[s].en.map((x: string, i: number) => MSID.copy[`${k}.${s}.${i}`]?.[l] ?? x);
+  }
+}
 // deno-lint-ignore no-explicit-any
 export const COPY: any = C;
 
@@ -31,7 +44,8 @@ export function fill(tpl: string, vars: Record<string, string | number> = {}): s
 export function fixed(key: string, L: Lang, vars: Record<string, string | number> = {}, brand = false): string {
   const m = (brand && C[`${key}_social`]) || C[key];
   if (!m) throw new Error(`hub copy: unknown message ${key}`);
-  return fill(L === 'en' ? m.en : m.ar, vars);
+  // deno-lint-ignore no-explicit-any
+  return fill(L === 'ar' ? m.ar : L === 'en' ? m.en : (m as any)[L], vars);
 }
 
 /** the third-language reply: both lines, Arabic first (copy.md §5) */
@@ -49,6 +63,8 @@ export interface Persona {
 /** the first line of an episode's first reply (copy.md §1): the unit's greeting; a returning guest by the name of a past
  *  booking only — never the WhatsApp profile name. The persona's greetings, else copy.md's. */
 export function greeting(p: Persona | null | undefined, L: Lang, unitName: string, firstName: string | null): string {
+  // the persona's own greetings are written in Arabic and English; ms / id take copy-ms-id.md's
+  if (isExtra(L)) return firstName ? fixed('greeting_returning', L, { first_name: firstName }) : fixed('greeting_new', L, { unit_name: unitName });
   if (firstName) {
     const t = (L === 'en' ? p?.greeting_returning_en : p?.greeting_returning_ar) || (L === 'en' ? C.greeting_returning.en : C.greeting_returning.ar);
     return fill(t, { first_name: firstName, unit_name: unitName });
@@ -68,27 +84,31 @@ export function hasSalaam(text: string | null | undefined): boolean {
 
 const looseKey = (t: string) => String(t ?? '').toLowerCase().replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .replace(/[“”"«».,!?؟،]/g, '').replace(/\s+/g, ' ').trim();
+/** the languages a typed button title is read in: Arabic and English, and the guest's ms / id while the switch is on */
+export const titleLangs = (extra: Lang | null = null): Lang[] => (isExtra(extra) ? ['ar', 'en', extra] : ['ar', 'en']);
 /** the guest typed one of our quick replies' titles (Ahmed, 15 Nov 2026: the same result as the button) — its id */
-export function buttonForText(text: string, kind: 'branch' | 'dining' | 'brand'): string | null {
+export function buttonForText(text: string, kind: 'branch' | 'dining' | 'brand', extra: Lang | null = null): string | null {
   const k = looseKey(text);
   if (!k) return null;
-  for (const L of ['ar', 'en'] as const) for (const b of quickReplies(kind, L)) if (looseKey(b.title) === k) return b.id;
+  for (const L of titleLangs(extra)) for (const b of quickReplies(kind, L)) if (looseKey(b.title) === k) return b.id;
   return null;
 }
 
 /** a model-written reply without the greeting lines the code adds itself («وعليكم السلام»، «مرحبًا بك في …», "Welcome to …") */
-export function stripOpening(reply: string): string {
+export function stripOpening(reply: string, L: Lang = 'ar'): string {
   let r = String(reply ?? '').trim();
   for (let i = 0; i < 2; i++) {
     r = r.replace(/^وعليكم\s+السلام(?:\s+ورحمة\s+الله(?:\s+وبركاته)?)?\s*[،,.!]?\s*/u, '')
       .replace(/^(?:مرحبًا|مرحبا|أهلًا|أهلا)\s+بك\s+في\s+[^.!\n]*[.!]?\s*/u, '')
       .replace(/^welcome to [^.!\n]*[.!]?\s*/i, '')
       .trim();
+    if (isExtra(L)) r = r.replace(/^wa'?a?laikumu?s?salam[^.!,\n]*[.!,]?\s*/i, '').replace(/^selamat datang (?:ke|di) [^.!\n]*[.!]?\s*/i, '').trim();
   }
   return r;
 }
 /** the first line of an episode's first reply with a salaam: «وعليكم السلام، مرحبًا بك في {unit_name}.» */
-export const salaamGreeting = (g: string) => `${C.salaam_line.ar.replace(/\.$/, '')}، ${g}`;
+export const salaamGreeting = (g: string, L: Lang = 'ar') => isExtra(L) ? `${fixed('salaam_line', L).replace(/\.$/, '')}, ${g.charAt(0).toLowerCase()}${g.slice(1)}`
+  : `${C.salaam_line.ar.replace(/\.$/, '')}، ${g}`;
 
 /** the ids of the hub's own buttons — routed by id before the opt-out matcher (spec §2.5 rule 12) */
 export const QUICK_IDS = {
@@ -99,11 +119,11 @@ export const DATES_IDS = ['hubd:yes', 'hubd:other'] as const;
 /** 1 Dec 2026: the after-midnight question's two quick replies (copy.md §2.3) */
 export const NIGHT_IDS = ['hubn:now', 'hubn:evening'] as const;
 /** a title of the after-midnight question typed (either language) → its id */
-export function nightButtonForText(text: string): string | null {
+export function nightButtonForText(text: string, extra: Lang | null = null): string | null {
   const k = looseKey(text);
   if (!k) return null;
-  const b = C.dates_night.buttons as { ar: string[]; en: string[] };
-  for (const L of ['ar', 'en'] as const) for (let i = 0; i < 2; i++) if (looseKey(b[L][i]) === k) return NIGHT_IDS[i];
+  const b = C.dates_night.buttons as Record<Lang, string[]>;
+  for (const L of titleLangs(extra)) for (let i = 0; i < 2; i++) if (looseKey(b[L][i]) === k) return NIGHT_IDS[i];
   return null;
 }
 
@@ -120,8 +140,8 @@ export function quickReplies(kind: 'branch' | 'dining' | 'brand', L: Lang): { id
 
 /** the booking-status answer (copy.md §5): the status words of the booking */
 export function statusText(status: string, L: Lang): string {
-  const e = C.booking_status.extra!;
-  const list = L === 'en' ? e.en : e.ar;
+  const e = C.booking_status.extra as Record<Lang, string[]>;
+  const list = e[L];
   return status === 'confirmed' ? list[0] : status === 'request' ? list[1] : list[2];
 }
 

@@ -23,7 +23,8 @@ import { hubDataDeleteMail, hubIngestFailedMail } from '../booking-request/email
 import { downloadAttachment, isDataDelete, pageToken, parseWebhook, safeEqual, sendHub, userProfile, verifyChallenge, verifySignature, type MetaEvent } from '../_shared/hub/meta.ts';
 import { MEDIA_MAX_BYTES, mediaExt } from '../_shared/hub/webhook.ts';
 import { reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
-import { fixed } from '../_shared/hub/copy.ts';
+import { fixed, type Lang } from '../_shared/hub/copy.ts';
+import { baseOf, extraDeletion, resolveExtra } from '../_shared/hub/lang.ts';
 import { codeSkip, parseComments, unreadComments, type CommentEvent } from '../_shared/hub/comments.ts';
 
 const ALERT_FROM = 'لوحة أرمادا ريزيدنس <no-reply@armadaresidence.com>';
@@ -99,16 +100,21 @@ async function nameOf(kind: 'instagram' | 'messenger', user: string, page: strin
 }
 
 /** a fixed message to the guest inside the window that message just opened, logged in the conversation as the system's */
-async function sendFixed(conversation: string, kind: 'instagram' | 'messenger', channel: string, user: string, key: string, L: 'ar' | 'en', test: boolean): Promise<string> {
+async function sendFixed(conversation: string, kind: 'instagram' | 'messenger', channel: string, user: string, key: string, L: Lang, test: boolean): Promise<string> {
   const body = fixed(key, L);
   const page = await pageOf(kind, channel);
   // S1d (25 Nov 2026): recorded before the send — its echo (Instagram sends no app id) is ours, never a staff reply
-  const row = await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conversation, p_key: key, p_body: body, p_language: L, p_is_test: test });
+  const row = await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conversation, p_key: key, p_body: body, p_language: baseOf(L), p_is_test: test });
   const r = await sendHub(user, { body }, await token(page), { test });
   if (row.ok && row.data) await rpc('hub_social_fixed_done', { p_message: row.data, p_status: r.accepted ? r.status : 'failed', p_mid: r.messageId, p_error: r.errorCode });
   console.log('social-inbound: fixed', key, kind, r.status, row.ok && row.data ? 'recorded' : 'unrecorded', test ? 'TEST' : '');
   return r.status;
 }
+/** the switch «اللغات الإضافية (ماليزي وإندونيسي)» — read only for a message that asks for a deletion in one of the two */
+const extraLanguagesOn = async (): Promise<boolean> => {
+  const r = await rpc<boolean>('hub_extra_languages_on', {}).catch(() => null);
+  return !!r?.ok && r.data === true;
+};
 const langOf = (t: string): 'ar' | 'en' => (/[؀-ۿ]/.test(t) ? 'ar' : /[a-z]/i.test(t) ? 'en' : 'ar');
 
 /** the held answers of this conversation (H3 «إرسال عند رد الضيف»): claimed once, each sent inside the new window */
@@ -208,9 +214,11 @@ export async function handleEvent(e: MetaEvent, test: boolean): Promise<Record<s
   const conv = String(ing.data.conversation_id);
   const msg = String(ing.data.message_id);
   // S6: «احذف بياناتي» — the request, the acknowledgement, one email to the admins; no assistant turn
-  if (e.msgKind === 'text' && isDataDelete(e.text)) {
+  // 24 Dec 2026: «padam data saya» / «hapus data saya» too, only while «اللغات الإضافية» is on
+  const xl = e.msgKind === 'text' && !isDataDelete(e.text) && extraDeletion(e.text) && (await extraLanguagesOn()) ? resolveExtra([e.text], 'other:id', null) : null;
+  if (e.msgKind === 'text' && (isDataDelete(e.text) || xl)) {
     const d = await rpc<J>('hub_data_delete_request', { p: { conversation: conv, kind: e.kind, is_test: test } });
-    const L = langOf(e.text);
+    const L: Lang = xl ?? langOf(e.text);
     const ack = await sendFixed(conv, e.kind, e.channel, e.user, 'data_delete_ack', L, test);
     if (d.ok && d.data?.created && !test) {
       const ok = await sendAdminMail(d.data.recipients ?? [], hubDataDeleteMail(content as J, { channel: e.kind, at: new Date().toISOString() }));

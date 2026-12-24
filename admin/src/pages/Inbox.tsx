@@ -1064,7 +1064,7 @@ function GuestPanel({ t, edit, onBack, onOpen, onAssign }: { t: Thread; edit: bo
         <dl className="inbox-dl text-sm">
           <dt>الجوال</dt><dd className="latin num" dir="ltr">{g.phone ?? '—'}</dd>
           {g.wa_name && g.name && <><dt>اسم واتساب</dt><dd dir="auto">{g.wa_name}</dd></>}
-          <dt>اللغة</dt><dd>{(c.language ?? g.language) === 'en' ? 'الإنجليزية' : 'العربية'}</dd>
+          <dt>اللغة</dt><dd data-guest-language>{c.guest_language === 'ms' ? 'الماليزية' : c.guest_language === 'id' ? 'الإندونيسية' : (c.language ?? g.language) === 'en' ? 'الإنجليزية' : 'العربية'}</dd>
           <dt>إياب</dt><dd>{g.member ? 'عضو' : 'ليس عضوًا'}</dd>
           <dt>الموافقة</dt><dd>{g.consent === 'granted' ? 'موافق' : g.consent === 'withdrawn' ? 'سحب الموافقة' : 'بلا موافقة'}</dd>
           <dt>رسائل العروض</dt><dd>{g.opted_out ? 'أوقفها' : g.marketing_hold ? 'معلّقة مؤقتًا' : 'تصله'}</dd>

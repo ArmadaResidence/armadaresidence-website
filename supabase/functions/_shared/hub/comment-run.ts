@@ -8,7 +8,8 @@
  * its echo can arrive — S1d) → public.hub_comment_done (every model call's cost, a complaint's or a hand-off's alert). Used by hub-agent (the worker) and hub-admin (a staff reply). Never retried by itself; a
  * failure is recorded as «تعذّر» in «التعليقات», never silent. No log line carries a comment's words, a name or an id.
  */
-import { classify, plan, postInfo, replyPrivate, replyPublic, type CommentKind } from './comments.ts';
+import { classify, commentLanguage, plan, postInfo, replyPrivate, replyPublic, type CommentKind } from './comments.ts';
+import { baseOf, isExtra, type Lang } from './lang.ts';
 import type { ModelFn } from './model.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -16,17 +17,17 @@ type Json = any;
 export type Rpc = <T = Json>(name: string, args: Record<string, unknown>) => Promise<T>;
 /** the assistant's answer to a comment, for the private message (hub-agent: the engine on «السوشيال», nothing stored).
  *  `other` = the comment is in another language (the answer in English — SOCIAL-SPEC §5.6) */
-export type CommentAnswer = (body: string, language: 'ar' | 'en', other: boolean) => Promise<{ text: string | null; handoff: boolean; models: Json[]; reason?: string | null; error?: string | null }>;
+export type CommentAnswer = (body: string, language: Lang, other: boolean) => Promise<{ text: string | null; handoff: boolean; models: Json[]; reason?: string | null; error?: string | null }>;
 
 /** the commenter's DM: their PSID / IGSID from the private reply's answer → the same identity and conversation as a DM */
-export async function openDm(rpc: Rpc, kind: CommentKind, channelAddress: string, recipient: string, comment: Json, privateText: string, messageId: string | null, language: 'ar' | 'en', test: boolean): Promise<string | null> {
+export async function openDm(rpc: Rpc, kind: CommentKind, channelAddress: string, recipient: string, comment: Json, privateText: string, messageId: string | null, language: Lang, test: boolean): Promise<string | null> {
   const ing = await rpc<Json>('hub_ingest_social', {
     p: { kind: kind === 'instagram' ? 'instagram' : 'messenger', channel: channelAddress, user: recipient, provider_id: `comment:${comment.comment_id}`,
          sent_at: comment.commented_at, kind_msg: 'text', body: comment.body ?? null, payload: { from_comment: comment.id }, media: null, name: null, username: null, is_test: test },
   }).catch(() => null);
   const conv = ing?.conversation_id ? String(ing.conversation_id) : null;
   if (!conv) return null;
-  const row = await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conv, p_key: 'comment_private', p_body: privateText, p_language: language, p_is_test: test }).catch(() => null);
+  const row = await rpc<string | null>('hub_social_fixed_begin', { p_conversation: conv, p_key: 'comment_private', p_body: privateText, p_language: baseOf(language), p_is_test: test }).catch(() => null);
   if (row) await rpc('hub_social_fixed_done', { p_message: row, p_status: test ? 'test' : 'accepted', p_mid: messageId, p_error: null }).catch(() => null);
   return conv;
 }
@@ -57,17 +58,19 @@ export async function runComment(id: string, deps: { rpc: Rpc; model: ModelFn; t
     console.log('hub comment', kind, 'review', result?.ok ? 'unclear' : `model_error:${result?.error ?? ''}`, `${Date.now() - t0}ms`);
     return 'review';
   }
-  const pl = plan(parsed.class, parsed.language, parsed.argument, c.texts ?? null, Number(c.used?.[`${parsed.class}:${parsed.language}`] ?? 0), !!ch.private_on, c.unit?.mode === 'test',
+  // 24 Dec 2026 (Ahmed): a Malay / Indonesian comment is answered in its language while hub_extra_languages is on
+  const language = commentLanguage(String(cm.body ?? ''), parsed.language, c.extra_languages === true);
+  const pl = plan(parsed.class, language, parsed.argument, c.texts ?? null, Number(c.used?.[`${parsed.class}:${language}`] ?? 0), !!ch.private_on, c.unit?.mode === 'test',
     !!cm.thread_ours);
-  Object.assign(done, { class: parsed.class, language: parsed.language, state: pl.state, reason: pl.reason });
-  const L: 'ar' | 'en' = parsed.language === 'ar' ? 'ar' : 'en';
+  Object.assign(done, { class: parsed.class, language: isExtra(language) ? 'other' : language, ...(isExtra(language) ? { guest_language: language } : {}), state: pl.state, reason: pl.reason });
+  const L: Lang = language === 'ar' || isExtra(language) ? language : 'en';
   // the private answer: the engine on the comment (question / price); an answer it hands off → the team as well
   if (pl.private?.source === 'answer') {
     if (c.budget?.capped || c.budget?.unset || !deps.answer) {
       pl.private.text = null;
       done.private_error = c.budget?.capped || c.budget?.unset ? 'budget' : 'no_answer';
     } else {
-      const a = await deps.answer(String(cm.body ?? ''), L, parsed.language === 'other').catch(() => ({ text: null, handoff: false, models: [], reason: null, error: 'engine' }));
+      const a = await deps.answer(String(cm.body ?? ''), L, language === 'other').catch(() => ({ text: null, handoff: false, models: [], reason: null, error: 'engine' }));
       done.models = a.models ?? [];
       // 3 Dec 2026: why the engine answered as it did (prices_hidden, human_request …), shown in «التعليقات» — a code, never words
       const why = a.reason ? String(a.reason) : a.handoff ? 'handoff' : null;

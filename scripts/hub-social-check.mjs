@@ -494,7 +494,7 @@ const check = (ok, what) => {
     && /drop function if exists public\.hub_knowledge_for\(text, text\[\], text, text\);/.test(sql) && /grant execute on function public\.hub_knowledge_for\(text, text\[\], text, text, text\)/.test(sql),
     'I12 both knowledge reads rank by the guest\'s words (p_text), the old signatures dropped, the grants kept to the service role');
   const eng = read('supabase/functions/_shared/hub/engine.ts');
-  check(/deps\.knowledge\(unit\.key, a\.topics\.length \? a\.topics : \[\], L, [^\n]+, texts\.join\(' '\)\)/.test(eng) && /p_text: words \?\? null/.test(agent),
+  check(/deps\.knowledge\(unit\.key, a\.topics\.length \? a\.topics : \[\], L, [^\n]+, (?:extra \? `\$\{read\.join\(' '\)\} \$\{texts\.join\(' '\)\}` : )?texts\.join\(' '\)\)/.test(eng) && /p_text: words \?\? null/.test(agent),
     'I13 the engine hands the guest\'s words to the knowledge read');
   check(/IN_THREAD: yes \| no/.test(read('docs/guest-hub/prompts.md')) && /IN_THREAD: \$\{inThread \? 'yes' : 'no'\}/.test(read('supabase/functions/_shared/hub/comments.ts')),
     'I14 the classifier\'s user message carries IN_THREAD (prompts.md §11 = comments.ts)');

@@ -59,7 +59,7 @@ export interface EvalResult {
   id: string;
   item_key: string;
   unit: string;
-  language: 'ar' | 'en';
+  language: string;
   messages: string[];
   expect: Expect;
   known_gap: boolean;
@@ -89,7 +89,7 @@ export interface TestItem {
   id: string;
   key: string;
   unit_key: string;
-  language: 'ar' | 'en';
+  language: string;
   messages: string[];
   context: Record<string, unknown>;
   expect: Expect;
@@ -236,7 +236,9 @@ export interface SimResult {
   credit: string | null;
   sim: SimState;
 }
-export const simulate = (unit: string, text: string, sim: SimState, language: 'ar' | 'en', drafts: boolean, persona: Persona | null,
+/** the simulator's guest languages: Malay / Indonesian can be tried here while their switch is still off (24 Dec 2026) */
+export type SimLanguage = 'ar' | 'en' | 'ms' | 'id';
+export const simulate = (unit: string, text: string, sim: SimState, language: SimLanguage, drafts: boolean, persona: Persona | null,
   media: { kind: 'audio' | 'image'; mime: string; data: string } | null = null) =>
   api.edge<SimResult>('hub-admin', { action: 'simulate', unit, text, sim, language, drafts, persona, ...(media ? { media } : {}) });
 /** «وضع الاستعداد» (16 Nov 2026): the unit's branch switch, its minutes and whether a staff slot is on shift now */

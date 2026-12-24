@@ -409,7 +409,7 @@ export function LabPanel({ o, edit, onChanged }: { o: HubOverview; edit: boolean
           </Field>
           <Field label="اللغة" id="lab-f-lang">
             <select id="lab-f-lang" className="field" value={filter.language} onChange={(e) => setFilter({ ...filter, language: e.target.value })}>
-              <option value="">كل اللغات</option><option value="ar">العربية</option><option value="en">الإنجليزية</option>
+              <option value="">كل اللغات</option><option value="ar">العربية</option><option value="en">الإنجليزية</option><option value="ms">الماليزية</option><option value="id">الإندونيسية</option>
             </select>
           </Field>
           <Field label="الحالة" id="lab-f-status">
@@ -639,7 +639,7 @@ export function SimulatorPanel({ o, editingPersona }: { o: HubOverview; editingP
   const units = usable(o);
   const [key, setKey] = useState(units[0]?.key ?? '');
   const u = units.find((x) => x.key === key) ?? units[0];
-  const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+  const [language, setLanguage] = useState<L.SimLanguage>('ar');
   const [drafts, setDrafts] = useState(false);
   const [persona, setPersona] = useState<'live' | 'editing'>('live');
   const [sim, setSim] = useState<L.SimState>(L.freshSim());
@@ -788,8 +788,8 @@ export function SimulatorPanel({ o, editingPersona }: { o: HubOverview; editingP
         <div className="grid gap-3 sm:grid-cols-4 items-end">
           <UnitPicker o={o} value={u.key} onChange={setKey} id="sim-unit" />
           <Field label="لغة الضيف" id="sim-lang">
-            <select id="sim-lang" className="field" value={language} onChange={(e) => setLanguage(e.target.value as 'ar' | 'en')}>
-              <option value="ar">العربية</option><option value="en">الإنجليزية</option>
+            <select id="sim-lang" className="field" value={language} onChange={(e) => setLanguage(e.target.value as L.SimLanguage)}>
+              <option value="ar">العربية</option><option value="en">الإنجليزية</option><option value="ms">الماليزية (تجربة)</option><option value="id">الإندونيسية (تجربة)</option>
             </select>
           </Field>
           <Field label="الشخصية" id="sim-persona">
@@ -873,7 +873,7 @@ export function SimulatorPanel({ o, editingPersona }: { o: HubOverview; editingP
             <div className="flex flex-wrap gap-2">
               <span className="text-sm">التكلفة حتى الآن: <span className="num" data-sim-cost>{usd(total)}</span></span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={busy} data-action="sim-reset">إعادة البدء</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSaving(true)} disabled={busy || !last} data-action="sim-save">حفظ كسؤال اختبار</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSaving(true)} disabled={busy || !last || (language !== 'ar' && language !== 'en')} data-action="sim-save">حفظ كسؤال اختبار</button>
             </div>
           </div>
           {!shownTurn?.r ? <p className="text-sm text-ink-muted">اختر ردًا لترى تفاصيله.</p> : <SimDetails r={shownTurn.r} />}
@@ -882,7 +882,7 @@ export function SimulatorPanel({ o, editingPersona }: { o: HubOverview; editingP
       <Modal open={saving} onClose={() => setSaving(false)} wide title="حفظ كسؤال اختبار" busy={formBusy} draftKey={`sim-save:${u.key}`}>
         {saving && (
           <ItemForm o={o} busy={formBusy} setBusy={setFormBusy}
-            initial={{ unit_key: u.key, language, messages: turns.filter((t) => t.r).map((t) => t.guest), action: outcomeAction(last), cards: [...new Set(turns.flatMap((t) => t.r?.sources.cards.map((c) => c.key) ?? []))] }}
+            initial={{ unit_key: u.key, language: language === 'en' ? 'en' : 'ar', messages: turns.filter((t) => t.r).map((t) => t.guest), action: outcomeAction(last), cards: [...new Set(turns.flatMap((t) => t.r?.sources.cards.map((c) => c.key) ?? []))] }}
             onSaved={async () => { setSaving(false); toast('حُفظ السؤال في «مختبر الاختبار».'); }} />
         )}
       </Modal>

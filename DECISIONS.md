@@ -7315,3 +7315,32 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
 - **The audience:** Ahmed set Instagram and Messenger to «مثل الوحدة» («الكل») himself; read on production the same evening.
 - **Released:** wa-automation v56 → v57, social-inbound v18 → v19 (commit `717534e`). Rollback: `node scripts/fn-release.mjs --rollback
   31edef4 wa-automation social-inbound`.
+
+## 2026-12-24 — S15: Malay and Indonesian guests (Ahmed's decision, 24 Dec 2026, in his brief) — built, OFF
+
+- **Decision S15:** the Guest Hub assistant gets two more guest languages, Malay (ms) and Indonesian (id), on every unit and channel it
+  serves: the WhatsApp numbers, «السوشيال» direct messages and comments. Built behind «اللغات الإضافية (ماليزي وإندونيسي)»
+  (`hub_extra_languages`), **OFF**. It goes live only after Claude (planning) reviews the translations, Ahmed approves them and a lab run
+  with the new cases passes.
+- **The language:** the guest's latest message decides (`_shared/hub/lang.ts → resolveExtra`: the words first, then the model's answer);
+  one of the two but unclear which → Indonesian; a neutral message («ok», a name, a date) keeps the conversation's language. Any other
+  language: the third-language rule as it is today.
+- **How it works:** the guest's words are glossed to English for the code's own readers (dates, nights, meals, yes / no), so the dates,
+  prices and rules are the same code as Arabic and English; prices, offers, cards and links come from the same sources (the English
+  side). Dates are Gregorian with the month in the guest's language, Western digits, SAR with VAT. The reply is checked by the same guard
+  plus the two languages' own rules (no "servis" apartments, no deposit, no unconfirmed facility, no first person singular).
+- **Stays Arabic:** hand-off notes, staff alerts, the dashboard. «الترجمة» in «المحادثات» translates these messages like any other
+  non-Arabic one. **Stays English for these guests:** the Meta-approved WhatsApp templates, the emails and the offers opt-out reply (a
+  template in a new language needs Meta's approval first).
+- **The fixed texts:** `docs/guest-hub/copy-ms-id.md`, 283 lines (Arabic, English, Malay draft, Indonesian draft), every one «بانتظار
+  المراجعة» — **not approved**. Proposed for «شقق فندقية»: ms "pangsapuri hotel", id "apartemen hotel".
+- **The switch:** on only by the system admin and only when the latest finished full lab run holding the new cases passed, every one of
+  them included (`internal.hub_extra_languages_gate`, on every path); off by anyone with assistant: edit; audited, «تراجع». While it is
+  off a failing Malay / Indonesian case never blocks a unit's mode. «المحاكي» can try both languages while the switch is off (nothing is
+  sent).
+- **Comments:** the same two languages get the drafted public reply (no price, no digit) and the private message in their language; off →
+  as decided the same day (no public reply, one private message in English).
+- **The lab:** 26 cases (`tests/hub-bank/conversations-msid.jsonl`: 12 per language, 2 in Urdu for the unchanged rule), all on «السوشيال» so
+  ONE social run covers direct messages and comments. **Not run** (spending ceiling of the session: USD 0).
+- Migration `20261224800000_guest_hub_extra_languages` (generator `scripts/hub-extra-languages-migration.mjs`; no drop, no delete, no guest
+  row written); engine mark e48; checks `hub-msid-check` (FAST_CHECKS), SQL `guest_hub_extra_languages.sql`.

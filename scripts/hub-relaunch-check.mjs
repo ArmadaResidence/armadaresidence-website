@@ -117,7 +117,7 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
   check(!/\d/.test(COPY.cards_followup.ar + COPY.cards_followup.en), '2 … no number, no price');
   check(read('docs/guest-hub/copy.md').includes('approved by Ahmed, 16 Dec 2026 in chat') && COPY.cards_followup.en.endsWith('any questions.'), '2 … recorded as approved by Ahmed (16 Dec 2026), English «questions»');
   const AG = read('supabase/functions/hub-agent/index.ts');
-  check(/cards: \{ ar: fixed\('cards_followup', 'ar'\)/.test(AG) && /package: pkg/.test(AG), '2 hub-agent hands both texts to the claim');
+  check(/cards: inAll\('cards_followup'\)/.test(AG) && /ALL_LANGS\.map\(\(l\) => \[l, fixed\(k, l\)\]\)/.test(AG) && /package: pkg/.test(AG), '2 hub-agent hands both texts to the claim');
 }
 
 // ── 3. a package conversation with a stay range ──

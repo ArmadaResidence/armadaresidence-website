@@ -11,7 +11,8 @@
  * code; none = breakfast, the approved flow) and `_plans` (the offered plans shown, compact) — `_plans` set = the plans flow.
  * No I/O.
  */
-import { COPY, fill, type Lang } from './copy.ts';
+import { COPY, fill, titleLangs, type Lang } from './copy.ts';
+import { pick } from './lang.ts';
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -80,7 +81,7 @@ export function planName(f: Record<string, unknown>, L: Lang): string {
   const code = mealCode(f);
   if (code === 'room_only') return String(COPY.meals_none_button[L]);
   const p = (Array.isArray(f._plans) ? (f._plans as PlanBrief[]) : []).find((x) => x && x.c === code);
-  return p ? String(L === 'en' ? p.en : p.ar) : '';
+  return p ? pick(L, p.ar, p.en) : '';
 }
 
 // ── the choices (buttons up to three, a WhatsApp list above) ──
@@ -88,7 +89,7 @@ const clip = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n
 export function planChoices(list: PlanOption[] | PlanBrief[], L: Lang): { buttons: { id: string; title: string }[]; list_button?: string } {
   const plans = (list as (PlanOption | PlanBrief)[]).map((x) => ('c' in x ? { code: x.c, ar: x.ar, en: x.en } : { code: x.code, ar: x.name_ar, en: x.name_en }))
     .filter((x) => x.code !== 'room_only');
-  const all = [...plans.map((x) => ({ id: `hubm:${x.code}`, title: String(L === 'en' ? x.en : x.ar).trim() })), { id: 'hubm:none', title: String(COPY.meals_none_button[L]) }];
+  const all = [...plans.map((x) => ({ id: `hubm:${x.code}`, title: pick(L, x.ar, x.en).trim() })), { id: 'hubm:none', title: String(COPY.meals_none_button[L]) }];
   const asList = all.length > BUTTONS_MAX || all.some((b) => [...b.title].length > BUTTON_TITLE_MAX);
   const max = asList ? LIST_TITLE_MAX : BUTTON_TITLE_MAX;
   const buttons = all.slice(0, 10).map((b) => ({ id: b.id, title: clip(b.title, max) }));
@@ -104,7 +105,7 @@ export function parsePlanTap(id: string | null | undefined): string | null {
 // ── the plan lines (copy.md §4.11): «• {plan}: {amount}», the adults' add-on while the children's ages are not known ──
 export function planLines(list: PlanOption[], L: Lang, sarText: (n: number, L: Lang) => string, adultsOnly: boolean): string {
   return offered(list).map((x) => {
-    const name = L === 'en' ? x.name_en : x.name_ar;
+    const name = pick(L, x.name_ar, x.name_en);
     if (x.per_night === null) return fill(COPY.meals_line_noprice[L], { plan: name });
     return fill(COPY[adultsOnly ? 'meals_line_adults' : 'meals_line'][L], { plan: name, amount: sarText(x.per_night, L) });
   }).join('\n');
@@ -192,14 +193,14 @@ const PRICE_ASK = /سعر|اسعار|بكم|(?:^|\s)كم(?=\s|$)|\bprice\b|\bcos
  *  no plan list is shown → the button's own id (hubb:with | hubb:without), else null */
 const BF_WITH = /^(?:مع|ب)\s*(?:ال)?(?:افطار|فطور|فطار)$|^with breakfast$/;
 const BF_WITHOUT = /^(?:بدون|بلا|من غير)\s*(?:ال)?(?:افطار|فطور|فطار)$|^(?:without|no) breakfast$/;
-export function breakfastButtonForText(texts: string[], draft: { kind?: string; fields?: Record<string, unknown> } | null | undefined, state: string): string | null {
+export function breakfastButtonForText(texts: string[], draft: { kind?: string; fields?: Record<string, unknown> } | null | undefined, state: string, lang: Lang | null = null): string | null {
   const f = draft?.fields ?? {};
   if (!draft || draft.kind !== 'stay' || !['collecting', 'quoted', 'awaiting_confirmation'].includes(state) || plansFlow(f) || texts.length !== 1) return null;
   if (f.breakfast === 'with' || f.breakfast === 'without') return null;
   const t = norm(texts[0]);
   if (!t) return null;
   const extra = (COPY.breakfast_text.extra ?? {}) as Record<string, string[]>;
-  for (const L of ['ar', 'en'] as const) {
+  for (const L of titleLangs(lang)) {
     if (t === norm(String(COPY.breakfast_text[L]))) return 'hubb:with';
     if ((extra[L] ?? []).some((x) => t === norm(x))) return 'hubb:without';
   }

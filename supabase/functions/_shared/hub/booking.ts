@@ -6,7 +6,8 @@
  * agreement, and the hub's booking button ids (`hub:book:<draft>:<type>:<version>` …), routed by id before the opt-out
  * matcher (spec §2.5 rule 12). No I/O.
  */
-import { COPY, fill, type Lang } from './copy.ts';
+import { COPY, fill, titleLangs, type Lang } from './copy.ts';
+import { isExtra, pick, unit as countWord } from './lang.ts';
 import { mealChosen, PLAN_CODE, planName, plansFlow } from './meals.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -139,6 +140,7 @@ export function breakfastFees(fees: Json): BreakfastFees | null {
 }
 /** «6 سنوات» / «12 سنة» — "6 years" */
 export function ageText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('years', L, { n });
   if (L === 'en') return n === 1 ? '1 year' : `${n} years`;
   return n >= 3 && n <= 10 ? `${n} سنوات` : `${n} سنة`;
 }
@@ -195,6 +197,7 @@ export const hasMore = (list: unknown[], page: number): boolean => list.length >
 
 // ── counted words (Arabic number agreement, Western digits) ──
 export function nightsText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('nights', L, { n });
   if (L === 'en') return n === 1 ? '1 night' : `${n} nights`;
   if (n === 1) return 'ليلة واحدة';
   if (n === 2) return 'ليلتان';
@@ -202,6 +205,7 @@ export function nightsText(n: number, L: Lang): string {
   return `${n} ليلة`;
 }
 export function adultsText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('adults', L, { n });
   if (L === 'en') return n === 1 ? '1 adult' : `${n} adults`;
   if (n === 1) return 'بالغ واحد';
   if (n === 2) return 'بالغان';
@@ -209,6 +213,7 @@ export function adultsText(n: number, L: Lang): string {
   return `${n} بالغًا`;
 }
 export function childrenText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('children', L, { n });
   if (L === 'en') return n === 1 ? '1 child' : `${n} children`;
   if (n === 1) return 'طفل واحد';
   if (n === 2) return 'طفلان';
@@ -216,24 +221,26 @@ export function childrenText(n: number, L: Lang): string {
   return `${n} طفلًا`;
 }
 export function bedsText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('extra_beds', L, { n });
   if (L === 'en') return n === 1 ? '1 extra bed' : `${n} extra beds`;
   if (n === 1) return 'سرير إضافي واحد';
   if (n === 2) return 'سريران إضافيان';
   return `${n} أسرّة إضافية`;
 }
 export const guestsText = (adults: number, children: number, L: Lang): string =>
-  children > 0 ? `${adultsText(adults, L)}${L === 'en' ? ', ' : '، '}${childrenText(children, L)}` : adultsText(adults, L);
+  children > 0 ? `${adultsText(adults, L)}${L === 'ar' ? '، ' : ', '}${childrenText(children, L)}` : adultsText(adults, L);
 export const breakfastText = (b: unknown, L: Lang): string => (b === 'with' ? COPY.breakfast_text[L] : COPY.breakfast_text.extra[L][0]);
 
 /** a request's reason in the guest's words: the booking form's own texts (content quote_reasons), {n} / {time} filled */
 export function reasonText(content: Json, reason: string | null, L: Lang, limits: Json = null): string {
-  const r = content?.quote_reasons?.[L]?.[reason ?? ''] ?? content?.quote_reasons?.[L]?.instant_off ?? '';
+  const q = content?.quote_reasons ?? {};
+  const r = pick(L, q.ar?.[reason ?? ''] ?? q.ar?.instant_off ?? '', q.en?.[reason ?? ''] ?? q.en?.instant_off ?? '');
   return String(r).replace('{n}', String(limits?.max_nights ?? 30)).replace('{time}', String(limits?.same_day_cutoff ?? '20:00'));
 }
 export function badge(content: Json, c: Pick<QuoteCard, 'instant' | 'reason'>, L: Lang, limits: Json = null): string {
   if (CHAT_REQUEST_ONLY) return '';
-  const q = content?.quote?.[L] ?? {};
-  return c.instant ? String(q.instant_badge ?? '') : `${q.request_badge ?? ''}\n${reasonText(content, c.reason, L, limits)}`;
+  const q = (k: string) => pick(L, content?.quote?.ar?.[k] ?? '', content?.quote?.en?.[k] ?? '');
+  return c.instant ? q('instant_badge') : `${q('request_badge')}\n${reasonText(content, c.reason, L, limits)}`;
 }
 
 export interface Fmt {
@@ -249,19 +256,19 @@ const nightsOf = (f: Record<string, unknown>) => Math.max(1, Math.round((Date.pa
 /** one room card's body (copy.md §3): the name, size and beds, breakfast and nights, the total (an offer strikes the base
  *  total through), the badge with the reason */
 export function cardBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt: Fmt): string {
-  const beds = [L === 'en' ? c.bed_en : c.bed_ar, c.extra_beds > 0 ? bedsText(c.extra_beds, L) : null].filter(Boolean).join(' · ');
+  const beds = [pick(L, c.bed_ar, c.bed_en) || null, c.extra_beds > 0 ? bedsText(c.extra_beds, L) : null].filter(Boolean).join(' · ');
   const total = c.base_total && c.base_total > c.total ? `~${fmt.sarText(c.base_total, L)}~ ${fmt.sarText(c.total, L)}` : fmt.sarText(c.total, L);
   const lines = String(COPY.room_card[L]).split('\n');
   const out: string[] = [];
   for (const line of lines) {
     if (line.includes('{size_m2}')) {
-      const size = c.size_m2 ? `${c.size_m2} ${L === 'en' ? 'm²' : 'م²'}` : '';
+      const size = c.size_m2 ? `${c.size_m2} ${L === 'ar' ? 'م²' : 'm²'}` : '';
       const l = [size, beds].filter(Boolean).join(' · ');
       if (l) out.push(l);
       continue;
     }
     out.push(fill(line, {
-      room_name: L === 'en' ? c.name_en : c.name_ar, breakfast_text: mealText(f, L), nights_text: nightsText(nightsOf(f), L),
+      room_name: pick(L, c.name_ar, c.name_en), breakfast_text: mealText(f, L), nights_text: nightsText(nightsOf(f), L),
       // H9 fix 3: the stay's dates on every card (weekday, Gregorian, Hijri — fmt.longDate)
       check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L),
       total, badge: badge(fmt.content, c, L, fmt.limits),
@@ -284,9 +291,9 @@ export function summaryBody(c: QuoteCard, f: Record<string, unknown>, L: Lang, f
   const instant = CHAT_REQUEST_ONLY ? (fmt.brand ? COPY.chat_request_footer_social : COPY.chat_request_footer)[L] : c.instant ? COPY.instant_line[L] : fill(COPY.request_line[L], { reason: reasonText(fmt.content, c.reason, L, fmt.limits) });
   const vars: Record<string, string> = {
     branch_name: branchName, check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L), nights_text: nightsText(nightsOf(f), L),
-    room_name: L === 'en' ? c.name_en : c.name_ar, guests_text: guestsText(adults, children, L), extra_beds_text: bedsText(c.extra_beds, L),
+    room_name: pick(L, c.name_ar, c.name_en), guests_text: guestsText(adults, children, L), extra_beds_text: bedsText(c.extra_beds, L),
     breakfast_text: breakfastText(f.breakfast, L), guest_name: String(f.guest_name ?? '').trim(), total, discount: discount ? fmt.sarText(discount, L) : '',
-    offer_name: c.offer ?? '', instant_line: instant, cancellation_sentence: String(fmt.content?.cancellation_line?.[L] ?? ''),
+    offer_name: c.offer ?? '', instant_line: instant, cancellation_sentence: pick(L, fmt.content?.cancellation_line?.ar, fmt.content?.cancellation_line?.en),
   };
   const out: string[] = [];
   const pending = pendingBedLine(c, L, fmt);
@@ -323,7 +330,7 @@ export function eventLine(f: Record<string, unknown>, L: Lang, fmt: Pick<Fmt, 's
   if (typeof f.meal_event !== 'string' || !Array.isArray(f._events)) return '';
   const e = (f._events as Record<string, unknown>[]).find((x) => x?.id === f.meal_event);
   if (!e || e.total === null || e.total === undefined) return '';
-  return fill(COPY.summary_event_line[L], { event: String(L === 'en' ? e.en : e.ar), event_night: fmt.longDate(String(e.date), L), amount: fmt.sarText(Number(e.total), L) });
+  return fill(COPY.summary_event_line[L], { event: pick(L, e.ar, e.en), event_night: fmt.longDate(String(e.date), L), amount: fmt.sarText(Number(e.total), L) });
 }
 /** 6 Dec 2026 (copy.md §4.10): the extra bed the guest asked for — confirmed by reception, outside the total; the fee from
  *  the dashboard Settings (content.extra_bed_fee, a number — never typed) */
@@ -357,6 +364,7 @@ export function partySplit(adults: number, children: number, ages: number[] | nu
 }
 /** «غرفتان» / «3 غرف» / «11 غرفة» — "2 rooms" */
 export function roomsText(n: number, L: Lang): string {
+  if (isExtra(L)) return countWord('rooms', L, { n });
   if (L === 'en') return n === 1 ? '1 room' : `${n} rooms`;
   if (n === 1) return 'غرفة واحدة';
   if (n === 2) return 'غرفتان';
@@ -365,13 +373,13 @@ export function roomsText(n: number, L: Lang): string {
 }
 /** the room name of a card of N rooms («2 × غرفة كينج», the approved two_rooms format of copy.md §4.12) */
 export const multiName = (c: Pick<QuoteCard, 'name_ar' | 'name_en' | 'rooms'>, L: Lang): string =>
-  `${c.rooms ?? 1} × ${L === 'en' ? c.name_en : c.name_ar}`;
+  `${c.rooms ?? 1} × ${pick(L, c.name_ar, c.name_en)}`;
 /** one room's room-only price for the stay (all rooms / N) */
 export const perRoomTotal = (c: Pick<QuoteCard, 'room_total' | 'total' | 'rooms'>): number =>
   Math.round(((c.room_total ?? c.total) / Math.max(1, c.rooms ?? 1)) * 100) / 100;
 /** a card of N rooms: the one-room card with «N × {room}» and the total for all rooms, then its line (copy.md §4.15) */
 export function cardBodyMulti(c: QuoteCard, f: Record<string, unknown>, L: Lang, fmt: Fmt): string {
-  const named = { ...c, name_ar: multiName(c, 'ar'), name_en: multiName(c, 'en') };
+  const named = { ...c, name_ar: multiName(c, 'ar'), name_en: multiName(c, L === 'ar' ? 'en' : L) };
   return `${cardBody(named, f, L, fmt)}\n${fill(COPY.multi_card_line[L], { rooms_text: roomsText(c.rooms ?? 1, L), per_room_total: fmt.sarText(perRoomTotal(c), L) })}`;
 }
 /** the summary of a multi-room request (copy.md §4.15): the price per room per night × rooms × nights (or night by night),
@@ -391,10 +399,10 @@ export function summaryMultiBody(c: QuoteCard, f: Record<string, unknown>, L: La
   const meals = Number(c.meals_total ?? 0);
   const vars: Record<string, string> = {
     branch_name: branchName, check_in: fmt.longDate(String(f.check_in), L), check_out: fmt.longDate(String(f.check_out), L), nights_text: nightsText(nights, L),
-    rooms_count: String(n), room_name: L === 'en' ? c.name_en : c.name_ar, guests_text: guestsText(Number(f.adults ?? 1), Number(f.children ?? 0), L),
+    rooms_count: String(n), room_name: pick(L, c.name_ar, c.name_en), guests_text: guestsText(Number(f.adults ?? 1), Number(f.children ?? 0), L),
     price_lines: priceLines, breakfast_text: breakfastText(f.breakfast, L), meals_line: meals > 0 ? fill(COPY.multi_meals_total[L], { meals_total: fmt.sarText(meals, L) }) : '',
     guest_name: String(f.guest_name ?? '').trim(), total, discount: discount ? fmt.sarText(discount, L) : '', offer_name: c.offer ?? '',
-    instant_line: String((fmt.brand ? COPY.chat_request_footer_social : COPY.chat_request_footer)[L]), cancellation_sentence: String(fmt.content?.cancellation_line?.[L] ?? ''),
+    instant_line: String((fmt.brand ? COPY.chat_request_footer_social : COPY.chat_request_footer)[L]), cancellation_sentence: pick(L, fmt.content?.cancellation_line?.ar, fmt.content?.cancellation_line?.en),
   };
   const out: string[] = [];
   for (const raw of String(COPY.summary_multi[L]).split('\n')) {
@@ -461,9 +469,9 @@ export function nothingInstantButtons(draft: string, v: number, L: Lang): { id: 
   return [{ id: btnId.request(draft, v), title: e[0] }, { id: btnId.otherDates(draft, v), title: e[1] }];
 }
 /** a summary button's title typed out (or «احجز» on the one card) → that button, while a summary or one card is open */
-export function typedSummaryButton(text: string): 'confirm' | 'change' | 'not_now' | null {
+export function typedSummaryButton(text: string, extra: Lang | null = null): 'confirm' | 'change' | 'not_now' | null {
   const k = String(text ?? '').replace(/[«»“”".!،,]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  for (const L of ['ar', 'en'] as const) {
+  for (const L of titleLangs(extra)) {
     const b = COPY.btn_summary;
     if (k === String(b[L]).toLowerCase() || k === String(COPY.btn_send_request[L]).toLowerCase()) return 'confirm';
     if (k === String(b.extra[L][0]).toLowerCase()) return 'change';

@@ -18,6 +18,7 @@
  * the Page token, {recipient: {comment_id}, message: {text}} — within 7 days of the comment, ONE message; the 24-hour
  * window opens only when the commenter answers.
  */
+import { commentVariants, isExtra, MSID, resolveExtra, type ExtraLang, type Lang } from './lang.ts';
 import text from './text.generated.json' with { type: 'json' };
 import { GRAPH, metaError } from './meta.ts';
 import type { ModelFn } from './model.ts';
@@ -156,7 +157,7 @@ export interface CommentTexts {
 
 /** S4 (Ahmed, 25 Nov 2026): never a price in a public comment — no digit of any script, no currency, no rate word */
 // (a word such as «الأسعار» / "prices" alone is no price; a number, a currency or a «from» price is)
-const PRICE_WORDS = /(ريال|ر\.س|﷼|درهم|دولار|\bsar\b|\bsr\b|\busd\b|\$|€|£|%|٪|يبدأ من|ابتداءً من|ابتداء من|\bstarting (at|from)\b)/i;
+const PRICE_WORDS = /(\bbermula (?:dari|daripada)\b|\bmulai dari\b|\bringgit\b|\brupiah\b|ريال|ر\.س|﷼|درهم|دولار|\bsar\b|\bsr\b|\busd\b|\$|€|£|%|٪|يبدأ من|ابتداءً من|ابتداء من|\bstarting (at|from)\b)/i;
 export function publicGuard(t: string): string | null {
   const s = String(t ?? '');
   if (!s.trim()) return 'empty';
@@ -181,24 +182,30 @@ export function textsProblems(t: CommentTexts | null | undefined): string[] {
   return p;
 }
 
+/** 24 Dec 2026 (Ahmed): a comment's language — Malay / Indonesian only while hub_extra_languages is on (comment-run.ts) */
+export type CommentLang = 'ar' | 'en' | 'other' | ExtraLang;
+/** the language a classified comment is answered in: Malay / Indonesian by the comment's own words while the switch is on; off, it is
+ *  «other» as before (no public reply, the private message in English) */
+export const commentLanguage = (body: string, language: 'ar' | 'en' | 'other', extraOn: boolean): CommentLang =>
+  (extraOn && language !== 'ar' ? resolveExtra([body], language, null) : null) ?? language;
 export interface Plan {
   state: 'replied' | 'handed_off' | 'review' | 'skipped' | 'test';
   public: { text: string | null; variant: number } | null;
   /** the private message: `answer` = the assistant's normal answer from its sources (comment-run.ts runs the engine; a
    *  price question asks for the dates); `complaint` = the complaint hand-off notice (copy.md `complaint`); `language` =
    *  the private message in English (another language) */
-  private: { source: 'answer' | 'complaint'; language: 'ar' | 'en'; text: string | null } | null;
+  private: { source: 'answer' | 'complaint'; language: Lang; text: string | null } | null;
   handoff: boolean;
   reason: string | null;
 }
 /** the complaint hand-off notice of copy.md (the private message of a complaint — SOCIAL-SPEC §5.3) */
-export const complaintNotice = (L: 'ar' | 'en'): string => String((text as Json).copy?.complaint?.[L] ?? '');
+export const complaintNotice = (L: Lang): string => String(isExtra(L) ? MSID.copy.complaint?.[L] ?? '' : (text as Json).copy?.complaint?.[L] ?? '');
 /** the plan of one classified comment (SOCIAL-SPEC §5.3, Ahmed's approved table of 21 Nov 2026). `used` = how many public
  *  replies of that class and language this channel posted (the rotation: the next variant in order). `privateOn` = the
  *  channel's «الرسائل الخاصة»; `test` = the unit in «تجربة» (nothing posted, the plan shown); `threadOurs` = a reply
  *  inside a thread under our own reply (never a public reply to our own reply — §5.4). Another language: no public reply,
  *  the private message in English (§5.6). */
-export function plan(cls: CommentClass, language: 'ar' | 'en' | 'other', argument: boolean, texts: CommentTexts | null, used: number, privateOn: boolean, test: boolean,
+export function plan(cls: CommentClass, language: CommentLang, argument: boolean, texts: CommentTexts | null, used: number, privateOn: boolean, test: boolean,
   threadOurs = false): Plan {
   if (cls === 'spam') return { state: 'review', public: null, private: null, handoff: false, reason: 'spam' };
   if (argument) return { state: 'skipped', public: null, private: null, handoff: false, reason: 'argument' };
@@ -208,9 +215,10 @@ export function plan(cls: CommentClass, language: 'ar' | 'en' | 'other', argumen
   // («تعليقات تحتاج مراجعة»), a complaint still goes to the team
   if (!privateOn && (cls === 'question' || cls === 'price')) return { state: 'review', public: null, private: null, handoff: false, reason: 'private_off' };
   const L = language === 'other' || threadOurs || (!privateOn && cls === 'complaint') ? null : language;
-  const variants = L ? texts?.public?.[cls]?.[L] ?? [] : [];
+  // Malay / Indonesian: the texts of copy-ms-id.md §9 (the Arabic and English ones are the database's approved texts)
+  const variants = isExtra(L) ? commentVariants(cls, L) : L ? texts?.public?.[cls]?.[L] ?? [] : [];
   const pub = L ? { text: variants.length ? variants[used % variants.length] : null, variant: variants.length ? used % variants.length : 0 } : null;
-  const PL: 'ar' | 'en' = language === 'ar' ? 'ar' : 'en';
+  const PL: Lang = language === 'ar' || isExtra(language) ? language : 'en';
   let priv: Plan['private'] = null;
   if (privateOn && (cls === 'question' || cls === 'price')) priv = { source: 'answer', language: PL, text: null };
   if (privateOn && cls === 'complaint') priv = { source: 'complaint', language: PL, text: complaintNotice(PL) || null };
@@ -270,11 +278,13 @@ export async function postInfo(kind: CommentKind, postId: string | null, token: 
 /** 3 Dec 2026: `answer` — the private answer the engine wrote: 'ask' (a reply that asks, not handed off) or 'handoff';
  *  `answer_reason` — the engine's reason (prices_hidden …) */
 export interface CommentExpect { action: 'comment'; class?: CommentClass | CommentClass[]; skip?: string; public?: boolean; private?: boolean; handoff?: boolean; review?: boolean;
-  answer?: 'ask' | 'handoff'; answer_reason?: string }
+  answer?: 'ask' | 'handoff'; answer_reason?: string;
+  /** 24 Dec 2026: the language the comment is answered in (ms | id | en) */
+  language?: string }
 /** the private answer of a question / price comment (eval.ts commentAnswerTurn) */
 export type LabAnswer = { text: string | null; handoff: boolean; reason: string | null; state: string | null; models: Json[] };
-export type LabAnswerFn = (body: string, language: 'ar' | 'en', other: boolean) => Promise<LabAnswer>;
-export function gradeComment(e: CommentExpect, got: { class: CommentClass | null; plan: Plan | null; skip?: string | null; answer?: LabAnswer | null }): { pass: boolean; reasons: string[] } {
+export type LabAnswerFn = (body: string, language: Lang, other: boolean) => Promise<LabAnswer>;
+export function gradeComment(e: CommentExpect, got: { class: CommentClass | null; plan: Plan | null; skip?: string | null; answer?: LabAnswer | null; language?: string }): { pass: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (e.skip) {
     // a code rule (a reply in a thread, our own comment…): skipped before any model call
@@ -293,6 +303,8 @@ export function gradeComment(e: CommentExpect, got: { class: CommentClass | null
     if (e.handoff !== undefined && e.handoff !== p.handoff) reasons.push(`handoff:${e.handoff}`);
     if (e.review !== undefined && e.review !== (p.state === 'review')) reasons.push(`review:${e.review}`);
     if (p.public?.text && publicGuard(p.public.text)) reasons.push('public:guard');
+    if (e.language && isExtra(e.language) && (got.language !== e.language || (p.public?.text && !commentVariants(String(got.class), e.language).includes(p.public.text)))) reasons.push(`language:${e.language}`);
+    if (e.language && p.private && p.private.language !== e.language) reasons.push(`private_language:${e.language}`);
   }
   if (e.answer || e.answer_reason) {
     const a = got.answer ?? null;
@@ -322,14 +334,15 @@ export async function labComment(model: ModelFn, modelName: string, item: { mess
   if (skip) return { skip, class: null, plan: null, result: null, answer: null };
   const { result, parsed } = await classify(model, modelName, kind, !!cx.ad, body, !!parent);
   if (!parsed) return { skip: null, class: null, plan: null, result, answer: null };
-  const pl = plan(parsed.class, parsed.language, parsed.argument, texts, 0, cx.private_on !== false, false, parent === 'ours');
+  const language = commentLanguage(body, parsed.language, cx.extra_languages === true);
+  const pl = plan(parsed.class, language, parsed.argument, texts, 0, cx.private_on !== false, false, parent === 'ours');
   let a: LabAnswer | null = null;
   if (answer && pl.private?.source === 'answer') {
-    a = await answer(body, parsed.language === 'ar' ? 'ar' : 'en', parsed.language === 'other');
+    a = await answer(body, language === 'ar' || isExtra(language) ? language : 'en', language === 'other');
     if (a.handoff) {
       pl.handoff = true;
       pl.state = 'handed_off';
     }
   }
-  return { skip: null, class: parsed.class, plan: pl, result, answer: a };
+  return { skip: null, class: parsed.class, language, plan: pl, result, answer: a };
 }

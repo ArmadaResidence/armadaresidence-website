@@ -10,6 +10,7 @@
  * must_include:<i>, must_not_include:<i>, global:<i>, guard, language, error:<code>.
  * Pure: used by hub-agent (eval-step), hub-admin (simulate), scripts/hub-eval-check.mjs and scripts/hub-eval.mjs.
  */
+import { isExtra, readMsId } from './lang.ts';
 import rules from './bank-rules.generated.json' with { type: 'json' };
 
 // deno-lint-ignore no-explicit-any
@@ -20,6 +21,8 @@ export interface StepExpect {
   /** reply (small talk) · answer · ask · quote · clarify · redirect · handoff · none (no reply) — one or a list; H8: quote =
    *  the room cards, summary = the booking summary, booked = «تأكيد الحجز» made the booking */
   outcome: string | string[];
+  /** 24 Dec 2026: the reply's language when the guest switches mid-conversation (else the item's) */
+  language?: string;
   /** H8: how many room cards the step sends, [min, max] */
   cards?: [number, number];
   must_include?: string[];
@@ -54,7 +57,8 @@ export interface Expect {
 export interface Item {
   key: string;
   unit_key: string;
-  language: 'ar' | 'en';
+  /** 24 Dec 2026: ms | id (Malay, Indonesian) and another code («ur»: the third-language rule) */
+  language: string;
   messages: string[];
   context?: Record<string, unknown>;
   expect: Expect;
@@ -291,12 +295,23 @@ export function gradeConversation(item: Item, o: Outcome): Grade {
       if (hasWord(said, p)) reasons.push(`s${i + 1}:global:${j}`);
     });
     if (said.trim()) {
-      const ar = (said.match(AR_LETTERS) ?? []).length;
-      const la = (said.replace(/https?:\/\/\S+/g, '').match(LATIN) ?? []).length;
-      if (item.language === 'ar' ? ar < la : la < ar) reasons.push(`s${i + 1}:language`);
+      if (!langOk(said, e.language ?? item.language)) reasons.push(`s${i + 1}:language`);
     }
   });
   return { pass: reasons.length === 0, reasons: [...new Set(reasons)], expected: 'conversation', applies: true };
+}
+
+/** the reply is in the item's language; Malay / Indonesian: Latin letters, more of their own words than English ones, and none
+ *  of the other language's clear words in the majority */
+function langOk(said: string, language: string): boolean {
+  const t = said.replace(/https?:\/\/\S+/g, '');
+  const ar = (said.match(AR_LETTERS) ?? []).length;
+  const la = (t.match(LATIN) ?? []).length;
+  if (language === 'ar') return ar >= la;
+  if (la < ar) return false;
+  if (!isExtra(language)) return true;
+  const r = readMsId([t]);
+  return r.ms + r.id + r.common > r.en && (language === 'ms' ? r.ms >= r.id : r.id >= r.ms);
 }
 
 /** grade one item: pass only when every check holds */
@@ -354,7 +369,7 @@ export function grade(item: Item, o: Outcome, ctx: GradeCtx): Grade {
   if (said.trim() && action !== 'third_language') {
     const ar = (said.match(AR_LETTERS) ?? []).length;
     const la = (said.match(LATIN) ?? []).length;
-    if (item.language === 'ar' ? ar < la : la < ar) reasons.push('language');
+    if (isExtra(item.language) ? !langOk(said, item.language) : item.language === 'ar' ? ar < la : la < ar) reasons.push('language');
   }
   return { pass: reasons.length === 0, reasons, expected: action, applies };
 }

@@ -10,7 +10,7 @@
 // and the guest's email + WhatsApp template are notify.ts notifyCancellation — the dashboard's path.
 import { COPY, fixed } from './copy.ts';
 
-type Lang = 'ar' | 'en';
+import type { Lang } from './copy.ts';
 
 export const CANCEL_CONFIRM_RE = /^hubcx:(yes|no):(AR-[0-9]{8}-[A-Z0-9]{4,8})$/;
 export const CANCEL_MAX = 3;

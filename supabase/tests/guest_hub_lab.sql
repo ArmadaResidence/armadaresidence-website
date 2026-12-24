@@ -133,7 +133,7 @@ on conflict do nothing;
 
 -- ══ B — the bank ══
 select pg_temp._root();
-select pg_temp._check('B1 the 102 seed questions are in the bank, active, from the seed', (select count(*) = 102 and bool_and(status = 'active' and added_from = 'seed') from public.hub_test_items where not ('conversation' = any (tags)) and not ('comment' = any (tags))));
+select pg_temp._check('B1 the 102 seed questions are in the bank, active, from the seed', (select count(*) = 102 and bool_and(status = 'active' and added_from = 'seed') from public.hub_test_items where not ('conversation' = any (tags)) and not ('comment' = any (tags)) and not ('msid' = any (tags))));
 -- H6 pass 5 (15 Nov 2026): the conversation bank (20261115100000) — 46 multi-turn items, graded per step
 select pg_temp._check('B1 … and the 46 conversations of tests/hub-bank/conversations.jsonl, active, tagged «conversation», one expectation per message', (select count(*) = 46 and bool_and(status = 'active' and expect ->> 'action' = 'conversation' and jsonb_array_length(expect -> 'steps') = jsonb_array_length(messages)) from public.hub_test_items where 'conversation' = any (tags) and not 'h6c' = any (tags) and not 's14' = any (tags) and not 'h7' = any (tags) and not 'h7b' = any (tags) and not 'h8' = any (tags) and not 'h9' = any (tags) and not 'standby' = any (tags) and not 'fix3' = any (tags) and not 'h10' = any (tags) and not 'h11' = any (tags) and not 'social' = any (tags)));
 select pg_temp._check('B1 … their expectations as in the file (q001 parking: the card, the FAQ and «مجانية»)',
@@ -165,9 +165,9 @@ select pg_temp._save('e3', public.hub_eval_start('manual', null, 'qa-e1'));
 insert into _ids values ('run1', (pg_temp._j('e3') ->> 'run_id')::uuid);
 select pg_temp._fails('E3 one run at a time', $$select public.hub_eval_start('manual', 'airport-road', 'qa-e1')$$, 'hub_eval_busy');
 select pg_temp._root();
-select pg_temp._check('E3 the run: queued, 310 live results pending (98 questions + 46 conversations + 5 of the H6c team bank + 9 of H7 + 10 of H7b + 10 of H8 + 8 of H9 + 5 of the standby bank + 10 of the fix-3 bank + 26 of the H10 bank + 1 of H10b + 3 of H11c + 10 of S1 + 2 of S2a + 14 comments of S2 + 4 of S2e + 2 of S2f + 4 of S3 + 8 of 3 Dec 2026 + 14 of S14), the estimate kept, by the user',
-  (select status = 'queued' and items_total = 310 and est_cost_usd > 0 and requested_by = pg_temp._id('mgr') and engine = 'qa-e1' from public.hub_eval_runs where id = pg_temp._id('run1'))
-  and (select count(*) = 310 and bool_and(status = 'pending' and config = 'live') from public.hub_eval_results where run_id = pg_temp._id('run1')));
+select pg_temp._check('E3 the run: queued, 336 live results pending (98 questions + 46 conversations + 5 of the H6c team bank + 9 of H7 + 10 of H7b + 10 of H8 + 8 of H9 + 5 of the standby bank + 10 of the fix-3 bank + 26 of the H10 bank + 1 of H10b + 3 of H11c + 10 of S1 + 2 of S2a + 14 comments of S2 + 4 of S2e + 2 of S2f + 4 of S3 + 8 of 3 Dec 2026 + 14 of S14 + 26 of Malay / Indonesian), the estimate kept, by the user',
+  (select status = 'queued' and items_total = 336 and est_cost_usd > 0 and requested_by = pg_temp._id('mgr') and engine = 'qa-e1' from public.hub_eval_runs where id = pg_temp._id('run1'))
+  and (select count(*) = 336 and bool_and(status = 'pending' and config = 'live') from public.hub_eval_results where run_id = pg_temp._id('run1')));
 select pg_temp._service();
 select pg_temp._save('e4', public.hub_eval_claim(4));
 select pg_temp._check('E4 the claim: four items in the bank''s order (q001 first) with their question and expectation, running', jsonb_array_length(pg_temp._j('e4') -> 'items') = 4

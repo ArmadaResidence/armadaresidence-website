@@ -11,7 +11,7 @@ import { cancelConfirmations } from './cancel.ts';
 import { decide, handoffNote, maxRooms, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
 import { confirmDateText, hourFor, nightsOf as nightsBetweenIso, normalize as normDates, nowLine, stayDateText } from './dates.ts';
-import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, type Lang, type Persona } from './copy.ts';
+import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, titleLangs, type Lang, type Persona } from './copy.ts';
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
 import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, salesCard, type OfferItem, type Payload } from './sources/index.ts';
@@ -29,6 +29,7 @@ import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan
 import { confirmedUpcoming, familyWords, groupWords, guestBookings, nearSame, partnerWords, reasonPhrase, recentCancel, repeatedInbound, roomWords, scriptLang, sentLines, turnFlags, pickBooking } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
+import { baseOf, extraDate, gloss, isExtra, latinSalaam, pick, resolveExtra, unit as unitWord, type ExtraLang } from './lang.ts';
 import {
   SENSITIVE, TRANSCRIBE_MODEL, TRANSCRIBE_PROMPT, VOICE_LANGUAGES, VOICE_MAX_SECONDS, audioSeconds, imageLine, mediaGate, mediaLine, parseVision, problemLineOk,
   transcriptVerdict, visionSystem, visionUser, type MediaResult, type MediaRoute, type TranscribeResult, type Vision,
@@ -90,7 +91,10 @@ export interface Finish {
   models: { layer: Layer; model: string; input_tokens: number; output_tokens: number; latency_ms: number; ok: boolean; error?: string; cost_usd: number }[];
   guard_refusals: string[][];
   topics: string[];
-  language?: Lang;
+  language?: 'ar' | 'en';
+  /** 24 Dec 2026: the guest writes in Malay / Indonesian (ms | id; null = Arabic or English again) — only while
+   *  hub_extra_languages is on; `language` stays 'en' beside it (everything that exists in two languages) */
+  guest_language?: ExtraLang | null;
   state?: State;
   reason?: string;
   priority?: 'high';
@@ -162,13 +166,16 @@ const MEDIA = new Set(['image', 'audio', 'video', 'document', 'location', 'stick
 const SILENT = new Set(['reaction']);
 const NOTICE_KEYS = new Set(['third_language', 'departure_extend']);
 
+/** « و» / " and " between two names, in the guest's language */
+const andWord = (L: Lang): string => (isExtra(L) ? ` ${unitWord('and', L)} ` : L === 'en' ? ' and ' : ' و');
+
 /** the unit's name in a guest message (copy.md §1: branches.json name, or the venue's) */
 export function unitName(c: Json, unit: Json, L: Lang): string {
-  if (unit.kind === 'dining' && unit.venue) return String(L === 'en' ? unit.venue.name_en : unit.venue.name_ar);
+  if (unit.kind === 'dining' && unit.venue) return pick(L, unit.venue.name_ar, unit.venue.name_en);
   const b = (c.branches as Json[]).find((x) => x.slug === unit.branch);
   // S1: «السوشيال» speaks as the brand until the guest names a branch
-  if (unit.kind === 'brand' && !b) return L === 'en' ? 'Armada Residence' : 'أرمادا ريزيدنس';
-  return String(b ? (L === 'en' ? b.name_en : b.name_ar) : (L === 'en' ? unit.name_en : unit.name_ar));
+  if (unit.kind === 'brand' && !b) return L === 'ar' ? 'أرمادا ريزيدنس' : 'Armada Residence';
+  return String(b ? pick(L, b.name_ar, b.name_en) : pick(L, unit.name_ar, unit.name_en));
 }
 /** S1: the facts of these cards differ by branch — both branches' own cards came back (a shared card answers for both) */
 export function branchDepends(k: Json): boolean {
@@ -201,19 +208,19 @@ export function sharedAnswer(k: Json, guestText: string): Json | null {
 export function branchButtons(c: Json, L: Lang): { id: string; title: string }[] {
   return ['airport-road', 'shafa-road'].map((slug) => {
     const b = (c.branches as Json[]).find((x) => x.slug === slug);
-    const name = String(b ? (L === 'en' ? b.name_en : b.name_ar) : slug);
+    const name = String(b ? pick(L, b.name_ar, b.name_en) : slug);
     return { id: `hubb:${slug}`, title: name.split(/\s[–-]\s/).pop()!.trim().slice(0, 20) };
   });
 }
 const branchName = (c: Json, slug: string, L: Lang) => {
   const b = (c.branches as Json[]).find((x) => x.slug === slug);
-  return String(b ? (L === 'en' ? b.name_en : b.name_ar) : slug);
+  return String(b ? pick(L, b.name_ar, b.name_en) : slug);
 };
 /** {branch_name} / {other_branch} in copy.md §5 (Ahmed, 19 Nov 2026): «فرع طريق المطار» / "our Airport Road branch" — the
  *  branch's own name after «أرمادا ريزيدنس –» */
 export const branchLabel = (c: Json, slug: string, L: Lang): string => {
   const short = branchName(c, slug, L).split(/\s+[–-]\s+/).pop()!.trim();
-  return L === 'en' ? `our ${short} branch` : `فرع ${short}`;
+  return isExtra(L) ? unitWord('branch_label', L, { branch: short }) : L === 'en' ? `our ${short} branch` : `فرع ${short}`;
 };
 /** {package} (19 Nov 2026): the package's name in a live packages offer when the guest's word names one («الذهبية» /
  *  "gold" → «الباقة الذهبية» / "Gold Package"); else the guest's word as a package («الباقة …») */
@@ -228,7 +235,7 @@ export function packageLabel(raw: string, rows: Json[], L: Lang): string {
       for (const p of o.packages as Json[]) {
         const names = [p?.name_ar, p?.name_en].filter((x) => typeof x === 'string' && x.trim()).map((x) => norm(String(x)));
         if (names.some((n) => n === core || n.split(' ').includes(core) || core.split(' ').includes(n))) {
-          const own = String((L === 'en' ? p.name_en : p.name_ar) ?? '').trim();
+          const own = String(pick(L, p.name_ar, p.name_en) ?? '').trim();
           if (own) return own;
         }
       }
@@ -257,8 +264,24 @@ export function partySize(f: Record<string, unknown>): number {
 /** H9 fix 3: a plain yes to a question we asked («نعم», «إيه», «صح», «تمام», "yes") — accepts dates waiting for a confirm */
 export const isYes = (t: string): boolean => /^(?:نعم|ايوه|ايوا|ايو|اي|ايه|اه|صح|صحيح|بالضبط|مضبوط|تمام|اكيد|طيب|اوكي|ok|okay|yes|yeah|yep|correct|right)(?:\s+(?:نعم|صح|تمام|كذا|هيك))?$/.test(normDates(t));
 
-export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
+/** 24 Dec 2026: what the two extra languages take from the English side — prices, the knowledge cards and FAQ, the stay's date
+ *  written with their own weekday and month names (Gregorian only). Arabic and English pass through untouched. */
+export function extraDeps(d: Deps): Deps {
+  return {
+    ...d,
+    knowledge: (unit, topics, lang, branch, words) => d.knowledge(unit, topics, baseOf(lang), branch, words),
+    longDate: (iso, l) => (isExtra(l) ? extraDate(iso, l) : d.longDate(iso, l)),
+    sarText: (n, l) => d.sarText(n, baseOf(l)),
+  };
+}
+
+export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   const conv = claim.conversation;
+  // 24 Dec 2026 (Ahmed): Malay and Indonesian guests — the switch hub_extra_languages, OFF by default. Off: nothing below
+  // reads or answers them, a third language as before
+  const extraOn = claim.settings?.extra_languages === true;
+  const deps = extraOn ? extraDeps(deps0) : deps0;
+  const prevExtra: ExtraLang | null = extraOn && isExtra(conv.guest_language) ? conv.guest_language : null;
   const unit = claim.unit;
   // S3 (Ahmed, 26 Nov 2026): on «السوشيال» the fixed lines are their social twins (copy.md §4.7) — the social team, never
   // reception; a booking request's confirmation by WhatsApp
@@ -271,7 +294,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   let texts = msgs.map((m) => String(m.body ?? '')).filter((x) => x.trim());
   const finish: Finish = { status: 'done', models: [], guard_refusals: [], topics: [], failed: 'keep', messages: [] };
   const out: Outcome = { finish, complaint: false, credit: null, model_error: null };
-  let L: Lang = conv.language === 'en' ? 'en' : 'ar';
+  let L: Lang = prevExtra ?? (conv.language === 'en' ? 'en' : 'ar');
   // a turn the model cannot serve (the credit, or the model unreachable after its retries): never the plain greeting, never
   // silence — the no-source notice and the team (Ahmed, 14 Nov 2026, H6 pass 3)
   const downNotice = (): OutMsg => ({ seq: 1, kind: 'text', body: fixed('no_source', L), payload: {}, source_card_ids: [], notice: true });
@@ -338,6 +361,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const tapTurn = msgs.some((m) => typeof m.payload?.button_id === 'string');
   const scriptL = tapTurn ? null : scriptLang(texts) ?? (mediaTurn ? scriptLang(lastGuestText ? [String(lastGuestText.body)] : []) : null);
   if (scriptL) L = scriptL;
+  // the two extra languages before the model reads the turn (a typed button, a voice note's first words): the words alone
+  let extra: ExtraLang | null = extraOn ? (tapTurn ? prevExtra : resolveExtra(texts.length ? texts : lastGuestText ? [String(lastGuestText.body)] : [], null, prevExtra)) : null;
+  if (extra) L = extra;
+  // `read`: the guest's words as the code readers know them (dates, yes / no, a plan, a discount …) — his own text but for a
+  // Malay / Indonesian guest; the models always get `texts`
+  let read = extra ? texts.map((t) => gloss(t, extra!)) : texts;
 
   // ── what kind of turn: media, a /menu/ cart message, our own button, or text ──
   const kinds = msgs.filter((m) => !prep.resolved.has(m.id)).map((m) => String(m.kind));
@@ -345,11 +374,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     const f = claim.draft?.kind === 'stay' ? (claim.draft.fields ?? {}) : null;
     // the offer waits: offered for the stay, the meal choice made, the guest has not answered yet (machine.ts eventPending)
     const e = f && Array.isArray(f._events) && f.meal_event === undefined && mealChosen(f) && ['collecting', 'quoted'].includes(String(conv.state)) ? (f._events as Json[])[0] : null;
-    if (!e || texts.length !== 1) return null;
+    if (!e || read.length !== 1) return null;
     const n = (x: string) => x.replace(/[\u064B-\u0652،,.!؟?]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-    const t = n(texts[0]);
-    const yes = ['ar', 'en'].some((l) => t === n(fixedBase('event_add_button', l as Lang, {}))) || /^(نعم|ايوه|أيوه|اي|أكيد|اكيد|تمام|yes|yeah|sure|ok|okay)$/.test(t);
-    const no = ['ar', 'en'].some((l) => t === n(fixedBase('event_no_button', l as Lang, {}))) || /^(لا|لأ|no|no thanks|nope)$/.test(t);
+    const t = n(read[0]);
+    const yes = titleLangs(extra).some((l) => [t, n(texts[0])].includes(n(fixedBase('event_add_button', l, {})))) || /^(نعم|ايوه|أيوه|اي|أكيد|اكيد|تمام|yes|yeah|sure|ok|okay)$/.test(t);
+    const no = titleLangs(extra).some((l) => [t, n(texts[0])].includes(n(fixedBase('event_no_button', l, {})))) || /^(لا|لأ|no|no thanks|nope)$/.test(t);
     return yes ? `hube:add:${e.id}` : no ? 'hube:no' : null;
   }
   // our own button by its id — or the guest typing a button's title (H6 pass 5: the same result)
@@ -359,17 +388,17 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const buttonId = msgs.map((m) => m.payload?.button_id).find((x) => typeof x === 'string' && x.startsWith('hub') && (!x.startsWith('hubb:') || x === 'hubb:with' || x === 'hubb:without')) ??
     // 13 Dec 2026: «أضف المناسبة» / «لا، شكرًا» typed (or a plain yes / no) while the event meal's offer waits — its button's id
     eventButtonForText() ??
-    (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch') : null) ??
+    (texts.length === 1 ? buttonForText(texts[0], unit.kind === 'dining' ? 'dining' : 'branch', extra) : null) ??
     // 1 Dec 2026: «أصل الآن» / «مساء اليوم» typed while the after-midnight question waits
-    (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0]) : null) ??
+    (texts.length === 1 && String(claim.draft?.fields?._dq ?? '').startsWith('confirm:night') ? nightButtonForText(texts[0], extra) : null) ??
     // 7 Dec 2026 (Ahmed): a meal plan typed while the plans are shown («نصف إقامة»، «مع الغداء»، "full board", «بدون وجبات»)
     // is the plan's own button; a plan named unclearly shows the options again once (hubm:ask)
-    planButtonForText(texts, claim.draft, String(conv.state)) ??
+    planButtonForText(read, claim.draft, String(conv.state)) ??
     // 7 Dec 2026 (check c): «مع الإفطار» / «بدون إفطار» typed while the breakfast question waits — the button's own id
-    breakfastButtonForText(texts, claim.draft, String(conv.state));
+    breakfastButtonForText(texts, claim.draft, String(conv.state), extra) ?? (extra ? breakfastButtonForText(read, claim.draft, String(conv.state)) : null);
   // H8: a booking button (a room card's «احجز», «غرف أخرى», the summary's three) by its id — or a summary button's title
   // typed while the summary waits for it
-  const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0]) : null;
+  const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0], extra) : null;
   const tapped = parseTap(buttonId) ?? (typed && claim.draft ? { button: typed, draft_id: String(claim.draft.id), version: Number(claim.draft.version) } : null);
   const media = !!prep.route || (kinds.some((k) => MEDIA.has(k)) && !texts.length);
   const sticker = !media && prep.sticker && !texts.length;
@@ -418,9 +447,22 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       }
       try {
         const v = validateUnderstanding(extractJson(r.text), lists);
+        if (v.ok && extraOn) {
+          extra = resolveExtra(texts, v.value.language, prevExtra);
+          read = extra ? texts.map((t) => gloss(t, extra!)) : texts;
+          // a supported language now: the machine reads English facts, the replies are written in `extra`; the dates the model
+          // quoted from the guest are read by code like the rest
+          if (extra) {
+            const g = (x: string | null | undefined) => (typeof x === 'string' ? gloss(x, extra!) : x ?? null);
+            v.value = { ...v.value, language: 'en', dates_text: g(v.value.dates_text), arrival_text: g(v.value.arrival_text), departure_text: g(v.value.departure_text) } as Understanding;
+            // «dari 8 hingga 10 April» split into "8" and "10 April": the whole phrase says which month
+            const bare = (x: string | null | undefined) => typeof x === 'string' && /^\s*(?:on |the )?\d{1,2}\s*$/.test(x);
+            if (v.value.dates_text && v.value.departure_text && bare(v.value.arrival_text) && !bare(v.value.departure_text)) v.value = { ...v.value, arrival_text: null, departure_text: null };
+          }
+        }
         // H9 fix 3: the dates from the guest's words, resolved by code against today (the open draft's dates for a correction)
         // 30 Nov 2026: the Riyadh hour («الليلة» / "now" between 00:00 and 06:00 is asked, never guessed)
-        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, texts, hourFor(claim.today, deps.now?.() ?? Date.now())), texts, unit.branch, lists.room_types.map((x) => x.key));
+        if (v.ok) u = roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, claim.draft?.kind === 'stay' || claim.draft?.kind === 'extend' ? claim.draft.fields ?? null : null, read, hourFor(claim.today, deps.now?.() ?? Date.now())), read, unit.branch, lists.room_types.map((x) => x.key));
         else note = `invalid fields: ${v.errors.join(', ')}`;
       } catch {
         note = 'not a JSON object';
@@ -439,7 +481,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     }
     if (!u && down) return modelDown(down);
     // a message with no letters (an emoji, «؟») is never a third language (H6 pass 5 — «👍» got the bilingual reply)
-    if (u && u.language.startsWith('other:') && !/\p{L}/u.test(texts.join(''))) u = { ...u, language: L };
+    if (u && u.language.startsWith('other:') && !/\p{L}/u.test(texts.join(''))) u = { ...u, language: baseOf(L) };
     // 24 Dec 2026 (Ahmed — SOCIAL-SPEC §11 §5.6): the private answer to a comment in another language is the normal answer
     // in English — never the third-language notice and hand-off for the language alone (a complaint is a separate plan)
     if (u && claim.conversation?.comment_other === true && u.language.startsWith('other:')) u = { ...u, language: 'en' };
@@ -451,13 +493,13 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     }
     // H11 (Ahmed, 24 Nov 2026 — 4307a28e: «أبغى غرفة بس، بكم؟» answered with the packages): a guest who wants only a room
     // is never offered the celebration packages — the packages only when asked about or an occasion is named
-    if (u && turnFlags(texts).room_only) {
+    if (u && turnFlags(read).room_only) {
       u = { ...u, topics: u.topics.filter((k) => k !== 'decoration' && k !== 'offers'), intents: u.intents.filter((i) => i !== 'package_order' && i !== 'offer_question') };
       if (!u.intents.length) u = { ...u, intents: ['price_question'] };
     }
     // 24 Dec 2026 (Ahmed — the first Instagram test): a wish to become partners is ONE question in both languages — answered
     // from the groups' sources (the sales team's contacts), never read as a room booking, whatever the dialect
-    if (u && !u.complaint && turnFlags(texts).partnership && !stayDetails(u)) {
+    if (u && !u.complaint && turnFlags(read).partnership && !stayDetails(u)) {
       partnershipTurn = true;
       u = { ...u, kind: 'hotel_question', sensitive: null, intents: ['other'],
             topics: ['groups_corporate', ...u.topics.filter((k) => !['groups_corporate', 'booking_new', 'price', 'availability', 'umrah', 'room_types'].includes(k))] };
@@ -465,7 +507,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     if (u) {
       finish.topics = u.topics;
       finish.understanding = u;
-      if (!scriptL && (u.language === 'ar' || u.language === 'en')) L = u.language;
+      if (extraOn) {
+        L = extra ?? scriptL ?? baseOf(L);
+        finish.guest_language = extra;
+      }
+      if (!extra && !scriptL && (u.language === 'ar' || u.language === 'en')) L = u.language;
       // a Latin-script message the model read as Arabic (or the other way) is answered in its script
       if (scriptL && (u.language === 'ar' || u.language === 'en') && u.language !== scriptL) u = { ...u, language: scriptL };
       finish.language = u.language === 'ar' || u.language === 'en' ? u.language : undefined;
@@ -477,6 +523,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   }
 
   // ── 2. decide ──
+  // the languages one of our earlier messages may be in
+  const sentIn: Lang[] = extraOn ? ['ar', 'en', 'ms', 'id'] : ['ar', 'en'];
   const always = (claim.topics as Json[]).filter((t) => t.always_handoff).map((t) => t.key);
   const showPrices = set.show_prices === true;
   const phase: 'waiting' | 'resume' | null = conv.human_phase === 'waiting' || conv.human_phase === 'resume' ? conv.human_phase : null;
@@ -487,7 +535,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     multi_room: set.multi_room === true,
     // Ahmed, 16 Dec 2026: the conversation started from an ad (its referral, handed by the claim); the ads' prefilled
     // question in the first message counts too (a claim of before, the lab)
-    ad: conv.ad === true || (!!conv.first_reply && turnFlags(texts).ads_prefill === true),
+    ad: conv.ad === true || (!!conv.first_reply && turnFlags(read).ads_prefill === true),
     // 3 Dec 2026: «إظهار الأسعار» per branch (machine.ts pricesShown — read by «السوشيال»); absent → the single value as before
     prices_by_branch: set.show_prices_by_branch && typeof set.show_prices_by_branch === 'object' ? (set.show_prices_by_branch as Record<string, boolean>) : null,
     // S1: a booking on Instagram / Messenger asks the mobile number before the summary
@@ -512,22 +560,22 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     // H11: our last message asked the guest to type an unopened message as text
     prev_unsupported: (() => {
       const last = ((claim.history ?? []) as Json[]).slice(-1)[0];
-      return !!last && last.author === 'us' && [fixed('unsupported_media', 'ar'), fixed('unsupported_media', 'en')].some((x) => String(last.body ?? '').includes(x));
+      return !!last && last.author === 'us' && sentIn.map((l) => fixed('unsupported_media', l)).some((x) => String(last.body ?? '').includes(x));
     })(),
     // the review of 7 Dec 2026: our last message asked to write a media message as text / said no booking is on this number
     prev_media_ask: (() => {
       const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
-      return !!last && last.author === 'us' && [fixed('media_ask_text', 'ar'), fixed('media_ask_text', 'en')].some((x) => String(last.body ?? '').includes(x));
+      return !!last && last.author === 'us' && sentIn.map((l) => fixed('media_ask_text', l)).some((x) => String(last.body ?? '').includes(x));
     })(),
     // Ahmed, 7 Dec 2026: our last message listed the guest's upcoming bookings (booking_found_many) — the reply picks one
     prev_booking_many: (() => {
       const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
-      const head = (k: 'ar' | 'en') => fixed('booking_found_many', k, { ref: '\u0000', branch_name: '', check_in: '', check_out: '', others: '' }).split('\u0000')[0].trim();
-      return !!last && last.author === 'us' && (['ar', 'en'] as const).some((k) => String(last.body ?? '').includes(head(k)));
+      const head = (k: Lang) => fixed('booking_found_many', k, { ref: '\u0000', branch_name: '', check_in: '', check_out: '', others: '' }).split('\u0000')[0].trim();
+      return !!last && last.author === 'us' && sentIn.some((k) => String(last.body ?? '').includes(head(k)));
     })(),
     prev_booking_lookup: (() => {
       const last = ((claim.history ?? []) as Json[]).slice(-1)[0];
-      return !!last && last.author === 'us' && [fixed('booking_not_found', 'ar'), fixed('booking_not_found', 'en')].some((x) => String(last.body ?? '').includes(x));
+      return !!last && last.author === 'us' && sentIn.map((l) => fixed('booking_not_found', l)).some((x) => String(last.body ?? '').includes(x));
     })(),
     // H11 (Ahmed, 24 Nov 2026 — 8fc92754): a booking request of this phone still with reception (not ended)
     pending_request: (((claim.bookings ?? []) as Json[]).find((b) => b.status === 'request' && String(b.check_out ?? '') >= String(claim.today)) ?? null)?.ref ?? null,
@@ -556,7 +604,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   // choice — rides on the understanding (breakfast 'with' + the plan's code; «بدون وجبات» = 'without'); a plan not offered for
   // the stay is dropped when the stay is quoted (syncPlans) and the options are shown
   if (u && texts.length && !buttonId && !tapped) {
-    const words = texts.join(' ');
+    const words = read.join(' ');
     const shownPlans = claim.draft?.kind === 'stay' && Array.isArray(claim.draft.fields?._plans) ? (claim.draft.fields._plans as Json[]) : null;
     const codes = shownPlans ? shownPlans.map((x) => String(x?.c)) : null;
     // 13 Dec 2026: a plan added in the dashboard is named by its own names (the plans shown)
@@ -603,24 +651,24 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     ? { type: 'tap', button: tapped.button, draft_id: tapped.draft_id, version: tapped.version, ...(tapped.room ? { room: tapped.room } : {}), ...(tapped.page !== undefined ? { page: tapped.page } : {}),
         ...(tapped.rooms !== undefined ? { rooms: tapped.rooms } : {}) }
     : { type: 'guest', understanding: u, kind: silent ? 'reaction' : unsupported ? 'unsupported' : media ? 'media' : sticker ? 'sticker' : buttonId ? 'button' : 'text', button_id: buttonId, cart,
-        affirm: texts.length === 1 && isYes(texts[0]),
+        affirm: texts.length === 1 && isYes(read[0]),
         // H11: a photo request is read from the guest's own words only — never from an image's reading
         flags: texts.length ? (() => {
-          const f = turnFlags(texts);
+          const f = turnFlags(read);
           // 24 Dec 2026: a group or a family named earlier in the episode still counts for the group's size
-          const said = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'guest').map((h) => String(h.body ?? ''));
+          const said = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'guest').map((h) => (extra ? gloss(String(h.body ?? ''), extra) : String(h.body ?? '')));
           const details = !!u && stayDetails(u);
           return { ...f, ...(kinds.includes('image') ? { photos: false } : {}),
             group_words: f.group_words || groupWords(said) || partnerWords(said), family: f.family || familyWords(said),
             // a partnership with rooms, dates or guests is a company's request; alone it is the question answered above
             b2b: f.partnership ? details : f.b2b, auto_reply: !!f.auto_reply || repeatedInbound((claim.history ?? []) as Json[], texts),
             // Ahmed, 7 Dec 2026: the booking the guest's reply names (a ref, a branch, dates) after booking_found_many
-            ...(ctx.prev_booking_many ? { booking_pick: pickBooking(texts, (claim.bookings ?? []) as Json[], u, String(claim.today ?? '')) } : {}) };
+            ...(ctx.prev_booking_many ? { booking_pick: pickBooking(read, (claim.bookings ?? []) as Json[], u, String(claim.today ?? '')) } : {}) };
         })() : null,
         voice: media && kinds.length > 0 && kinds.every((k) => k === 'audio'),
         media: prep.route ? { reason: prep.route.reason, ...(prep.route.priority ? { priority: prep.route.priority } : {}), ...(prep.route.ack ? { ack: true } : {}) } : null };
   // a problem photo's acknowledgement reads the photo's staff line with the caption (never an identity or payment image)
-  if (prep.route?.reason === 'problem_photo') texts = [...prep.captions, L === 'en' ? `[A photo of a problem: ${prep.route.summary}]` : `[صورة لمشكلة: ${prep.route.summary}]`];
+  if (prep.route?.reason === 'problem_photo') texts = read = [...prep.captions, L === 'ar' ? `[صورة لمشكلة: ${prep.route.summary}]` : `[A photo of a problem: ${prep.route.summary}]`];
   let d = decide({ state: conv.state as State, event: ev, draft, ctx });
   // a resumed turn decides as the flow before the hand-off; what follows it is an ordinary turn (H6c)
   if (phase === 'resume') ctx.human_phase = null;
@@ -635,14 +683,14 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   let skipAsk = false;
   // the line the code puts before the first message (told to the model so it does not welcome or return the salaam twice)
   const openingLine = (): string | null => {
-    const sal = L === 'ar' && texts.some(hasSalaam);
+    const sal = isExtra(L) ? texts.some(latinSalaam) : L === 'ar' && texts.some(hasSalaam);
     // H9 fix 3: the apology the code puts first (a guest annoyed with the conversation) — compose never apologizes again
     const apo = d.apology && !answers.length ? fixed('apology', L) : null;
     if (conv.first_reply && !answers.length) {
       const g0 = greeting(unit.persona as Persona, L, unitName(deps.content, unit, L), claim.guest?.first_name ?? null);
-      return [sal ? salaamGreeting(g0) : g0, apo].filter(Boolean).join('\n');
+      return [sal ? salaamGreeting(g0, L) : g0, apo].filter(Boolean).join('\n');
     }
-    return [sal && !answers.length ? fixed('salaam_line', 'ar') : null, apo].filter(Boolean).join('\n') || null;
+    return [sal && !answers.length ? fixed('salaam_line', L) : null, apo].filter(Boolean).join('\n') || null;
   };
   let noQuote = false;
   let noQuoteReason = 'no_quote';
@@ -787,7 +835,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         roomTotal += q.room_total ?? q.total;
         meals += q.meals_total ?? 0;
         nights ??= q.nights.map((x) => ({ date: x.date, price: x.price }));
-        offer ??= (L === 'en' ? q.offer_en : q.offer) ?? null;
+        offer ??= (L === 'ar' ? q.offer : q.offer_en) ?? null;
       }
       return { room: r.key, name_ar: r.name_ar, name_en: r.name_en, size_m2: r.size_m2, bed_ar: r.bed_ar, bed_en: r.bed_en, capacity: r.capacity, extra_beds: 0,
         total: r2(total), base_total: discounted ? r2(base) : null, instant: false, reason: 'multi_room', offer, promo_code: null, fits: true, sort: r.sort,
@@ -845,7 +893,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           return null;
         }
         return { room: r.key, name_ar: r.name_ar, name_en: r.name_en, size_m2: r.size_m2, bed_ar: r.bed_ar, bed_en: r.bed_en, capacity: r.capacity, extra_beds: beds,
-          total: q.total, base_total: q.base_total, instant: q.instant, reason: q.reason, offer: (L === 'en' ? q.offer_en : q.offer) ?? null, promo_code: code,
+          total: q.total, base_total: q.base_total, instant: q.instant, reason: q.reason, offer: (L === 'ar' ? q.offer : q.offer_en) ?? null, promo_code: code,
           fits: adults <= r.capacity, sort: r.sort, ...(pending > 0 ? { pending_beds: pending } : {}) };
       }));
       return out.filter((x): x is QuoteCard => !!x);
@@ -862,7 +910,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
     if (!cards.length) cards = instantOnly(await one(false));
     const namedMiss = picked ? miss.find((c) => c.room === picked) : undefined;
     quoteMiss = { reasons: miss.map((c) => String(c.reason ?? 'request')), rooms: [...miss.filter((c) => c.room === picked), ...miss.filter((c) => c.room !== picked)].map((c) => c.room),
-      named: namedMiss ? { room: L === 'en' ? namedMiss.name_en : namedMiss.name_ar, reason: String(namedMiss.reason ?? 'request') } : null };
+      named: namedMiss ? { room: pick(L, namedMiss.name_ar, namedMiss.name_en), reason: String(namedMiss.reason ?? 'request') } : null };
     // D1 (Ahmed, 18 Nov 2026): only the types the engine shows available; none available → every quoted one, as a request;
     // the type the guest named is kept whatever the dashboard inventory says (reception confirms the request)
     if (CHAT_REQUEST_ONLY) {
@@ -906,7 +954,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
       }
       const ci = Date.parse(String(f.check_in));
       const opts = [...seen.values()].sort((a, b) => Math.abs(Date.parse(a.check_in) - ci) - Math.abs(Date.parse(b.check_in) - ci) || a.check_in.localeCompare(b.check_in)).slice(0, 3);
-      const options = opts.map((x) => (L === 'en' ? `${stayDate(x.check_in, L)} to ${stayDate(x.check_out, L)}` : `من ${stayDate(x.check_in, L)} إلى ${stayDate(x.check_out, L)}`)).join('\n');
+      const options = opts.map((x) => (isExtra(L) ? `${stayDate(x.check_in, L)} – ${stayDate(x.check_out, L)}` : L === 'en' ? `${stayDate(x.check_in, L)} to ${stayDate(x.check_out, L)}` : `من ${stayDate(x.check_in, L)} إلى ${stayDate(x.check_out, L)}`)).join('\n');
       push(opts.length ? fixed('no_avail_alts', L, { options }) : fixed('no_avail_none', L));
       overrideNext = 'collecting';
       noCardsLink = true;
@@ -937,7 +985,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   const rulesP: Promise<Json[]> = u && u.topics.length
     ? deps.knowledge(unit.key, u.topics, L, u.branch && u.branch !== 'both' ? u.branch : null).then((k) => ((k as Json).rules ?? []) as Json[]).catch(() => [])
     : Promise.resolve([]);
-  const emptyPayload = (): Payload => buildPayload({ cards: [], faq: [] }, { offers: null, venue: null, first_name: claim.guest?.first_name ?? null, cancellation: String(deps.content.cancellation_line[L]) });
+  const emptyPayload = (): Payload => buildPayload({ cards: [], faq: [] }, { offers: null, venue: null, first_name: claim.guest?.first_name ?? null, cancellation: pick(L, deps.content.cancellation_line.ar, deps.content.cancellation_line.en) });
   const unanswered: string[] = [];
   const lastGuest = msgs[msgs.length - 1]?.id as string | undefined;
   let answered = false;
@@ -1031,7 +1079,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             // 16 Dec 2026 (copy.md §4.15): the multi-room request's number with its rooms and type; or the rooms still free
             const ch = draftQuote?.chosen;
             const bf = (claim.draft?.fields ?? {}) as Record<string, unknown>;
-            const roomName = ch ? (L === 'en' ? ch.name_en : ch.name_ar) : String(bf.room_type ?? '');
+            const roomName = ch ? pick(L, ch.name_ar, ch.name_en) : String(bf.room_type ?? '');
             if (a.key === 'result_multi_request') {
               const ref = lastBook && 'ref' in lastBook ? String(lastBook.ref) : '';
               const stay = typeof bf.check_in === 'string' && typeof bf.check_out === 'string'
@@ -1074,8 +1122,8 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             const at = a.vars.branch === 'shafa-road' ? 'shafa-road' as const : 'airport-road' as const;
             const rows = await deps.adapter.roomTypes(at).catch(() => []);
             const list = a.vars.feature ? rows.filter((r) => r.bookable && r.key.includes(String(a.vars!.feature))) : rows.filter((r) => r.key === a.vars!.room);
-            const names = list.map((r) => (L === 'en' ? r.name_en : r.name_ar));
-            if (names.length) push(fixed('room_other_branch', L, { room: names.join(L === 'en' ? ' and ' : ' و'), other_branch: branchLabel(deps.content, at, L) }));
+            const names = list.map((r) => pick(L, r.name_ar, r.name_en));
+            if (names.length) push(fixed('room_other_branch', L, { room: names.join(andWord(L)), other_branch: branchLabel(deps.content, at, L) }));
             if (unit.kind === 'brand') finish.conversation_branch = at;
             lastAction = 'نوع الغرفة في الفرع الآخر — أُكمل الحجز فيه';
           }
@@ -1157,7 +1205,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         case 'photos': {
           // H11 (Ahmed, 24 Nov 2026 — 9 conversations): the room type's published photo as a card with its page link; the
           // packages' page; never a hand-off for a photo request alone
-          const site = L === 'en' ? 'https://armadaresidence.com/en' : 'https://armadaresidence.com';
+          const site = L === 'ar' ? 'https://armadaresidence.com' : 'https://armadaresidence.com/en';
           // S14: a type only the other branch has → that branch's photo and page
           const sites = a.room ? ctx.room_sites?.[a.room]?.exists ?? [] : [];
           const branch = sites.length === 1 ? sites[0] : String(unit.branch ?? 'airport-road');
@@ -1174,7 +1222,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             break;
           }
           const row = (await deps.adapter.roomTypes(branch).catch(() => [])).find((r) => r.key === a.room);
-          const room = row ? (L === 'en' ? row.name_en : row.name_ar) : a.room;
+          const room = row ? pick(L, row.name_ar, row.name_en) : a.room;
           const url = `${site}/${branch}/${a.room}/`;
           const img = (await covers())[`${branch}/${a.room}`];
           if (img) {
@@ -1194,7 +1242,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const froms = withLines && deps.adapter.fromPrices ? await deps.adapter.fromPrices(a.branch, 30).catch(() => []) : [];
           const lines = types.map((rt) => {
             const p = froms.find((f) => f.key === rt.key);
-            return p ? fixed('price_from_line', L, { room: L === 'en' ? rt.name_en : rt.name_ar, price: deps.sarText(p.price, L) }) : null;
+            return p ? fixed('price_from_line', L, { room: pick(L, rt.name_ar, rt.name_en), price: deps.sarText(p.price, L) }) : null;
           }).filter((x): x is string => !!x);
           const ex = (COPY.price_from_ask.extra as Record<string, string[]>)[L];
           const choices = (['tonight', 'tomorrow', 'weekend', 'other'] as const).map((k, i) => ({ id: `hubt:${k}`, title: ex[i] }));
@@ -1221,12 +1269,12 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               ? fixed('dates_confirm', L, { check_in: cDate(a.pending.check_in), check_out: cDate(a.pending.check_out), nights_text: nightsT })
               : (a.why === 'weekday_mismatch' || a.why === 'calendar') && c1 ? fixed('dates_which', L, { date_a: c0, date_b: c1 })
               : fixed('dates_confirm_arrival', L, { check_in: stayDate(a.pending.check_in, L) });
-            const titles = (L === 'en' ? COPY.dates_confirm.buttons.en : COPY.dates_confirm.buttons.ar) as string[];
-            const nightT = (L === 'en' ? COPY.dates_night.buttons.en : COPY.dates_night.buttons.ar) as string[];
+            const titles = (COPY.dates_confirm.buttons as Record<string, string[]>)[L];
+            const nightT = (COPY.dates_night.buttons as Record<string, string[]>)[L];
             if (a.why === 'night') push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubn:now', title: nightT[0] }, { id: 'hubn:evening', title: nightT[1] }] } });
             else if (a.why === 'dm_order' && c1) {
               // the review of 7 Dec 2026: the day and month read both ways — the two arrival dates as buttons (≤ 20 characters)
-              const short = (iso: string) => confirmDateText(iso, L, claim.today, false).slice(0, 20);
+              const short = (iso: string) => (isExtra(L) ? confirmDateText(iso, L, claim.today, false).replace(/^[^,]*, /, '') : confirmDateText(iso, L, claim.today, false)).slice(0, 20);
               push(fixed('dates_which', L, { date_a: confirmDateText(a.candidates[0], L, claim.today, false), date_b: confirmDateText(a.candidates[1], L, claim.today, false) }),
                 { kind: 'interactive', payload: { buttons: [{ id: `hubd:pick:${a.candidates[0]}`, title: short(a.candidates[0]) }, { id: `hubd:pick:${a.candidates[1]}`, title: short(a.candidates[1]) }] } });
             }
@@ -1240,11 +1288,11 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           break;
         }
         case 'answer': {
-          let k = await deps.knowledge(unit.key, a.topics.length ? a.topics : [], L, a.branch && a.branch !== 'both' ? a.branch : unit.branch ?? null, texts.join(' ')).catch(() => ({ cards: [], faq: [] }));
+          let k = await deps.knowledge(unit.key, a.topics.length ? a.topics : [], L, a.branch && a.branch !== 'both' ? a.branch : unit.branch ?? null, extra ? `${read.join(' ')} ${texts.join(' ')}` : texts.join(' ')).catch(() => ({ cards: [], faq: [] }));
           // S1 (25 Nov 2026): «السوشيال» with no branch known — an answer whose facts differ by branch asks «في أي فرع تقصد…؟»
           // first, with the two branches as quick replies; the question waits on the conversation (topics and intents only)
           // S2: a card of both branches that names the guest's own word answers for both (no branch question)
-          const shared = unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') ? sharedAnswer(k, texts.join(' ')) : null;
+          const shared = unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') ? sharedAnswer(k, read.join(' ')) : null;
           // a wish to become partners is answered from every groups card (the sales team's contacts among them), whatever its words
           if (shared && !partnershipTurn) k = shared;
           if (!shared && unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') && !a.mixed && branchDepends(k)) {
@@ -1257,10 +1305,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           const wantOffers = a.intents.includes('offer_question') || a.topics.includes('offers');
           // 24 Dec 2026 (Ahmed): the offer ended and the package the guest names has no regular price in «أسعار الخدمات» — the
           // team, never a price of the ended offer and never an invented one
-          if (wantOffers && !a.mixed && packageUnpriced(await offersP, unit.branch, claim.today, `${u?.package ?? ''} ${texts.join(' ')}`)) {
+          if (wantOffers && !a.mixed && packageUnpriced(await offersP, unit.branch, claim.today, `${u?.package ?? ''} ${read.join(' ')}`)) {
             return decide({ state: dec.next, event: { type: 'answer_result', ok: false }, draft, ctx });
           }
-          let offers = wantOffers ? offersFor(await offersP, unit.branch, L, claim.today) : null;
+          let offers = wantOffers ? offersFor(await offersP, unit.branch, baseOf(L), claim.today) : null;
           // H10 (83b51d0b): a discount question — the individuals' offers that apply, else «السعر المعروض هو السعر الحالي
           // لهذه التواريخ»; never an invented discount, never «لا يوجد خصم»
           if (a.discount) {
@@ -1273,16 +1321,16 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               break;
             }
           }
-          const venue = unit.kind === 'dining' && unit.venue ? { name: L === 'en' ? unit.venue.name_en : unit.venue.name_ar, menu_url: unit.venue.menu ?? null } : null;
+          const venue = unit.kind === 'dining' && unit.venue ? { name: pick(L, unit.venue.name_ar, unit.venue.name_en), menu_url: unit.venue.menu ?? null } : null;
           // 6 Dec 2026 (Ahmed — item 4): a breakfast question, from a hotel guest or a visitor, is answered from the dashboard
           // Settings (adult price, child tiers) — the same prices for both; the fact is written by the code, never typed
           {
             const bf = await stayBreakfast(fieldsOf(dec));
-            if (bf && (a.topics.includes('breakfast') || BREAKFAST_WORDS.test(texts.join(' ')))) {
-              k = { ...k, cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'en' ? 'Breakfast prices' : 'أسعار الإفطار', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
+            if (bf && (a.topics.includes('breakfast') || BREAKFAST_WORDS.test(read.join(' ')))) {
+              k = { ...k, cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
             }
           }
-          const payload: Payload = buildPayload(k, { offers, venue, first_name: claim.guest?.first_name ?? null, cancellation: String(deps.content.cancellation_line[L]) });
+          const payload: Payload = buildPayload(k, { offers, venue, first_name: claim.guest?.first_name ?? null, cancellation: pick(L, deps.content.cancellation_line.ar, deps.content.cancellation_line.en) });
           if (partnershipTurn) payload.partnership = true;
           // a mixed message (H6 gaps): the hand-off after this answer happens whatever the answer gives; a question it could
           // not answer from a source is a real gap («لم أعرف الإجابة»), a refused or failed reply is simply left out. During
@@ -1333,7 +1381,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             // diagnosis or a time; the fixed line of copy.md when the model cannot be used; the hand-off notice follows
             const c = await compose(emptyPayload(), 'problem_ack');
             if (c === 'credit') return null;
-            push(c === 'guard' || c === 'error' || !c.reply ? fixed('problem_ack', L) : stripOpening(c.reply) || fixed('problem_ack', L));
+            push(c === 'guard' || c === 'error' || !c.reply ? fixed('problem_ack', L) : stripOpening(c.reply, L) || fixed('problem_ack', L));
             ackDone = true;
             lastAction = 'أُرسل إقرار بصورة المشكلة';
             break;
@@ -1344,7 +1392,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           if (c === 'credit') return null;
           const fallback = a.mode === 'redirect' ? fixed('out_of_scope', L) : a.mode === 'clarify' ? fixed('how_help', L)
             : (u?.intents ?? []).includes('thanks_or_closing') ? fixed('thanks', L) : fixed('how_help', L);
-          const body = c === 'guard' || c === 'error' || !c.reply ? fallback : stripOpening(c.reply) || fallback;
+          const body = c === 'guard' || c === 'error' || !c.reply ? fallback : stripOpening(c.reply, L) || fallback;
           if (a.buttons === 'quick') push(body, { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L) } });
           else push(body);
           lastAction = a.mode === 'redirect' ? 'أُرسل رد خارج الخدمات' : a.mode === 'clarify' ? 'سؤال توضيحي' : 'رد على المحادثة';
@@ -1401,10 +1449,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             }
             const kids = Number(f0.children ?? 0);
             const adultsOnly = kids > 0 && (e.needs_ages === true || e.total === null || e.total === undefined);
-            const desc = String((L === 'en' ? e.den : e.dar) ?? '').trim();
+            const desc = String((L === 'ar' ? e.dar : e.den) ?? '').trim();
             // the description exactly as typed, on its own line; without one that line is removed (no blank line)
             const body = fixed(adultsOnly ? 'event_offer_adults' : 'event_offer', L, {
-              event: String(L === 'en' ? e.en : e.ar), event_night: stayDate(String(e.date), L),
+              event: pick(L, e.ar, e.en), event_night: stayDate(String(e.date), L),
               event_desc: desc,
               amount: deps.sarText(Number(adultsOnly ? e.adults_total : e.total), L),
             }).split('\n').filter((line) => line.trim() !== '').join('\n');
@@ -1464,7 +1512,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             : a.slots[0] === 'breakfast' ? 'ask_breakfast' : a.slots[0] === 'child_ages' ? 'ask_child_ages'
             // H9 fix 3: the arrival known — only the departure or the nights
             : a.slots.length === 1 && a.slots[0] === 'departure' ? 'ask_departure' : 'booking_ask';
-          push(c === 'guard' || c === 'error' || !c.reply ? fixed(fb, L) : stripOpening(c.reply) || fixed(fb, L));
+          push(c === 'guard' || c === 'error' || !c.reply ? fixed(fb, L) : stripOpening(c.reply, L) || fixed(fb, L));
           lastAction = 'سؤال عن تفاصيل الإقامة';
           break;
         }
@@ -1485,7 +1533,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 if (!row || !row.bookable) {
                   const other = here === 'airport-road' ? 'shafa-road' : 'airport-road';
                   const there = (await deps.adapter.roomTypes(other).catch(() => [])).find((r) => r.key === named && r.bookable);
-                  const nm = (x: { name_ar: string; name_en: string } | undefined) => (x ? (L === 'en' ? x.name_en : x.name_ar) : named);
+                  const nm = (x: { name_ar: string; name_en: string } | undefined) => (x ? pick(L, x.name_ar, x.name_en) : named);
                   t2('T50');
                   if (there && unit.kind !== 'dining') {
                     push(fixed('room_off_other', L, { room: nm(row ?? there), branch_name: branchLabel(deps.content, here, L), other_branch: branchLabel(deps.content, other, L) }));
@@ -1536,7 +1584,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               const m = multiTake(fx);
               if (m) {
                 t2('T61');
-                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(n, L), room_name: L === 'en' ? m.name_en : m.name_ar, free_text: roomsText(m.free, L) }),
+                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(n, L), room_name: pick(L, m.name_ar, m.name_en), free_text: roomsText(m.free, L) }),
                   { kind: 'interactive', payload: { buttons: takeButton(draftIdFor(dec), m.room, m.free, versionFor(dec), L) } });
                 noCardsLink = true;
                 overrideNext = 'quoted';
@@ -1566,10 +1614,10 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
                 const siteRooms = ((deps.content as Json).rooms ?? []) as Json[];
                 const nm = (r: { key?: string; name_ar: string; name_en: string }) => {
                   const s = siteRooms.find((x) => x.slug === r.key && x.branch === String(f.branch ?? unit.branch));
-                  return L === 'en' ? String(s?.name_en ?? r.name_en) : String(s?.name_ar ?? r.name_ar);
+                  return pick(L, s?.name_ar ?? r.name_ar, s?.name_en ?? r.name_en);
                 };
                 const roomsWithCount = (list: [{ key?: string; name_ar: string; name_en: string }, number][]) =>
-                  list.map(([r, c]) => (c > 1 ? `${c} × ${nm(r)}` : nm(r))).join(L === 'en' ? ' and ' : ' و');
+                  list.map(([r, c]) => (c > 1 ? `${c} × ${nm(r)}` : nm(r))).join(andWord(L));
                 const withBed = types.filter((r) => r.extra_beds_max > 0 && r.capacity + 1 >= n);
                 if (withBed.length) {
                   // 7 Dec 2026 (check b): one option, with its count — exactly what is proposed
@@ -1608,7 +1656,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
               const fx = fieldsOf(dec);
               const m = roomsOf(fx) > 1 && fx.room_type && fx.room_type !== 'any' ? multiTake(fx) : null;
               if (m && m.room === fx.room_type) {
-                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(roomsOf(fx), L), room_name: L === 'en' ? m.name_en : m.name_ar, free_text: roomsText(m.free, L) }),
+                push(fixed('multi_rooms_short', L, { rooms_text: roomsText(roomsOf(fx), L), room_name: pick(L, m.name_ar, m.name_en), free_text: roomsText(m.free, L) }),
                   { kind: 'interactive', payload: { buttons: takeButton(draftIdFor(dec), m.room, m.free, versionFor(dec), L) } });
               }
             }
@@ -1624,7 +1672,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
           for (const r of rooms) {
             const q = await deps.adapter.quote({ branch, room_type: r.key, check_in: String(f.check_in), check_out: String(f.check_out), adults: Number(f.adults ?? 1),
               children: Number(f.children ?? 0), child_ages: Array.isArray(f.child_ages) ? f.child_ages as number[] : null, extra_beds: 0, breakfast: 'without' }).catch(() => null);
-            if (q && q.kind === 'quote') lines.push(`${L === 'en' ? r.name_en : r.name_ar}: ${deps.sarText(q.total, L)}`);
+            if (q && q.kind === 'quote') lines.push(`${pick(L, r.name_ar, r.name_en)}: ${deps.sarText(q.total, L)}`);
           }
           if (!lines.length) {
             // nothing quoted for those dates (sold out, closed, no rate): the team, with the details in the note
@@ -1717,7 +1765,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
             lines.push(fixed('typed_details', L, {
               branch_name: branchName(deps.content, String(f.branch ?? unit.branch), L), check_in: stayDate(f.check_in, L), check_out: stayDate(f.check_out, L),
               nights_text: nightsText(nightsBetweenIso(f.check_in, f.check_out), L), guests_text: guestsText(Number(f.adults ?? 1), Number(f.children ?? 0), L),
-              room: room ? `${L === 'en' ? ', ' : '، '}${L === 'en' ? room.name_en : room.name_ar}` : '',
+              room: room ? `${L === 'ar' ? '، ' : ', '}${pick(L, room.name_ar, room.name_en)}` : '',
             }));
           }
           // 7 Dec 2026 (meal plans): the form offers more than breakfast for this stay → the plans after the room-only cards
@@ -2023,7 +2071,7 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
         continue;
       }
       if (!c.reply) return c;
-      if (action !== 'answer') c.reply = stripOpening(c.reply);
+      if (action !== 'answer') c.reply = stripOpening(c.reply, L);
       if (!c.reply) return c;
       const g = guard(c.reply, gp, { language: L, max_chars: Number(set.reply_max_chars ?? 600), forbidden: deps.forbidden ?? claim.forbidden ?? [], emoji_allowed: !!persona.emoji,
         handoff_ok: action === 'handoff_ack' || action === 'problem_ack' });
@@ -2156,15 +2204,15 @@ export async function runTurn(claim: Json, deps: Deps): Promise<Outcome> {
   }
   // the first reply of an episode opens with the greeting line (copy.md §1), added by code; a salaam in the guest's Arabic
   // message opens it with «وعليكم السلام» (copy.md §1.5, Ahmed 14 Nov 2026) — on the first reply and later in the episode
-  const salaam = L === 'ar' && texts.some(hasSalaam);
+  const salaam = isExtra(L) ? texts.some(latinSalaam) : L === 'ar' && texts.some(hasSalaam);
   // H9: the answer to the departure check is not a new conversation — its fixed reply has no greeting line
   const departureTurn = final.transitions.includes('T39') || final.transitions.includes('T40');
   if (conv.first_reply && answers.length && !departureTurn) {
     const g0 = greeting(unit.persona as Persona, L, unitName(deps.content, unit, L), claim.guest?.first_name ?? null);
-    answers[0] = { ...answers[0], body: withGreeting(salaam ? salaamGreeting(g0) : g0, answers[0].body) };
+    answers[0] = { ...answers[0], body: withGreeting(salaam ? salaamGreeting(g0, L) : g0, answers[0].body) };
   } else if (salaam && answers.length) {
     const b = answers[0].body;
-    answers[0] = { ...answers[0], body: b === fixed('how_help', 'ar') ? fixed('salaam_how_help', 'ar') : `${fixed('salaam_line', 'ar')}\n${b}` };
+    answers[0] = { ...answers[0], body: b === fixed('how_help', L) ? fixed('salaam_how_help', L) : `${fixed('salaam_line', L)}\n${b}` };
   }
   // «يرد تلقائيًا» (H6 pass 5, Ahmed 15 Nov 2026): every reply goes at once — no drafts in a licensed unit. A topic held
   // «للفريق دائمًا» (blocked) never reaches here: decide hands it off (its notice goes); «بموافقة الفريق» is the unit's own
@@ -2281,9 +2329,9 @@ export const BREAKFAST_WORDS = /إفطار|افطار|الفطور|فطور|فط
 
 export function bookingUrl(k: { cards: Json[] }, L: Lang): string {
   const all = (k?.cards ?? []).map((c) => `${c.text ?? ''} ${c.text_ar ?? ''} ${c.text_en ?? ''}`).join(' ');
-  const want = L === 'en' ? /https:\/\/armadaresidence\.com\/en\/booking\/?/ : /https:\/\/armadaresidence\.com\/booking\/?/;
+  const want = L !== 'ar' ? /https:\/\/armadaresidence\.com\/en\/booking\/?/ : /https:\/\/armadaresidence\.com\/booking\/?/;
   const m = want.exec(all);
-  return m ? m[0] : L === 'en' ? 'https://armadaresidence.com/en/booking/' : 'https://armadaresidence.com/booking/';
+  return m ? m[0] : L !== 'ar' ? 'https://armadaresidence.com/en/booking/' : 'https://armadaresidence.com/booking/';
 }
 
 /** in live mode, a message waits for one tap unless its topics are licensed (the database decides with `licensed`) */
@@ -2357,7 +2405,7 @@ export async function prepareMedia(
         continue;
       }
       const model = String(models.transcribe ?? TRANSCRIBE_MODEL);
-      const tr = await deps.media.transcribe(f, { model, languages: VOICE_LANGUAGES, prompt: TRANSCRIBE_PROMPT }).catch(
+      const tr = await deps.media.transcribe(f, { model, languages: claim.settings?.extra_languages === true ? [...VOICE_LANGUAGES, 'ms', 'id'] : VOICE_LANGUAGES, prompt: TRANSCRIBE_PROMPT }).catch(
         (): TranscribeResult => ({ ok: false, text: '', languages: [], seconds: null, latency_ms: 0, error: 'other' }));
       const billed = Math.max(0, Number(tr.seconds ?? len.seconds) || 0);
       (finish.audio ??= []).push({ model, seconds: Math.round(billed * 100) / 100, ok: tr.ok, ...(tr.error ? { error: tr.error } : {}) });
@@ -2417,9 +2465,9 @@ export async function prepareMedia(
       // a screenshot, a room or place, anything else: read with the caption and the conversation (the understanding decides;
       // an unclear one gets one clarifying question)
       if (body) out.texts.push(body);
-      const line = imageLine(vis, claim.conversation?.language === 'en' ? 'en' : L);
+      const line = imageLine(vis, claim.conversation?.language === 'en' ? 'en' : baseOf(L));
       if (line) out.texts.push(line);
-      else if (!body) out.texts.push(L === 'en' ? '[The guest sent a photo]' : '[أرسل الضيف صورة]');
+      else if (!body) out.texts.push(L === 'ar' ? '[أرسل الضيف صورة]' : '[The guest sent a photo]');
       continue;
     }
     if (kind === 'sticker' && gate.images) {

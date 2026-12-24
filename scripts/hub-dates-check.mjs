@@ -244,7 +244,7 @@ const nq = fixed('dates_night', 'ar', { weekday_date: confirmDateText(D1, 'ar', 
 check(nq === 'هل وصولك الآن، أم مساء اليوم الثلاثاء 1 ديسمبر؟', `the night question ar: «${nq}»`);
 const nqEn = fixed('dates_night', 'en', { weekday_date: confirmDateText(D1, 'en', D1) });
 check(nqEn === 'Are you arriving now, or this evening, Tuesday 1 December?', `the night question en: "${nqEn}"`);
-check(JSON.stringify(COPY.dates_night.buttons) === JSON.stringify({ ar: ['أصل الآن', 'مساء اليوم'], en: ['Arriving now', 'This evening'] }), 'the night buttons from copy.md');
+check(JSON.stringify({ ar: COPY.dates_night.buttons.ar, en: COPY.dates_night.buttons.en }) === JSON.stringify({ ar: ['أصل الآن', 'مساء اليوم'], en: ['Arriving now', 'This evening'] }), 'the night buttons from copy.md');
 for (const b of [...COPY.dates_night.buttons.ar, ...COPY.dates_night.buttons.en]) check([...b].length <= 20, `button ≤ 20: ${b}`);
 check(nightButtonForText('أصل الآن') === 'hubn:now' && nightButtonForText('مساء اليوم') === 'hubn:evening' && nightButtonForText('This evening') === 'hubn:evening' && nightButtonForText('arriving now') === 'hubn:now', 'typed titles → the night ids');
 check(nightButtonForText('نعم') === null, 'another word is not a night button');

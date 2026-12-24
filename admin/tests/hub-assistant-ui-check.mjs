@@ -69,7 +69,7 @@ const OVERVIEW = (canEdit, sysAdmin) => ({
   ],
   staff: STAFF,
   settings: { hub_assistant_on: false, hub_inbox_on: false, hub_summary_time: '08:00', hub_summary_money: false, hub_budget_daily_usd: 20, hub_budget_monthly_usd: 200, hub_budget_alert_pct: 80 },
-  switch_gates: { hub_assistant_on: sysAdmin ? ['inbox_on'] : ['inbox_on', 'system_admin'], hub_inbox_on: [] },
+  switch_gates: { hub_assistant_on: sysAdmin ? ['inbox_on'] : ['inbox_on', 'system_admin'], hub_inbox_on: [], hub_extra_languages: sysAdmin ? ['extra_lab'] : ['extra_lab', 'system_admin'] },
   recipients: [],
   templates: ['airport-road', 'shafa-road'].flatMap((u, i) => ['ar', 'en'].map((language) => ({ channel_id: id(101 + i), unit: u, name: 'hub_reply_ready', language, category: 'UTILITY', status: 'APPROVED', reason: null, read_at: '2026-11-13T12:00:00Z' }))),
   alerts: [],
@@ -167,10 +167,13 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
       check((await page.locator('[data-api-credit="ok"]').count()) === 1, `${tag}: the Claude credit «متاح»`);
       check((await page.locator('[data-action="budget-save"]').count()) === (role === 'admin' ? 1 : 0) && (await page.locator('[data-budget="daily"]').isDisabled()) === (role !== 'admin'),
         `${tag}: the budgets editable by the system admin only`);
-      check((await page.locator('[data-switch-input]').count()) === 9 && (await page.$$eval('[data-switch-input="hub_assistant_on"], [data-switch-input="hub_inbox_on"]', (a) => a.length === 2 && a.every((x) => !x.checked))), `${tag}: both global switches off (and the three switches of 27 Nov 2026, the event-meals offer of 13 Dec 2026 and the two of 16 Dec 2026 listed)`);
+      check((await page.locator('[data-switch-input]').count()) === 10 && (await page.$$eval('[data-switch-input="hub_assistant_on"], [data-switch-input="hub_inbox_on"]', (a) => a.length === 2 && a.every((x) => !x.checked))), `${tag}: both global switches off (and the three switches of 27 Nov 2026, the event-meals offer of 13 Dec 2026 and the two of 16 Dec 2026 listed)`);
       check(await page.$$eval('[data-switch-input="hub_meal_events_offer"]', (a) => a.length === 1 && !a[0].checked), `${tag}: «عرض وجبات المناسبات في المحادثة» listed and OFF`);
       // 16 Dec 2026 (the ads relaunch): the follow-up after the room cards and the ad link by phone — listed and OFF
       check(await page.$$eval('[data-switch-input="hub_cards_followup"], [data-switch-input="hub_ad_attribution"], [data-switch-input="hub_multi_room"]', (a) => a.length === 3 && a.every((x) => !x.checked)), `${tag}: «متابعة بعد عرض الغرف», «ربط الحجز بالإعلان بنفس رقم الجوال» and «حجز أكثر من غرفة في المحادثة» listed and OFF`);
+      // 24 Dec 2026: «اللغات الإضافية (ماليزي وإندونيسي)» — listed, OFF, with what it lacks
+      const xl = (await page.locator('[data-switch="hub_extra_languages"]').textContent()) ?? '';
+      check(xl.includes('اللغات الإضافية (ماليزي وإندونيسي)') && xl.includes('أسئلة الماليزي والإندونيسي') && !(await page.locator('[data-switch-input="hub_extra_languages"]').isChecked()) && !/extra_lab|undefined/.test(xl), `${tag}: «اللغات الإضافية» listed, OFF, the lab named as missing`, xl);
       check((await page.locator('[data-template-status="APPROVED"]').count()) === 4 && (await page.locator('[data-templates] tbody').textContent()).includes('معتمد'), `${tag}: hub_reply_ready ar + en «معتمد» on both numbers`);
       check((await page.locator('[data-channel="+966536622277"]').textContent()).includes('+966 53 662 2277'), `${tag}: the Airport Road number spaced`);
       // 24 Dec 2026: a guest message no try could store — where, when (Riyadh) and what to do; closed by the system admin only

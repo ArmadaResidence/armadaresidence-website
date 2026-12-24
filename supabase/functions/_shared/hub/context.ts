@@ -15,6 +15,7 @@ import templates from '../../booking-request/whatsapp-templates.json' with { typ
 import { normalize } from './dates.ts';
 import type { GuestBooking, TurnFlags } from './machine.ts';
 import type { Lang } from './copy.ts';
+import { baseOf, pick } from './lang.ts';
 import { lunchDinnerPrice } from './meals.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -35,7 +36,7 @@ function bodyOf(meta: string, L: Lang): string | null {
   // deno-lint-ignore no-explicit-any
   const acc = (templates as any).accounts ?? {};
   for (const a of Object.values(acc) as Json[]) {
-    const b = a?.templates?.[`${meta}.${L}`]?.body;
+    const b = a?.templates?.[`${meta}.${baseOf(L)}`]?.body;
     if (typeof b === 'string') return b;
   }
   return null;
@@ -67,7 +68,7 @@ export function sentLines(rows: Json[] | null | undefined, content: Json, L: Lan
     } else {
       const l = OTHER_LINES[String(r.template)];
       if (!l) continue;
-      text = l[L];
+      text = l[baseOf(L)];
     }
     out.push(`[${when}] ${text.replace(/\s*\n\s*/g, ' ')}`);
   }
@@ -78,8 +79,7 @@ export function sentLines(rows: Json[] | null | undefined, content: Json, L: Lan
 export function reasonPhrase(content: Json, code: string | null | undefined, L: Lang): string {
   const c = content?.cancel_reasons;
   const r = (code && c?.reasons?.[code]) || c?.reasons?.[c?.fallback ?? 'other'];
-  const s = r?.[`guest_${L}`] ?? '';
-  return String(s ?? '');
+  return pick(L, r?.guest_ar, r?.guest_en);
 }
 
 /** every booking of this phone as the reply reads it (no phone, no name) */

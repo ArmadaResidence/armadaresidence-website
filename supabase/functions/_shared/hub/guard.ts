@@ -10,6 +10,8 @@
  * Pure TypeScript with erasable syntax only; scripts/hub-guard-check.mjs runs every rule's sample and clean twin.
  */
 
+import { isExtra, readMsId, type ExtraLang, type Lang } from './lang.ts';
+
 export interface GuardPayload {
   /** everything the reply may state (cards, FAQ, quote, offers, venue, first name, the cancellation sentence) */
   text: string;
@@ -24,7 +26,7 @@ export interface GuardPayload {
   regular_only?: boolean;
 }
 export interface GuardOptions {
-  language: 'ar' | 'en';
+  language: Lang;
   max_chars: number;
   /** the shared forbidden list (internal.hub_forbidden_terms) */
   forbidden: string[];
@@ -151,6 +153,41 @@ export const DIALECT_MSA: Record<string, string> = {
   'أبشر': 'بكل سرور', 'ابشر': 'بكل سرور', 'يعطيك العافية': 'شكرًا لك', 'يعطيكم العافية': 'شكرًا لك', 'تامر': 'بكل سرور', 'تأمر': 'بكل سرور',
   'طال عمرك': 'حفظك الله', 'ازيك': 'كيف حالك', 'إزيك': 'كيف حالك',
 };
+/** 24 Dec 2026 (Ahmed): the same rules in Malay and Indonesian — read only for a reply in one of the two (GuardOptions.language) */
+const xw = (s: string) => new RegExp(`(?<![\\p{L}])(?:${s})(?![\\p{L}])`, 'iu');
+export const MSID_RULES: { code: string; re: RegExp; unless?: (p: GuardPayload, pay: string) => boolean }[] = [
+  // «شقق مخدومة» in any wording, and the plain "apartmen / pangsapuri" beside «servis»
+  { code: 'forbidden:serviced', re: xw('(?:apartmen|apartemen|pangsapuri|unit|kondominium)\\s+(?:ber)?(?:servis|service|layanan|berkhidmat|khidmat|perkhidmatan)|serviced?') },
+  { code: 'deposit', re: xw('deposit|cagaran|wang jaminan|uang jaminan|jaminan|uang muka|wang pendahuluan|dp') },
+  { code: 'from_price', re: xw('(?:bermula|mulai|mula)\\s+(?:dari|daripada|dengan|pada)\\s+(?:harga\\s+)?(?:sar\\s*)?\\d[\\d,.]*|(?:serendah|paling murah|termurah|harga terendah)') },
+  { code: 'first_person_msid', re: xw('saya|aku|sy') },
+  { code: 'self_description', re: xw('robot|bot|pembantu maya|pembantu digital|asisten(?: virtual| digital)?|pembantu|kecerdasan buatan|kepintaran buatan|otomatis|automatik|manusia sebenar|manusia sungguhan') },
+  { code: 'payment', re: xw('tunai|kartu kredit|kad kredit|kartu debit|kad debit|transfer bank|pindahan bank|pindahan wang|prabayar|bayar di muka|pengembalian dana|bayaran balik|(?:di)?bayar(?:an)? (?:di|saat|ketika|semasa|apabila|sebelum|melalui|secara|dengan)|pembayaran (?:di|saat|dilakukan|melalui|secara)'),
+    unless: (p) => paymentPolicy(p.cards_text ?? '') },
+  { code: 'appointment', re: xw('(?:kami )?(?:menantikan|menanti|menunggu|tunggu) (?:kedatangan|ketibaan|anda)|sampai jumpa|jumpa anda|sampai bertemu'), unless: (p) => p.confirmed_upcoming === true },
+  { code: 'facility', re: xw('kolam(?: renang)?'), unless: (_p, pay) => /pool/i.test(pay) },
+  { code: 'facility', re: xw('gim|gimnasium|gym|pusat kecergasan|pusat kebugaran|fitness'), unless: (_p, pay) => /gym|fitness/i.test(pay) },
+  { code: 'facility', re: xw('(?:antar[- ]?jemput|jemputan|penjemputan|pengangkutan|transportasi|shuttle)(?: (?:ke|dari|dari dan ke|ke dan dari))? ?(?:bandara|lapangan terbang)|layanan antar[- ]?jemput|perkhidmatan jemputan'), unless: (_p, pay) => /airport (?:transfer|pickup)|shuttle/i.test(pay) },
+  { code: 'rooftop', re: xw('restoran (?:di )?(?:atas )?(?:bumbung|atap)') },
+  { code: 'non_answer', re: xw('kami (?:tidak|belum|tak) (?:memiliki|mempunyai|punya|ada|menemukan) (?:informasi|maklumat|detail|butiran)|kami (?:tidak|tak|belum) (?:dapat|bisa|boleh) (?:memastikan|mengesahkan|mengonfirmasi|mengkonfirmasi)|(?:informasi|maklumat) (?:ini |itu |tersebut )?(?:tidak|belum) tersedia') },
+];
+/** who follows up is the code's notice alone — never in a composed reply */
+const MSID_FOLLOW_UP = xw('(?:tim|pasukan|resepsionis|penyambut tetamu|bagian penjualan|pasukan jualan|staf)(?: \\S+){0,2} (?:akan|segera) (?:menghubungi|membalas|membantu|menindaklanjuti|menyambung|melanjutkan|menjawab)|akan (?:dihubungi|kami hubungi)');
+const MSID_DISCOUNT = xw('diskaun|diskon|potongan(?: harga)?|korting');
+const MSID_CANCEL = xw('batal|batalkan|pembatalan|membatalkan|dibatalkan');
+/** the ms / id reply's own problems (codes of `guard`) */
+export function extraProblems(text: string, p: GuardPayload, pay: string, language: ExtraLang, handoffOk = false): string[] {
+  const r: string[] = [];
+  for (const x of MSID_RULES) if (x.re.test(text) && !x.unless?.(p, pay)) r.push(x.code);
+  if (!handoffOk && MSID_FOLLOW_UP.test(text)) r.push('non_answer');
+  if (MSID_DISCOUNT.test(text) && !(p.offers ?? []).some((o) => typeof o.base === 'number' && numberRuns(text).includes(String(Math.round(o.base))))) r.push('discount');
+  if (MSID_CANCEL.test(text) && p.cancellation_sentence && !text.includes(p.cancellation_sentence)) r.push('cancellation');
+  // written in the guest's language: never an English reply, never clearly the other of the two
+  const w = readMsId([text.replace(/https?:\/\/\S+/g, ' ')]);
+  if (w.en >= 3 && w.en >= w.ms + w.id + w.common) r.push('language');
+  else if (language === 'ms' ? w.id >= w.ms + 2 : w.ms >= w.id + 2) r.push('language');
+  return r;
+}
 export const SELF_WORDS_EN = ['ai', 'a.i.', 'bot', 'chatbot', 'robot', 'automated', 'automatic', 'assistant', 'virtual', 'i', "i'm", 'my name', 'human', 'real person', 'language model'];
 
 const lower = (s: string) => s.toLowerCase();
@@ -281,7 +318,8 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   const ar = (noUrls.match(/[\u0621-\u064A]/g) ?? []).length;
   const la = (noUrls.match(/[A-Za-z]/g) ?? []).length;
   if (o.language === 'ar' && la > ar) r.push('language');
-  if (o.language === 'en' && ar > la) r.push('language');
+  if (o.language !== 'ar' && ar > la) r.push('language');
+  if (isExtra(o.language)) r.push(...extraProblems(text, p, pay, o.language, o.handoff_ok));
   // 7 · shape
   if ([...text].length > o.max_chars) r.push('too_long');
   if ((text.match(/[?؟]/g) ?? []).length > 2) r.push('questions');
@@ -338,6 +376,7 @@ export const RETRY_REASONS: Record<string, string> = {
   non_answer: 'Delete every sentence about what the PAYLOAD does not cover, about what you cannot confirm, or about who will tell the guest later (e.g. «لا تتوفر لدينا معلومة…», «سيوافيك الاستقبال…»). Keep only the facts the PAYLOAD gives and list the rest in "unanswered" — the system adds the hand-off notice after your reply.',
   payment: 'Never state how, when or by what means payment is made (transfer, cash, card, prepayment, refunds): the PAYLOAD cards do not state it. Leave the payment part out and list it in "unanswered".',
   appointment: 'The guest has no confirmed upcoming booking: never write an appointment line («بانتظارك في الموعد», "we look forward to hosting you"). End the reply without it.',
+  first_person_msid: 'Speak as the property («kami»), never «saya» or «aku».',
   first_person: 'Speak as the property in the first person plural («نستطيع», «نؤكد», «لدينا»), never the singular («أستطيع», «أؤكد», «أنا»). Do not mention what you cannot answer.',
 };
 export const retryReason = (reasons: string[], detail?: Record<string, string>) =>

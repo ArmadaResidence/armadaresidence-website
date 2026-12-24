@@ -78,7 +78,9 @@ const PACKAGES = (() => {
 const EXTRA_CARDS = arg('--cards') ? JSON.parse(readFileSync(arg('--cards'), 'utf8')).filter((c) => !/^k-wifi-password/.test(c.id)) : [];
 const EXTRA_OFFERS = arg('--offers-from') ? (PACKAGES.find((x) => x.id === arg('--offers-from'))?.offers ?? []) : [];
 const COMMENTS = jsonl('tests/hub-bank/comments-social.jsonl');
-const items = (bank === 'comments' ? COMMENTS : [
+// 24 Dec 2026: --bank msid — the Malay / Indonesian cases (and Urdu), each with context.extra_languages: conversations and comments
+const MSID = jsonl('tests/hub-bank/conversations-msid.jsonl');
+const items = (bank === 'comments' ? COMMENTS : bank === 'msid' ? MSID : [
   // q032 / q068 are retired on production (the Airport Road laundry, H6 pass 3)
   ...(['conversations', 'learning'].includes(bank) ? [] : engineItems().filter((q) => !['q032', 'q068'].includes(q.id))),
   ...(['questions', 'learning'].includes(bank) ? [] : [...CONV, ...STANDBY, ...FIX3, ...H10, ...PACKAGES]),
@@ -517,7 +519,7 @@ async function one(q) {
     channel: claim.channel, licences: Object.fromEntries(Object.entries(claim.licences).map(([k, v]) => [k, v === 'blocked' ? 'blocked' : 'auto'])),
     topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday,
   };
-  const item = withBankDates({ key: q.id, unit_key: q.unit, language: q.language === 'en' ? 'en' : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null }, riyadhToday);
+  const item = withBankDates({ key: q.id, unit_key: q.unit, language: q.language === 'en' || q.context?.extra_languages ? q.language : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null }, riyadhToday);
   const deps = {
     model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: [] }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),

@@ -166,6 +166,8 @@ export interface Thread {
     human_reason: string | null;
     priority: 'normal' | 'high';
     language: string | null;
+    /** 24 Dec 2026: ms | id while the guest writes Malay or Indonesian (language stays en beside it) */
+    guest_language?: string | null;
     window_expires_at: string | null;
     waiting_since: string | null;
     standby_until?: string | null;
