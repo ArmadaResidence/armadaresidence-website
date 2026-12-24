@@ -48,7 +48,21 @@
           "k-shafa-jacuzzi-balcony"
         ],
         "state": "collecting"
-      }
+      },
+      "then": [
+        {
+          "date": "2026-12-24",
+          "migration": "20261224700000_guest_hub_bank_q100.sql",
+          "why": "Ahmed's rule of 30 Nov 2026 (relative dates are confirmed before anything else): «ليلة الخميس» → the stay written out and «هل هذا صحيح؟» first; the jacuzzi and the price follow his «نعم» (his answer of 24 Dec 2026, option A)",
+          "expect": {
+            "action": "ask",
+            "state": "collecting",
+            "must_include": [
+              "هل هذا صحيح؟"
+            ]
+          }
+        }
+      ]
     },
     "q080": {
       "date": "2026-11-14",

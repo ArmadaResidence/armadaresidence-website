@@ -98,7 +98,8 @@ const store = (d, id = 'w1') => storeGuestMessage(d.call, 'hub_ingest_inbound', 
   const M = CONTENT.staff_email.ar.hub_ingest_failed;
   const w = hubIngestFailedMail(CONTENT, { channel: 'whatsapp', branch: 'airport-road', at: '2026-12-24T05:26:00Z' });
   check(w.subject === 'رسالة ضيف لم تُسجَّل — واتساب — طريق المطار — AR-HUB-20261224', `3 the subject (${w.subject})`);
-  check(w.text.includes('2026-12-24') && w.text.includes('08:26') && w.text.includes(M.action_phone) && w.html.includes('/assistant') && !/\{|undefined|null/.test(w.text), `3 the email: the branch, the date and the time (${w.text.slice(0, 200)})`);
+  check(w.text.includes('وصلت رسالة ضيف على واتساب طريق المطار يوم 24 ديسمبر 2026 الساعة 08:26، ولم تُسجَّل في «المحادثات» بعد عدة محاولات، فلم يرد عليها المساعد ولا تظهر للفريق.') && !/[٠-٩]/.test(w.text), `3 the approved sentence, word for word (Ahmed, 24 Dec 2026) — ${w.text.slice(0, 220)}`);
+  check(w.text.includes('24 ديسمبر 2026') && w.text.includes('08:26') && w.text.includes(M.action_phone) && w.html.includes('/assistant') && !/\{|undefined|null/.test(w.text), `3 the email: the branch, the date and the time (${w.text.slice(0, 200)})`);
   const s = hubIngestFailedMail(CONTENT, { channel: 'instagram', branch: null, at: '2026-12-24T05:26:00Z', comment: true });
   check(s.text.includes('تعليق على انستجرام') && s.text.includes(M.action_social) && !/\{|undefined/.test(s.subject + s.text), `3 a comment (${s.text.slice(0, 160)})`);
   const copy = read('docs/guest-hub/copy.md');

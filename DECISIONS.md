@@ -7266,3 +7266,21 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   - `s14-11`: every step passes; the separate style grader called the approved line of copy.md §4.16 too long.
 - **Open for Ahmed:** one more run of the four cases (upper bound USD 0.30), with `q100` expecting the dates question first; the wording of
   the lost-message email (copy.md §7). The audience was not touched.
+
+## 2026-12-24 — The four branch cases re-run (4 / 4); the lost-message email approved; the style check flagged
+
+- **`q100` («ليلة الخميس») expects the dates question first** (Ahmed's answer, option A; his rule of 30 Nov 2026): action `ask`, state
+  `collecting`, «هل هذا صحيح؟» — `tests/hub-bank/corrections.json` (second correction of the item) and migration
+  `20261224700000_guest_hub_bank_q100.sql` (the lab bank only; dry run lists this file alone; **waits for Ahmed's `db push`**).
+- **The re-run, once** (`hub-bank-run.mjs --only h11-12,h11-14,q067,q100 --offers-from pk-01`, + the published card
+  `k-packages-no-jacuzzi`, capped at USD 0.30): **4 / 4, USD 0.13**. With the run of the same day the 16 branch cases stand at 15 / 16.
+- **`s14-11` left as it is.** Its reply is the line of copy.md §4.16 Ahmed approved; every code check passes and only the extra style
+  grader of the local runner (`hub-bank-run.mjs → NATURAL`, claude-haiku-5-5) calls it long-winded. **To fix later: an approved sentence
+  must not fail the style check** (the grader should leave out the text the code writes from copy.md). The sentence is never shortened
+  for it. The dashboard's lab does not use this grader.
+- **The lost-message email, WhatsApp wording approved by Ahmed with his edits, relayed in the planning chat, 24 Dec 2026** (copy.md §7,
+  `ui.json → staff_email.ar.hub_ingest_failed`): the date as «24 ديسمبر 2026», Western digits, «واتساب {branch}» in the sentence, «فلم
+  يرد عليها المساعد ولا تظهر للفريق». The subject keeps ` — AR-HUB-{yyyymmdd}` after his text: the mailbox filters let hub emails in by
+  that token (CLAUDE.md §8 «Delivery», §14). The Instagram / Messenger and comment variants follow the same sentence — **awaiting his
+  approval**.
+- **The audience:** not touched by the session; Ahmed switches «السوشيال» to «الكل» himself after the 48 / 48 lab.
