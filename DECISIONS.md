@@ -7248,3 +7248,21 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
 - Migration `20261224600000_guest_hub_ingest_guard` (new alert kind, three functions; no switch, mode or audience); checks
   `hub-ingest-check` (FAST), `hub-s14-check`, SQL `guest_hub_ingest_guard.sql`, `hub-assistant-ui-check`; the fixture
   `packages-ended-sample.json`; engine mark e47.
+
+## 2026-12-24 — Guest Hub e47: released; «السوشيال» 48 / 48; the 16 branch cases 11 / 16 (Ahmed's call)
+
+- **Released:** migration `20261224600000` applied by Ahmed (confirmed read-only), then hub-agent v79, hub-admin v74, wa-automation
+  v55, social-inbound v17 (commit `9e80b46`) and the dashboard. Rollback: `node scripts/fn-release.mjs --rollback 390ef16 hub-agent
+  hub-admin`, `--rollback 3658a5e wa-automation`, `--rollback 46f18ac social-inbound`.
+- **The website:** `9e80b46` is live; `/celebrations/` and `/en/celebrations/` read on the live site with the visitor's clock at 31 Dec
+  23:59 (the offer) and 1 Jan 00:01 (450 / 600 / 1200, no date, nothing struck through).
+- **The «السوشيال» lab, once** (run `5258ed1f`, engine `h6-754696b34497`): estimate USD 1.76, cost **USD 1.55, 48 / 48, verdict pass**,
+  no second attempt needed. `s14-02` and `s14-14` pass.
+- **The 16 branch cases, once** (`hub-bank-run.mjs`, real models): USD 0.30, **11 / 16**. Stopped there as Ahmed asked; nothing re-run.
+  - `h11-12`, `h11-14`, `q067` (the packages): the run was started without the packages offer (`--offers-from pk-01` was left out — the
+    session's mistake), so the assistant had no source and handed off, as it must. Offline, with the offer, the same three answer.
+  - `q100` («ليلة الخميس»): the assistant confirms the dates first — Ahmed's rule of 30 Nov 2026; the case still expects the answer of
+    before that rule (its last pass was on 26 Nov). The version before this work does the same.
+  - `s14-11`: every step passes; the separate style grader called the approved line of copy.md §4.16 too long.
+- **Open for Ahmed:** one more run of the four cases (upper bound USD 0.30), with `q100` expecting the dates question first; the wording of
+  the lost-message email (copy.md §7). The audience was not touched.
