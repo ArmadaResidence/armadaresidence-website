@@ -58,12 +58,24 @@ insert into public.staff (user_id, full_name, role, branch, active) values
 insert into _ids select 'unit', id from public.hub_units where key = 'airport-road';
 insert into _ids select 'ch', c.id from public.hub_channels c where c.unit_id = pg_temp._id('unit') and c.kind = 'whatsapp' limit 1;
 update public.hub_channels set verified_at = now(), sending_enabled = true where id = pg_temp._id('ch');
+insert into public.staff_permissions (user_id, section, level) values
+  (pg_temp._id('admin'), 'assistant', 'edit'), (pg_temp._id('admin'), 'inbox', 'edit'), (pg_temp._id('mgr'), 'assistant', 'edit')
+on conflict (user_id, section) do update set level = excluded.level;
+insert into public.hub_unit_members (unit_id, staff_id) values (pg_temp._id('unit'), pg_temp._id('admin')) on conflict do nothing;
 update public.settings set value = 'true' where key = 'hub_inbox_on';
+alter table public.settings disable trigger user;
+update public.settings set value = 'true' where key = 'hub_assistant_on';
+update public.settings set value = '20' where key = 'hub_budget_daily_usd';
+update public.settings set value = '200' where key = 'hub_budget_monthly_usd';
+alter table public.settings enable trigger user;
+alter table public.hub_units disable trigger user;
+update public.hub_units set assistant_mode = 'licensed' where key = 'airport-road';
+alter table public.hub_units enable trigger user;
 create function pg_temp._run(p_k text, p_verdict text, p_fail text, p_skip text, p_at timestamptz) returns void language plpgsql as $$
 begin
   insert into _ids values (p_k, gen_random_uuid());
-  insert into public.hub_eval_runs (id, trigger, units, status, verdict, started_at, finished_at, est_cost_usd)
-  values (pg_temp._id(p_k), 'manual', '{social}', 'done', p_verdict, p_at, p_at, 0);
+  insert into public.hub_eval_runs (id, trigger, units, live_hash, status, verdict, started_at, finished_at)
+  values (pg_temp._id(p_k), 'manual', '{social}', 'qa-msid', 'done', p_verdict, p_at, p_at);
   insert into public.hub_eval_results (run_id, item_id, config, status, finished_at)
   select pg_temp._id(p_k), i.id, 'live', case when i.key = p_fail then 'fail' else 'pass' end, p_at
     from public.hub_test_items i where i.unit_key = 'social' and i.status = 'active' and i.key is distinct from p_skip;
@@ -161,7 +173,7 @@ select pg_temp._root();
 select pg_temp._check('L5 the follow-up after the cards goes in Indonesian', pg_temp._j('fu') #>> '{followups,0,messages,0,body}' = 'd2', pg_temp._j('fu')::text);
 
 -- ══ D — comments ══
-select pg_temp._fails('D1 a comment''s extra language: ms / id only', $$insert into public.hub_comments (channel_id, kind, comment_id, body, commented_at, guest_language) select id, 'instagram', '991', 'x', now(), 'fr' from public.hub_channels limit 1$$, '23514');
+select pg_temp._fails('D1 a comment''s extra language: ms / id only', $$insert into public.hub_comments (channel_id, kind, comment_id, body, commented_at, guest_language) select id, 'instagram', '9910001', 'x', now(), 'fr' from public.hub_channels limit 1$$, '23514');
 select pg_temp._check('D2 the claim counts the public replies per answered language and hands the switch',
   pg_get_functiondef('public.hub_comment_claim(uuid)'::regprocedure) like '%coalesce(y.guest_language, y.language)%' and pg_get_functiondef('public.hub_comment_claim(uuid)'::regprocedure) like '%''extra_languages''%'
   and pg_get_functiondef('public.hub_comment_done(uuid, jsonb)'::regprocedure) like '%guest_language = coalesce(%');
