@@ -180,6 +180,10 @@ select pg_temp._check('D2 the claim counts the public replies per answered langu
 
 -- ══ E — the lab ══
 select pg_temp._check('E1 the 26 items on «السوشيال», each run with the languages on', (select count(*) = 26 and bool_and(unit_key = 'social' and context -> 'extra_languages' = 'true'::jsonb and added_from = 'seed') from public.hub_test_items where 'msid' = any (tags)));
+select pg_temp._check('E1b the four cases of 24 Dec 2026: the public sales address, plain Malay, the switch of language', (select count(*) = 4 from public.hub_test_items i
+  where (i.key in ('ms-08', 'id-08') and i.expect::text like '%"sales@armadaresidence.com"%') or (i.key = 'ms-01' and i.messages ->> 0 like 'Saya nak tempah bilik%')
+     or (i.key = 'ms-11' and jsonb_array_length(i.messages) = 2 and i.expect ->> 'action' = 'conversation' and i.expect #>> '{steps,0,language}' = 'id' and not i.context ? 'kind'))
+  and not exists (select 1 from public.hub_test_items i where (i.messages::text || i.expect::text) like '%sales-marketing@%'));
 update public.settings set value = 'false' where key = 'hub_extra_languages';
 select pg_temp._run('r7', 'blocked', 'ms-03', null, now() + interval '1 second');
 select pg_temp._check('E2 while OFF a failing Malay case never blocks the mode of «السوشيال»', (select internal.hub_unit_lab(u) -> 'blocking' = '[]'::jsonb and internal.hub_test_lab_ready(u) from public.hub_units u where u.key = 'social'));

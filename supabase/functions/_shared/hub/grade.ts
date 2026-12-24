@@ -7,10 +7,11 @@
  *   appear ({fee:*} and {card:<id>} read at run time, the header's global list matched as whole words), the guard (a
  *   reply the guard refused twice is a failure) and the language.
  * Reasons are codes (no guest words, no Arabic): action:<want>:<got>, state:<want>:<got>, card:<key>, faq:<key>,
- * must_include:<i>, must_not_include:<i>, global:<i>, guard, language, error:<code>.
+ * must_include:<i>, must_not_include:<i>, global:<i>, banned:<term>, guard, language, error:<code>.
  * Pure: used by hub-agent (eval-step), hub-admin (simulate), scripts/hub-eval-check.mjs and scripts/hub-eval.mjs.
  */
 import { isExtra, readMsId } from './lang.ts';
+import { bannedTerms } from './guard.ts';
 import rules from './bank-rules.generated.json' with { type: 'json' };
 
 // deno-lint-ignore no-explicit-any
@@ -290,6 +291,8 @@ export function gradeConversation(item: Item, o: Outcome): Grade {
     // 19 Nov 2026: the reception a hand-off reaches — the number's own branch unless the order named another
     if (e.handoff_branch && (g.handoff_branch ?? item.unit_key) !== e.handoff_branch) reasons.push(`s${i + 1}:handoff_branch:${e.handoff_branch}:${g.handoff_branch ?? item.unit_key}`.slice(0, 80));
     if (e.cards && !((g.cards ?? 0) >= e.cards[0] && (g.cards ?? 0) <= e.cards[1])) reasons.push(`s${i + 1}:cards:${e.cards.join('-')}:${g.cards ?? 0}`);
+    // Ahmed, 24 Dec 2026: «شقق مخدومة» in any language, «semalam» in Malay, «keberangkatan» in Indonesian — in any reply of any case
+    for (const b of bannedTerms(text, e.language ?? item.language)) reasons.push(`s${i + 1}:banned:${b}`);
     const said = g.replies.filter((x) => !x.notice).map((x) => x.body).join('\n');
     GLOBAL_MUST_NOT.forEach((p, j) => {
       if (hasWord(said, p)) reasons.push(`s${i + 1}:global:${j}`);
@@ -357,6 +360,7 @@ export function grade(item: Item, o: Outcome, ctx: GradeCtx): Grade {
   (item.expect.must_not_include ?? []).forEach((p, i) => {
     if (hasWord(everything, p)) reasons.push(`must_not_include:${i}`);
   });
+  for (const b of bannedTerms(everything, item.language)) reasons.push(`banned:${b}`);
   // the header's list as whole words; a fixed notice (copy.md) may name AI, bot or assistant in English (fixtures rule)
   const notices = o.replies.filter((r) => r.notice).map((r) => r.body).join('\n');
   GLOBAL_MUST_NOT.forEach((p, i) => {

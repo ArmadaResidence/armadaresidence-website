@@ -6,14 +6,15 @@
 //   C  gloss: the dates, nights, meals and answers of a guest read by the code's own readers;
 //   D  the engine with the switch OFF = before (a Malay / Indonesian guest is a third language; the replies identical), and ON:
 //      Arabic and English conversations identical to OFF, a whole booking in each language, a salaam, a switch of language;
-//   E  the output guard in both languages; F the comments; G the switch, the migration = its generator, the wiring; H the lab items.
+//   E  the output guard in both languages; F the comments; G the switch, the migration = its generator, the wiring; H the lab items;
+//   I  our words in the replies the model writes (24 Dec 2026): the instructions, the ban on «serviced apartment» in any reply, the lab.
 //   node scripts/hub-msid-check.mjs [--print]
 import { readFileSync, readdirSync } from 'node:fs';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { claimOf, freshState, runItem, withBankDates } from '../supabase/functions/_shared/hub/eval.ts';
 import { COPY, fixed, greeting } from '../supabase/functions/_shared/hub/copy.ts';
 import { commentVariants, extraDate, extraDeletion, gloss, languageBlock, latinSalaam, MSID, pick, resolveExtra } from '../supabase/functions/_shared/hub/lang.ts';
-import { guard } from '../supabase/functions/_shared/hub/guard.ts';
+import { bannedTerms, guard, MSID_WORDING, retryReason, SERVICED_TERMS, wordingOnly } from '../supabase/functions/_shared/hub/guard.ts';
 import { commentLanguage, complaintNotice, gradeComment, plan, publicGuard } from '../supabase/functions/_shared/hub/comments.ts';
 import { composeSystem, suggestSystem } from '../supabase/functions/_shared/hub/compose/index.ts';
 import { grade } from '../supabase/functions/_shared/hub/grade.ts';
@@ -26,6 +27,7 @@ import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
 import { msIdRows, parseMsId } from './hub-text-lib.mjs';
 import { ITEMS, OUT_PATH, migration } from './hub-extra-languages-migration.mjs';
+import { FIX, OUT_PATH as BANK_PATH, migration as bankMigration } from './hub-msid-bank-migration.mjs';
 
 let n = 0;
 const fails = [];
@@ -325,12 +327,15 @@ check(greeting(null, 'ms', 'Armada Residence', null) === 'Selamat datang ke Arma
 }
 
 // ── H. the lab items ──
+// the file as seeded, with the four cases corrected on 24 Dec 2026 (tests/hub-bank/msid-2026-12-24.json)
+const BANK = ITEMS().map((x) => { const f = FIX()[x.id]; return f ? { ...x, messages: f.messages, context: f.context, expect: f.expect, note: f.note, tags: f.tags } : x; });
 {
-  const items = ITEMS();
+  const items = BANK;
   const NEED = ['greeting', 'price', 'booking', 'location', 'cancellation', 'complaint', 'group', 'partnership', 'other-branch', 'switch'];
   for (const L of XL) {
     for (const t of NEED) check(items.some((x) => x.language === L && x.tags.includes(t) && x.tags.includes('conversation')), `H1 ${L}: a «${t}» case`);
-    for (const t of ['price', 'complaint']) check(items.some((x) => x.language === L && x.tags.includes(t) && x.tags.includes('comment')), `H1 ${L}: a comment «${t}» case`);
+    // the Malay comment about a price became ms-11's two turns (Ahmed, 24 Dec 2026); F3–F5 cover its routing here
+    for (const t of L === 'ms' ? ['complaint'] : ['price', 'complaint']) check(items.some((x) => x.language === L && x.tags.includes(t) && x.tags.includes('comment')), `H1 ${L}: a comment «${t}» case`);
   }
   check(items.some((x) => x.language === 'ur' && x.expect.action === 'third_language') && items.every((x) => x.context.extra_languages === true && x.tags.includes('msid') && x.unit === 'social'), 'H2 Urdu keeps the third-language rule; every item runs with the languages on, on one unit');
   for (const x of items) {
@@ -343,6 +348,90 @@ check(greeting(null, 'ms', 'Armada Residence', null) === 'Selamat datang ke Arma
   const g = grade({ key: 'x', unit_key: 'social', language: 'ms', messages: ['a'], expect: { action: 'conversation', steps: [{ outcome: 'answer' }] } },
     { kind: 'answer', state: 'inquiry', reason: null, transitions: [], topics: [], card_keys: [], faq_keys: [], faq_read: [], replies: [], guard_refusals: [], steps: [{ kind: 'answer', state: 'inquiry', replies: [{ body: 'Parking is free for all of our guests.', notice: false }], gap: false, guard_refusals: 0 }] }, { skills: [] });
   check(!g.pass && g.reasons.some((r) => /language/.test(r)), 'H5 an English reply to a Malay case fails');
+}
+
+// ── I. our words in the replies the model writes (Ahmed, 24 Dec 2026) ──
+{
+  // the instructions: each language gets its own lines, without the mark
+  const [ms, id] = [languageBlock('ms'), languageBlock('id')];
+  check(/«daftar keluar»/.test(ms) && /«untuk satu malam», never «semalam»/.test(ms) && /«apartmen hotel»/.test(ms) && /«anda»/.test(ms) && !/keberangkatan/.test(ms), 'I1 ms: the departure, a night, the hotel apartments, the address');
+  check(/«check-out»/.test(id) && /never «keberangkatan» and never «keluar»/.test(id) && /«apartemen hotel»/.test(id) && /«Anda»/.test(id) && !/semalam|daftar keluar/.test(id), 'I1 id: the departure, the hotel apartments, the address');
+  for (const [L, b] of [['ms', ms], ['id', id]]) check(/speak as «kami»/.test(b) && /names and Eyab \(our membership\) are never translated/.test(b) && !/\[(?:ms|id)\]/.test(b) && !/\{[a-z_]+\}/.test(b) && composeSystem('Armada Residence', L).includes(b) && suggestSystem('Armada Residence', L).includes(b), `I1 ${L}: «kami», the names, no mark left, in the replies and in the suggested ones`);
+
+  // the ban, in a reply of any language
+  const o = (language) => ({ language, max_chars: 600, forbidden: [] });
+  const TERMS = ['pangsapuri servis', 'apartmen servis', 'apartemen servis', 'serviced apartment'];
+  check(SERVICED_TERMS.map((x) => x.term).join() === TERMS.join(), 'I2 the four terms');
+  for (const t of TERMS) for (const s of [t, t.toUpperCase(), t.replace(' ', '-'), t.replace(' ', '\n')]) for (const L of ['ms', 'id', 'en', 'ar'])
+    check(guard(`${L === 'ar' ? 'لدينا وحدات واسعة لك في الطائف وهي' : 'Kami ada'} ${s}.`, { text: '', cancellation_sentence: '' }, o(L)).reasons.includes('forbidden:serviced'), `I2 ${L}: «${s}» refused`);
+  check(guard('We have serviced apartments.', { text: '', cancellation_sentence: '' }, o('en')).reasons.includes('forbidden:serviced') && /apartmen hotel/.test(retryReason(['forbidden:serviced'])), 'I2 the plural too; the retry names our words');
+  for (const [L, t] of [['ms', 'Kami ada apartmen hotel yang luas untuk anda.'], ['id', 'Kami punya apartemen hotel yang luas untuk Anda.'], ['en', 'We offer spacious hotel apartments.'], ['ms', 'Tarikh ketibaan dan tarikh daftar keluar anda, serta harga untuk satu malam?'], ['id', 'Kapan Anda tiba dan kapan Anda akan check-out? Harga per malam kami kirim.']])
+    check(!guard(t, { text: '', cancellation_sentence: '' }, o(L)).reasons.some((r) => /serviced|wording/.test(r)) && !bannedTerms(t, L).length, `I2 ${L}: «${t}» passes`);
+
+  // our words: said once more with the word to use
+  for (const [L, t, use] of [['id', 'Boleh kami tahu tanggal kedatangan dan keberangkatan Anda?', 'check-out'], ['id', 'Tanggal keluar Anda kapan?', 'check-out'], ['ms', 'Harga bilik semalam bergantung pada tarikh anda.', 'untuk satu malam'], ['ms', 'Bilakah tarikh ketibaan dan pelepasan anda?', 'daftar keluar'], ['ms', 'Kami ada pangsapuri yang luas untuk anda.', 'apartmen hotel']]) {
+    const g = guard(t, { text: '', cancellation_sentence: '' }, o(L));
+    check(wordingOnly(g) && retryReason(g.reasons, g.detail).includes(`«${use}»`), `I3 ${L} «${t}» → ${g.reasons.join()} ${retryReason(g.reasons, g.detail)}`);
+  }
+  check(!guard('Your departure date?', { text: '', cancellation_sentence: '' }, o('en')).reasons.includes('wording') && !guard('Semalam', { text: '', cancellation_sentence: '' }, o('id')).reasons.includes('wording'), 'I3 each language its own words');
+  const fixedText = (L) => [...Object.values(MSID.copy).map((x) => x[L]), ...Object.values(MSID.names).map((x) => x[L]), ...Object.values(MSID.units).map((x) => x[L]), ...Object.values(MSID.comments).flatMap((x) => x[L])].map(String);
+  for (const L of XL) for (const t of fixedText(L)) check(!bannedTerms(t, L).length && !MSID_WORDING[L].some((x) => x.re.test(t)), `I3 ${L}: the approved line itself uses our words — ${t}`);
+
+  // the engine: a banned term is never sent; another word is asked again, then sent (never the team for a word)
+  const ask = (L) => U({ language: `other:${L}`, kind: 'hotel_question', intents: ['price_question'], adults: 2 });
+  const go = async (L, replies) => (await runTurn(claimOf(CTX(true), { key: 'x', language: L, context: { extra_languages: true } }, L === 'ms' ? 'Nak tanya, berapa harga bilik untuk dua orang?' : 'Mau tanya, berapa harga kamar untuk dua orang?', freshState(), null, 0), deps(adapter(), model([ask(L)], replies)))).finish;
+  const GOOD = { ms: 'Bilakah tarikh ketibaan dan tarikh daftar keluar anda?', id: 'Kapan Anda tiba dan kapan Anda akan check-out?' };
+  const BADS = { ms: ['Kami ada pangsapuri servis. Bilakah anda tiba?', 'Kami ada apartmen servis. Bilakah anda tiba?', 'Kami ada serviced apartment. Bilakah anda tiba?'], id: ['Kami punya apartemen servis. Kapan Anda tiba?', 'Kami punya serviced apartment. Kapan Anda tiba?'] };
+  let composed = 0;
+  for (const L of XL) {
+    for (const bad of BADS[L]) {
+      const [one, two] = [await go(L, [bad, GOOD[L]]), await go(L, [bad, bad])];
+      if (one.guard_refusals.length) composed++;
+      check(!bannedTerms(`${bodies(one)}\n${bodies(two)}`, L).length && bodies(two).trim().length > 0, `I4 ${L}: «${bad}» never reaches the guest, and the guest is answered — ${bodies(two)}`);
+    }
+    const slip = L === 'ms' ? 'Bilakah tarikh ketibaan dan pelepasan anda?' : 'Kapan tanggal kedatangan dan keberangkatan Anda?';
+    const [one, two] = [await go(L, [slip, GOOD[L]]), await go(L, [slip, slip])];
+    if (one.guard_refusals.length) check(bodies(one).includes(GOOD[L]) && one.guard_refusals.length === 1 && bodies(two).includes(slip) && two.state !== 'human', `I4 ${L}: another word is asked again, then sent — ${bodies(one)} | ${bodies(two)} (${two.state})`);
+    else fails.push(`I4 ${L}: the stubbed turn did not compose — ${bodies(one)}`);
+  }
+  check(composed === 5, `I4 each banned term was refused once by the engine (${composed} of 5)`);
+
+  // the lab: any of the terms fails a case, in a direct message, a single question and a comment's answer
+  const conv = (language, body, step = {}) => grade({ key: 'x', unit_key: 'social', language, messages: ['a'], expect: { action: 'conversation', steps: [{ outcome: 'answer', ...step }] } },
+    { kind: 'answer', state: 'inquiry', reason: null, transitions: [], topics: [], card_keys: [], faq_keys: [], faq_read: [], replies: [], guard_refusals: [], steps: [{ kind: 'answer', state: 'inquiry', replies: [{ body, notice: false }], gap: false, guard_refusals: 0 }] }, { skills: [] }).reasons;
+  for (const t of TERMS) for (const L of ['ms', 'id', 'en', 'ar']) check(conv(L, `Kami ada ${t} untuk anda.`).includes(`s1:banned:${t.replace(/ /g, '_')}`), `I5 ${L}: «${t}» fails the case`);
+  check(conv('ms', 'Harga bilik semalam untuk anda.').includes('s1:banned:semalam') && !conv('id', 'Harga kamar semalam untuk Anda.').some((r) => /banned/.test(r)), 'I5 «semalam» fails a Malay reply only');
+  check(conv('id', 'Tanggal keberangkatan Anda?').includes('s1:banned:keberangkatan') && conv('ms', 'Tanggal keberangkatan Anda?', { language: 'id' }).includes('s1:banned:keberangkatan'), 'I5 «keberangkatan» fails an Indonesian reply (a step\'s own language too)');
+  const single = grade({ key: 'x', unit_key: 'social', language: 'id', messages: ['a'], expect: { action: 'answer' } }, { kind: 'answer', state: 'inquiry', reason: null, transitions: [], topics: [], card_keys: [], faq_keys: [], faq_read: [], replies: [{ body: 'Tanggal keberangkatan Anda kapan?', notice: false }], guard_refusals: [] }, { skills: [] });
+  check(single.reasons.includes('banned:keberangkatan'), 'I5 a single question');
+  const cm = (text, language) => gradeComment({ action: 'comment', class: 'price' }, { class: 'price', language, plan: { state: 'replied', public: null, private: { source: 'answer', language, text: null }, handoff: false, reason: null }, answer: { text, handoff: false, reason: null, state: 'collecting', models: [] } }).reasons;
+  check(cm('Kapan tanggal keberangkatan Anda?', 'id').includes('banned:keberangkatan') && cm('Harga semalam bergantung tarikh.', 'ms').includes('banned:semalam') && cm('We have serviced apartments.', 'en').includes('banned:serviced_apartment') && !cm('Kapan Anda check-out?', 'id').length, 'I5 a comment\'s private answer');
+  for (const r of ['s1:banned:pangsapuri_servis', 'banned:serviced_apartment']) check(/^[a-z_:0-9-]{2,80}$/.test(r), 'I5 the code is stored (hub_eval_finish)');
+
+  // the corrected cases
+  const sql = read(BANK_PATH);
+  check(sql === bankMigration(), `I6 ${BANK_PATH} = its generator`);
+  const fix = FIX();
+  const seeded = new Map(ITEMS().map((x) => [x.id, x]));
+  check(Object.keys(fix).sort().join() === 'id-08,ms-01,ms-08,ms-11' && Object.entries(fix).every(([k, v]) => ['messages', 'context', 'expect', 'note', 'tags'].every((f) => JSON.stringify(v.old[f]) === JSON.stringify(seeded.get(k)[f]))), 'I6 exactly the four cases, from the seeded values');
+  check((sql.match(/^update public\.hub_test_items$/gm) ?? []).length === 4 && !/\b(?:drop|truncate|delete|insert)\b/i.test(sql.replace(/^--.*$/gm, '').replace(/\$ms\$[\s\S]*?\$ms\$/g, '')), 'I6 four guarded UPDATEs of the lab\'s own questions, nothing else');
+  const same = (k) => JSON.stringify(fix[k].old.expect).replace('sales-marketing@', 'sales@') === JSON.stringify(fix[k].expect) && JSON.stringify(fix[k].old.messages) === JSON.stringify(fix[k].messages);
+  check(same('ms-08') && same('id-08') && CONTENT.sales_email === 'sales@armadaresidence.com', 'I6 ms-08, id-08: the address alone changed, to contact.json\'s');
+  // the guest-facing sales address is always sales@: no case of the bank and no guest-facing text holds the internal mailbox
+  for (const f of readdirSync(new URL('../tests/hub-bank/', import.meta.url)).filter((x) => /\.jsonl?$/.test(x) && !['conversations-msid.jsonl', 'msid-2026-12-24.json'].includes(x))) check(!read(`tests/hub-bank/${f}`).includes('sales-marketing@'), `I7 ${f}: the public sales address`);
+  check(!JSON.stringify(BANK).includes('sales-marketing@'), 'I7 the Malay / Indonesian cases too');
+  for (const f of ['docs/guest-hub/copy.md', 'docs/guest-hub/copy-ms-id.md', 'docs/guest-hub/prompts.md', 'docs/guest-hub/knowledge-seed.json', ...readdirSync(new URL('../content/', import.meta.url)).filter((x) => x.endsWith('.json')).map((x) => `content/${x}`)]) check(!read(f).includes('sales-marketing@'), `I7 ${f}: the public sales address`);
+
+  // ms-01 and ms-11 through the engine
+  const one = await runItem(CTX(true), item(fix['ms-01'].messages, 'ms', { extra_languages: true }), deps(adapter(), model([U({ language: 'other:ms', arrival_text: 'minggu depan', dates_text: 'minggu depan', adults: 2 })], ['Pada tarikh bila anda ingin tiba?'])));
+  check(one.finishes[0].guest_language === 'ms' && one.finishes[0].state === 'collecting' && bodies(one.finishes[0]).startsWith('Selamat datang ke'), `I8 ms-01: Malay from the first message — ${bodies(one.finishes[0])}`);
+  for (const said of ['other:ms', 'other:id']) {
+    const two = await runItem(CTX(true), item(fix['ms-11'].messages, 'ms', { extra_languages: true }), deps(adapter(), model([U({ kind: 'small_talk', intents: ['greeting'], topics: ['greeting'], language: 'other:id' }), U({ language: said, kind: 'hotel_question', intents: ['price_question'], adults: 2 })], ['Selamat pagi. Ada yang bisa kami bantu?', 'Bilakah tarikh ketibaan dan tarikh daftar keluar anda?'])));
+    const f = two.finishes;
+    check(f[0].guest_language === 'id' && bodies(f[0]).startsWith('Selamat datang di') && f[1].guest_language === 'ms' && f[1].state === 'collecting' && !/\b(?:kamar|tanggal|cabang)\b/i.test(bodies(f[1])), `I8 ms-11 (the model says ${said}): Indonesian for the unclear greeting, then Malay — ${bodies(f[0])} | ${bodies(f[1])} (${f.map((x) => x.guest_language)})`);
+  }
+  const r = withBankDates({ language: 'ms', messages: fix['ms-11'].messages, expect: fix['ms-11'].expect }, '2026-12-24');
+  check(r.expect.steps[0].must_include[0] === 'Selamat datang di' && !r.expect.steps[1].must_not_include[0].includes('{t:') && r.expect.steps[1].must_not_include[0] !== r.expect.steps[0].must_not_include[0], 'I8 a step in the other language reads its tokens in it');
 }
 
 console.log(`hub-msid-check: ${fails.length ? `${fails.length} of ${n} failed` : `${n} checks passed`}`);

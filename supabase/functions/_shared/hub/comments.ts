@@ -20,6 +20,7 @@
  */
 import { commentVariants, isExtra, MSID, resolveExtra, type ExtraLang, type Lang } from './lang.ts';
 import text from './text.generated.json' with { type: 'json' };
+import { bannedTerms } from './guard.ts';
 import { GRAPH, metaError } from './meta.ts';
 import type { ModelFn } from './model.ts';
 
@@ -306,6 +307,8 @@ export function gradeComment(e: CommentExpect, got: { class: CommentClass | null
     if (e.language && isExtra(e.language) && (got.language !== e.language || (p.public?.text && !commentVariants(String(got.class), e.language).includes(p.public.text)))) reasons.push(`language:${e.language}`);
     if (e.language && p.private && p.private.language !== e.language) reasons.push(`private_language:${e.language}`);
   }
+  // Ahmed, 24 Dec 2026: the banned terms, in the public reply and in the private message (grade.ts says the same of a conversation)
+  for (const b of bannedTerms([p?.public?.text, p?.private?.text, got.answer?.text].filter(Boolean).join('\n'), String(p?.private?.language ?? got.language ?? ''))) reasons.push(`banned:${b}`);
   if (e.answer || e.answer_reason) {
     const a = got.answer ?? null;
     if (!a) reasons.push('answer:not_run');

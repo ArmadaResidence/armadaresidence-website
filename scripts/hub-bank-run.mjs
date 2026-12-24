@@ -79,7 +79,12 @@ const EXTRA_CARDS = arg('--cards') ? JSON.parse(readFileSync(arg('--cards'), 'ut
 const EXTRA_OFFERS = arg('--offers-from') ? (PACKAGES.find((x) => x.id === arg('--offers-from'))?.offers ?? []) : [];
 const COMMENTS = jsonl('tests/hub-bank/comments-social.jsonl');
 // 24 Dec 2026: --bank msid — the Malay / Indonesian cases (and Urdu), each with context.extra_languages: conversations and comments
-const MSID = jsonl('tests/hub-bank/conversations-msid.jsonl');
+// (four of them corrected on 24 Dec 2026 — 20261224900000; the file stays as seeded)
+const MSID_FIX = JSON.parse(read('tests/hub-bank/msid-2026-12-24.json')).items;
+const MSID = jsonl('tests/hub-bank/conversations-msid.jsonl').map((q) => {
+  const f = MSID_FIX[q.id];
+  return f ? { ...q, messages: f.messages, context: f.context, expect: f.expect, note: f.note, tags: f.tags } : q;
+});
 const items = (bank === 'comments' ? COMMENTS : bank === 'msid' ? MSID : [
   // q032 / q068 are retired on production (the Airport Road laundry, H6 pass 3)
   ...(['conversations', 'learning'].includes(bank) ? [] : engineItems().filter((q) => !['q032', 'q068'].includes(q.id))),

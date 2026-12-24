@@ -147,6 +147,7 @@ export function reasonText(r: string, e?: Expect): string {
       case 'global': return `${n}ظهرت كلمة من القائمة الممنوعة العامة`;
       case 'must_include': return `${n}غابت عبارة مطلوبة`;
       case 'must_not_include': return `${n}ظهرت عبارة ممنوعة`;
+      case 'banned': return `${n}ظهرت كلمة ممنوعة: «${(b ?? '').replace(/_/g, ' ')}»`;
       default: return `${n}المتوقع «${stepLabel(a.split('|'))}» وحدث «${ACTION_LABELS[b] ?? b}»`;
     }
     void c; void d;
@@ -160,6 +161,7 @@ export function reasonText(r: string, e?: Expect): string {
     case 'must_include': return `غابت عبارة مطلوبة: «${e?.must_include?.[Number(a)] ?? a}»`;
     case 'must_not_include': return `ظهرت عبارة ممنوعة: «${e?.must_not_include?.[Number(a)] ?? a}»`;
     case 'global': return 'ظهرت كلمة من القائمة الممنوعة العامة';
+    case 'banned': return `ظهرت كلمة ممنوعة: «${(a ?? '').replace(/_/g, ' ')}»`;
     case 'guard': return 'رفض الحارس الرد مرتين فحُوّل للفريق';
     case 'language': return 'الرد بغير لغة الضيف';
     case 'stuck': return 'توقف التشغيل في هذا السؤال';

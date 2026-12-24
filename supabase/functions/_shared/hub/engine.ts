@@ -15,7 +15,7 @@ import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, 
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
 import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, salesCard, type OfferItem, type Payload } from './sources/index.ts';
-import { guard, retryReason } from './guard.ts';
+import { guard, retryReason, wordingOnly } from './guard.ts';
 import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
 import type { AdapterResult, EventOption, InventoryAdapter, Stay } from './adapter/index.ts';
@@ -2043,11 +2043,14 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
       sent: sentLines(claim.sent ?? [], deps.content, L), guest_bookings: guestBookings(claim.bookings ?? [], deps.content, L) });
     const gp = { ...guardPayload(payload), confirmed_upcoming: ctx.confirmed_upcoming === true };
     let reason = '';
+    // 24 Dec 2026: a Malay / Indonesian reply whose only problem was a word that is not ours — sent when the retry gives nothing better
+    let spare: Composed | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = await deps.model({ layer: 'compose', model, system, user: reason ? `${user}\n\nYOUR PREVIOUS REPLY WAS REFUSED: ${reason}` : user, examples: composeExamples() });
       record('compose', model, r);
       if (!r.ok) {
         if (r.error === 'credit') return 'credit';
+        if (spare) return spare;
         if (MODEL_DOWN.has(String(r.error))) {
           // the model could not be reached (model.ts retried): the team takes it, never «لم أعرف الإجابة» — a reply with a
           // fixed fallback (chat, clarify, redirect, ask) sends the fallback instead and raises the model_error alert
@@ -2066,20 +2069,25 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
       try {
         c = parseComposed(r.text);
       } catch {
-        if (attempt === 1) return 'error';
+        if (attempt === 1) return spare ?? 'error';
         reason = 'Return exactly one JSON object with reply, used_card_ids and unanswered.';
         continue;
       }
-      if (!c.reply) return c;
+      if (!c.reply) return spare ?? c;
       if (action !== 'answer') c.reply = stripOpening(c.reply, L);
-      if (!c.reply) return c;
+      if (!c.reply) return spare ?? c;
       const g = guard(c.reply, gp, { language: L, max_chars: Number(set.reply_max_chars ?? 600), forbidden: deps.forbidden ?? claim.forbidden ?? [], emoji_allowed: !!persona.emoji,
         handoff_ok: action === 'handoff_ack' || action === 'problem_ack' });
       if (g.ok) return c;
+      if (wordingOnly(g)) {
+        if (attempt === 1) return c;
+        spare = c;
+      }
       // S2e: a dialect refusal records its word («dialect:<word>» — a word of the reply, never the guest's text alone)
       finish.guard_refusals.push(g.detail?.dialect ? [...g.reasons, `dialect:${g.detail.dialect}`] : g.reasons);
       reason = retryReason(g.reasons, g.detail);
     }
+    if (spare) return spare;
     // 24 Dec 2026 (Ahmed): a partnership request always gets the sales team's contacts — their own card, never the team's line
     const own = payload.partnership ? salesCard(payload, String(deps.content.sales_email ?? '')) : null;
     if (own) return { reply: own.text, used_card_ids: [own.id], unanswered: [] };

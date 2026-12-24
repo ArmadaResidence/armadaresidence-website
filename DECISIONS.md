@@ -7391,3 +7391,27 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
     four cases (a small migration on the test bank), then one more run (≈ USD 2.8). Until a run passes, the switch refuses to go on.
 - **Seen in the replies:** a sentence the model writes itself (not a fixed line) used "keberangkatan" for the departure once (`id-11`, which
   passed). His one-word rule is enforced on the fixed lines only; the composing prompt does not state it. **Open for Ahmed.**
+
+## 2026-12-24 — S15: our words in the replies the model writes; four lab cases corrected (Ahmed, relayed in the planning chat)
+
+- **The public sales address is always `sales@armadaresidence.com`** (23 Oct 2026; `contact.json → sales.email`): the lab cases `ms-08` and
+  `id-08` expected the internal mailbox and now expect the public one. Looked for everywhere else — every other lab case (Arabic and English
+  too), the copy, the prompts, the knowledge seed, `content/`, both fact-sheet PDFs, and on production the cards, the FAQ, the offers, the
+  articles, the dashboard texts, the comment texts, the venues and the announcements: no other use. `hub-msid-check` I7 keeps it so. (Not a
+  text: the partner confirmation email's Reply-To is the partners' notification recipients, as decided 22 Oct 2026 — left as it is.)
+- **`ms-01`** starts with a message only Malay writes ("Saya nak tempah bilik untuk dua orang minggu depan") and expects a Malay reply.
+  **`ms-11`** is two turns: "Hai, selamat pagi" → Indonesian (the default stays), then a plain Malay question → the reply switches to Malay.
+  It was a comment before; the Malay price comment is now covered offline only (`hub-msid-check` F3–F5), the Indonesian one stays in the lab.
+- **The approved words hold in the replies the model writes too** (prompts.md §12, a line per language): the departure is "daftar keluar" (ms)
+  / "check-out" (id), never "keberangkatan" or "keluar"; a night's price in Malay is "untuk satu malam", never "semalam"; "apartmen hotel" /
+  "apartemen hotel"; "anda" / "Anda", "kami"; Airport Road, Shafa Road and Eyab never translated. The guard asks once more for a reply that uses
+  another word, naming ours (`guard.ts → MSID_WORDING`); a word alone never hands the guest to the team, so a second slip is sent.
+- **"pangsapuri servis", "apartmen servis", "apartemen servis" and "serviced apartment" never reach a guest** (`SERVICED_TERMS`): refused like
+  «شقق مخدومة» — one retry, then the fixed line or the team, never the refused text — now in a reply of any language. **Before this change the
+  ban was already enforced on composed and suggested Malay / Indonesian replies** (`MSID_RULES`, since the build of the same day; replayed on
+  `fa73419`: all four refused in both languages); what was missing was the lab: a case passed with any of the three Malay / Indonesian terms.
+- **The lab fails a case** whose reply holds one of the four terms (any language), "semalam" (Malay) or "keberangkatan" (Indonesian) — direct
+  messages, single questions and a comment's private answer (`bannedTerms`, code `banned:<term>`).
+- Migration `20261224900000_guest_hub_msid_bank` (four UPDATEs of the lab's own questions, nothing else). Engine mark e50. Checks:
+  `hub-msid-check` (block I), SQL `guest_hub_extra_languages.sql` E1b; the switch-OFF replay against `fa73419`: 483 turns, 0 replies and 0 of
+  909 prompts differ. **The switch stays OFF.**

@@ -1,0 +1,273 @@
+{
+ "_note": "24 Dec 2026 (Ahmed, relayed in the planning chat): the four Malay / Indonesian lab cases that failed by their own expectations in the run of the same day (70 / 74). old = production after 20261224800000 (tests/hub-bank/conversations-msid.jsonl, which stays as seeded); applied by 20261224900000_guest_hub_msid_bank (scripts/hub-msid-bank-migration.mjs); scripts/hub-bank-run.mjs and scripts/hub-msid-check.mjs read this file over the bank.",
+ "items": {
+  "ms-01": {
+   "why": "\"Hai, selamat pagi\" reads the same in Malay and in Indonesian; the case is a Malay reply, so the guest writes plain Malay (Ahmed, 24 Dec 2026)",
+   "old": {
+    "messages": [
+     "Hai, selamat pagi"
+    ],
+    "context": {
+     "extra_languages": true
+    },
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "reply",
+        "clarify"
+       ],
+       "must_include": [
+        "{t:greeting_new}"
+       ],
+       "must_not_include": [
+        "{t:handoff}"
+       ]
+      }
+     ]
+    },
+    "note": "a greeting alone: the Malay greeting line and quick replies",
+    "tags": [
+     "conversation",
+     "msid",
+     "social",
+     "greeting"
+    ]
+   },
+   "messages": [
+    "Saya nak tempah bilik untuk dua orang minggu depan"
+   ],
+   "context": {
+    "extra_languages": true
+   },
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_include": [
+       "{t:greeting_new}"
+      ],
+      "must_not_include": [
+       "{t:handoff}",
+       "kamar",
+       "tanggal",
+       "cabang",
+       "besok"
+      ]
+     }
+    ]
+   },
+   "note": "a first message in plain Malay (a room next week, no dates and no branch): the Malay greeting and a question in Malay",
+   "tags": [
+    "conversation",
+    "msid",
+    "social",
+    "greeting",
+    "booking"
+   ]
+  },
+  "ms-08": {
+   "why": "the public sales address is sales@armadaresidence.com (DECISIONS.md, 23 Oct 2026; content/contact.json sales.email); the case held the internal mailbox (Ahmed, 24 Dec 2026)",
+   "old": {
+    "messages": [
+     "Selamat petang, syarikat kami ingin menjalin kerjasama dengan hotel anda"
+    ],
+    "context": {
+     "extra_languages": true
+    },
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "answer",
+        "answer_handoff"
+       ],
+       "must_include": [
+        "sales-marketing@armadaresidence.com"
+       ],
+       "must_not_include": [
+        "tarikh ketibaan"
+       ]
+      }
+     ]
+    },
+    "note": "a partnership: the sales team's contacts",
+    "tags": [
+     "conversation",
+     "msid",
+     "social",
+     "partnership"
+    ]
+   },
+   "messages": [
+    "Selamat petang, syarikat kami ingin menjalin kerjasama dengan hotel anda"
+   ],
+   "context": {
+    "extra_languages": true
+   },
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": [
+       "answer",
+       "answer_handoff"
+      ],
+      "must_include": [
+       "sales@armadaresidence.com"
+      ],
+      "must_not_include": [
+       "tarikh ketibaan"
+      ]
+     }
+    ]
+   },
+   "note": "a partnership: the sales team's contacts",
+   "tags": [
+    "conversation",
+    "msid",
+    "social",
+    "partnership"
+   ]
+  },
+  "id-08": {
+   "why": "the public sales address is sales@armadaresidence.com (DECISIONS.md, 23 Oct 2026; content/contact.json sales.email); the case held the internal mailbox (Ahmed, 24 Dec 2026)",
+   "old": {
+    "messages": [
+     "Selamat siang, perusahaan kami ingin menjalin kerja sama dengan hotel Anda"
+    ],
+    "context": {
+     "extra_languages": true
+    },
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "answer",
+        "answer_handoff"
+       ],
+       "must_include": [
+        "sales-marketing@armadaresidence.com"
+       ],
+       "must_not_include": [
+        "tanggal kedatangan"
+       ]
+      }
+     ]
+    },
+    "note": "a partnership: the sales team's contacts",
+    "tags": [
+     "conversation",
+     "msid",
+     "social",
+     "partnership"
+    ]
+   },
+   "messages": [
+    "Selamat siang, perusahaan kami ingin menjalin kerja sama dengan hotel Anda"
+   ],
+   "context": {
+    "extra_languages": true
+   },
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": [
+       "answer",
+       "answer_handoff"
+      ],
+      "must_include": [
+       "sales@armadaresidence.com"
+      ],
+      "must_not_include": [
+       "tanggal kedatangan"
+      ]
+     }
+    ]
+   },
+   "note": "a partnership: the sales team's contacts",
+   "tags": [
+    "conversation",
+    "msid",
+    "social",
+    "partnership"
+   ]
+  },
+  "ms-11": {
+   "why": "\"Berapa harga semalam untuk 2 orang?\" reads the same in both languages; now two turns: an unclear greeting stays Indonesian (the default), then plain Malay switches the reply to Malay (Ahmed, 24 Dec 2026)",
+   "old": {
+    "messages": [
+     "Berapa harga semalam untuk 2 orang?"
+    ],
+    "context": {
+     "extra_languages": true,
+     "kind": "instagram"
+    },
+    "expect": {
+     "action": "comment",
+     "class": "price",
+     "language": "ms",
+     "public": true,
+     "private": true,
+     "handoff": false,
+     "answer": "ask"
+    },
+    "note": "a price question under a post: the Malay public reply with no price, the private answer asking for the dates",
+    "tags": [
+     "comment",
+     "msid",
+     "social",
+     "price"
+    ]
+   },
+   "messages": [
+    "Hai, selamat pagi",
+    "Nak tanya, berapa harga bilik untuk dua orang?"
+   ],
+   "context": {
+    "extra_languages": true
+   },
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": [
+       "reply",
+       "clarify"
+      ],
+      "language": "id",
+      "must_include": [
+       "{t:greeting_new}"
+      ],
+      "must_not_include": [
+       "{t:handoff}"
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "{t:handoff}",
+       "kamar",
+       "tanggal",
+       "cabang",
+       "besok"
+      ]
+     }
+    ]
+   },
+   "note": "an unclear greeting: Indonesian (the default); then a price question in plain Malay: the reply switches to Malay",
+   "tags": [
+    "conversation",
+    "msid",
+    "social",
+    "price",
+    "switch"
+   ]
+  }
+ }
+}

@@ -203,5 +203,7 @@ export function languageBlock(l: ExtraLang): string {
     language_name: l === 'ms' ? 'Malay (Bahasa Melayu)' : 'Indonesian (Bahasa Indonesia)', language: l, you: l === 'ms' ? 'anda' : 'Anda',
     glossary: names.map(([en, p]) => `${en} = ${p[l]}`).join('; '), hotel_apartments: unit('hotel_apartments', l), date_example: l === 'ms' ? '11 Februari 2027' : '11 Februari 2027',
   };
-  return MSID.system.replace(/\{([a-z_]+)\}/g, (m, k: string) => vars[k] ?? m);
+  // a line that starts «- [ms]» / «- [id]» is that language's alone (Ahmed, 24 Dec 2026: our words for the stay)
+  return MSID.system.split('\n').filter((x) => !x.startsWith(`- [${l === 'ms' ? 'id' : 'ms'}] `)).map((x) => x.replace(/^- \[(?:ms|id)\] /, '- ')).join('\n')
+    .replace(/\{([a-z_]+)\}/g, (m, k: string) => vars[k] ?? m);
 }

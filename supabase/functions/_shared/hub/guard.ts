@@ -155,6 +155,36 @@ export const DIALECT_MSA: Record<string, string> = {
 };
 /** 24 Dec 2026 (Ahmed): the same rules in Malay and Indonesian — read only for a reply in one of the two (GuardOptions.language) */
 const xw = (s: string) => new RegExp(`(?<![\\p{L}])(?:${s})(?![\\p{L}])`, 'iu');
+/**
+ * «شقق مخدومة» in Malay, Indonesian and English (Ahmed, 24 Dec 2026): never in a reply, whatever its language — refused like the
+ * shared list's «شقق مخدومة», and an automatic failure of a lab case (bannedTerms).
+ */
+export const SERVICED_TERMS: { term: string; re: RegExp }[] = [
+  { term: 'pangsapuri servis', re: xw('pangsapuri[\\s-]+servis') },
+  { term: 'apartmen servis', re: xw('apartmen[\\s-]+servis') },
+  { term: 'apartemen servis', re: xw('apartemen[\\s-]+servis') },
+  { term: 'serviced apartment', re: xw('serviced[\\s-]+apartments?') },
+];
+/** Ahmed, 24 Dec 2026: our words in a reply the model writes (prompts.md §12) — another word is sent back once with ours («wording»);
+ *  a word alone never hands the guest to the team (engine.ts compose). «term» = the ones that also fail a lab case */
+export const MSID_WORDING: Record<ExtraLang, { re: RegExp; use: string; term?: string }[]> = {
+  ms: [
+    { re: xw('semalam'), use: 'untuk satu malam', term: 'semalam' },
+    { re: xw('pelepasan|perlepasan|keberangkatan|(?:tarikh|hari|waktu|masa) (?:keluar|berlepas|bertolak)'), use: 'daftar keluar' },
+    { re: xw('pangsapuri(?: hotel)?'), use: 'apartmen hotel' },
+  ],
+  id: [
+    { re: xw('keberangkatan'), use: 'check-out', term: 'keberangkatan' },
+    { re: xw('(?:tanggal|tgl|hari|waktu|jam) (?:keluar|pulang|berangkat)'), use: 'check-out' },
+    { re: xw('apartmen(?: hotel)?'), use: 'apartemen hotel' },
+  ],
+};
+/** the terms that fail a lab case wherever a reply carries them (codes: a–z and _) */
+export function bannedTerms(text: string, language: string): string[] {
+  const t = String(text ?? '');
+  const words = isExtra(language) ? MSID_WORDING[language].filter((x) => x.term && x.re.test(t)).map((x) => String(x.term)) : [];
+  return [...SERVICED_TERMS.filter((x) => x.re.test(t)).map((x) => x.term), ...words].map((x) => x.replace(/ /g, '_'));
+}
 export const MSID_RULES: { code: string; re: RegExp; unless?: (p: GuardPayload, pay: string) => boolean }[] = [
   // «شقق مخدومة» in any wording, and the plain "apartmen / pangsapuri" beside «servis»
   { code: 'forbidden:serviced', re: xw('(?:apartmen|apartemen|pangsapuri|unit|kondominium)\\s+(?:ber)?(?:servis|service|layanan|berkhidmat|khidmat|perkhidmatan)|serviced?') },
@@ -287,6 +317,8 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
     r.push(`forbidden:${w}`);
     break;
   }
+  // Ahmed, 24 Dec 2026: «شقق مخدومة» in Malay / Indonesian (and English), in a reply of any language
+  if (SERVICED_TERMS.some((x) => x.re.test(text))) r.push('forbidden:serviced');
   const plural = pluralWord(text);
   if (plural) r.push('plural_address');
   // H9 fix 3: no «يبدأ من» / lowest price
@@ -320,6 +352,9 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   if (o.language === 'ar' && la > ar) r.push('language');
   if (o.language !== 'ar' && ar > la) r.push('language');
   if (isExtra(o.language)) r.push(...extraProblems(text, p, pay, o.language, o.handoff_ok));
+  // Ahmed, 24 Dec 2026: our own words in Malay / Indonesian — the words found and ours travel in `detail` (the retry names them)
+  const wording = isExtra(o.language) ? MSID_WORDING[o.language].flatMap((x) => { const m = x.re.exec(text); return m ? [`«${m[0]}» → «${x.use}»`] : []; }).join(', ') : '';
+  if (wording) r.push('wording');
   // 7 · shape
   if ([...text].length > o.max_chars) r.push('too_long');
   if ((text.match(/[?؟]/g) ?? []).length > 2) r.push('questions');
@@ -344,7 +379,7 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   else if (!o.handoff_ok && (FOLLOW_UP_AR.some((re) => re.test(unify(text))) || FOLLOW_UP_EN.test(text))) r.push('non_answer');
   // 9 · the cancellation policy: the approved sentence, word for word
   if (/إلغاء|الإلغاء|cancel/i.test(text) && p.cancellation_sentence && !text.includes(p.cancellation_sentence)) r.push('cancellation');
-  const detail: Record<string, string> = { ...(plural ? { plural } : {}), ...(dialect ? { dialect } : {}) };
+  const detail: Record<string, string> = { ...(plural ? { plural } : {}), ...(dialect ? { dialect } : {}), ...(wording ? { wording } : {}) };
   return { ok: r.length === 0, reasons: [...new Set(r)], ...(Object.keys(detail).length ? { detail } : {}) };
 }
 
@@ -376,12 +411,17 @@ export const RETRY_REASONS: Record<string, string> = {
   non_answer: 'Delete every sentence about what the PAYLOAD does not cover, about what you cannot confirm, or about who will tell the guest later (e.g. «لا تتوفر لدينا معلومة…», «سيوافيك الاستقبال…»). Keep only the facts the PAYLOAD gives and list the rest in "unanswered" — the system adds the hand-off notice after your reply.',
   payment: 'Never state how, when or by what means payment is made (transfer, cash, card, prepayment, refunds): the PAYLOAD cards do not state it. Leave the payment part out and list it in "unanswered".',
   appointment: 'The guest has no confirmed upcoming booking: never write an appointment line («بانتظارك في الموعد», "we look forward to hosting you"). End the reply without it.',
+  wording: 'Use our own words for the stay, never another one.',
+  'forbidden:serviced': 'Never "serviced apartment", «pangsapuri servis», «apartmen servis» or «apartemen servis»: write «apartmen hotel» in Malay, «apartemen hotel» in Indonesian, "hotel apartments" in English.',
   first_person_msid: 'Speak as the property («kami»), never «saya» or «aku».',
   first_person: 'Speak as the property in the first person plural («نستطيع», «نؤكد», «لدينا»), never the singular («أستطيع», «أؤكد», «أنا»). Do not mention what you cannot answer.',
 };
 export const retryReason = (reasons: string[], detail?: Record<string, string>) =>
-  reasons.map((x) => (x.startsWith('forbidden:') ? 'A forbidden term was used; follow the WORDS rules.'
+  reasons.map((x) => (x.startsWith('forbidden:') && !RETRY_REASONS[x] ? 'A forbidden term was used; follow the WORDS rules.'
     : x === 'plural_address' && detail?.plural ? `${RETRY_REASONS[x]} The plural word «${detail.plural}» must become its singular form.`
     // S2e: the exact dialect word and its Modern Standard Arabic (never the same word again)
     : x === 'dialect' && detail?.dialect ? `${RETRY_REASONS[x]} The reply used the dialect word «${detail.dialect}»: remove it and write it in Modern Standard Arabic${DIALECT_MSA[detail.dialect] ? ` («${DIALECT_MSA[detail.dialect]}»)` : ''}. Never repeat a dialect word the guest wrote.`
+    : x === 'wording' && detail?.wording ? `${RETRY_REASONS[x]} Replace ${detail.wording}.`
     : RETRY_REASONS[x] ?? x)).join(' ');
+/** the reply's only problem is a word that is not ours: said once, then sent (never a reason to hand the guest to the team) */
+export const wordingOnly = (g: GuardResult): boolean => g.reasons.length > 0 && g.reasons.every((x) => x === 'wording');
