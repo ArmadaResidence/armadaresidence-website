@@ -7288,3 +7288,25 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   `node scripts/fn-release.mjs --rollback 9e80b46 wa-automation social-inbound`. hub-agent and hub-admin unchanged.
 - **Read on production after his answers:** the unit's audience is «الكل», but Instagram and Messenger each carry their own «حسابات
   التجربة فقط» (set 24 Dec 2026 14:16), and a channel's own choice wins — he needs «جمهور كل قناة» on «مثل الوحدة» for both.
+
+## 2026-12-24 — Sessions may apply migrations to production themselves, under conditions; the social lost-message emails approved
+
+- **Ahmed's decision (24 Dec 2026, option «ج»):** a session applies a migration to production itself only when ALL of these hold;
+  otherwise it stops and gives him the exact command and the file names, as before:
+  1. the dry run lists only migration files this same session created;
+  2. the SQL tests (`server-checks`) passed on GitHub for the commit that contains them;
+  3. no file deletes data or structure: no DROP, TRUNCATE or DELETE (except deletes limited to rows the same migration inserted), and
+     no UPDATE of guest, booking or conversation rows;
+  4. after applying, it confirms read-only that the migrations are applied, and lists the file names in its report.
+- **The command:** `npx.cmd supabase@2.120.0 db push --linked` — never `--yes`, never `npx` without `.cmd` on this machine. (The function
+  releases keep `scripts/fn-release.mjs`, unchanged.)
+- **The allow rule in `.claude/settings.local.json` is Ahmed's to add:** a session does not loosen its own permission settings, even when
+  asked. Until he adds it, the permission check decides on each push; a refused push goes to him as the command.
+- **First use:** `20261224700000_guest_hub_bank_q100.sql` — the dry run listed it alone; created by this session (commit `31edef4`);
+  server-checks run 51619156670 passed on that commit; one UPDATE of a lab-bank row, nothing deleted. Applied 24 Dec 2026 and confirmed
+  read-only (the version is recorded; `q100` expects `ask`).
+- **The lost-message emails for Instagram, Messenger and comments approved by Ahmed with his edits, relayed in the planning chat, 24 Dec
+  2026** (copy.md §7, `ui.json → staff_email.ar.hub_ingest_failed`): «راجعها من:» / «راجعه من:», then «Meta Business Suite» on its own
+  line — an English name is never inside an Arabic sentence. The subject keeps `AR-HUB-{yyyymmdd}` at its end. The line pointing to
+  «التنبيهات», approved with the WhatsApp email, stays under the three.
+- **The audience:** Ahmed set Instagram and Messenger to «مثل الوحدة» («الكل») himself; read on production the same evening.

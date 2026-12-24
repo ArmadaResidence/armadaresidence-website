@@ -913,8 +913,19 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   Released 24 Dec 2026 (hub-agent v79, hub-admin v74, wa-automation v55, social-inbound v17); the social lab **48 / 48**; the branch
   cases 15 / 16 after one re-run (`hub-bank-run.mjs` needs `--offers-from pk-01` and the `k-packages-no-jacuzzi` card for the package
   cases; `q100` corrected to the dates question, migration `20261224700000`). `s14-11` fails only the runner's style grader: an approved
-  sentence must not fail it — fix the grader later, never shorten the sentence. The lost-message email (WhatsApp) approved by Ahmed,
-  relayed in the planning chat, 24 Dec 2026; its Instagram / Messenger / comment variants await his approval.
+  sentence must not fail it — fix the grader later, never shorten the sentence. The lost-message emails (WhatsApp, Instagram / Messenger,
+  comments) approved by Ahmed, relayed in the planning chat, 24 Dec 2026; an English name stays on its own line, never inside
+  an Arabic sentence.
+- **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
+  may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
+  session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
+  session created; (2) the SQL tests (`server-checks`) passed on GitHub for the commit that contains them; (3) no file deletes
+  data or structure — no DROP, TRUNCATE or DELETE (except deletes limited to rows the same migration inserted) — and none
+  UPDATEs guest, booking or conversation rows; (4) after applying, the session confirms read-only that the migrations are
+  applied and lists the file names in its report. If any condition fails, it stops and gives Ahmed the exact command and the
+  file names. The one command: `npx.cmd supabase@2.120.0 db push --linked` (the dry run: the same with `--dry-run`) — never
+  `--yes`, never `npx` without `.cmd` on this machine. A push that the permission check refuses is not tried another way: the
+  command goes to Ahmed. Sessions never edit the permission settings (`.claude/settings*.json`) — the allow rule is Ahmed's.
 - **Requests from public authorities for guest data (Ahmed, 3 Dec 2026 — DECISIONS.md 2026-12-04 «Meta App Review: data handling answers»):** `docs/guest-hub/privacy/public-authority-requests.md` — forwarded at once to management, never answered by staff; a legality review before any disclosure; only the records and fields needed; every request and answer documented in management's records. The App Review data handling answers (processors, responsible entity, no request in the past 12 months) are in that DECISIONS entry.
 - **Reports, docs and commits never contain real booking references or phone numbers; counts only** (Ahmed, 4 Dec 2026 — «booking 1–N», «[removed]», or a fake test value such as a reference dated 2099). Enforced by `scripts/guest-data-guard.mjs` in `.githooks/pre-commit` (the added lines) and `.githooks/commit-msg`; fake values only in `scripts/guest-data-allow.json`. The git history is left as is: 11 real references (no names or phones) remain in older commits of the public repository (DECISIONS.md 2026-12-04).
 - **Later (not v1):** Nazeel integration (after their written reply), the lobby café (postponed), the rooftop restaurant (at its opening), payment links (Tap), joining «إياب» from the chat, a manual add of one departing guest, waves and the headroom line in «عروض إياب على واتساب», the arrival reminder for Nazeel guests; [مقترح — بانتظار اعتماد أحمد] a separate Anthropic workspace for development sessions.

@@ -101,9 +101,15 @@ const store = (d, id = 'w1') => storeGuestMessage(d.call, 'hub_ingest_inbound', 
   check(w.text.includes('وصلت رسالة ضيف على واتساب طريق المطار يوم 24 ديسمبر 2026 الساعة 08:26، ولم تُسجَّل في «المحادثات» بعد عدة محاولات، فلم يرد عليها المساعد ولا تظهر للفريق.') && !/[٠-٩]/.test(w.text), `3 the approved sentence, word for word (Ahmed, 24 Dec 2026) — ${w.text.slice(0, 220)}`);
   check(w.text.includes('24 ديسمبر 2026') && w.text.includes('08:26') && w.text.includes(M.action_phone) && w.html.includes('/assistant') && !/\{|undefined|null/.test(w.text), `3 the email: the branch, the date and the time (${w.text.slice(0, 200)})`);
   const s = hubIngestFailedMail(CONTENT, { channel: 'instagram', branch: null, at: '2026-12-24T05:26:00Z', comment: true });
-  check(s.text.includes('تعليق على انستجرام') && s.text.includes(M.action_social) && !/\{|undefined/.test(s.subject + s.text), `3 a comment (${s.text.slice(0, 160)})`);
+  check(s.text.startsWith('وصل تعليق على انستجرام يوم 24 ديسمبر 2026 الساعة 08:26، ولم يُسجَّل في «المحادثات» بعد عدة محاولات، فلم يرد عليه المساعد ولا يظهر للفريق.\nراجعه من:\nMeta Business Suite\n'), `3 a comment, the approved lines word for word (Ahmed, 24 Dec 2026) — ${s.text.slice(0, 220)}`);
+  for (const [channel, name] of [['instagram', 'انستجرام'], ['messenger', 'ماسنجر']]) {
+    const g = hubIngestFailedMail(CONTENT, { channel, branch: null, at: '2026-12-24T05:26:00Z' });
+    check(g.text.startsWith(`وصلت رسالة ضيف على ${name} يوم 24 ديسمبر 2026 الساعة 08:26، ولم تُسجَّل في «المحادثات» بعد عدة محاولات، فلم يرد عليها المساعد ولا تظهر للفريق.\nراجعها من:\nMeta Business Suite\n`), `3 a ${channel} message, the approved lines word for word — ${g.text.slice(0, 220)}`);
+    check(g.subject === `رسالة ضيف لم تُسجَّل — ${name} — AR-HUB-20261224`, `3 the subject keeps its token at the end (${g.subject})`);
+  }
+  check(s.text.includes('تعليق على انستجرام') && s.text.includes(M.action_comment) && !/\{|undefined/.test(s.subject + s.text), `3 a comment (${s.text.slice(0, 160)})`);
   const copy = read('docs/guest-hub/copy.md');
-  for (const k of ['subject', 'lead', 'lead_comment', 'action_phone', 'action_social', 'more', 'button']) check(copy.includes(M[k]), `3 copy.md §7 = ui.json (${k})`);
+  for (const k of ['subject', 'lead', 'lead_comment', 'action_phone', 'action_social', 'action_comment', 'social_tool', 'more', 'button']) check(copy.includes(M[k]), `3 copy.md §7 = ui.json (${k})`);
 }
 // ── 4. the wiring ──
 {

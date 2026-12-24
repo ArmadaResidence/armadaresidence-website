@@ -1922,7 +1922,7 @@ export function hubEscalationAdminMail(c: Content, d: HubEscalationAdminMail): M
   return hubPlainMail(c, subject, lines, hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
 }
 
-/** «رسالة ضيف لم تُسجَّل» (copy.md §7, Ahmed's request of 24 Dec 2026, the WhatsApp wording approved by him the same day): a guest message that no try could
+/** «رسالة ضيف لم تُسجَّل» (copy.md §7, Ahmed's request of 24 Dec 2026, the wordings approved by him the same day; «Meta Business Suite» on its own line): a guest message that no try could
  *  store — the system admin(s), one email at most every 15 minutes; the channel, the branch and the time, never a guest word */
 export function hubIngestFailedMail(c: Content, d: { channel: string; branch: string | null; at: string; comment?: boolean; test?: boolean }): Mail {
   const M = c.staff_email.ar.hub_ingest_failed;
@@ -1936,7 +1936,8 @@ export function hubIngestFailedMail(c: Content, d: { channel: string; branch: st
   const date = `${dd} ${c.datepicker.ar.months[m - 1]} ${y}`;
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(d.at));
   const subject = `${d.test ? D.test_prefix : ''}${fill(M.subject, { where, yyyymmdd: hubDay(d.at) })}`;
-  const lines = [fill(d.comment ? M.lead_comment : M.lead, { place, date, time }), d.branch ? M.action_phone : M.action_social, M.more];
+  const action = d.branch ? [M.action_phone] : [d.comment ? M.action_comment : M.action_social, M.social_tool];
+  const lines = [fill(d.comment ? M.lead_comment : M.lead, { place, date, time }), ...action, M.more];
   return hubPlainMail(c, subject, lines, hubAdmin(c, '/assistant'), M.button);
 }
 
