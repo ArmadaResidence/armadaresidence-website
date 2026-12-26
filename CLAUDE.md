@@ -969,7 +969,8 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   the cards when the same reply says that it has nothing free on the dates or is switched off here (`engine.ts → roomGone`,
   `machine.ts → ROOM_GONE_TOPICS`); the message's other questions keep their answer. Quick replies vanish on Instagram / Messenger once
   the guest writes: a line that points to buttons carries them again there (`ask_again_breakfast`, the waiting summary), never on
-  WhatsApp. Checks `hub-review26-check` 17, 18; engine mark e55.
+  WhatsApp. Checks `hub-review26-check` 17, 18; engine mark e55. Released 26 Dec 2026: hub-agent v88, hub-admin v83 (rollback
+  `--rollback b058d99 hub-agent hub-admin`).
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same

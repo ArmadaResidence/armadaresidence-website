@@ -7566,3 +7566,6 @@ is free is answered as before.
 
 **Checks and lab.** `hub-review26-check` 17 and 18 (29 checks, 15 of them fail on the engine of before); from the machine: `btn-03` (tightened),
 `btn-04` and `btn-05` (new, synthetic) and two existing booking cases — 5 / 5, USD 0.14 (the day: USD 3.94 of 4.00). Engine mark e55. No migration.
+
+**Released (26 Dec 2026).** hub-agent v88 and hub-admin v83, after green server checks (rollback `node scripts/fn-release.mjs --rollback b058d99
+hub-agent hub-admin`). No unit mode, licence, audience or switch changed by the session.
