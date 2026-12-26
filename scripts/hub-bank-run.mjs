@@ -23,7 +23,7 @@ import { CONTENT, FORBIDDEN, MODELS, PRICES, claimFor, engineItems, knowledgeFor
 import * as L from '../supabase/functions/_shared/hub/learn.ts';
 import { gradeStandby } from '../supabase/functions/_shared/hub/standby.ts';
 import { isDataDelete } from '../supabase/functions/_shared/hub/meta.ts';
-import { fixed } from '../supabase/functions/_shared/hub/copy.ts';
+import { COPY, fixed } from '../supabase/functions/_shared/hub/copy.ts';
 import { commentAnswerTurn } from '../supabase/functions/_shared/hub/eval.ts';
 import { gradeComment, labComment } from '../supabase/functions/_shared/hub/comments.ts';
 
@@ -50,7 +50,9 @@ const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json'
   // 24 Dec 2026: three of them out of the meal closure 7 Feb – 9 Mar 2027 (20261224300000) — over the price flow
   ...JSON.parse(read('tests/hub-bank/meal-closure-2026-12-24.json')).items,
   // 26 Dec 2026: the simulated minutes of three items (30 minutes for the assistant's return, one line an hour)
-  ...JSON.parse(read('tests/hub-bank/review26-2026-12-26.json')).items };
+  ...JSON.parse(read('tests/hub-bank/review26-2026-12-26.json')).items,
+  // 26 Dec 2026 (Ahmed): the stale stay dates and expectations of 21 branch items and ms-04 (scripts/hub-stale-bank-migration.mjs)
+  ...JSON.parse(read('tests/hub-bank/stale-2026-12-26.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules
@@ -98,7 +100,7 @@ const items = (bank === 'comments' ? COMMENTS : bank === 'msid' ? MSID : [
   ...(['questions', 'conversations'].includes(bank) ? [] : LEARN),
   // --extra <file.jsonl>: more single questions (e.g. the production bank's own items)
   ...(arg('--extra') ? readFileSync(arg('--extra'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).map((q) => ({ ...q, extra: true })) : []),
-]).map((q) => (RUN_TIME_DATES[q.id] && !q.extra ? { ...q, messages: RUN_TIME_DATES[q.id].messages, expect: RUN_TIME_DATES[q.id].expect } : q))
+]).map((q) => (RUN_TIME_DATES[q.id] && !q.extra ? { ...q, messages: RUN_TIME_DATES[q.id].messages, expect: RUN_TIME_DATES[q.id].expect, context: RUN_TIME_DATES[q.id].context ?? q.context } : q))
   .filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
 
 // the website's own public reads (anon, read-only)
@@ -128,7 +130,9 @@ const serviceRpc = SERVICE_KEY && env.SUPABASE_URL
   }
   : null;
 if (!serviceRpc) console.warn('hub-bank-run: no service key in .env — hub_rooms_free reads 0 (the multi-room cases will fall to the team)');
-const adapter = { ...dashboardAdapter(anonRpc), ...(serviceRpc ? { roomsFree: dashboardAdapter(serviceRpc).roomsFree } : {}) };
+// «السعر أولًا»: public.hub_from_prices is a service-role read; the website's room_from_prices states the same rule (9 Dec 2026)
+const fromPrices = async (branch) => (await anonRpc('room_from_prices')).filter((r) => r.branch === branch && Number(r.from_price) > 0).map((r) => ({ key: String(r.room_slug), price: Number(r.from_price) }));
+const adapter = { ...dashboardAdapter(anonRpc), fromPrices, ...(serviceRpc ? { roomsFree: dashboardAdapter(serviceRpc).roomsFree } : {}) };
 const riyadhToday = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 const fees = (() => {
   try {
@@ -166,6 +170,12 @@ const NATURAL = `You review one WhatsApp reply written by the front desk of Arma
 (5) it calls itself AI, a bot, an assistant or automated, uses «أنا» / "I", or uses an emoji;
 (6) for an off-topic message: it answers or discusses the off-topic content instead of offering help with stays, bookings and hotel services.
 The GUEST may write in dialect; judge only the words of the REPLY. When in doubt, PASS. Short replies such as «كيف نساعدك؟» or «العفو، يسعدنا خدمتك.» are natural. Return exactly one JSON object, the reason first: {"why": "<at most 15 English words>", "pass": true|false}.`;
+/** 26 Dec 2026: the lines the code writes from copy.md (their placeholders filled) are approved wording, not the model's — the
+ *  grader judges the rest only («يبدأ من» per room, the website line: an approved sentence never fails for its length) */
+const COPY_RE = Object.values(COPY).flatMap((v) => ['ar', 'en'].map((l) => v?.[l])).filter((t) => typeof t === 'string' && t.replace(/\{[a-z_]+\}/g, '').trim().length >= 8)
+  .flatMap((t) => t.split(/\n|<br>/)).filter((t) => t.replace(/\{[a-z_]+\}/g, '').trim().length >= 8)
+  .map((t) => new RegExp(`^\\s*${t.trim().split(/\{[a-z_]+\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?')}\\s*$`));
+const modelWritten = (body) => body.split('\n').filter((l) => l.trim() && !COPY_RE.some((re) => re.test(l))).join('\n');
 async function natural(guest, history, reply, tries = 2) {
   const r = await counted({ layer: 'compose', model: 'claude-haiku-5-5', grader: true, system: NATURAL, user: `RECENT CONVERSATION:\n${history.map((h) => `${h.author}: ${h.body}`).join('\n') || '(none)'}\n\nGUEST: ${guest}\n\nREPLY: ${reply}` });
   try {
@@ -498,7 +508,7 @@ async function commentOne(q) {
     topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday,
   };
   const deps = {
-    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
+    model: counted, knowledge: async (u, t, L, b, w) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }, w), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
   const r = await labComment(counted, MODELS.tag, { messages: q.messages, context: q.context ?? {} }, null,
@@ -532,7 +542,7 @@ async function one(q) {
   };
   const item = withBankDates({ key: q.id, unit_key: q.unit, language: q.language === 'en' || q.context?.extra_languages ? q.language : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null }, riyadhToday);
   const deps = {
-    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
+    model: counted, knowledge: async (u, t, L, b, w) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }, w), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
   const run = await runItem(ctx, item, deps);
@@ -552,7 +562,8 @@ async function one(q) {
       if (['reply', 'clarify', 'redirect', 'ask', 'handoff_add'].includes(st.kind) && said.trim() && !/^\[(button|tap):/.test(guestMsgs[i])) {
         // the code's own opening line (the greeting, «وعليكم السلام») is approved copy, not the model's: graded without it
         const body = said.replace(/^(?:وعليكم السلام|مرحبًا بك في|أهلًا بعودتك|Welcome to|Welcome back)[^\n]*\n/, '');
-        const v = await natural(guestMsgs[i], hist.slice(-8), body);
+        const own = modelWritten(body);
+        const v = own.trim() ? await natural(guestMsgs[i], hist.slice(-8), own === body ? body : own) : { pass: true, why: 'approved copy only' };
         nat.push({ step: i + 1, ...v });
         if (!v.pass) reasons.push(`s${i + 1}:natural`);
       }

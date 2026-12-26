@@ -193,7 +193,7 @@ select pg_temp._check('H3 the H10 conversations are lab items', (select count(*)
 -- H10b (Ahmed, 18 Nov 2026 — his decision of 23 Oct 2026): children never counted
 select pg_temp._check('H4 h10-11 expects the cards for two adults and five children; h10-27 (a two-bedroom suite named) is a lab item',
   exists (select 1 from public.hub_test_items where key = 'h10-11' and expect #>> '{steps,1,outcome}' = 'quote')
-  and exists (select 1 from public.hub_test_items where key = 'h10-27' and expect -> 'steps' -> 1 -> 'must_include' ? 'بغرفتي نوم'));
+  and exists (select 1 from public.hub_test_items where key = 'h10-27' and expect -> 'steps' -> 0 -> 'must_include' ? 'بغرفتي نوم'));
 
 select n, test, ok, detail from _r order by n;
 rollback;

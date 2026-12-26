@@ -216,7 +216,12 @@
     },
     "fees": {
       "_note": "26 Dec 2026 (Ahmed's brief): while the breakfast has a next dated price («الوجبات والخطط»), every static text that states it is followed by this line — the dates and amounts come from the price list at build time, never typed",
-      "breakfast_next": "أسعار الإفطار هذه للإقامات حتى {until}. وابتداءً من {from}: {breakfast} للشخص في اليوم شاملة الضريبة، و{breakfast_child} للأطفال حتى {breakfast_child_age}."
+      "breakfast_next": "أسعار الإفطار هذه للإقامات حتى {until}. وللإقامات ابتداءً من {from}: {prices}، شاملة الضريبة.",
+      "breakfast_next_join": "، و",
+      "breakfast_next_adult": "{price} للبالغ في اليوم",
+      "breakfast_next_child": "{price} للطفل من {min} إلى {max}",
+      "breakfast_next_child_upto": "{price} للطفل حتى {max}",
+      "breakfast_next_free": "مجانًا للأطفال حتى {max}"
     },
     "faq": {
       "heading": "الأسئلة الشائعة",
@@ -1279,7 +1284,12 @@
       "empty_link": "See our offers"
     },
     "fees": {
-      "breakfast_next": "These breakfast prices apply to stays until {until}. From {from}: {breakfast} per person per day, VAT included, and {breakfast_child} for children up to {breakfast_child_age}."
+      "breakfast_next": "These breakfast prices apply to stays until {until}. For stays from {from}: {prices}, VAT included.",
+      "breakfast_next_join": ", ",
+      "breakfast_next_adult": "{price} per adult per day",
+      "breakfast_next_child": "{price} per child aged {min} to {max}",
+      "breakfast_next_child_upto": "{price} per child up to {max}",
+      "breakfast_next_free": "free for children up to {max}"
     },
     "faq": {
       "heading": "Frequently asked questions",

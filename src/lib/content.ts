@@ -314,14 +314,21 @@ const feeDate = (locale: Locale, iso: string, shift = 0): string => {
   return `${d.getUTCDate()} ${ui(locale).datepicker.months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
 /** 26 Dec 2026 (Ahmed: a guest read SAR 20 on the site and was charged 25 for a 2027 stay): the validity of the static breakfast
- *  price and the next dated one — ui.json → fees.breakfast_next, '' while no later price is set (qa.py checks it on the pages) */
+ *  price and the next dated one, '' while no later price is set (qa.py checks it on the pages). Every price and age band comes from
+ *  the dated price list: the adult, each paid band from the age after the band before it, then the free band — ui.json →
+ *  fees.breakfast_next* (wording: Ahmed, 26 Dec 2026, in the planning chat) */
 export function breakfastNext(locale: Locale): string {
   const n = fees.breakfast_next;
   if (!n) return '';
-  const k = breakfastChildren({ ...fees, breakfast_adult: n.adult, breakfast_child_tiers: n.child_tiers });
-  return ui(locale).fees.breakfast_next.replace('{until}', feeDate(locale, n.from, -1)).replace('{from}', feeDate(locale, n.from))
-    .replace('{breakfast}', feeText(locale, n.adult)).replace('{breakfast_child}', feeText(locale, k.child_price))
-    .replace('{breakfast_child_age}', locale === 'ar' ? `${k.child_age} ${yearsWord(k.child_age)}` : String(k.child_age));
+  const T = ui(locale).fees;
+  const age = (y: number) => (locale === 'ar' ? `${y} ${yearsWord(y)}` : String(y));
+  const bands = [...n.child_tiers].sort((a, b) => a.max_age - b.max_age).map((t, i, all) => ({ ...t, min: i ? all[i - 1].max_age + 1 : 0 }));
+  const free = bands.filter((b) => b.price === 0 && b.min === 0);
+  const say = (b: (typeof bands)[number]) => (b.min ? T.breakfast_next_child : T.breakfast_next_child_upto)
+    .replace('{price}', feeText(locale, b.price)).replace('{min}', String(b.min)).replace('{max}', age(b.max_age));
+  const prices = [T.breakfast_next_adult.replace('{price}', feeText(locale, n.adult)), ...bands.filter((b) => !free.includes(b)).map(say),
+    ...free.map((b) => T.breakfast_next_free.replace('{max}', age(b.max_age)))].join(T.breakfast_next_join);
+  return T.breakfast_next.replace('{until}', feeDate(locale, n.from, -1)).replace('{from}', feeDate(locale, n.from)).replace('{prices}', prices);
 }
 export const withFees = (locale: Locale, source: string): string =>
   withFacts(locale, (() => {

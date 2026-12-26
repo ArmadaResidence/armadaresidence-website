@@ -948,7 +948,10 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   question is the answer (T66); a date the guest gave is never replaced by a weekday; a Nazeel link or the number's greeting from the phone is
   automatic, never a takeover; king beds first for a couple. The website states until when its static breakfast price holds and the next
   dated one (`site_fees().breakfast_next`). The source line under a bubble in «المحادثات» is the dashboard's, never part of the message; the
-  guard refuses one in a reply. Copy.md §4.17 and the website's line **await Ahmed's approval**. Migration
+  guard refuses one in a reply. Copy.md §4.17 approved by Ahmed, 26 Dec 2026, in the
+  planning chat (ms / id with his edits: a booking is "pemesanan", the Indonesian button “Pesan Kamar”, "tulis namanya"); the website's breakfast
+  line generated band by band from the dated price list (`content.ts → breakfastNext`). Stale lab items: `tests/hub-bank/stale-2026-12-26.json`,
+  `20261226200000_guest_hub_stale_bank`; a dated bank item always uses eval.ts's run-time tokens. Migration
   `20261226100000_guest_hub_review26`; checks `hub-review26-check` (FAST), SQL `guest_hub_review26.sql`; bank
   `conversations-review26.jsonl`; engine mark e52.
   Released 26 Dec 2026: hub-agent v85, hub-admin v80 (rollback `--rollback a3e3324 hub-agent hub-admin`; before the source-line hotfix

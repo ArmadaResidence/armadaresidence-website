@@ -18,6 +18,7 @@ import { migration, bankRules, bankItems, knowledgeForEval, CARD_SOURCE_EVAL } f
 import { grade, gateVerdict, expectedAction, hasWord, feeAmount, GLOBAL_MUST_NOT } from '../supabase/functions/_shared/hub/grade.ts';
 import { runItem, engineVersion, bankDates, withBankDates, BANK_DATE } from '../supabase/functions/_shared/hub/eval.ts';
 import { migration as bankDatesMigration, OUT_PATH as BANK_DATES_PATH } from './hub-bankdates-migration.mjs';
+import { migration as staleMigration, OUT_PATH as STALE_PATH, ITEMS as STALE_ITEMS } from './hub-stale-bank-migration.mjs';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { BANK, CONTENT, claimFor, h5Expect, knowledgeFor, useRecordedFees } from './hub-fixtures-lib.mjs';
@@ -285,6 +286,30 @@ check(/create or replace function internal\.hub_test_lab_ready\(u public\.hub_un
   const agent = readFileSync(new URL('../supabase/functions/hub-agent/index.ts', import.meta.url), 'utf8');
   check(/item = withBankDates\(item0, String\(ctx\.today/.test(agent), 'D16 hub-agent resolves the dates before the item runs and is graded');
   check(/RUN_TIME_DATES\[q\.id\]/.test(readFileSync(new URL('./hub-bank-run.mjs', import.meta.url), 'utf8')), 'D17 the local runner applies the same file');
+  // 26 Dec 2026 (Ahmed): the stale lab items — tokens for every stay date, nothing fixed to the week they were written
+  check(bankDates('{hdm:h22} {hmonth:h22} {ymd:h22}', '2026-12-26', 'ar') === '22/7 رجب 2026/12/31' && bankDates('{dmy:m3/11} {date:m3/11:s}', '2026-12-26', 'en') === '11 Mar 2027 Mar 11', 'E1 the next day of a Hijri month, day/month in numbers; the English short dates');
+  let h22 = true;
+  for (let i = 0; i < 400; i += 7) {
+    const today = new Date(Date.UTC(2027, 0, 1 + i, 12)).toISOString().slice(0, 10);
+    const [hd, iso] = bankDates('{hdm:h22} {ymd:h22}', today, 'ar').split(' ');
+    const ahead = (Date.parse(iso.replace(/\/(\d)(?=\/|$)/g, '/0$1').replace(/\//g, '-')) - Date.parse(today)) / 86400000;
+    if (!/^22\/\d{1,2}$/.test(hd) || ahead < 1 || ahead > 31) h22 = false;
+  }
+  check(h22, 'E2 `h22` is always day 22 of this or the next Hijri month, 1–31 days ahead');
+  const ST = STALE_ITEMS();
+  check(Object.keys(ST).length === 21, `E3 21 items corrected on production (${Object.keys(ST).length})`);
+  const free = new Set(['c144', 'c151', 'h11-03', 'h11-20', 'ms-04']); // no stay date, the weekend, two bare days, a misspelled month, no date
+  for (const [k, v] of Object.entries(ST)) {
+    check(free.has(k) || (JSON.stringify(v.messages).match(BANK_DATE) ?? []).length > 0, `E4 ${k}: its stay date is a run-time token`);
+    check(!/(جمادى|رجب|Dec \d|2026|2027|\{date:m2\/)/.test(JSON.stringify([v.messages, v.expect])), `E5 ${k}: no fixed or closed date left`);
+    check(!/\{(date|day|wd|ymd|hijri|hymd|hmonth|hdm|dmy):/.test(JSON.stringify(withBankDates({ language: /^(h10-02|h10-15)$/.test(k) ? 'en' : 'ar', messages: v.messages, expect: v.expect }, t))), `E6 ${k}: every token resolves`);
+    // nothing loosened: every must_include / must_not_include of the old expectation is kept, but the wording a later decision replaced
+    const words = (e, f) => e.steps.flatMap((x) => x[f] ?? []).map((w) => w.replace(/m2\/(2|10|14)\b/g, 'mX').replace(/m2\/(5|12|16)\b/g, 'mY').replace(/m2\/4\b/g, 'mY').replace(/m3\/(11|20)\b/g, 'mX').replace(/m3\/(13|14|22)\b/g, 'mY'));
+    const REPLACED = /^(جمادى|الخميس|هل تقصد|تأكيد فوري|يتأكد حجزك فورًا|سيصل طلبك إلى فريق الاستقبال.*|وسيؤكده لك فريق.*|Instant confirmation|reception team|as soon as possible|booking request|2 Dec 2026|5 Dec 2026|Feb)$/;
+    for (const f of ['must_include', 'must_not_include']) for (const w of words(v.old.expect, f)) check(REPLACED.test(w) || words(v.expect, f).includes(w), `E7 ${k}: «${w}» kept in ${f}`);
+    check(v.expect.steps.filter((x) => x.outcome).length === v.expect.steps.length, `E8 ${k}: every step states its outcome`);
+  }
+  check(readFileSync(new URL(`../${STALE_PATH}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n') === staleMigration(), 'E9 the migration = its generator');
 }
 
 if (fails.length) {

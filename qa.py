@@ -252,7 +252,7 @@ def main() -> int:
     # 26 Dec 2026 (content.ts → breakfastNext): the line that follows today's breakfast price while a later one is set
     nxt = fees.get("breakfast_next")
     next_line = {loc: breakfast_next_line(nxt, ui, loc) for loc in ("ar", "en")} if nxt else None
-    next_amounts = [nxt["adult"], next((t["price"] for t in sorted(nxt["child_tiers"], key=lambda t: t["max_age"]) if t["price"] > 0), nxt["adult"])] if nxt else []
+    next_amounts = [nxt["adult"], *[t["price"] for t in nxt["child_tiers"] if t["price"] > 0]] if nxt else []
     allowed_fee_lines = [ui[loc]["form"]["extra_bed_fee"].replace("{fee}", sar_text(fee, loc)) for loc in ("ar", "en")]
     # «العروض» (2 Nov 2026): a restaurant / café offer states its own explicit price (CLAUDE.md §5) — exactly that line,
     # built from the offers data and ui.json, is removed before the price rules; any other price still fails
@@ -1388,14 +1388,17 @@ def breakfast_next_line(nxt: dict, ui: dict, L: str) -> str:
     months = ui[L]["datepicker"]["months"]
     d = date.fromisoformat(nxt["from"])
     say = lambda x: f"{x.day} {months[x.month - 1]} {x.year}"  # noqa: E731
-    tiers = sorted(nxt["child_tiers"], key=lambda t: t["max_age"])
-    paid = next((t for t in tiers if t["price"] > 0), tiers[-1])
-    age = paid["max_age"]
-    age_text = f"{age} {'سنوات' if 3 <= age <= 10 else 'سنة'}" if L == "ar" else str(age)
-    out = ui[L]["fees"]["breakfast_next"]
-    for k, v in {"until": say(d - timedelta(days=1)), "from": say(d), "breakfast": sar_text(nxt["adult"], L), "breakfast_child": sar_text(paid["price"], L), "breakfast_child_age": age_text}.items():
-        out = out.replace("{" + k + "}", v)
-    return out
+    T = ui[L]["fees"]
+    age = lambda y: f"{y} {'سنوات' if 3 <= y <= 10 else 'سنة'}" if L == "ar" else str(y)  # noqa: E731
+    parts, free, low = [T["breakfast_next_adult"].replace("{price}", sar_text(nxt["adult"], L))], [], 0
+    for t in sorted(nxt["child_tiers"], key=lambda t: t["max_age"]):
+        if t["price"] == 0 and low == 0:
+            free.append(T["breakfast_next_free"].replace("{max}", age(t["max_age"])))
+        else:
+            tpl = T["breakfast_next_child" if low else "breakfast_next_child_upto"]
+            parts.append(tpl.replace("{price}", sar_text(t["price"], L)).replace("{min}", str(low)).replace("{max}", age(t["max_age"])))
+        low = t["max_age"] + 1
+    return T["breakfast_next"].replace("{until}", say(d - timedelta(days=1))).replace("{from}", say(d)).replace("{prices}", T["breakfast_next_join"].join(parts + free))
 
 
 def check_media(rep: "Report") -> None:

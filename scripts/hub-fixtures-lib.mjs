@@ -72,12 +72,14 @@ const scrubCard = (c) => (/^k-wifi-password-/.test(c.id) ? { ...c, text_ar: `{ca
 
 /** hub_knowledge_for, offline: the seed's cards by the retrieval rule, the FAQ by faq-topics.json. H7b: `extra` = the
  *  cards learned in a bank conversation ({id, unit_keys, topic_keys, title_ar, …}) and the seed cards it archived */
-export function knowledgeFor(unit, topics, L, branch, extra = { cards: [], removed: [] }) {
+// 26 Dec 2026: `words` = the guest's message — a card that names one of its words first inside the cap, as public.hub_knowledge_for
+// ranks them (S2e); without it the older order
+export function knowledgeFor(unit, topics, L, branch, extra = { cards: [], removed: [] }, words = null) {
   // H9 fix 3: a reply rule (card_kind rule) is never a fact — it travels apart, as public.hub_knowledge_for returns it
   const rulesAll = (extra.cards ?? []).filter((c) => c.card_kind === 'rule');
   const all = [...SEED.filter((c) => !(extra.removed ?? []).includes(c.id)), ...(extra.cards ?? []).filter((c) => c.card_kind !== 'rule')];
-  const cards = all.map((c, i) => ({ key: c.id, unit_keys: c.unit_keys, topic_keys: c.topic_keys, expires_on: c.expires_on ?? null, sort: i }));
-  const got = retrieve(UNITS, TOPICS, cards, unit, topics, TODAY, 5, branch ?? null);
+  const cards = all.map((c, i) => ({ key: c.id, unit_keys: c.unit_keys, topic_keys: c.topic_keys, expires_on: c.expires_on ?? null, sort: i, text: [c.title_ar, c.text_ar, c.title_en, c.text_en].filter(Boolean).join(' ') }));
+  const got = retrieve(UNITS, TOPICS, cards, unit, topics, TODAY, 5, branch ?? null, words);
   const byId = Object.fromEntries(all.map((c) => [c.id, scrubCard(c)]));
   const rel = new Set(TOPICS.filter((t) => (topics.includes(t.key) && t.parent_key) || (t.parent_key && topics.includes(t.parent_key))).flatMap((t) => [t.parent_key, t.key]).filter(Boolean));
   const u = UNITS.find((x) => x.key === unit);

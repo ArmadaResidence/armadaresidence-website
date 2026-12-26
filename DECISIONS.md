@@ -7477,3 +7477,38 @@ of 16 / 31 (`review26-2026-12-26.json`) — no expectation changed.
 **Released (26 Dec 2026).** The migration first (rule «ج»: one file of this session, server checks green, nothing deleted, no guest, booking or
 conversation row written), then hub-agent v85 and hub-admin v80 (rollback `node scripts/fn-release.mjs --rollback a3e3324 hub-agent hub-admin`)
 and the dashboard. No unit mode, licence, audience or switch changed by the session.
+
+## 2026-12-26 — The review's texts approved; the website's breakfast line from the price list; the stale lab items
+
+Ahmed, 26 Dec 2026, in the planning chat (relayed to the session in his message of that evening).
+
+**Texts.** The seven assistant lines of copy.md §4.17 are approved in Arabic and English as written. In Malay and Indonesian with his
+edits (copy-ms-id.md): Indonesian "pemesanan", never "pesanan", for a booking (`package_noted`, `package_noted_short`, `book_next`); the
+Indonesian button named “Pesan Kamar” (`bf_without_ok`, `meals_without_ok`, `book_next`); "tulis namanya" in both languages, never
+"taip" / "ketik" (`bf_without_ok`, `meals_without_ok`, `book_next`); Malay "tanpa makanan" (`meals_without_ok`). A food order from the
+menu stays "pesanan" (`menu_link`, approved 24 Dec).
+
+**The website's breakfast line** was not approved as written (it read as if children under 7 paid, and did not say the date is the
+stay's). It is now generated part by part from the dated price list — the adult, each paid age band from the age after the band before
+it, the free band last (`content.ts → breakfastNext`, `qa.py → breakfast_next_line`, wording pieces in `ui.json → fees.breakfast_next*`).
+Today's data (free up to 6, half from 7 to 12, the adult price above; both branches; SAR 25 from 1 January 2027) gives Ahmed's sentence.
+
+**The stale lab items.** 21 branch items and two social ones failed with the code of before the review too. Causes: stay dates now past
+or inside the meal closure 7 Feb – 9 Mar 2027, Hijri month names fixed in the text, and expectations older than a later decision (the
+room cards before the meals and instant chat bookings — 6 Dec 2026; the dates' confirmation — 30 Nov / 1 Dec 2026; «السعر أولًا» — 27 Nov
+2026, which the lab's context does not carry: `context.price_first` for those items). Corrected in
+`tests/hub-bank/stale-2026-12-26.json` with run-time tokens (new: `{hdm:…}`, `{dmy:…}`, the day `hD`, `:s` — eval.ts `bankDates`) and
+applied to production by `20261226200000_guest_hub_stale_bank` (21 items); no rule loosened (`hub-eval-check` E7 holds every old
+must_include / must_not_include but the replaced wording). `ms-04` now uses words that are Malay only. Two needed no change on
+production: `c2-11` (only the local file was stale) and `h10-21` (the local runner did not rank the cards by the guest's words as
+`hub_knowledge_for` does — the runner fixed; production returns the heating card first). The local style grader no longer judges lines
+that are approved copy.
+
+**Lab.** On production these 23 cost USD 1.30 in their last runs (USD 1.49 with the usual retry margin), above the USD 1.09 left of the day's
+ceiling, so they ran from the machine with production's published cards: 23 / 23, USD 0.49 (the day: USD 3.40). A partial run on production
+would also have become the units' «latest full run» of the gates.
+
+**Found, not changed (Ahmed's decision):**
+- `summary_pending` (copy.md §4.5) still names the button «إرسال طلب الحجز» and says reception confirms, while a chat booking has been
+  instant since 6 Dec 2026 and its button is «تأكيد الحجز».
+- A guest who named a room type that is not available and then types «بدون إفطار» is asked for the full name before picking a room.

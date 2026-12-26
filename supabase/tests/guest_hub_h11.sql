@@ -119,8 +119,10 @@ select pg_temp._check('D3 the landline card in Ahmed''s wording, its live copy t
 
 -- ══ E — the bank ══
 select pg_temp._check('E1 the H11 conversations are lab items', (select count(*) >= 20 from public.hub_test_items where key like 'h11-%' and 'h11' = any (tags)));
-select pg_temp._check('E2 h10-01 / h10-02 now expect «في أقرب وقت» / "as soon as possible"',
-  (select expect::text like '%في أقرب وقت%' from public.hub_test_items where key = 'h10-01') and (select expect::text like '%as soon as possible%' from public.hub_test_items where key = 'h10-02'));
+-- 26 Dec 2026 (20261226200000): a chat booking is instant since 6 Dec 2026 — the request promise is refused, the instant line expected
+select pg_temp._check('E2 h10-01 / h10-02 expect the instant line, never the request wording',
+  (select expect -> 'steps' -> 4 -> 'must_include' ? 'يتأكد حجزك فورًا' and expect -> 'steps' -> 4 -> 'must_not_include' ? 'سيصل طلبك' from public.hub_test_items where key = 'h10-01')
+  and (select expect -> 'steps' -> 3 -> 'must_include' ? 'confirmed instantly' and expect -> 'steps' -> 4 -> 'must_not_include' ? 'booking request' from public.hub_test_items where key = 'h10-02'));
 
 -- ══ F — H11c (replaces H11b's branch-only reading): «اضغط 0» on both numbers; exactly one active reception-extension card ══
 select pg_temp._check('F1 «اضغط 0» on the Airport Road number and on Shafa Road''s; the two taught copies archived',

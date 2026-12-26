@@ -1890,27 +1890,27 @@
    },
    "package_noted": {
     "ms": "Kami telah mencatat {package} bersama tempahan anda untuk {date}: {price} termasuk VAT, tidak termasuk bilik. Pasukan kami akan menyediakannya selepas tempahan anda selesai.",
-    "id": "Kami telah mencatat {package} bersama pesanan kamar Anda untuk {date}: {price} termasuk VAT, tidak termasuk kamar. Tim kami akan menyiapkannya setelah pesanan Anda selesai."
+    "id": "Kami telah mencatat {package} bersama pemesanan Anda untuk {date}: {price} termasuk VAT, tidak termasuk kamar. Tim kami akan menyiapkannya setelah pemesanan Anda selesai."
    },
    "package_noted_short": {
     "ms": "Kami telah mencatat {package} bersama tempahan anda. Pasukan kami akan menyediakannya selepas tempahan anda selesai.",
-    "id": "Kami telah mencatat {package} bersama pesanan kamar Anda. Tim kami akan menyiapkannya setelah pesanan Anda selesai."
+    "id": "Kami telah mencatat {package} bersama pemesanan Anda. Tim kami akan menyiapkannya setelah pemesanan Anda selesai."
    },
    "package_date_confirm": {
     "ms": "Adakah majlis anda pada hari ketibaan anda, {date}?",
     "id": "Apakah acara Anda pada hari kedatangan Anda, {date}?"
    },
    "bf_without_ok": {
-    "ms": "Baik, penginapan anda tanpa sarapan. Tekan butang tempah di bawah bilik yang anda suka, atau taip namanya.",
-    "id": "Baik, penginapan Anda tanpa sarapan. Tekan tombol pesan di bawah kamar yang Anda suka, atau ketik namanya."
+    "ms": "Baik, penginapan anda tanpa sarapan. Tekan butang tempah di bawah bilik yang anda suka, atau tulis namanya.",
+    "id": "Baik, penginapan Anda tanpa sarapan. Tekan tombol “Pesan Kamar” di bawah kamar yang Anda suka, atau tulis namanya."
    },
    "meals_without_ok": {
-    "ms": "Baik, penginapan anda tanpa hidangan. Tekan butang tempah di bawah bilik yang anda suka, atau taip namanya.",
-    "id": "Baik, penginapan Anda tanpa makan. Tekan tombol pesan di bawah kamar yang Anda suka, atau ketik namanya."
+    "ms": "Baik, penginapan anda tanpa makanan. Tekan butang tempah di bawah bilik yang anda suka, atau tulis namanya.",
+    "id": "Baik, penginapan Anda tanpa makan. Tekan tombol “Pesan Kamar” di bawah kamar yang Anda suka, atau tulis namanya."
    },
    "book_next": {
-    "ms": "Untuk meneruskan tempahan, tekan butang tempah di bawah bilik yang anda suka, atau taip namanya.",
-    "id": "Untuk melanjutkan pesanan, tekan tombol pesan di bawah kamar yang Anda suka, atau ketik namanya."
+    "ms": "Untuk meneruskan tempahan, tekan butang tempah di bawah bilik yang anda suka, atau tulis namanya.",
+    "id": "Untuk melanjutkan pemesanan, tekan tombol “Pesan Kamar” di bawah kamar yang Anda suka, atau tulis namanya."
    },
    "wait_apology": {
     "ms": "Maaf kerana membuat anda menunggu.",

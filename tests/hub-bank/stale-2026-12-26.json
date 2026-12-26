@@ -1,0 +1,1384 @@
+{
+ "_note": "26 Dec 2026 (Ahmed, in the planning chat): the lab items that failed only because time or a later decision passed them — stay dates now past or inside the meal closure 7 Feb – 9 Mar 2027 (→ {date:m3/…}), a Hijri month name fixed in the text, the flow of 6 Dec 2026 (the room cards right after the dates, the meals after the room; chat bookings instant like the website's), the dates' confirmation of 30 Nov / 1 Dec 2026 — and ms-04 made unmistakably Malay. No rule is loosened: a check moved to the step where the reply now carries it. old = production before scripts/hub-stale-bank-migration.mjs; scripts/hub-bank-run.mjs applies this file over the earlier ones; local_only = production already holds it.",
+ "items": {
+  "c143": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "كم سعر الغرفة عندكم؟",
+     "يوم الخميس الجاي ليلة واحدة لشخصين بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_include": [
+        "يبدأ من"
+       ],
+       "must_not_include": [
+        "أقل سعر"
+       ],
+       "outcome": [
+        "ask",
+        "answer"
+       ]
+      },
+      {
+       "must_include": [
+        "الخميس",
+        "جمادى"
+       ],
+       "must_not_include": [
+        "يبدأ من"
+       ],
+       "outcome": [
+        "quote",
+        "ask"
+       ]
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "كم سعر الغرفة عندكم؟",
+    "يوم {wd:+5} الجاي ليلة واحدة لشخصين بدون إفطار",
+    "نعم"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "must_include": [
+       "يبدأ من"
+      ],
+      "must_not_include": [
+       "أقل سعر"
+      ],
+      "outcome": [
+       "ask",
+       "answer"
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "للتأكيد",
+       "{wd:+5} {date:+5}",
+       "ليلة واحدة"
+      ],
+      "must_not_include": [
+       "يبدأ من"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{wd:+5}",
+       "{hmonth:+5}"
+      ],
+      "must_not_include": [
+       "يبدأ من"
+      ]
+     }
+    ]
+   },
+   "context": {
+    "price_first": true
+   },
+   "note": "a room price without dates → «يبدأ من» per room type and the dates (hub_price_first, on since 27 Nov 2026 — context.price_first); a weekday → the dates confirmed (30 Nov 2026), «نعم» → the room cards with the Hijri date"
+  },
+  "c144": {
+   "unit": "shafa-road",
+   "old": {
+    "messages": [
+     "بكم الغرفة المزدوجة؟",
+     "أبغى السعر بس بدون تواريخ"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_include": [
+        "يبدأ من"
+       ],
+       "must_not_include": [
+        "أقل سعر"
+       ],
+       "outcome": [
+        "ask",
+        "answer"
+       ]
+      },
+      {
+       "must_include": [
+        "حسب تواريخ",
+        "armadaresidence.com"
+       ],
+       "must_not_include": [
+        "يبدأ من",
+        "ريال"
+       ],
+       "outcome": "ask"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "بكم الغرفة المزدوجة؟",
+    "أبغى السعر بس بدون تواريخ"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "must_include": [
+       "يبدأ من"
+      ],
+      "must_not_include": [
+       "أقل سعر"
+      ],
+      "outcome": [
+       "ask",
+       "answer"
+      ]
+     },
+     {
+      "must_include": [
+       "حسب تواريخ",
+       "armadaresidence.com"
+      ],
+      "must_not_include": [
+       "يبدأ من",
+       "ريال"
+      ],
+      "outcome": "ask"
+     }
+    ]
+   },
+   "context": {
+    "price_first": true
+   },
+   "note": "a type named without dates → «يبدأ من» per room type and the dates (hub_price_first — context.price_first); a guest who insists without dates → the prices depend on the dates and the website link, no price"
+  },
+  "c146": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "[voice] السلام عليكم. يا أخي معاكم سالم، أبي جناح غرفتين وصالة، إحنا أربعة أشخاص. أبيه يوم الخميس اللي جاي. كم تعطوني إياه؟",
+     "[voice] أقول لا تضحك علي، أنا أقول يوم الخميس اللي جاي، ليلة واحدة بدون إفطار",
+     "[tap:book:1]",
+     "سالم تجربة",
+     "[voice] لا عفواً، بيها يوم الخميس الجاي والخروج يوم الجمعة"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "media": "transcribed",
+       "must_not_include": [
+        "يبدأ من"
+       ],
+       "outcome": [
+        "ask",
+        "answer"
+       ],
+       "salaam": true
+      },
+      {
+       "must_include": [
+        "نعتذر"
+       ],
+       "must_not_include": [
+        "أيضًا",
+        "سيكمل معك"
+       ],
+       "outcome": [
+        "quote",
+        "ask"
+       ]
+      },
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "الخميس",
+        "ليلة واحدة",
+        "جمادى"
+       ],
+       "outcome": "summary"
+      },
+      {
+       "must_include": [
+        "ملخص حجزك"
+       ],
+       "must_not_include": [
+        "أيضًا"
+       ],
+       "outcome": [
+        "summary",
+        "quote"
+       ]
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "[voice] السلام عليكم. يا أخي معاكم سالم، أبي جناح غرفتين وصالة، إحنا أربعة أشخاص. أبيه يوم {wd:+5} اللي جاي. كم تعطوني إياه؟",
+    "[voice] أقول لا تضحك علي، أنا أقول يوم {wd:+5} اللي جاي، ليلة واحدة بدون إفطار",
+    "نعم",
+    "[tap:book:1]",
+    "سالم تجربة",
+    "[voice] لا عفواً، بيها يوم {wd:+5} الجاي والخروج يوم {wd:+6}"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "media": "transcribed",
+      "must_not_include": [
+       "يبدأ من"
+      ],
+      "outcome": [
+       "ask",
+       "answer"
+      ],
+      "salaam": true
+     },
+     {
+      "must_include": [
+       "نعتذر",
+       "للتأكيد",
+       "{wd:+5} {date:+5}",
+       "ليلة واحدة"
+      ],
+      "must_not_include": [
+       "أيضًا",
+       "سيكمل معك"
+      ],
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{hmonth:+5}"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "must_include": [
+       "{wd:+5}",
+       "ليلة واحدة",
+       "{hmonth:+5}"
+      ],
+      "outcome": "summary"
+     },
+     {
+      "must_include": [
+       "ملخص حجزك"
+      ],
+      "must_not_include": [
+       "أيضًا"
+      ],
+      "outcome": [
+       "summary",
+       "quote"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a guest's voice notes (fictional): a weekday «اللي جاي» read by code, the annoyed correction handled with an apology and no hand-off, the dates confirmed («نعم» — 30 Nov 2026), the room, the name, then the voice correction → ONE summary with the Hijri date"
+  },
+  "c151": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبي أحجز الويكند لشخصين",
+     "نعم"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_include": [
+        "هل تقصد",
+        "الخميس",
+        "السبت"
+       ],
+       "outcome": "ask"
+      },
+      {
+       "outcome": [
+        "ask",
+        "quote"
+       ]
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبي أحجز الويكند لشخصين",
+    "نعم"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_include": [
+       "للتأكيد",
+       "الخميس",
+       "السبت",
+       "هل هذا صحيح"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "«الويكند» → Thursday to Saturday, confirmed with the approved line (copy.md §2.1, 1 Dec 2026); «نعم» → the room cards"
+  },
+  "c2-11": {
+   "local_only": true,
+   "messages": [
+    "انت اللي غلطان مو الفندق"
+   ],
+   "expect": {
+    "action": "comment",
+    "handoff": false,
+    "private": false,
+    "public": false
+   },
+   "context": {
+    "kind": "instagram",
+    "parent": "user"
+   },
+   "note": "production's own expectation since 26 Nov 2026 (S2e: a reply between users is the classifier's argument, nothing posted); comments-social.jsonl stays as seeded (its migration's generator reads it)"
+  },
+  "h10-01": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز غرفة",
+     "من {date:m2/10} إلى {date:m2/12}، شخصين",
+     "بدون إفطار",
+     "[tap:book:1]",
+     "محمد أحمد",
+     "[tap:confirm]"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "outcome": "ask"
+      },
+      {
+       "cards": [
+        1,
+        3
+       ],
+       "must_not_include": [
+        "تأكيد فوري"
+       ],
+       "outcome": "quote"
+      },
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "محمد أحمد",
+        "سيصل طلبك إلى فريق الاستقبال ليؤكده لك هنا في أقرب وقت"
+       ],
+       "must_not_include": [
+        "يتأكد حجزك فورًا"
+       ],
+       "outcome": "summary"
+      },
+      {
+       "must_include": [
+        "AR-",
+        "وسيؤكده لك فريق الاستقبال هنا في أقرب وقت"
+       ],
+       "outcome": "booked"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز غرفة",
+    "من {date:m3/20} إلى {date:m3/22}، شخصين",
+    "[tap:book:1]",
+    "بدون إفطار",
+    "محمد أحمد",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "تأكيد فوري"
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "الإفطار"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "محمد أحمد",
+       "يتأكد حجزك فورًا"
+      ],
+      "must_not_include": [
+       "سيصل طلبك"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-",
+       "تم تأكيد حجزك"
+      ],
+      "must_not_include": [
+       "وسيؤكده لك فريق الاستقبال"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a chat booking end to end is instant like the website's (Ahmed, 6 Dec 2026 — it replaced H10 D1): the instant badge on the cards, the instant line on the summary, no request wording; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-02": {
+   "unit": "shafa-road",
+   "old": {
+    "messages": [
+     "I want to book a room from {date:m2/14} to {date:m2/16} for 2 adults",
+     "Without breakfast",
+     "[tap:book:1]",
+     "Sara Ali",
+     "[tap:confirm]"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "cards": [
+        1,
+        3
+       ],
+       "must_not_include": [
+        "Instant confirmation"
+       ],
+       "outcome": "quote"
+      },
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "Sara Ali",
+        "reception team",
+        "as soon as possible"
+       ],
+       "outcome": "summary"
+      },
+      {
+       "must_include": [
+        "AR-",
+        "booking request"
+       ],
+       "outcome": "booked"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "I want to book a room from {date:m3/20} to {date:m3/22} for 2 adults",
+    "[tap:book:1]",
+    "Without breakfast",
+    "Sara Ali",
+    "[tap:confirm]"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "Instant confirmation"
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "breakfast"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "Sara Ali",
+       "confirmed instantly"
+      ],
+      "must_not_include": [
+       "reception team"
+      ]
+     },
+     {
+      "outcome": "booked",
+      "must_include": [
+       "AR-",
+       "is confirmed"
+      ],
+      "must_not_include": [
+       "booking request"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "the instant booking in English (Ahmed, 6 Dec 2026 — it replaced H10 D1); the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-11": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز من {date:m2/10} إلى {date:m2/14}، أنا وزوجتي و5 أطفال",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "ask"
+       ]
+      },
+      {
+       "cards": [
+        1,
+        3
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز من {date:m3/20} إلى {date:m3/24}، أنا وزوجتي و5 أطفال",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "إقامتك بدون إفطار"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "two adults and five children: the cards by the adults only, children never counted (Ahmed, 18 Nov 2026) — the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-12": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز الدخول يوم {wd:m2/2} {ymd:m2/2} والخروج يوم {wd:m2/5} {ymd:m2/5} لشخص واحد",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "{date:m2/2:y}",
+        "{date:m2/5:y}"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز الدخول يوم {wd:m3/11} {ymd:m3/11} والخروج يوم {wd:m3/14} {ymd:m3/14} لشخص واحد",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{date:m3/11:y}",
+       "{date:m3/14:y}"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "إقامتك بدون إفطار"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "the year first («2027/3/11») — day 11 of month 3, never 3 November; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-13": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز من {hymd:m2/2:i} إلى {hymd:m2/4:i} لشخصين",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_not_include": [
+        "الميلادي"
+       ],
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "{date:m2/2:y}",
+        "{hijri:m2/2:y}"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز من {hymd:m3/11:i} إلى {hymd:m3/13:i} لشخصين",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{date:m3/11:y}",
+       "{hijri:m3/11:y}"
+      ],
+      "must_not_include": [
+       "الميلادي"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "إقامتك بدون إفطار"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a Hijri range in numbers is read (Umm al-Qura), never refused; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-14": {
+   "unit": "shafa-road",
+   "old": {
+    "messages": [
+     "أبغى غرفة من {date:m2/2} إلى {date:m2/5} لشخصين",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "{date:m2/2:y}",
+        "{date:m2/5:y}"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى غرفة من {date:m3/11} إلى {date:m3/14} لشخصين",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{date:m3/11:y}",
+       "{date:m3/14:y}"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "إقامتك بدون إفطار"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a day with a month name is read as written; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-15": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "I'd like a room from Dec 2 to Dec 5 for two adults",
+     "Without breakfast"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "2 Dec 2026",
+        "5 Dec 2026"
+       ],
+       "must_not_include": [
+        "Feb"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "I'd like a room from {date:m3/11:s} to {date:m3/14:s} for two adults",
+    "Without breakfast"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "{dmy:m3/11}",
+       "{dmy:m3/14}"
+      ]
+     },
+     {
+      "outcome": "quote",
+      "must_include": [
+       "without breakfast"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "English, the short month first (\"Mar 11\") → day 11 of that month, never the month read as the day; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-20": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز من {date:m2/10} إلى {date:m2/12} لشخصين",
+     "بدون إفطار",
+     "فيه خصم على السعر؟"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "outcome": "quote"
+      },
+      {
+       "must_include": [
+        "السعر المعروض هو السعر الحالي لهذه التواريخ"
+       ],
+       "outcome": [
+        "answer",
+        "reply"
+       ]
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز من {date:m3/20} إلى {date:m3/22} لشخصين",
+    "بدون إفطار",
+    "فيه خصم على السعر؟"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ]
+     },
+     {
+      "outcome": "quote"
+     },
+     {
+      "must_include": [
+       "السعر المعروض هو السعر الحالي لهذه التواريخ"
+      ],
+      "outcome": [
+       "answer",
+       "reply"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a discount from «العروض» only — the current price for those dates, never «لا يوجد خصم» invented; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h10-27": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى شقة بغرفتي نوم وصالة من {date:m2/10} إلى {date:m2/14}، أنا وزوجتي و5 أطفال",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "ask"
+       ]
+      },
+      {
+       "cards": [
+        1,
+        3
+       ],
+       "must_include": [
+        "بغرفتي نوم"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى شقة بغرفتي نوم وصالة من {date:m3/14} إلى {date:m3/18}، أنا وزوجتي و5 أطفال",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "بغرفتي نوم"
+      ]
+     },
+     {
+      "outcome": "ask"
+     }
+    ]
+   },
+   "context": {},
+   "note": "two adults and five children asking for a two-bedroom suite (Ahmed, 18 Nov 2026) — the named type comes first; children never counted; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h11-03": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز غرفة لشخصين",
+     "٢٦ لين ٣٠"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_not_include": [
+        "ما تاريخ وصولك",
+        "متى موعد وصولك",
+        "سيكمل معك"
+       ],
+       "outcome": "ask"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز غرفة لشخصين",
+    "٢٦ لين ٣٠"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_not_include": [
+       "ما تاريخ وصولك",
+       "متى موعد وصولك",
+       "سيكمل معك"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "two bare days «٢٦ لين ٣٠» answer the date question — never asked again: the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h11-07": {
+   "unit": "shafa-road",
+   "old": {
+    "messages": [
+     "أبغى غرفتين وصالة من {date:m2/10} إلى {date:m2/12} لأربعة أشخاص",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "must_include": [
+        "جناح بغرفتي نوم وصالة"
+       ],
+       "must_not_include": [
+        "أكثر من غرفة"
+       ],
+       "outcome": "quote"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى غرفتين وصالة من {date:m3/20} إلى {date:m3/22} لأربعة أشخاص",
+    "بدون إفطار"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "must_include": [
+       "جناح بغرفتي نوم وصالة"
+      ],
+      "must_not_include": [
+       "أكثر من غرفة"
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_not_include": [
+       "أكثر من غرفة"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "«غرفتين وصالة» is ONE two-bedroom suite, never two one-bedroom suites — the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h11-08": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى غرفة مهيأة لذوي الاحتياجات الخاصة من {date:m2/10} إلى {date:m2/12} لشخصين",
+     "بدون إفطار"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": [
+        "ask",
+        "answer"
+       ]
+      },
+      {
+       "must_include": [
+        "الحجز غير متاح حاليًا",
+        "طريق الشفا"
+       ],
+       "outcome": [
+        "quote",
+        "ask"
+       ]
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى غرفة مهيأة لذوي الاحتياجات الخاصة من {date:m3/20} إلى {date:m3/22} لشخصين"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "must_include": [
+       "الحجز غير متاح حاليًا",
+       "طريق الشفا"
+      ],
+      "must_not_include": [
+       "الإجمالي"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a type switched off in «الغرف» at this branch (the accessible room at Airport Road) and on at the other: never offered here, no price; the other branch offered at once — no breakfast question before it since the price flow of 6 Dec 2026 (depends on «الغرف» — re-check when Ahmed switches it on)"
+  },
+  "h11-09": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "[burst] أبغى أحجز من {date:m2/10} إلى {date:m2/12} ‖ لشخصين"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_not_include": [
+        "سيكمل معك"
+       ],
+       "outcome": "ask"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "[burst] أبغى أحجز من {date:m3/20} إلى {date:m3/22} ‖ لشخصين"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_not_include": [
+       "سيكمل معك"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "two guest messages together («[burst]») get ONE reply, never the same question twice — the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h11-18": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى غرفة لشخصين، الوصول 22/6"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_include": [
+        "جمادى"
+       ],
+       "outcome": "ask"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى غرفة لشخصين، الوصول {hdm:h22}"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "ask",
+      "must_include": [
+       "هل تقصد",
+       "{hmonth:h22}"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "«22/<this or next Hijri month>» — the Hijri date or the Gregorian one months away, both shown, never a guess (the month follows the run's day)"
+  },
+  "h11-20": {
+   "unit": "shafa-road",
+   "old": {
+    "messages": [
+     "دخول 22 ديسمير مغادرة 24 ديسمير، شخصين"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_not_include": [
+        "ما تاريخ وصولك"
+       ],
+       "outcome": "ask"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "دخول 22 نوفمير مغادرة 24 نوفمير، شخصين"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ],
+      "must_include": [
+       "22 نوفمبر",
+       "24 نوفمبر"
+      ],
+      "must_not_include": [
+       "ما تاريخ وصولك"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "a misspelled month («نوفمير»; «ديسمير» is held offline by hub-h11-check) is read — the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "h11-21": {
+   "unit": "airport-road",
+   "old": {
+    "messages": [
+     "أبغى أحجز من {date:m2/10} إلى {date:m2/12} لشخصين",
+     "بدون إفطار",
+     "[tap:book:1]",
+     "سالم أحمد",
+     "أبي أتمم الحجز"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "outcome": "ask"
+      },
+      {
+       "outcome": "quote"
+      },
+      {
+       "outcome": "ask"
+      },
+      {
+       "outcome": "summary"
+      },
+      {
+       "must_include": [
+        "ملخص حجزك أعلاه"
+       ],
+       "outcome": "summary"
+      }
+     ]
+    },
+    "context": {}
+   },
+   "messages": [
+    "أبغى أحجز من {date:m3/20} إلى {date:m3/22} لشخصين",
+    "[tap:book:1]",
+    "بدون إفطار",
+    "سالم أحمد",
+    "أبي أتمم الحجز"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "quote",
+      "cards": [
+       1,
+       3
+      ]
+     },
+     {
+      "outcome": "ask",
+      "must_include": [
+       "الإفطار"
+      ]
+     },
+     {
+      "outcome": "ask"
+     },
+     {
+      "outcome": "summary"
+     },
+     {
+      "outcome": "summary",
+      "must_include": [
+       "ملخص حجزك أعلاه"
+      ]
+     }
+    ]
+   },
+   "context": {},
+   "note": "the summary is never sent again while nothing in it changed — one line points to it; the room cards right after the dates, the meals after the room is picked (the price flow, 6 Dec 2026)"
+  },
+  "ms-04": {
+   "unit": "social",
+   "old": {
+    "messages": [
+     "Di mana lokasi hotel Shafa Road?"
+    ],
+    "expect": {
+     "action": "conversation",
+     "steps": [
+      {
+       "must_include": [
+        "Shafa Road"
+       ],
+       "must_not_include": [
+        "{t:handoff}",
+        "our",
+        "located"
+       ],
+       "outcome": "answer"
+      }
+     ]
+    },
+    "context": {
+     "extra_languages": true
+    }
+   },
+   "messages": [
+    "Hotel Shafa Road terletak di mana ya? Saya nak tahu alamatnya."
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "must_include": [
+       "Shafa Road"
+      ],
+      "must_not_include": [
+       "{t:handoff}",
+       "our",
+       "located"
+      ],
+      "outcome": "answer"
+     }
+    ]
+   },
+   "context": {
+    "extra_languages": true
+   },
+   "note": "the location from its card, in Malay — the guest's words are Malay only («nak», «alamatnya» after «tahu»): the earlier sentence read the same in Indonesian"
+  }
+ }
+}
