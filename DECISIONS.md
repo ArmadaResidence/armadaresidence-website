@@ -7463,5 +7463,13 @@ and qa.py fails when the line is missing. The booking form already quotes the pr
 **Awaiting Ahmed's approval (wording by the session):** the seven guest lines of copy.md §4.17 with their Malay and Indonesian rows, and the
 website's validity line in Arabic and English.
 
+**Lab (26 Dec 2026).** The production run of «السوشيال» was not started: its upper-bound estimate (USD 3.30) with the session's earlier spend
+would have passed Ahmed's ceiling of USD 4.00. The same 78 «السوشيال» cases ran from the machine through the same engine with production's
+published cards (never a Wi-Fi card): 76 pass. The two others: `ms-04`, whose sentence is valid Malay and Indonesian alike (Indonesian is
+the rule when unclear; the code of before the review fails it too, now and then), and `c2-11`, whose local file still holds the expectation
+that production replaced on 26 Nov — its outcome is production's. The branch sets touched: packages, review, relaunch and S14 32 / 32; of the
+H10 / H11 / fix-3 / standby / team sets 21 items fail exactly as they did with the code of before the review (stay dates now past or inside the
+meal closure, the breakfast question before the price of 6 Dec, a renamed button) — stale items, no regression.
+
 **Lab.** Fourteen synthetic cases (`tests/hub-bank/conversations-review26.jsonl`, tag r26). Three older items simulate 31 / 61 minutes instead
 of 16 / 31 (`review26-2026-12-26.json`) — no expectation changed.

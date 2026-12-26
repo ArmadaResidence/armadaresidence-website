@@ -1992,7 +1992,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           // S1c (25 Nov 2026 — an Instagram test conversation that began while the unit was off): an episode whose notice
           // never went (it reached the team without one) gets the notice now, once — never silence
           else if (!ackDone && !noticeOpen) push(fixed(a.reason === 'no_source' ? 'no_source' : a.reason === 'complaint' ? 'complaint' : 'handoff', L), { notice: true, handoff: true });
-          else if (!ackDone) teamAck(['human_request', 'no_source', 'failed_understanding'].includes(a.reason) ? 'waiting' : 'added');
+          else if (!ackDone) {
+            // 26 Dec 2026: a question the assistant cannot answer → «ما زال طلبك…»; a further request (an extension, details) → «أضفنا ذلك…»
+            teamAck(u?.kind === 'hotel_question' || ['human_request', 'no_source', 'failed_understanding'].includes(a.reason) ? 'waiting' : 'added');
+          }
           note = `إضافة إلى التحويل — ${handoffNote(a.note, lastAction)}`;
           if (a.reason === 'complaint') out.complaint = true;
           if (a.reason === 'no_source') gap();

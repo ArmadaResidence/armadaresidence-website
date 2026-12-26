@@ -498,7 +498,7 @@ async function commentOne(q) {
     topics: claim.topics, settings: { ...claim.settings, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } }, forbidden: claim.forbidden, today: riyadhToday,
   };
   const deps = {
-    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: [] }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
+    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
   const r = await labComment(counted, MODELS.tag, { messages: q.messages, context: q.context ?? {} }, null,
@@ -532,7 +532,7 @@ async function one(q) {
   };
   const item = withBankDates({ key: q.id, unit_key: q.unit, language: q.language === 'en' || q.context?.extra_languages ? q.language : 'ar', messages: q.messages, context: q.context ?? {}, expect: q.expect, note: q.note ?? null }, riyadhToday);
   const deps = {
-    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: [] }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
+    model: counted, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
   const run = await runItem(ctx, item, deps);
