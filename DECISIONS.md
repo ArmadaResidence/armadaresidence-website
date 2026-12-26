@@ -7516,3 +7516,31 @@ would also have become the units' «latest full run» of the gates.
 **Released (26 Dec 2026).** `20261226200000_guest_hub_stale_bank` under rule «ج» (server checks green, lab items only; confirmed read-only: 21
 items), then hub-agent v86 and hub-admin v81 (rollback `node scripts/fn-release.mjs --rollback e1476b6 hub-agent hub-admin`). No unit mode,
 licence, audience or switch changed by the session.
+
+## 2026-12-26 — Guest Hub: the button under the summary; the name after the room
+
+Ahmed, 26 Dec 2026, in the planning chat (relayed to the session that evening).
+
+**The line about a waiting summary names the button under it.** New approved line `summary_pending_instant` (copy.md §4.5, copy-ms-id.md; ar,
+en, ms, id in his wording) for a summary whose button is «تأكيد الحجز»; `summary_pending` («إرسال طلب الحجز») stays for a request summary. The
+button and the line follow ONE rule, `booking.ts → summaryIsRequest`: several rooms, or a stay the website would not confirm instantly. In the
+chat of today that means: one room → always «تأكيد الحجز», an extra bed included (since 6 Dec 2026 the room is confirmed at once and the bed is
+a note for reception); several rooms → «إرسال طلب الحجز»; a stay longer than the instant limit, or any other reason, gets no summary at all —
+it goes to reception (T52). On Instagram and Messenger a quick reply leaves the screen once the guest writes again, so there the line carries
+the summary's own buttons (the same version).
+
+**The name only after a room.** A type with nothing free on the dates, or switched off at this branch, stayed the draft's chosen room, so the
+guest's next message («بدون إفطار») was answered with the question about the full name. Now it is no chosen room: the guest goes on with the
+rooms shown (`room_type` back to «any»; the type is kept in `_offer_room` only for «نعم» to the other branch), and a question about the name —
+or the mobile number on Instagram / Messenger — in a reply that quotes is asked only when the room is among the rooms quoted. A new message
+that goes on at this branch closes the old offer of the other one.
+
+**Every other line that names a button** was compared with the buttons really sent, in the four languages (`hub-copy-check` now fails when a
+line quotes a title no button has): no other wrong name. Found, not changed (Ahmed's decision): `ask_again_breakfast` says «أحد الأزرار في
+الرسالة السابقة» — on Instagram / Messenger those buttons are gone once the guest writes, and with more than two meal plans on WhatsApp the
+choices are a list, not buttons (today only «الغرفة فقط» and «شامل الإفطار» are on, so the list does not happen).
+
+**Lab.** Three synthetic cases (`tests/hub-bank/conversations-buttons.jsonl`: the instant summary, the request summary, the unavailable type
+then «بدون إفطار») and nine existing booking cases, from the machine with production's published cards: 12 / 12, USD 0.31 (the day: USD 3.80 of
+4.00). They are not lab items of production: the request summary needs several rooms of one type free, and the website sells one a night in
+2027 (offline `--rooms-free 3`). The same rules run on every commit in `hub-review26-check` 15 and 16. No migration.

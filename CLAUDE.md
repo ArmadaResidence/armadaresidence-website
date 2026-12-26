@@ -956,6 +956,13 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   `conversations-review26.jsonl`; engine mark e53.
   Released 26 Dec 2026: hub-agent v85, hub-admin v80 (rollback `--rollback a3e3324 hub-agent hub-admin`; before the source-line hotfix
   `--rollback 15b45e5 …`), then v86 / v81 with the approved texts (rollback `--rollback e1476b6 hub-agent hub-admin`); the dashboard deployed the same evening. «اللغات الإضافية» is ON since 25 Dec 2026 (Ahmed's switch).
+- **A line names the button really under the summary; the name only after a room (Ahmed, 26 Dec 2026, in the planning chat —
+  DECISIONS.md 2026-12-26 «Guest Hub: the button under the summary; the name after the room»):** `booking.ts → summaryIsRequest` is the ONE
+  rule for the summary's button and for the line that points to it (`summary_pending_instant` «تأكيد الحجز» / `summary_pending`
+  «إرسال طلب الحجز») — one room is always instant (an extra bed included), several rooms a request. The guest's name (and the mobile number
+  on Instagram / Messenger) is asked only once a room that can take the stay is chosen or named; a type with nothing free, or switched
+  off here, is never kept as the chosen room. A guest line that quotes a button title must name an existing one (`hub-copy-check`). Checks
+  `hub-review26-check` 15, 16; offline bank `conversations-buttons.jsonl` (`hub-bank-run --rooms-free 3`); engine mark e54.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same

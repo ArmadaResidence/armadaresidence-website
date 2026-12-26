@@ -491,6 +491,10 @@
    "ar": "ملخص حجزك أعلاه جاهز. اضغط زر «إرسال طلب الحجز» تحته ليصل طلبك إلى فريق الاستقبال.",
    "en": "Your booking summary above is ready. Tap «Send booking request» under it to send your request to our reception team."
   },
+  "summary_pending_instant": {
+   "ar": "ملخص حجزك أعلاه جاهز. اضغط زر «تأكيد الحجز» تحته ليتأكد حجزك.",
+   "en": "Your booking summary above is ready. Tap “Confirm booking” under it to confirm your booking."
+  },
   "photos_room": {
    "ar": "{room} في {branch_name}. تجد مزيدًا من الصور والتفاصيل في هذه الصفحة: {url}",
    "en": "The {room} at {branch_name}. You'll find more photos and details on this page: {url}"
@@ -1339,6 +1343,10 @@
    "summary_pending": {
     "ms": "Ringkasan tempahan anda di atas sudah sedia. Tekan “Hantar permintaan” di bawahnya untuk menghantar permintaan anda kepada pasukan penyambut tetamu kami.",
     "id": "Ringkasan pemesanan Anda di atas sudah siap. Tekan “Kirim permintaan” di bawahnya untuk mengirim permintaan Anda ke tim resepsionis kami."
+   },
+   "summary_pending_instant": {
+    "ms": "Ringkasan tempahan anda di atas sudah sedia. Tekan “Sahkan tempahan” di bawahnya untuk mengesahkan tempahan anda.",
+    "id": "Ringkasan pemesanan Anda di atas sudah siap. Tekan “Konfirmasi pemesanan” di bawahnya untuk mengonfirmasi pemesanan Anda."
    },
    "ask_phone": {
     "ms": "Nombor telefon bimbit manakah untuk tempahan ini?",

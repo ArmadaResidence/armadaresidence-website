@@ -76,7 +76,9 @@ const PACKAGES = (() => {
     // 24 Dec 2026: the first Instagram test (paraphrased), S14 and the packages after their offer
     ...jsonl('tests/hub-bank/conversations-s14.jsonl'),
     // 26 Dec 2026: the conversation review of 26 Dec (synthetic texts)
-    ...jsonl('tests/hub-bank/conversations-review26.jsonl')];
+    ...jsonl('tests/hub-bank/conversations-review26.jsonl'),
+    // 26 Dec 2026: the button named = the button shown; the name only once a room is chosen
+    ...jsonl('tests/hub-bank/conversations-buttons.jsonl')];
   // the packages bank writes {date:N} for «N days from today» — the lab's token is {date:+N}
   for (const q of list) q.messages = q.messages.map((m) => String(m).replace(/\{date:(\d+)\}/g, '{date:+$1}'));
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
@@ -129,10 +131,13 @@ const serviceRpc = SERVICE_KEY && env.SUPABASE_URL
     return res.json();
   }
   : null;
-if (!serviceRpc) console.warn('hub-bank-run: no service key in .env — hub_rooms_free reads 0 (the multi-room cases will fall to the team)');
+// 26 Dec 2026: --rooms-free <n> stands in for hub_rooms_free (the prices stay the website's) — the request summary of several rooms offline,
+// without the service key and whatever the website sells tonight
+const ROOMS_FREE = Number(arg('--rooms-free') ?? 0);
+if (!serviceRpc && !ROOMS_FREE) console.warn('hub-bank-run: no service key in .env — hub_rooms_free reads 0 (the multi-room cases will fall to the team)');
 // «السعر أولًا»: public.hub_from_prices is a service-role read; the website's room_from_prices states the same rule (9 Dec 2026)
 const fromPrices = async (branch) => (await anonRpc('room_from_prices')).filter((r) => r.branch === branch && Number(r.from_price) > 0).map((r) => ({ key: String(r.room_slug), price: Number(r.from_price) }));
-const adapter = { ...dashboardAdapter(anonRpc), fromPrices, ...(serviceRpc ? { roomsFree: dashboardAdapter(serviceRpc).roomsFree } : {}) };
+const adapter = { ...dashboardAdapter(anonRpc), fromPrices, ...(ROOMS_FREE ? { roomsFree: async () => ROOMS_FREE } : serviceRpc ? { roomsFree: dashboardAdapter(serviceRpc).roomsFree } : {}) };
 const riyadhToday = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 const fees = (() => {
   try {

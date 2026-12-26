@@ -16,7 +16,7 @@
  */
 import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
-import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, type DraftQuote, type TapButton } from './booking.ts';
+import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, summaryPendingKey, type DraftQuote, type TapButton } from './booking.ts';
 import { addDaysIso } from './dates.ts';
 import { mealChosen, parsePlanTap } from './meals.ts';
 
@@ -990,7 +990,7 @@ function decideCore(input: DecideInput): Decision {
   // 24 Dec 2026 (the jacuzzi conversation): «نعم» read with the offered branch's name, or that branch named, is the same yes
   if ((offerBranch === 'airport-road' || offerBranch === 'shafa-road') && ((ev.affirm && !u.branch) || u.branch === offerBranch)) {
     t.push('T50');
-    return stayIntent(input, state, t, out, u.branch === offerBranch && !ev.affirm ? u : null, { fields: { ...input.draft!.fields, branch: offerBranch, _offer_branch: null } });
+    return stayIntent(input, state, t, out, u.branch === offerBranch && !ev.affirm ? u : null, { fields: { ...input.draft!.fields, branch: offerBranch, room_type: input.draft!.fields._offer_room ?? input.draft!.fields.room_type ?? null, _offer_branch: null, _offer_room: null } });
   }
   // H11c (Ahmed, 24 Nov 2026 — replaces the H11b Shafa Road rule: reception is 0 from the room phone at both branches):
   // an extension of a department no card gives (room service, housekeeping, maintenance…) goes to the team, never invented
@@ -1680,6 +1680,12 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   const fields0 = u ? mergeFields(base, u, ctx.unit_branch, ctx.unit_kind) : { ...base, branch: base.branch ?? (ctx.unit_kind === 'branch' ? ctx.unit_branch : null) };
   // new dates clear a confirm that was waiting; a price question counts how often the dates were asked for it
   const fields: Record<string, unknown> = u?.dates_read?.status === 'exact' ? { ...fields0, _dates_pending: null } : fields0;
+  // 26 Dec 2026: the other branch offered for a type switched off here (T50) and not taken — the stay goes on at this branch,
+  // so a later «نعم» answers the question of that moment, never the old offer
+  if (fields._offer_branch || fields._offer_room) {
+    fields._offer_branch = null;
+    fields._offer_room = null;
+  }
   if (opts.price) fields._price_asks = Number(prev._price_asks ?? 0) + 1;
   // 24 Dec 2026: a group or a family named once is remembered for the size rule above
   if (flags?.group_words) fields._group = true;
@@ -1806,7 +1812,9 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'meal_event', 'extra_beds', 'guest_name', 'phone', 'rooms'];
     if (state === 'awaiting_confirmation' && SUMMARY_KEYS.every((k) => JSON.stringify(prev[k] ?? null) === JSON.stringify(fields[k] ?? null))) {
       t.push('T11');
-      return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: 'summary_pending' }], failed: 'reset' });
+      // 26 Dec 2026 (Ahmed): the line names the button really under that summary — «تأكيد الحجز» or «إرسال طلب الحجز»
+      const shown = (dq!.chosen?.room === picked ? dq!.chosen : dq!.cards.find((c) => c.room === picked))!;
+      return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: summaryPendingKey(shown) }], failed: 'reset' });
     }
     const need = preSummary(fields, ctx);
     if (need === 'breakfast') {

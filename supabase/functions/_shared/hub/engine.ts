@@ -21,7 +21,7 @@ import { isCartMessage, usableSkills } from './skills/index.ts';
 import type { AdapterResult, EventOption, InventoryAdapter, Stay } from './adapter/index.ts';
 import {
   bookButton, breakfastButtons, breakfastEff, breakfastFees, breakfastLine, cardBody, CHAT_REQUEST_ONLY, contradictsTeam, guestsText, hasMore, moreButton, nightsText, nothingInstantButtons,
-  orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons,
+  orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons, summaryIsRequest,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
   cardBodyMulti, matchesFeature, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
 } from './booking.ts';
@@ -1173,6 +1173,12 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             const link = bookingUrl(await deps.knowledge(unit.key, ['website'], L, null).catch(() => ({ cards: [], faq: [] })), L);
             push(fixed('booking_link', L, { booking_url: link }), { kind: 'interactive', payload: { buttons: quickReplies(unit.kind, L).filter((b) => b.id === 'hubq:team') } });
           }
+          else if ((a.key === 'summary_pending' || a.key === 'summary_pending_instant') && draft) {
+            // 26 Dec 2026 (Ahmed): the line names the button really under the summary. On Instagram / Messenger that button is a quick
+            // reply, gone from the screen once the guest writes again — the line carries the summary's own buttons (same version)
+            push(fixed(a.key, L), unit.kind === 'brand' ? { kind: 'interactive', payload: { buttons: summaryButtons(draft.id, draft.version, L, a.key === 'summary_pending') } } : {});
+            lastAction = 'الملخص بانتظار تأكيد الضيف';
+          }
           else if (a.key === 'room_other_branch' && a.vars) {
             // S14 (Ahmed, 24 Dec 2026 — copy.md §4.16): the room type is at the other branch only; the stay goes on there. The
             // names are the dashboard's («الغرف»); a feature («بجاكوزي») names every type that has it
@@ -1493,6 +1499,11 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             lastAction = 'سؤال عن تفاصيل الإقامة';
             break;
           }
+          // 26 Dec 2026 (Ahmed): the guest's name (and the mobile number on Instagram / Messenger) only once a room is chosen that
+          // can take this stay — quoted in this same reply and not among its rooms, it is no chosen room: the cards (or the other
+          // branch, the other dates) are the next step, never «ما الاسم الكامل…»
+          if (a.slots.length === 1 && (a.slots[0] === 'guest_name' || a.slots[0] === 'phone') && (dec.draft_patch?.kind ?? draft?.kind) === 'stay'
+            && dec.actions.some((x) => x.type === 'quote') && !draftQuote?.cards.some((c) => c.room === fieldsOf(dec).room_type)) break;
           // the review of 7 Dec 2026: the same question asked once more, in other words (copy.md §4.12) — never the same text
           if (a.again) {
             const k = a.slots.includes('child_ages') ? 'ask_again_ages' : a.slots.includes('breakfast') ? 'ask_again_breakfast'
@@ -1588,7 +1599,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           if (!a.lite) {
             // H8: the stay quoted for every type that can take it (copy.md §3); the engine cannot quote → the website's booking
             // link with «التحدث مع موظف» (copy.md §4.0, the fallback only)
-            const f = fieldsOf(dec);
+            let f = fieldsOf(dec);
             // H11 (Ahmed, 24 Nov 2026): a type switched off in «الغرف» is never offered — switched off is not full. The guest
             // who names one hears it is not available at this branch now; the same type at the other branch when it is on
             // there (asked first), else the team
@@ -1603,20 +1614,30 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
                   const there = (await deps.adapter.roomTypes(other).catch(() => [])).find((r) => r.key === named && r.bookable);
                   const nm = (x: { name_ar: string; name_en: string } | undefined) => (x ? pick(L, x.name_ar, x.name_en) : named);
                   t2('T50');
-                  if (there && unit.kind !== 'dining') {
-                    push(fixed('room_off_other', L, { room: nm(row ?? there), branch_name: branchLabel(deps.content, here, L), other_branch: branchLabel(deps.content, other, L) }));
-                    dec.draft_patch = { kind: 'stay', fields: { ...f, _offer_branch: other } };
+                  const offLine = there && unit.kind !== 'dining' ? fixed('room_off_other', L, { room: nm(row ?? there), branch_name: branchLabel(deps.content, here, L), other_branch: branchLabel(deps.content, other, L) }) : null;
+                  // 26 Dec 2026: said in one of our last three messages and the guest goes on without taking it — the rooms available
+                  // here, never the same line again (it would be dropped as a repeat)
+                  const told = !!offLine && ((claim.history ?? []) as Json[]).filter((h) => h.author === 'us').slice(-3).some((h) => String(h.body ?? '').includes(offLine));
+                  if (told) {
+                    f = { ...f, room_type: 'any' };
+                    dec.draft_patch = { kind: 'stay', fields: f };
+                  } else if (offLine) {
+                    push(offLine);
+                    // 26 Dec 2026: the type is remembered for «نعم» (_offer_room) — it is no chosen room of this branch, so what the
+                    // guest writes next («بدون إفطار») goes on with the rooms that are available here
+                    dec.draft_patch = { kind: 'stay', fields: { ...f, room_type: 'any', _offer_branch: other, _offer_room: named } };
                     overrideNext = 'collecting';
                     noCardsLink = true;
                     lastAction = 'النوع غير متاح للحجز في هذا الفرع — عُرض الفرع الآخر';
                     break;
+                  } else {
+                    push(fixed('room_off_here', L, { room: nm(row), branch_name: branchLabel(deps.content, here, L) }));
+                    doHandoff({ type: 'handoff', reason: 'room_off', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
+                    noQuote = true;
+                    noQuoteReason = 'room_off';
+                    lastAction = 'النوع غير متاح للحجز في الفرعين';
+                    break;
                   }
-                  push(fixed('room_off_here', L, { room: nm(row), branch_name: branchLabel(deps.content, here, L) }));
-                  doHandoff({ type: 'handoff', reason: 'room_off', notice: 'handoff', note: { intent: 'stay_booking', slots: publicFields(f), stopped: 'collecting' } });
-                  noQuote = true;
-                  noQuoteReason = 'room_off';
-                  lastAction = 'النوع غير متاح للحجز في الفرعين';
-                  break;
                 }
               }
             }
@@ -1730,6 +1751,14 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             }
             draftQuote = { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(fieldsOf(dec)), cards, chosen: null };
             quoteChanged = true;
+            // 26 Dec 2026 (Ahmed): the type the guest named cannot take this stay — said once above; from now on the guest chooses
+            // among the rooms shown (kept as the chosen room, every later message named it unavailable again and asked the name)
+            {
+              const fx = fieldsOf(dec);
+              if (fx.room_type && fx.room_type !== 'any' && !cards.some((c) => c.room === fx.room_type)) {
+                dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? fx), room_type: 'any' } };
+              }
+            }
             lastAction = 'أُرسلت بطاقات الغرف';
             break;
           }
@@ -1891,7 +1920,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           }
           const f = fieldsOf(dec);
           const room = String(f.room_type ?? '');
-          const fresh = (await quoteCards({ ...f, room_type: room }, [])).find((c) => c.room === room) ?? null;
+          const fresh = !room || room === 'any' ? null : (await quoteCards({ ...f, room_type: room }, [])).find((c) => c.room === room) ?? null;
           if (!fresh) {
             // the named room cannot take this stay (the party, the dates): the cards of the types that can, the name kept
             if (dec.draft_patch) dec.draft_patch = { ...dec.draft_patch, fields: { ...dec.draft_patch.fields, room_type: 'any' } };
@@ -1931,9 +1960,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           draftQuote = { ...(draftQuote ?? { at: new Date(deps.now?.() ?? Date.now()).toISOString(), key: quoteKey(f), cards: [fresh] }), key: quoteKey(f), chosen: { ...fresh, at: new Date(deps.now?.() ?? Date.now()).toISOString() } };
           quoteChanged = true;
           // 16 Dec 2026 (multi-room): the rooms' summary (copy.md §4.15) — a request, «إرسال طلب الحجز»
+          // 26 Dec 2026 (Ahmed): the button follows the ONE rule of summaryIsRequest — the same one the pointing line follows (T11)
           const multi = (fresh.rooms ?? 1) > 1;
           push((multi ? summaryMultiBody : summaryBody)(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L)),
-            { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L, multi), summary: versionFor(dec) } });
+            { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L, summaryIsRequest(fresh)), summary: versionFor(dec) } });
           lastAction = 'أُرسل الملخص ولم يؤكد';
           break;
         }

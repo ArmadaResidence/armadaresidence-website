@@ -302,7 +302,7 @@ The staff alert lines (`hub_staff_alert` {{5}}, staff-facing): «تأكيد طل
 
 ---
 
-**4.5 Weekly review fixes** [مقرر — أحمد، 24 نوفمبر 2026, H11: the unsupported message, the pending request, the extension and the promise «في أقرب وقت» are Ahmed's; the switched-off type, the summary waiting and the photo lines are the session's, for Ahmed's review]
+**4.5 Weekly review fixes** [مقرر — أحمد، 24 نوفمبر 2026, H11: the unsupported message, the pending request, the extension and the promise «في أقرب وقت» are Ahmed's; the switched-off type, the summary waiting and the photo lines are the session's, for Ahmed's review. The line of an instant summary: **approved by Ahmed, 26 Dec 2026, in the planning chat** (all four languages) — the reply names the button really under that summary]
 
 | Case | Arabic | English |
 |---|---|---|
@@ -312,7 +312,8 @@ The staff alert lines (`hub_staff_alert` {{5}}, staff-facing): «تأكيد طل
 | Extension — handed to reception with the date | «سجّلنا طلب التمديد حتى {date}، وسيكمل معك فريق الاستقبال في هذه المحادثة لتأكيده.» | “We've noted your extension request until {date}; our reception team will continue with you in this chat to confirm it.” |
 | A room type switched off here, on at the other branch | «الحجز غير متاح حاليًا لـ{room} في {branch_name}، ويمكنك حجز النوع نفسه في {other_branch}. هل تودّ أن نعرض لك الأسعار هناك؟» | “Booking isn't available for the {room} at {branch_name} at the moment, but you can book the same room type at {other_branch}. Would you like to see the prices there?” |
 | A room type switched off at both branches (then the hand-off notice) | «الحجز غير متاح حاليًا لـ{room} في {branch_name}.» | “Booking isn't available for the {room} at {branch_name} at the moment.” |
-| The summary already sent and nothing changed | «ملخص حجزك أعلاه جاهز. اضغط زر «إرسال طلب الحجز» تحته ليصل طلبك إلى فريق الاستقبال.» | “Your booking summary above is ready. Tap «Send booking request» under it to send your request to our reception team.” |
+| The summary already sent and nothing changed — a booking request (the button under it is «إرسال طلب الحجز») | «ملخص حجزك أعلاه جاهز. اضغط زر «إرسال طلب الحجز» تحته ليصل طلبك إلى فريق الاستقبال.» | “Your booking summary above is ready. Tap «Send booking request» under it to send your request to our reception team.” |
+| The summary already sent and nothing changed — an instant booking (the button under it is «تأكيد الحجز») | «ملخص حجزك أعلاه جاهز. اضغط زر «تأكيد الحجز» تحته ليتأكد حجزك.» | “Your booking summary above is ready. Tap “Confirm booking” under it to confirm your booking.” |
 | Photos of a room type (the caption of its published photo) | «{room} في {branch_name}. تجد مزيدًا من الصور والتفاصيل في هذه الصفحة: {url}» | “The {room} at {branch_name}. You'll find more photos and details on this page: {url}” |
 | No published photo of the room type | «تجد صور {room} وكل التفاصيل في هذه الصفحة: {url}» | “You'll find photos of the {room} and all the details on this page: {url}” |
 | Photos of the packages | «تجد صور الباقات وتفاصيلها في صفحة المناسبات: {url}» | “You'll find photos and details of the packages on our Celebrations page: {url}” |

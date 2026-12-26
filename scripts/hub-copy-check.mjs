@@ -89,6 +89,34 @@ check(SE.hub_budget.subject === GEN.copy.email_budget.subject && SE.hub_budget.l
 check(SE.hub_complaint.subject === 'شكوى من ضيف — {unit_name} — AR-HUB-{id}' && SE.hub_complaint.lead === 'وصلت شكوى في محادثة على {unit_name}، وانتقلت المحادثة إلى الفريق.' && SE.hub_complaint.button === 'فتح المحادثة',
   'the complaint email = copy.md §7 row 2');
 
+// 26 Dec 2026 (Ahmed): a line that names a button names one that exists, in its own words and language (ar, en, ms, id)
+{
+  const TITLES = { ar: new Set(), en: new Set(), ms: new Set(), id: new Set() };
+  const add = (L, v) => (Array.isArray(v) ? v.forEach((x) => add(L, x)) : typeof v === 'string' && TITLES[L].add(v));
+  const isButton = (k) => /^(btn_|quick_|dates_confirm|dates_night|price_from_ask|breakfast_text|meals_none_button|meals_list_button|event_(add|no)_button|result_nothing_instant|booking_status|alt_offer|cancel_confirm_q|package_pick)/.test(k);
+  for (const [k, v] of Object.entries(GEN.copy)) {
+    if (!isButton(k) || !v || typeof v !== 'object') continue;
+    for (const L of ['ar', 'en']) {
+      if (/^(btn_|quick_|breakfast_text|meals_none_button|meals_list_button|event_)/.test(k)) add(L, v[L]);
+      add(L, v.buttons?.[L]);
+      add(L, v.extra?.[L]);
+    }
+  }
+  for (const [k, v] of Object.entries(GEN.msid.copy)) if (isButton(k)) for (const L of ['ms', 'id']) add(L, v[L]);
+  const Q = { ar: /«([^»{]+)»/g, en: /[“«]([^”»{]+)[”»]/g, ms: /“([^”{]+)”/g, id: /“([^”{]+)”/g };
+  let named = 0;
+  const scan = (k, L, t) => {
+    if (typeof t !== 'string' || isButton(k)) return;
+    for (const m of t.matchAll(Q[L])) {
+      named++;
+      check(TITLES[L].has(m[1]), `${k} (${L}) names the button «${m[1]}» — no button has that title`);
+    }
+  };
+  for (const [k, v] of Object.entries(GEN.copy)) if (v && typeof v === 'object') for (const L of ['ar', 'en']) scan(k, L, v[L]);
+  for (const [k, v] of Object.entries(GEN.msid.copy)) for (const L of ['ms', 'id']) scan(k, L, v[L]);
+  check(named >= 20, `the lines that name a button are read (${named})`);
+}
+
 // ── 5. the prompts ──
 const P = GEN.prompts;
 check(/\{unit_name\}/.test(P.compose_system) && /\{language\}/.test(P.compose_system) && /\{tone_line\}/.test(P.compose_system), 'compose: the placeholders code fills');
