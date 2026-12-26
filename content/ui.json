@@ -644,7 +644,7 @@
         "topic_none": "غير محدد"
       },
       "hub_escalation_admin": {
-        "_note": "Guest Hub (Ahmed's decisions of 16 and 26 Dec 2026 — copy.md §7): the escalations that found no other staff member on shift and no manager slot left, in ONE email to the system admin — at most one in two hours, the conversations still waiting only, while «تنبيه التحويل بلا رد» (hub_handoff_email) is on; the dashboard alert stays per conversation. The why and action lines approved by Ahmed, 16 Dec 2026 in chat; subject, count, lead, meaning, item and button are the session's of 26 Dec 2026 — AWAITING HIS APPROVAL. No guest words, no phone.",
+        "_note": "Guest Hub (Ahmed's decisions of 16 and 26 Dec 2026 — copy.md §7): the escalations that found no other staff member on shift and no manager slot left, in ONE email to the system admin — at most one in two hours, the conversations still waiting only, while «تنبيه التحويل بلا رد» (hub_handoff_email) is on; the dashboard alert stays per conversation. The why and action lines approved by Ahmed, 16 Dec 2026 in chat; subject, count, lead, meaning, item and button approved by Ahmed, 26 Dec 2026 in chat. No guest words, no phone.",
         "subject": "{count} بانتظار الرد — تصعيد لم يجد أحدًا من الفريق — AR-HUB-{yyyymmdd}",
         "count": { "one": "محادثة واحدة", "two": "محادثتان", "few": "{n} محادثات", "many": "{n} محادثة" },
         "lead": "{count} بانتظار رد الفريق.",

@@ -971,12 +971,13 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   the guest writes: a line that points to buttons carries them again there (`ask_again_breakfast`, the waiting summary), never on
   WhatsApp. Checks `hub-review26-check` 17, 18; engine mark e55. Released 26 Dec 2026: hub-agent v88, hub-admin v83 (rollback
   `--rollback b058d99 hub-agent hub-admin`).
-- **One escalation email (Ahmed, 26 Dec 2026 — DECISIONS.md 2026-12-26 «Guest Hub: one escalation email»; prepared, not released):** the
+- **One escalation email (Ahmed, 26 Dec 2026 — DECISIONS.md 2026-12-26 «Guest Hub: one escalation email»; the wording approved by him, 26 Dec 2026 in chat):** the
   escalations nobody else could take reach the system admin in ONE email (`hubEscalationAdminMail`), the first at once, then at most one in
   two hours (`internal.hub_escalation_digest_due`, asked by `hub_agent_kick`), the conversations still waiting only; the unanswered
   transfer emails an active `hub_escalation` recipient only, never info@ (the morning summary stays). Migration
   `20261226300000_guest_hub_escalation_digest`; check `hub-relaunch-check` 4, SQL `guest_hub_escalation_digest.sql`; undo
-  `docs/guest-hub/undo-escalation-digest.sql`.
+  `docs/guest-hub/undo-escalation-digest.sql`. Released 26 Dec 2026: hub-agent v89 (hub-admin stays v83); to go back follow the undo file —
+  `fn-release.mjs --rollback` alone cannot rebuild the function.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same

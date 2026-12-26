@@ -7605,3 +7605,18 @@ file itself (rule «ج» (1)) → confirmed applied → `build.py` (the function
 
 **Found, not changed:** the guests' follow-ups after the room cards and the package question wait for the same sweeps: in the last 7 days 60 of
 64 left more than 15 minutes late (median 2.5 to 3.5 hours).
+
+## 2026-12-26 — Guest Hub: one escalation email — approved and released
+
+Ahmed, 26 Dec 2026 in chat: he approved the email's wording (copy.md §7, `ui.json → staff_email.hub_escalation_admin`) and this release.
+What it does is the entry before this one.
+
+**The release, in its order.** Branch `escalation-digest` at 9125623 merged into main with `--no-ff` (36b2c75; main had not moved from
+944296d) — server checks green on that commit, the site deployed from the push. The dry run listed only
+`20261226300000_guest_hub_escalation_digest`; Ahmed ran the push himself (the releasing session had not made the file — rule «ج» (1)).
+Confirmed read-only: applied, nothing pending, the three functions are the new ones, no fallback to the `hub_summary` mailbox, the morning
+summary's recipient unchanged, no active `hub_escalation` recipient. Then `build.py` (the function's content holds the approved text) and
+hub-agent v88 → v89 alone (`docs/guest-hub/releases.jsonl`); hub-admin stays v83. The dashboard's two texts: its deploy workflow.
+
+No unit mode, licence, audience, switch or recipient changed by the session. Undo: `docs/guest-hub/undo-escalation-digest.sql` (the code of
+hub-agent v88 is 358e4d1; `--rollback` alone cannot rebuild it).
