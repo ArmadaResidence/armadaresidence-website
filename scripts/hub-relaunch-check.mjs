@@ -12,10 +12,12 @@
 //   node scripts/hub-relaunch-check.mjs
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { stripTypeScriptTypes } from 'node:module';
 import { decide, adDatesFirst } from '../supabase/functions/_shared/hub/machine.ts';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { fixed, COPY } from '../supabase/functions/_shared/hub/copy.ts';
 import { hubEscalationAdminMail, longDate } from '../supabase/functions/booking-request/email.ts';
+import { emailAllowed } from '../supabase/functions/_shared/hub/conv-alerts.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
 import { EMAIL_WINDOW } from './hub-ads-relaunch-migration.mjs';
@@ -153,15 +155,42 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
 
 // ── 4. escalation, the admin email and the email window ──
 {
-  const m = hubEscalationAdminMail(CONTENT, { conversation_id: 'c-1', short: 'ABCD1234', branch: 'shafa-road', unit_name: 'طريق الشفا', reason: 'human_request', why: ['no_other_staff_on_shift', 'manager_already_alerted'], at: '2026-12-16T10:00:00Z' });
-  check(m.subject === 'تصعيد لم يجد أحدًا من الفريق — طريق الشفا — AR-HUB-ABCD1234', `4 the subject carries AR-HUB- (${m.subject})`);
-  check(m.text.includes('لا يوجد موظف آخر في الوردية') && m.text.includes('مدير الاستقبال وصله التنبيه من قبل'), '4 … why nobody else');
-  check(m.text.includes('الموضوع: طلب التحدث مع موظف') && m.text.includes('/inbox?c=c-1') && m.text.includes('«الفريق والتقارير»'), '4 … the topic, the link and where to add staff');
+  // 26 Dec 2026: ONE email with every conversation still waiting
+  const esc = (id, branch, min, o = {}) => ({ conversation_id: id, branch, unit_name: '', topic: null, reason: 'human_request', why: ['no_other_staff_on_shift', 'manager_already_alerted'], waiting_min: min, ...o });
+  const m = hubEscalationAdminMail(CONTENT, { at: '2026-12-26T15:39:00Z', items: [esc('c-1', 'shafa-road', 35), esc('c-2', 'airport-road', 130, { topic: 'حالة الحجز' }), esc('c-1', 'shafa-road', 95), esc('c-3', 'airport-road', 12, { reason: 'zz_unknown' })] });
+  check(m.subject === '3 محادثات بانتظار الرد — تصعيد لم يجد أحدًا من الفريق — AR-HUB-20261226', `4 the subject: the count and AR-HUB- (${m.subject})`);
+  const order = ['1. طريق المطار — منذ ساعتين', '2. طريق الشفا — منذ ساعة واحدة', '3. طريق المطار — منذ 12 دقيقة'].map((t) => m.text.indexOf(t));
+  check(order.every((x) => x > 0) && order[0] < order[1] && order[1] < order[2] && !m.text.includes('4. '), '4 … each conversation once, its branch and wait, the longest first');
+  check(['c-1', 'c-2', 'c-3'].every((id) => m.text.split(`/inbox?c=${id}`).length === 2 && m.html.split(`/inbox?c=${id}"`).length === 2), '4 … each with its own link, in the text and the HTML');
+  check(m.text.includes('الموضوع: حالة الحجز') && m.text.includes('الموضوع: طلب التحدث مع موظف') && m.text.includes('الموضوع: غير محدد'), '4 … the topic: the conversation labels, else the reason, else «غير محدد»');
+  check(m.text.split('لا يوجد موظف آخر في الوردية').length === 2 && m.text.includes('مدير الاستقبال وصله التنبيه من قبل') && m.text.includes('«الفريق والتقارير»'), '4 … why nobody else, once, and where to add staff');
+  check(hubEscalationAdminMail(CONTENT, { at: '2026-12-26T21:30:00Z', items: [esc('c-1', 'shafa-road', 11)] }).subject.startsWith('محادثة واحدة بانتظار الرد — ') && hubEscalationAdminMail(CONTENT, { at: '2026-12-26T21:30:00Z', items: [esc('c-1', 'shafa-road', 11), esc('c-2', 'shafa-road', 11)] }).subject === 'محادثتان بانتظار الرد — تصعيد لم يجد أحدًا من الفريق — AR-HUB-20261227', '4 … one and two conversations; Riyadh\'s day');
   check(!/\+?9665\d{8}|05\d{8}/.test(m.subject + m.text), '4 … no phone');
   const AG = read('supabase/functions/hub-agent/index.ts');
   const fn = AG.slice(AG.indexOf('async function escalationAdmin'), AG.indexOf('/** the budget and API-credit alerts'));
   check(/emailAllowed\(await convAlertEmailsOn/.test(fn), '4 hub-agent reads the conversation-alert switch right before each send');
   check(/await escalationAdmin\(\)/.test(AG), '4 the sweep sends it');
+  // the real function on stubs: no request leaves
+  const run = async ({ on = true, ok = true, content = CONTENT, items = [{ id: 'a1', ...esc('c-1', 'shafa-road', 35) }, { id: 'a2', ...esc('c-2', 'airport-road', 12) }] } = {}) => {
+    const log = { mails: [], rpcs: [] };
+    const body = stripTypeScriptTypes(fn.slice(0, fn.lastIndexOf('\n}\n') + 2)).replace('async function escalationAdmin', 'return async function escalationAdmin');
+    const f = new Function('rpc', 'mail', 'emailAllowed', 'convAlertEmailsOn', 'url', 'serviceKey', 'hubEscalationAdminMail', 'content', 'console', body)(
+      async (name, args) => { log.rpcs.push([name, args]); return name === 'hub_escalation_admin_claim' ? { items, recipients: ['admin@x.invalid'], email_on: true } : 2; },
+      async (to, mm) => { log.mails.push([to, mm]); return ok; },
+      emailAllowed, async () => on, () => 'https://x.invalid', () => 'svc', hubEscalationAdminMail, content, { log() {}, error() {} });
+    await f();
+    return log;
+  };
+  const sent = await run();
+  check(sent.mails.length === 1 && sent.mails[0][0].join() === 'admin@x.invalid' && sent.mails[0][1].text.includes('c=c-1') && sent.mails[0][1].text.includes('c=c-2') && sent.rpcs.length === 1, '4 two escalations → ONE email with both');
+  const refused = await run({ ok: false });
+  check(refused.rpcs[1]?.[0] === 'hub_escalation_admin_release' && refused.rpcs[1][1].p_ids.join() === 'a1,a2', '4 a refused email → its alerts released for a new try');
+  const broken = await run({ content: {} });
+  check(broken.mails.length === 0 && broken.rpcs[1]?.[0] === 'hub_escalation_admin_release', '4 an email that cannot be built (old content) → released too, never lost');
+  check((await run({ on: false })).mails.length === 0 && (await run({ items: [] })).mails.length === 0, '4 the switch off, or nothing due → no email');
+  const DIG = read('supabase/migrations/20261226300000_guest_hub_escalation_digest.sql');
+  check(/internal\.hub_escalation_digest_due\(\) then v_alerts/.test(DIG) && /interval '2 hours'/.test(DIG), '4 the sweep is asked for when the digest is due, at most one in two hours');
+  check(!/hub_summary' and x\.active/.test(DIG) && !/\b(drop|truncate|delete)\b/i.test(DIG.replace(/--.*$/gm, '')) && !/@[a-z0-9-]+\.[a-z]/i.test(DIG), '4 … no info@ fallback, nothing dropped or deleted, no address in the file');
   check(EMAIL_WINDOW.on === '2026-12-19 21:00:00+00' && EMAIL_WINDOW.off === '2027-01-10 21:00:00+00', '4 «تنبيه التحويل بلا رد» ON 20 Dec 2026 00:00 – 11 Jan 2027 00:00 Riyadh');
 }
 

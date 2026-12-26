@@ -4,9 +4,9 @@
 --       unanswered-transfer email (hub_handoffs_unanswered_claim) hand out NO item to email and NO mailbox at all — not a
 --       branch, not central, not hub_summary (info@), not hub_escalation, not the admins; the dashboard alerts are still
 --       opened; what was claimed while off is never emailed after the switch is turned on;
---   N — the switch ON: the waiting email to the branch's reception (central when it has none); the info@ escalation of
---       27 Nov 2026 — 15 minutes with no written team reply, the hub_escalation recipients, else hub_summary (info@) only,
---       plus the dashboard alert; the complaint email; email_on true on every answer.
+--   N — the switch ON: the waiting email to the branch's reception (central when it has none); the unanswered
+--       transfer of 27 Nov 2026 — 15 minutes with no written team reply — opens the dashboard alert, and emails only an active
+--       hub_escalation recipient, never hub_summary (info@) since 26 Dec 2026; the complaint email; email_on true on every answer.
 -- The switch is changed only INSIDE this transaction, which is ROLLED BACK. Every address is *.invalid.
 -- CI: .github/workflows/server-checks.yml (local database).
 begin;
@@ -120,23 +120,23 @@ select pg_temp._check('N2 the waiting email: the branch reception, email_on true
   (select e -> 'recipients' = '["qa-branch-ar@sql-alertswitch.qa.invalid"]'::jsonb and (e ->> 'email_on') = 'true'
      from jsonb_array_elements(pg_temp._j('esc_on')) e where e ->> 'id' = pg_temp._id('c_on')::text)
   and not exists (select 1 from jsonb_array_elements(pg_temp._j('esc_on')) e where e ->> 'id' = pg_temp._id('c_young')::text), pg_temp._j('esc_on')::text);
-select pg_temp._check('N3 the info@ escalation fires: 16 minutes with no team reply → ONE item, minutes 15, email_on true',
-  jsonb_array_length(pg_temp._j('una_on') -> 'items') = 1 and (pg_temp._j('una_on') -> 'items' -> 0 ->> 'handoff')::uuid = pg_temp._id('h16')
-  and (pg_temp._j('una_on') -> 'items' -> 0 ->> 'minutes')::int = 15 and (pg_temp._j('una_on') ->> 'email_on') = 'true', pg_temp._j('una_on')::text);
-select pg_temp._check('N3 … to info@ (hub_summary) ONLY — never the branch or central',
-  pg_temp._j('una_on') -> 'recipients' = '["qa-info@sql-alertswitch.qa.invalid"]'::jsonb, pg_temp._j('una_on')::text);
-select pg_temp._check('N3 … plus the dashboard alert', (select count(*) = 1 from public.hub_alerts where kind = 'handoff_unanswered' and acknowledged_at is null and payload ->> 'item' = pg_temp._id('h16')::text and not payload ? 'email'));
+select pg_temp._check('N3 the unanswered transfer with no hub_escalation recipient (26 Dec 2026) → no item, no mailbox: never info@ (hub_summary)',
+  jsonb_array_length(pg_temp._j('una_on') -> 'items') = 0 and pg_temp._mailboxes(pg_temp._j('una_on')) = 0 and (pg_temp._j('una_on') ->> 'email_on') = 'true', pg_temp._j('una_on')::text);
+select pg_temp._check('N3 … the dashboard alert opened once (no_recipient), the 14-minute one waits',
+  (select count(*) = 1 from public.hub_alerts where kind = 'handoff_unanswered' and acknowledged_at is null and payload ->> 'item' = pg_temp._id('h16')::text and payload ->> 'email' = 'no_recipient')
+  and not exists (select 1 from public.hub_alerts where kind = 'handoff_unanswered' and payload ->> 'item' = pg_temp._id('h14')::text));
 select pg_temp._check('N4 the complaint email: the branch reception, email_on true',
   (pg_temp._j('cmp_on') ->> 'ok') = 'true' and pg_temp._j('cmp_on') -> 'recipients' = '["qa-branch-ar@sql-alertswitch.qa.invalid"]'::jsonb and (pg_temp._j('cmp_on') ->> 'email_on') = 'true',
   pg_temp._j('cmp_on')::text);
--- an active hub_escalation recipient takes the place of hub_summary (27 Nov 2026)
+-- an active hub_escalation recipient still gets it (27 Nov 2026)
 insert into public.booking_notification_recipients (email, scope, active, filter_confirmed_at) values ('qa-escalation@sql-alertswitch.qa.invalid', 'hub_escalation', true, now());
 select pg_temp._handoff('h20', 'c_on', interval '20 minutes');
 select pg_temp._service();
 select pg_temp._save('una_esc', public.hub_handoffs_unanswered_claim(now()));
 select pg_temp._root();
 select pg_temp._check('N5 with an active hub_escalation recipient → that recipient only',
-  pg_temp._j('una_esc') -> 'recipients' = '["qa-escalation@sql-alertswitch.qa.invalid"]'::jsonb and jsonb_array_length(pg_temp._j('una_esc') -> 'items') = 1, pg_temp._j('una_esc')::text);
+  pg_temp._j('una_esc') -> 'recipients' = '["qa-escalation@sql-alertswitch.qa.invalid"]'::jsonb and jsonb_array_length(pg_temp._j('una_esc') -> 'items') = 1
+  and (pg_temp._j('una_esc') -> 'items' -> 0 ->> 'handoff')::uuid = pg_temp._id('h20') and (pg_temp._j('una_esc') -> 'items' -> 0 ->> 'minutes')::int = 15, pg_temp._j('una_esc')::text);
 select pg_temp._check('N6 staff cannot read the switch helper or claim',
   not has_function_privilege('authenticated', 'internal.hub_conv_alert_email_on()', 'execute')
   and not has_function_privilege('authenticated', 'public.hub_escalations_claim(timestamptz, integer)', 'execute')

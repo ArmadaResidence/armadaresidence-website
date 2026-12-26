@@ -625,7 +625,7 @@ export default function Assistant() {
                   const p = (a.payload ?? {}) as Record<string, unknown>;
                   const br = p.branch === 'airport-road' ? 'طريق المطار' : p.branch === 'shafa-road' ? 'طريق الشفا' : '';
                   const why = (Array.isArray(p.why) ? (p.why as string[]) : []).map((k) => ESCALATION_WHY[k] ?? k).join('، ');
-                  const mail = p.email === 'sent' ? 'أُرسل إيميل لمدير النظام' : p.email === 'off' ? 'لم يُرسل إيميل («تنبيه التحويل بلا رد» متوقف)' : p.email === 'no_admin' ? 'لم يُرسل إيميل (لا بريد لمدير النظام)' : '';
+                  const mail = p.email === 'sent' ? 'أُرسل في الإيميل المجمّع لمدير النظام' : p.email === 'answered' ? 'لم يُرسل إيميل (رد الفريق قبله)' : p.email === 'failed' ? 'تعذّر إرسال الإيميل، وتُعاد المحاولة' : p.email === 'off' ? 'لم يُرسل إيميل («تنبيه التحويل بلا رد» متوقف)' : p.email === 'no_admin' ? 'لم يُرسل إيميل (لا بريد لمدير النظام)' : '';
                   return (
                     <span className="block text-xs text-ink-muted" data-alert-detail>
                       {br && <>الفرع: {br} · </>}{why && <>السبب: {why} · </>}{mail && <>{mail} · </>}

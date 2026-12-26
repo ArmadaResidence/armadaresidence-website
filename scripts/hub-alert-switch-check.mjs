@@ -3,7 +3,7 @@
 //   a. supabase/functions/_shared/hub/conv-alerts.ts: the switch's value, the send gate (the switch read at send time AND
 //      the claim's email_on), the read of public.settings through REST (off, missing, an error, a network failure → OFF);
 //   b. a simulated sweep of the three conversation-alert senders on stubs: with the switch OFF not one email reaches any
-//      mailbox — even when a claim (an older database function) still hands out recipients; ON, the info@ escalation and
+//      mailbox — even when a claim (an older database function) still hands out recipients; ON, the unanswered transfer and
 //      the waiting / complaint emails go to the recipients the claim names;
 //   c. the wiring: wa-automation (the waiting email) and hub-agent (the complaint and unanswered-transfer emails) call the
 //      gate right before each send; no other function sends those three emails; the migration gates all three claims.
@@ -49,7 +49,7 @@ check(!(await convAlertEmailsOn('', 'svc', onFetch)) && !(await convAlertEmailsO
 const LEAKY = {
   waiting: [{ id: 'c1', short: 'AAAA', unit_name: 'U', state: 'human', waiting_min: 31, recipients: ['branch@x.invalid'] }],
   complaint: { ok: true, id: 'c2', short: 'BBBB', unit_name: 'U', recipients: ['branch@x.invalid', 'social@x.invalid'] },
-  unanswered: { ok: true, items: [{ handoff: 'h1', conversation_id: 'c3' }], recipients: ['info@x.invalid'] },
+  unanswered: { ok: true, items: [{ handoff: 'h1', conversation_id: 'c3' }], recipients: ['escalation@x.invalid'] },
 };
 const withFlag = (on) => ({
   waiting: LEAKY.waiting.map((e) => ({ ...e, email_on: on })),
@@ -70,7 +70,7 @@ check((await sweep(false, LEAKY)).length === 0, 'b OFF + an older claim with rec
 check((await sweep(false, withFlag(true))).length === 0, 'b OFF + a claim that says email_on → NO mailbox gets a conversation alert');
 check((await sweep(true, LEAKY)).length === 0, 'b ON + an older claim without email_on → nothing (deploy order safe)');
 const onSent = await sweep(true, withFlag(true));
-check(onSent.includes('info@x.invalid'), 'b ON → the info@ escalation fires');
+check(onSent.includes('escalation@x.invalid'), 'b ON → the unanswered transfer goes to the claim\'s hub_escalation recipients');
 check(onSent.includes('branch@x.invalid') && onSent.length === 4, 'b ON → the waiting and complaint emails go to the claim\'s recipients');
 
 // ── c. the wiring ──

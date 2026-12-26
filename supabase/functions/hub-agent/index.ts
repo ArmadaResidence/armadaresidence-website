@@ -309,8 +309,9 @@ async function unanswered(): Promise<void> {
   }
 }
 
-/** an escalation nobody else could take (Ahmed, 16 Dec 2026): the system admin's email, once per hand-off — only while the
- *  conversation-alert emails are on (28 Nov 2026); the dashboard alert «escalation_admin» stays either way */
+/** the escalations nobody else could take (Ahmed, 16 and 26 Dec 2026): ONE email to the system admin with every conversation
+ *  still waiting — the claim paces it (at most one in two hours) — only while the conversation-alert emails are on (28 Nov
+ *  2026); the dashboard alert «escalation_admin» stays either way. A refused email is released for a new try */
 async function escalationAdmin(): Promise<void> {
   let r: Json;
   try {
@@ -319,17 +320,29 @@ async function escalationAdmin(): Promise<void> {
     console.error('hub-agent: escalation admin claim failed', String(e).slice(0, 80));
     return;
   }
-  for (const x of (r?.items ?? []) as Json[]) {
-    if (!emailAllowed(await convAlertEmailsOn(url(), serviceKey()), r)) {
-      console.log('hub-agent: escalation admin email', 'suppressed (switch off)');
-      continue;
-    }
-    const id = String(x.conversation_id ?? '');
-    const ok = await mail(r.recipients ?? [], hubEscalationAdminMail(content, {
-      conversation_id: id, short: id.replace(/-/g, '').slice(0, 8).toUpperCase(), branch: x.branch ?? null, unit_name: String(x.unit_name ?? ''),
-      reason: x.reason ?? null, why: Array.isArray(x.why) ? (x.why as string[]) : [], at: String(x.at ?? ''),
+  const items = (r?.items ?? []) as Json[];
+  if (!items.length) return;
+  if (!emailAllowed(await convAlertEmailsOn(url(), serviceKey()), r)) {
+    console.log('hub-agent: escalation admin email', 'suppressed (switch off)');
+    return;
+  }
+  let ok = false;
+  try {
+    ok = await mail(r.recipients ?? [], hubEscalationAdminMail(content, {
+      at: new Date().toISOString(),
+      items: items.map((x) => ({
+        conversation_id: String(x.conversation_id ?? ''), branch: x.branch ?? null, unit_name: String(x.unit_name ?? ''), topic: x.topic ?? null,
+        reason: x.reason ?? null, why: Array.isArray(x.why) ? (x.why as string[]) : [], waiting_min: Number(x.waiting_min ?? 0),
+      })),
     }));
-    console.log('hub-agent: escalation admin email', ok ? 'sent' : 'not sent');
+  } catch (e) {
+    // e.g. deployed with a content.generated.json of before this email: the claimed conversations must come back
+    console.error('hub-agent: escalation admin email not built', String(e).slice(0, 80));
+  }
+  console.log('hub-agent: escalation admin email', ok ? 'sent' : 'not sent', `conversations=${items.length}`);
+  if (!ok) {
+    await rpc('hub_escalation_admin_release', { p_ids: items.map((x) => x.id) })
+      .catch((e) => console.error('hub-agent: escalation admin release failed', String(e).slice(0, 80)));
   }
 }
 

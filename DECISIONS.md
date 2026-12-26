@@ -7569,3 +7569,39 @@ is free is answered as before.
 
 **Released (26 Dec 2026).** hub-agent v88 and hub-admin v83, after green server checks (rollback `node scripts/fn-release.mjs --rollback b058d99
 hub-agent hub-admin`). No unit mode, licence, audience or switch changed by the session.
+
+## 2026-12-26 — Guest Hub: one escalation email (prepared, NOT released)
+
+Ahmed, 26 Dec 2026 in chat: the escalation emails arrive ten or more in a row, to him and to management's info@, and use up the day's
+email limit. He asked to have it prepared: one combined email to him; management keeps the morning summary only.
+
+**Cause.** hub-agent claimed the escalations (`hub_escalation_admin_claim`) and the unanswered transfers (`hub_handoffs_unanswered_claim`)
+only inside a sweep, and `hub_agent_kick` asked for a sweep only for other work (a late turn, the lab, a spike alert). So they were logged on
+time, waited up to 14 hours, and left in a burst, one email per conversation. From 20 to 26 Dec, 97 of the 98 unanswered-transfer
+emails to info@ were about a hand-off the system admin was emailed about too.
+
+**Change** (`20261226300000_guest_hub_escalation_digest`, hub-agent, the dashboard's two texts):
+- ONE email with every escalated conversation still waiting: branch, how long, topic, link — the first at once, then at most one in two
+  hours (the session's choice, for Ahmed to change: `internal.hub_escalation_digest_due`). Answered or closed meanwhile → left out.
+- `hub_agent_kick` asks for a sweep when it is due. A refused email comes back 15 minutes later (`hub_escalation_admin_release`).
+- The unanswered transfer no longer falls back to the `hub_summary` mailbox. Its dashboard alert stays.
+- Unchanged: the reception's «محادثة بانتظار الرد», the complaint email, WhatsApp staff alerts, the morning summary, every switch and
+  recipient.
+
+**Expected** (the alerts of 20 – 26 Dec replayed, counts only): 7 to 11 emails a day instead of 26 to 63 (22 Dec: none left, all came a day
+late).
+
+**Checks.** `hub-relaunch-check` 4, `hub-alert-switch-check`, SQL `guest_hub_escalation_digest.sql` (new, in server-checks),
+`guest_hub_alert_switch.sql` N3 / N5 and `guest_hub_ads.sql` H6 changed to the new rule.
+
+**Rechecked 26 Dec 2026, 22:30 Riyadh,** on main 944296d (hub-agent v88, hub-admin v83 — the button line, the name, the unavailable type, the
+breakfast buttons): main merged into the branch, no code overlap; the three database functions are still the ones this replaces. A release
+from the branch before that merge would have taken v87 and v88 back.
+
+**Awaiting Ahmed:** the email's wording (copy.md §7) and the release. Its order: branch into main (the site deploys from the push) → the
+migration: dry run (this one file only), then `npx.cmd supabase@2.120.0 db push --linked` by Ahmed unless the releasing session made the
+file itself (rule «ج» (1)) → confirmed applied → `build.py` (the function's `content.generated.json` must hold the new email) →
+`node scripts/fn-release.mjs --deploy hub-agent` (hub-admin does not change) → the dashboard. Undo: `docs/guest-hub/undo-escalation-digest.sql`.
+
+**Found, not changed:** the guests' follow-ups after the room cards and the package question wait for the same sweeps: in the last 7 days 60 of
+64 left more than 15 minutes late (median 2.5 to 3.5 hours).
