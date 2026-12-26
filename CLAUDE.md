@@ -956,6 +956,12 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   `conversations-review26.jsonl`; engine mark e53.
   Released 26 Dec 2026: hub-agent v85, hub-admin v80 (rollback `--rollback a3e3324 hub-agent hub-admin`; before the source-line hotfix
   `--rollback 15b45e5 …`), then v86 / v81 with the approved texts (rollback `--rollback e1476b6 hub-agent hub-admin`); the dashboard deployed the same evening. «اللغات الإضافية» is ON since 25 Dec 2026 (Ahmed's switch).
+- **One escalation email (Ahmed, 26 Dec 2026 — DECISIONS.md 2026-12-26 «Guest Hub: one escalation email»; prepared, not released):** the
+  escalations nobody else could take reach the system admin in ONE email (`hubEscalationAdminMail`), the first at once, then at most one in
+  two hours (`internal.hub_escalation_digest_due`, asked by `hub_agent_kick`), the conversations still waiting only; the unanswered
+  transfer emails an active `hub_escalation` recipient only, never info@ (the morning summary stays). Migration
+  `20261226300000_guest_hub_escalation_digest`; check `hub-relaunch-check` 4, SQL `guest_hub_escalation_digest.sql`; undo
+  `docs/guest-hub/undo-escalation-digest.sql`.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same

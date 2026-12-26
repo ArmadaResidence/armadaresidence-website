@@ -4,7 +4,9 @@
 // A conversation-alert email is an email to staff about ONE conversation, tagged AR-HUB-{conversation id}:
 //   «محادثة بانتظار الرد» (hubWaitingMail — wa-automation, hub_escalations_claim),
 //   «شكوى من ضيف» (hubComplaintMail — hub-agent, hub_complaint_claim),
-//   «تحويل بلا رد خلال N» (hubHandoffMail — hub-agent, hub_handoffs_unanswered_claim; the info@ escalation of 27 Nov 2026).
+//   «تحويل بلا رد خلال N» (hubHandoffMail — hub-agent, hub_handoffs_unanswered_claim; since 26 Dec 2026 only to a
+//   hub_escalation recipient, never info@),
+//   the system admin's escalations in one email (hubEscalationAdminMail — hub-agent, hub_escalation_admin_claim).
 // While the dashboard switch «تنبيه التحويل بلا رد» (public.settings → hub_handoff_email) is OFF none of them goes to
 // ANY mailbox. The switch is read here, by the function, right before each send — independent of the database claim
 // (which gates it too, migration 20261128100000) — and a read that fails counts as OFF (fail closed). The dashboard's

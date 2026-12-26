@@ -1895,31 +1895,54 @@ export function hubHandoffMail(c: Content, d: HubHandoffMail): Mail {
     hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
 }
 
-/** «تصعيد لم يجد أحدًا من الفريق» (copy.md §7 — Ahmed's decision of 16 Dec 2026; the wording approved by Ahmed, 16 Dec 2026 in chat): an
- *  escalation that found no other staff member on shift and no manager slot left — to the system admin(s), once per hand-off,
- *  only while the conversation-alert emails are on. Codes and names only — no guest words, no phone. */
-export interface HubEscalationAdminMail {
+/** «تصعيد لم يجد أحدًا من الفريق» (copy.md §7 — Ahmed's decisions of 16 and 26 Dec 2026): the escalations that found no other
+ *  staff member on shift and no manager slot left, in ONE email to the system admin(s) — at most one in two hours, only while the
+ *  conversation-alert emails are on. Each conversation still waiting: its branch, how long, its topic and its link; one that
+ *  escalated twice is listed once, from its first wait. Codes and names only — no guest words, no phone. */
+export interface HubEscalationItem {
   conversation_id: string;
-  short: string;
   branch: string | null;
   unit_name: string;
+  topic: string | null;
   reason: string | null;
   why: string[];
-  at: string;
-  test?: boolean;
+  waiting_min: number;
 }
-export function hubEscalationAdminMail(c: Content, d: HubEscalationAdminMail): Mail {
+export function hubEscalationAdminMail(c: Content, d: { items: HubEscalationItem[]; at: string; test?: boolean }): Mail {
+  const L: Locale = 'ar';
   const M = c.staff_email.ar.hub_escalation_admin;
-  const D = c.staff_email.ar.deploy_alert;
   const H = c.staff_email.ar.hub_handoff_unanswered;
   const B = H.branches as Record<string, string>;
-  const branch = (d.branch && B[d.branch]) || d.unit_name || B.brand;
-  const topic = (d.reason && (H.reasons as Record<string, string>)[d.reason]) || H.topic_none;
   const W = M.why as Record<string, string>;
-  const why = d.why.map((k) => W[k]).filter(Boolean);
-  const subject = `${d.test ? D.test_prefix : ''}${fill(M.subject, { branch_name: branch, id: d.short })}`;
-  const lines = [fill(M.lead, { branch_name: branch }), fill(H.topic, { topic }), ...(why.length ? [fill(M.why_line, { why: why.join('، ') })] : []), M.action];
-  return hubPlainMail(c, subject, lines, hubAdmin(c, `/inbox?c=${encodeURIComponent(d.conversation_id)}`), M.button);
+  const byConversation = new Map<string, HubEscalationItem>();
+  for (const x of [...d.items].sort((a, b) => b.waiting_min - a.waiting_min)) if (!byConversation.has(x.conversation_id)) byConversation.set(x.conversation_id, x);
+  const rows = [...byConversation.values()].map((x, i) => ({
+    title: fill(M.item, { n: String(i + 1), branch_name: (x.branch && B[x.branch]) || x.unit_name || B.brand, duration: hubDuration(c, x.waiting_min) }),
+    topic: fill(H.topic, { topic: x.topic || (x.reason && (H.reasons as Record<string, string>)[x.reason]) || H.topic_none }),
+    url: hubAdmin(c, `/inbox?c=${encodeURIComponent(x.conversation_id)}`),
+  }));
+  const why = [...new Set(d.items.flatMap((x) => x.why))].map((k) => W[k]).filter(Boolean);
+  const count = pluralForm(M.count, rows.length);
+  const subject = `${d.test ? c.staff_email.ar.deploy_alert.test_prefix : ''}${fill(M.subject, { count, yyyymmdd: hubDay(d.at) })}`;
+  const lead = fill(M.lead, { count });
+  const after = [...(why.length ? [fill(M.why_line, { why: why.join('، ') })] : []), M.action];
+  const list = rows
+    .map((r) => `<div style="margin:0 0 14px; padding:0 0 14px; border-bottom:1px solid ${BRONZE};">
+<p class="t-ink" style="margin:0; font-family:${FONT[L]}; font-size:16px; line-height:26px; font-weight:700; color:${INK};">${esc(r.title)}</p>
+<p class="t-ink" style="margin:0; font-family:${FONT[L]}; font-size:15px; line-height:25px; color:${INK};">${esc(r.topic)}</p>
+<p style="margin:0; font-family:${FONT[L]}; font-size:15px; line-height:25px;"><a href="${esc(r.url)}" target="_blank" class="t-bronze" style="color:#8A6239; text-decoration:underline;">${esc(M.open)}</a></p>
+</div>`)
+    .join('\n');
+  const inbox = hubAdmin(c, '/inbox');
+  const inner = section(L, `${headline(L, lead)}
+${para(L, M.meaning)}
+${list}
+${after.map((l) => para(L, l)).join('\n')}
+<div style="height:18px; line-height:18px; font-size:0;">&nbsp;</div>
+${buttons(L, [button(L, inbox, M.button, 'bronze')])}`);
+  const html = doc({ lang: 'ar', title: subject, preheader: lead, body: header(c, undefined, true) + card(inner) + footer(c, ['ar']), print: true });
+  const text = [lead, M.meaning, '', ...rows.flatMap((r) => [r.title, r.topic, `${M.open}: ${r.url}`, '']), ...after, '', `${M.button}: ${inbox}`, '', legalText(c, 'ar')].join('\n');
+  return { subject, html, text };
 }
 
 /** «رسالة ضيف لم تُسجَّل» (copy.md §7, Ahmed's request of 24 Dec 2026, the wordings approved by him the same day; «Meta Business Suite» on its own line): a guest message that no try could

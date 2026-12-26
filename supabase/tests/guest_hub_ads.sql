@@ -175,6 +175,8 @@ insert into public.hub_handoffs (id, conversation_id, unit_id, branch_slug, reas
 values (pg_temp._id('ho'), pg_temp._id('h1'), pg_temp._id('unit'), 'airport-road', 'package_order', 'alerted', false, now() - interval '20 minutes'),
        (pg_temp._id('ho2'), pg_temp._id('h1'), pg_temp._id('unit'), 'airport-road', 'no_source', 'alerted', false, now() - interval '5 minutes');
 update public.settings set value = 'true'::jsonb where key = 'hub_handoff_email';
+-- 26 Dec 2026: only an active hub_escalation recipient is emailed (never hub_summary)
+insert into public.booking_notification_recipients (email, scope, active, filter_confirmed_at) values ('qa-esc-on@example.invalid', 'hub_escalation', true, now());
 select pg_temp._service();
 select pg_temp._save('h_on', public.hub_handoffs_unanswered_claim());
 select pg_temp._save('h_again', public.hub_handoffs_unanswered_claim());
@@ -189,9 +191,7 @@ select pg_temp._check('H4 … an open alert handoff_unanswered for that hand-off
      and payload ->> 'conversation_id' = pg_temp._id('h1')::text and payload ->> 'branch' = 'airport-road'));
 update public.hub_handoffs set first_reply_at = now() where id = pg_temp._id('ho');
 select pg_temp._check('H5 a staff reply closes the alert', (select acknowledged_at is not null from public.hub_alerts where kind = 'handoff_unanswered' and payload ->> 'item' = pg_temp._id('ho')::text));
-select pg_temp._check('H6 the recipients: hub_escalation, else hub_summary',
-  pg_temp._j('h_on') -> 'recipients' = coalesce((select to_jsonb(array_agg(email order by email)) from public.booking_notification_recipients where scope = 'hub_summary' and active), '[]'::jsonb)
-  or exists (select 1 from public.booking_notification_recipients where scope = 'hub_escalation' and active));
+select pg_temp._check('H6 the recipients: the active hub_escalation ones only', pg_temp._j('h_on') -> 'recipients' = '["qa-esc-on@example.invalid"]'::jsonb, pg_temp._j('h_on')::text);
 insert into public.booking_notification_recipients (email, scope, active, filter_confirmed_at) values ('qa-escalation@example.invalid', 'hub_escalation', false, null);
 select pg_temp._fails('H7 an active hub_escalation recipient needs the inbox filter confirmed',
   $$update public.booking_notification_recipients set active = true where email = 'qa-escalation@example.invalid'$$, '23514');
