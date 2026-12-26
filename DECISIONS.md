@@ -7544,3 +7544,6 @@ choices are a list, not buttons (today only «الغرفة فقط» and «شام
 then «بدون إفطار») and nine existing booking cases, from the machine with production's published cards: 12 / 12, USD 0.31 (the day: USD 3.80 of
 4.00). They are not lab items of production: the request summary needs several rooms of one type free, and the website sells one a night in
 2027 (offline `--rooms-free 3`). The same rules run on every commit in `hub-review26-check` 15 and 16. No migration.
+
+**Released (26 Dec 2026).** hub-agent v87 and hub-admin v82, after green server checks (rollback `node scripts/fn-release.mjs --rollback cca16b9
+hub-agent hub-admin`). No migration; no unit mode, licence, audience or switch changed by the session.

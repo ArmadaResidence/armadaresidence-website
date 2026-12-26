@@ -962,7 +962,8 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   «إرسال طلب الحجز») — one room is always instant (an extra bed included), several rooms a request. The guest's name (and the mobile number
   on Instagram / Messenger) is asked only once a room that can take the stay is chosen or named; a type with nothing free, or switched
   off here, is never kept as the chosen room. A guest line that quotes a button title must name an existing one (`hub-copy-check`). Checks
-  `hub-review26-check` 15, 16; offline bank `conversations-buttons.jsonl` (`hub-bank-run --rooms-free 3`); engine mark e54.
+  `hub-review26-check` 15, 16; offline bank `conversations-buttons.jsonl` (`hub-bank-run --rooms-free 3`); engine mark e54. Released
+  26 Dec 2026: hub-agent v87, hub-admin v82 (rollback `--rollback cca16b9 hub-agent hub-admin`).
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
