@@ -7505,10 +7505,14 @@ production: `c2-11` (only the local file was stale) and `h10-21` (the local runn
 that are approved copy.
 
 **Lab.** On production these 23 cost USD 1.30 in their last runs (USD 1.49 with the usual retry margin), above the USD 1.09 left of the day's
-ceiling, so they ran from the machine with production's published cards: 23 / 23, USD 0.49 (the day: USD 3.40). A partial run on production
+ceiling, so they ran from the machine with production's published cards: 23 / 23, USD 0.58 (the day: USD 3.49). A partial run on production
 would also have become the units' «latest full run» of the gates.
 
 **Found, not changed (Ahmed's decision):**
 - `summary_pending` (copy.md §4.5) still names the button «إرسال طلب الحجز» and says reception confirms, while a chat booking has been
   instant since 6 Dec 2026 and its button is «تأكيد الحجز».
 - A guest who named a room type that is not available and then types «بدون إفطار» is asked for the full name before picking a room.
+
+**Released (26 Dec 2026).** `20261226200000_guest_hub_stale_bank` under rule «ج» (server checks green, lab items only; confirmed read-only: 21
+items), then hub-agent v86 and hub-admin v81 (rollback `node scripts/fn-release.mjs --rollback e1476b6 hub-agent hub-admin`). No unit mode,
+licence, audience or switch changed by the session.

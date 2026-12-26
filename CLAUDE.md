@@ -953,9 +953,9 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   line generated band by band from the dated price list (`content.ts → breakfastNext`). Stale lab items: `tests/hub-bank/stale-2026-12-26.json`,
   `20261226200000_guest_hub_stale_bank`; a dated bank item always uses eval.ts's run-time tokens. Migration
   `20261226100000_guest_hub_review26`; checks `hub-review26-check` (FAST), SQL `guest_hub_review26.sql`; bank
-  `conversations-review26.jsonl`; engine mark e52.
+  `conversations-review26.jsonl`; engine mark e53.
   Released 26 Dec 2026: hub-agent v85, hub-admin v80 (rollback `--rollback a3e3324 hub-agent hub-admin`; before the source-line hotfix
-  `--rollback 15b45e5 …`); the dashboard deployed the same evening. «اللغات الإضافية» is ON since 25 Dec 2026 (Ahmed's switch).
+  `--rollback 15b45e5 …`), then v86 / v81 with the approved texts (rollback `--rollback e1476b6 hub-agent hub-admin`); the dashboard deployed the same evening. «اللغات الإضافية» is ON since 25 Dec 2026 (Ahmed's switch).
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same
