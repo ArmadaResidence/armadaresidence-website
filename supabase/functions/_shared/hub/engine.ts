@@ -15,7 +15,7 @@ import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, 
 import { composeExamples, composeSystem, composeUser, parseComposed, summarySystem, understandDeparture, understandSchema, understandSystem, withGreeting } from './compose/index.ts';
 import { cleanSummary, refOrRoom, summaryOk, summaryUser } from './staff.ts';
 import { buildPayload, cardIds, guardPayload, hasSource, offersFor, packagesLive, packagesRunning, packageUnpriced, salesCard, type OfferItem, type Payload } from './sources/index.ts';
-import { guard, retryReason, wordingOnly } from './guard.ts';
+import { guard, retryReason, stripSourceLines, wordingOnly } from './guard.ts';
 import { costOf, type Layer, type ModelFn, type ModelResult } from './model.ts';
 import { isCartMessage, usableSkills } from './skills/index.ts';
 import type { AdapterResult, EventOption, InventoryAdapter, Stay } from './adapter/index.ts';
@@ -2073,6 +2073,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
         reason = 'Return exactly one JSON object with reply, used_card_ids and unanswered.';
         continue;
       }
+      // 26 Dec 2026 (Ahmed): a citation line is taken out before anything else; one left inside a sentence is refused by the guard
+      c.reply = stripSourceLines(c.reply);
       if (!c.reply) return spare ?? c;
       if (action !== 'answer') c.reply = stripOpening(c.reply, L);
       if (!c.reply) return spare ?? c;

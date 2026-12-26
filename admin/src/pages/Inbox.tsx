@@ -647,7 +647,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
               {(m.media_purged || (!m.media_path && ['image', 'audio', 'video', 'document', 'sticker'].includes(m.kind))) && <p className="text-xs text-ink-muted">{m.media_purged ? MARKS.media_gone : 'وسائط لم تُحفظ'}</p>}
               {m.kind === 'location' && <p className="text-xs text-ink-muted">موقع</p>}
               {m.author === 'assistant' && (m.sources?.length ?? 0) > 0 && (
-                <p className="text-xs text-ink-muted" data-msg-sources>المصدر: {m.sources!.map((x) => x.title).join('، ')}</p>
+                <p className="text-xs text-ink-muted border-t border-line pt-1" data-msg-sources>للفريق فقط، لا يصل للضيف — البطاقة المستخدمة: {m.sources!.map((x) => x.title).join('، ')}</p>
               )}
               {(m.translation || translations[m.id]) && <p className="text-xs border-t border-line pt-1" data-msg-translation>الترجمة: {m.translation || translations[m.id]}</p>}
               {needsTranslation(m) && !m.translation && !translations[m.id] && edit && (

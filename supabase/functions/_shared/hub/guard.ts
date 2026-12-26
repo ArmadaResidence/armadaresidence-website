@@ -58,6 +58,22 @@ export function metaText(reply: string, message = ''): string | null {
   if (arabicMessage && /(?:\b[A-Za-z][A-Za-z'’]*\b[\s,]+){3}\b[A-Za-z][A-Za-z'’]*\b/.test(s.replace(/https?:\/\/\S+/g, ' '))) return 'english';
   return null;
 }
+/**
+ * 26 Dec 2026 (Ahmed): a source / citation line never reaches a guest, in any language — «المصدر: …», "Source: …", "Sumber: …" — nor a
+ * knowledge card's own id (k-…). The label counts anywhere with a colon, and with a dash only at the start of a line. The line the
+ * dashboard shows under a reply comes from the message's source_card_ids, never from its text.
+ */
+const SOURCE_WORD = '(?:ال)?(?:مصدر|مصادر|مرجع|مراجع)(?:\\s+(?:المعلومة|المعلومات|الرد|الإجابة))?|sources?|references?|citations?|sumber(?:\\s+(?:maklumat|informasi))?|rujukan|referensi';
+const SOURCE_ANY = new RegExp(`(?<![\\p{L}])(?:${SOURCE_WORD})\\s*[*_]*\\s*[:：]`, 'iu');
+const SOURCE_LINE = new RegExp(`^[\\s>*_•\\-–—([«"]*(?:${SOURCE_WORD})\\s*[*_]*\\s*[:：\\-–—]`, 'iu');
+const CARD_ID = /(?<![\p{L}\d/.-])k-[a-z0-9]{2,}(?:-[a-z0-9]+)*(?![\p{L}\d])/u;
+export const sourceLine = (text: string): boolean => {
+  const s = String(text ?? '');
+  return SOURCE_ANY.test(s) || s.split('\n').some((l) => SOURCE_LINE.test(l)) || CARD_ID.test(s.replace(URL_RE, ' '));
+};
+/** the reply without its whole citation lines (what is left inside a sentence is refused by the guard) */
+export const stripSourceLines = (text: string): string =>
+  String(text ?? '').split('\n').filter((l) => !SOURCE_LINE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>()«»"“”]+|\b[a-z0-9.-]+\.(?:com|sa|net|org|gl|page)(?:\/[^\s<>()«»"“”]*)?/gi;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
@@ -183,6 +199,8 @@ export const MSID_WORDING: Record<ExtraLang, { re: RegExp; use: string; term?: s
 export function bannedTerms(text: string, language: string): string[] {
   const t = String(text ?? '');
   const words = isExtra(language) ? MSID_WORDING[language].filter((x) => x.term && x.re.test(t)).map((x) => String(x.term)) : [];
+  // 26 Dec 2026 (Ahmed): any source line in a guest reply fails the case
+  if (sourceLine(t)) words.push('source line');
   return [...SERVICED_TERMS.filter((x) => x.re.test(t)).map((x) => x.term), ...words].map((x) => x.replace(/ /g, '_'));
 }
 export const MSID_RULES: { code: string; re: RegExp; unless?: (p: GuardPayload, pay: string) => boolean }[] = [
@@ -273,6 +291,8 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   const text = String(reply ?? '').trim();
   if (!text) return { ok: false, reasons: ['empty'] };
   const pay = p.text ?? '';
+  // 0 · 26 Dec 2026: no source / citation line, no card id
+  if (sourceLine(text)) r.push('source_line');
   // 1a · emails and phone numbers (H6 gaps): each one must be in the payload — a phone in any common spacing, an email
   // whatever its case — and is then taken out, so its domain is not read as a link nor its digits as numbers
   const payEmails = new Set(emailsIn(pay));
@@ -386,6 +406,7 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
 /** the reason handed back to the model on the one retry (English, short) */
 export const RETRY_REASONS: Record<string, string> = {
   empty: 'The reply was empty.',
+  source_line: 'Never write where the information comes from: no «المصدر», "Source" or "Sumber" line and no card id. The ids go in "used_card_ids" only.',
   digits: 'Use Western digits (0-9) only.',
   number: 'A number in the reply is not in the PAYLOAD. Use only numbers written in the PAYLOAD.',
   ref: 'A booking reference in the reply is not in the PAYLOAD. Never write a booking reference the PAYLOAD does not give.',

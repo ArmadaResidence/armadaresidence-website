@@ -223,6 +223,7 @@ OUTPUT
 Return exactly one JSON object and nothing else:
 {"reply": "<the message>", "used_card_ids": ["<ids of PAYLOAD cards or FAQ items you used>"], "unanswered": ["<short English phrase per part you could not answer>"]}
 If the PAYLOAD answers nothing the guest asked, return {"reply": "", "used_card_ids": [], "unanswered": [...]}.
+Never write in "reply" where a fact comes from: no «المصدر», "Source" or "Sumber" line, no card title as a reference, no id. The ids go in "used_card_ids" only.
 ```
 
 `{tone_line}` comes from the unit's persona (§5). `{unit_name}`, `{language}` are filled by code.

@@ -5,7 +5,7 @@
 // word («مساعدتك» passes, «مساعد» does not).
 //   node scripts/hub-guard-check.mjs
 import { readFileSync } from 'node:fs';
-import { DIALECT_AR, RETRY_REASONS, guard, retryReason, SELF_WORDS_AR, SELF_WORDS_EN, PLURAL_ADDRESS, FACILITY_WORDS, DEPOSIT_WORDS, ROOFTOP_WORDS } from '../supabase/functions/_shared/hub/guard.ts';
+import { DIALECT_AR, RETRY_REASONS, bannedTerms, guard, sourceLine, stripSourceLines, retryReason, SELF_WORDS_AR, SELF_WORDS_EN, PLURAL_ADDRESS, FACILITY_WORDS, DEPOSIT_WORDS, ROOFTOP_WORDS } from '../supabase/functions/_shared/hub/guard.ts';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const MIG4 = read('supabase/migrations/20261114100000_guest_hub_knowledge.sql');
@@ -203,6 +203,27 @@ for (const w of ['تحتاجون', 'وصولكم', 'لكم', 'أنتم', 'تري
   check(g.detail?.plural === 'تحتاجون' && rr.includes('«تحتاجون»') && rr.includes('«تحتاج»'), 'the retry names the plural word and its singular form');
 }
 check(ok('كم غرفة تحتاج، وما الاسم الذي نسجّل به الطلب؟'), 'the singular group question passes');
+
+// 26 Dec 2026 (Ahmed): no source / citation line and no card id in a guest reply, in any language
+{
+  const base = 'المواقف مجانية في الطابقين B1 وB2.';
+  for (const l of ['المصدر: المواقف', 'المصدر : المواقف', '*المصدر:* المواقف', '(المصدر: المواقف)', 'المصادر: المواقف، الإفطار', 'مصدر المعلومة: المواقف', '- المصدر – المواقف', 'المرجع: المواقف',
+    'Source: Parking', 'Sources: Parking, Breakfast', '[Source: Parking]', 'Reference: Parking', 'Sumber: Parkir', 'Sumber maklumat: Parkir', 'Rujukan: Parkir', 'Referensi: Parkir', '[k-parking-detail]', '(k-wifi-public)']) {
+    check(refused(`${base}\n${l}`, 'source_line') && sourceLine(`${base}\n${l}`), `source: «${l}» on its own line is refused`);
+    check(bannedTerms(`${base}\n${l}`, 'ar').includes('source_line'), `source: «${l}» fails a lab case`);
+  }
+  check(refused(`${base} (المصدر: المواقف)`, 'source_line'), 'source: inside a sentence is refused too');
+  check(stripSourceLines(`${base}\n\nالمصدر: المواقف`) === base && stripSourceLines(`Parking is free.\nSource: Parking`) === 'Parking is free.' && stripSourceLines(`Parkir gratis.\nSumber: Parkir`) === 'Parkir gratis.', 'source: a whole citation line is taken out before the guard');
+  check(stripSourceLines('المصدر: المواقف') === '' && !sourceLine(base), 'source: a reply that is only a citation becomes empty (no source → the team)');
+  for (const t of ['تتوفر مصادر إضاءة خافتة في الغرفة.', 'The water source is the city network.', 'Kunci: K-12', 'https://armadaresidence.com/blog/k-taif-guide/', 'تفاصيل الباقات: https://armadaresidence.com/celebrations/', base]) {
+    check(!sourceLine(t) && stripSourceLines(t) === t, `source: the clean twin «${t}» passes`);
+  }
+  check(/used_card_ids/.test(retryReason(['source_line'])), 'source: the retry says where the ids go');
+  const engine = read('supabase/functions/_shared/hub/engine.ts');
+  check(engine.includes('c.reply = stripSourceLines(c.reply);') && engine.indexOf('stripSourceLines(c.reply)') < engine.indexOf('const g = guard(c.reply, gp'), 'source: the engine strips the line before the guard reads the reply');
+  const inbox = read('admin/src/pages/Inbox.tsx');
+  check(!/data-msg-sources>المصدر/.test(inbox) && /data-msg-sources>للفريق فقط، لا يصل للضيف/.test(inbox), 'source: the dashboard says its own line under a reply is for the team only');
+}
 
 if (fails.length) {
   for (const f of fails) console.error(`✗ ${f}`);
