@@ -1601,6 +1601,9 @@ const QUESTION_ONLY = ['facility_question', 'policy_question', 'location_questio
 type StayOpts = { price?: boolean; fields?: Record<string, unknown>; quiet?: boolean };
 /** S14: what the line about the other branch already answers */
 const CROSS_TOPICS = new Set(['jacuzzi_balcony', 'room_types', 'facilities', 'branch_info', 'branch_compare', 'room_amenities']);
+/** 26 Dec 2026 (Ahmed): the questions a type itself answers («عندكم غرفة مهيأة؟») — not answered from the cards («نعم، يتوفر…») in a
+ *  reply whose next line says that this type has nothing free on the guest's dates */
+export const ROOM_GONE_TOPICS = new Set(['room_types', 'availability', 'jacuzzi_balcony', 'accessible']);
 
 /** H9 fix 3: the dates the resolver could not settle (a past date, a departure before the arrival, the weekend, «الأسبوع
  *  الجاي», a weekday that does not match the day, a bare day that passed) — ONE question with the candidate(s), the rest of

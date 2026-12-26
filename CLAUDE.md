@@ -964,6 +964,12 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   off here, is never kept as the chosen room. A guest line that quotes a button title must name an existing one (`hub-copy-check`). Checks
   `hub-review26-check` 15, 16; offline bank `conversations-buttons.jsonl` (`hub-bank-run --rooms-free 3`); engine mark e54. Released
   26 Dec 2026: hub-agent v87, hub-admin v82 (rollback `--rollback cca16b9 hub-agent hub-admin`).
+- **Never «نعم، يتوفر» before «لا يتوفر»; the breakfast options again on Instagram / Messenger (Ahmed, 26 Dec 2026 in chat —
+  DECISIONS.md 2026-12-26 «Guest Hub: no «نعم، يتوفر» before «لا يتوفر»…»):** a question about a room type itself is not answered from
+  the cards when the same reply says that it has nothing free on the dates or is switched off here (`engine.ts → roomGone`,
+  `machine.ts → ROOM_GONE_TOPICS`); the message's other questions keep their answer. Quick replies vanish on Instagram / Messenger once
+  the guest writes: a line that points to buttons carries them again there (`ask_again_breakfast`, the waiting summary), never on
+  WhatsApp. Checks `hub-review26-check` 17, 18; engine mark e55.
 - **Sessions may apply migrations to production themselves (Ahmed, 24 Dec 2026, option «ج» — DECISIONS.md 2026-12-24 «Sessions
   may apply migrations…»; it changes who runs the push, not §12's order: the migration first, then what depends on it).** A
   session applies a migration itself only when ALL of these are true: (1) the dry run lists only migration files this same

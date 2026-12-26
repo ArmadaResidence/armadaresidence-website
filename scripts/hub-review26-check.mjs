@@ -10,6 +10,8 @@
 //   8. the Shafa Road classification; 9. Riyadh; 10. couples: king beds first; 11. the inbox language filter;
 //   15. the line about a waiting summary names the button really under it («تأكيد الحجز» / «إرسال طلب الحجز»), four languages;
 //   16. the guest's name is asked only once a room that can take the stay is chosen;
+//   17. never «نعم، يتوفر…» about a type right before the line that says it is not available on the dates;
+//   18. Instagram / Messenger: the line that points to the breakfast / meal buttons carries them again;
 //   13. a weekday against the date already given; 14. «ما رديتوا علي» → an apology for the wait.
 //   node scripts/hub-review26-check.mjs
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -22,6 +24,7 @@ import { orderCards, quoteKey, summaryButtons, summaryIsRequest, summaryPendingK
 import { packageMisstated, riyadhMisstated } from '../supabase/functions/_shared/hub/guard.ts';
 import { BRANCH_ONLY } from '../supabase/functions/_shared/hub/retrieval.ts';
 import { fixed } from '../supabase/functions/_shared/hub/copy.ts';
+import { sendBodies } from '../supabase/functions/_shared/hub/meta.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
@@ -375,6 +378,77 @@ const DW = { arrival_text: '14 يناير', departure_text: '15 يناير', dat
   // a room that is free, named by the guest: the name is the next question, as before
   const d = await run('أبغى غرفة كينج بدون إفطار', U({ kind: 'booking', intents: ['stay_booking'], room_type: 'king-room', breakfast: 'without' }), { state: 'quoted', draft: D({ ...S }), reply });
   check(NAME.test(bodies(d)) && cardsOf(d).join() === 'king-room', `16 the room named and free → its card and the name (${tr(d)} ${bodies(d).slice(-80)})`);
+}
+
+// ═══ 17. no «نعم، يتوفر…» before «لا يتوفر … في هذه التواريخ» ═══
+{
+  const YES = 'نعم، يتوفر في الفرع هذا النوع من الغرف.';
+  const PARK = 'المواقف متوفرة مجانًا لضيوفنا.';
+  const S = { ...DATES, adults: 2 };
+  const quoteOf = (reason) => ({ kind: 'quote', total: 400, base_total: null, instant: false, reason, nights: [], offer: null, promo: null });
+  const closed = (keys, reason = 'closed') => ({ ...adapter(), altDates: async () => [], quote: async (s) => (keys.includes(s.room_type) ? quoteOf(reason) : adapter().quote(s)) });
+  const ALL = ['king-room', 'twin-room', 'two-bedroom-suite'];
+  const ask = (topics, o = {}) => U({ kind: 'booking', intents: ['stay_booking', 'facility_question'], topics, room_type: 'king-room', ...o });
+  const go = async (text, u, o) => {
+    composed.length = 0;
+    const x = await run(text, u, { state: 'inquiry', draft: D({ ...S }), reply: YES, ...o });
+    return { x, all: bodies(x), calls: composed.length };
+  };
+  for (const reason of ['closed', 'sold_out']) {
+    const { x, all, calls } = await go('عندكم الغرفة الكينج؟ أبغاها للتواريخ نفسها', ask(['accessible', 'room_types']), { adapter: closed(['king-room'], reason) });
+    check(calls === 0 && !all.includes('نعم') && all.includes('لا يتوفر غرفة بسرير كينج في هذه التواريخ') && cardsOf(x).length > 0 && !cardsOf(x).includes('king-room') && x.finish.state === 'quoted', `17 ${reason}: only the line about the dates, then the free rooms (${calls} ${all.slice(0, 200)})`);
+  }
+  const free = await go('عندكم الغرفة الكينج؟ أبغاها للتواريخ نفسها', ask(['accessible']), {});
+  check(free.calls === 1 && free.all.includes(YES) && cardsOf(free.x)[0] === 'king-room', `17 the type is free: the answer stays (${free.calls} ${free.all.slice(0, 160)})`);
+  const mixed = await go('عندكم الغرفة الكينج؟ وفيه مواقف؟', ask(['accessible', 'parking']), { adapter: closed(['king-room']), reply: PARK });
+  check(mixed.calls === 1 && mixed.all.includes(PARK) && mixed.all.indexOf(PARK) < mixed.all.indexOf('لا يتوفر غرفة بسرير كينج'), `17 the other question keeps its answer (${mixed.all.slice(0, 200)})`);
+  const none = await go('عندكم الغرفة الكينج؟', ask(['availability', 'jacuzzi_balcony']), { adapter: closed(ALL, 'sold_out') });
+  check(none.calls === 0 && !none.all.includes('نعم') && /لا تتوفر غرفة/.test(none.all), `17 nothing free at all: only the line about the dates (${none.all.slice(0, 160)})`);
+  const OFF = { ...adapter(), roomTypes: async (b) => ROOMS.filter((r) => !b || r.branch === b).map((r) => (r.branch === 'airport-road' && r.key === 'king-room' ? { ...r, bookable: false } : r)) };
+  const off = await go('عندكم الغرفة الكينج؟', ask(['accessible']), { adapter: OFF });
+  check(off.calls === 0 && !off.all.includes('نعم') && tr(off.x).includes('T50') && off.all.includes('طريق الشفا'), `17 switched off here: only the line with the other branch (${tr(off.x)} ${off.all.slice(0, 160)})`);
+  const offer = await go('عندكم الغرفة الكينج؟ وفيه عروض؟', ask(['accessible'], { intents: ['stay_booking', 'offer_question'] }), { adapter: closed(['king-room']), reply: 'لدينا ثلاث باقات لتزيين الغرف.' });
+  check(offer.calls === 1 && offer.all.includes('ثلاث باقات'), `17 a question about offers is still answered (${offer.all.slice(0, 160)})`);
+  const en = await go('Do you have the king room? For the same dates', ask(['accessible'], { language: 'en' }), { lang: 'en', adapter: closed(['king-room']), reply: 'Yes, we have this room type.' });
+  check(en.calls === 0 && !/Yes, we have/.test(en.all) && cardsOf(en.x).length > 0, `17 English the same (${en.all.slice(0, 160)})`);
+  const two = await go('عندكم غرفتين كينج؟', ask(['accessible'], { rooms_count: 2, adults: 4 }), { multi: true, adapter: { ...adapter(), roomsFree: async (b, k) => (k === 'king-room' ? 0 : 3) } });
+  check(two.calls === 0 && !two.all.includes('نعم'), `17 several rooms, none of that type free (${two.all.slice(0, 160)})`);
+}
+
+// ═══ 18. Instagram / Messenger: the options go again with the line that points to them ═══
+{
+  const plan = (code, name_ar, name_en, meals, per_night) => ({ code, name_ar, name_en, meals, ok: true, per_night, total: per_night });
+  const PL = [plan('bed_and_breakfast', 'شامل الإفطار', 'Breakfast included', ['breakfast'], 50), plan('half_board', 'نصف إقامة', 'Half board', ['breakfast', 'dinner'], 170), plan('full_board', 'إقامة كاملة', 'Full board', ['breakfast', 'lunch', 'dinner'], 280)];
+  const fees = { legacy: undefined, plans: async () => PL, none: async () => [] };
+  const word = U({ kind: 'booking', intents: ['stay_booking'] });
+  const line = { ar: fixed('ask_again_breakfast', 'ar'), en: fixed('ask_again_breakfast', 'en') };
+  for (const [name, mealPlans] of Object.entries(fees)) {
+    for (const lang of name === 'legacy' ? ['ar', 'en'] : ['ar']) {
+      for (const brand of [true, false]) {
+        const o = { lang, brand, adapter: { ...adapter(), ...(mealPlans ? { mealPlans } : {}) } };
+        const w = { ...word, language: lang };
+        const s1 = await run(lang === 'ar' ? 'أبي غرفة كينج' : 'the king room', { ...w, room_type: 'king-room' }, { ...o, state: 'quoted', draft: D({ ...DATES, adults: 2 }) });
+        const d1 = { ...D({}), version: 3, fields: { ...s1.finish.draft.fields, _last_ask: 'breakfast' }, quote: s1.finish.quote ?? s1.finish.draft.quote };
+        const s2 = await run(lang === 'ar' ? 'مع فتور' : 'hmm', w, { ...o, state: 'collecting', draft: d1 });
+        const m = s2.finish.messages.find((x) => x.body === line[lang]);
+        const where = `18 ${name} ${lang} ${brand ? 'Instagram / Messenger' : 'WhatsApp'}`;
+        if (name === 'none') {
+          check(!m?.payload?.buttons, `${where}: no plan at all → no buttons`);
+          continue;
+        }
+        check(!!m, `${where}: the line goes (${tr(s2)} ${bodies(s2).slice(0, 160)})`);
+        const ids = (m?.payload?.buttons ?? []).map((b) => b.id);
+        const want = !brand ? '' : name === 'legacy' ? 'hubb:with,hubb:without' : 'hubm:bed_and_breakfast,hubm:half_board,hubm:full_board,hubm:none';
+        check(ids.join() === want, `${where}: ${brand ? 'the same options under it' : 'nothing sent again — the buttons of the message stay'} (${ids})`);
+        if (!brand) continue;
+        // the options are quick replies of that very message, and a tap on one is taken
+        const sent = sendBodies('1000000001', { body: m.body, buttons: m.payload.buttons });
+        check(sent.length === 1 && sent[0].message.quick_replies?.length === ids.length && sent[0].message.quick_replies.every((q, i) => q.payload === ids[i] && q.title), `${where}: as quick replies`);
+        const s3 = await run(`[button:${ids.at(-1)}]`, w, { ...o, state: 'collecting', draft: { ...d1, fields: { ...d1.fields, ...(s2.finish.draft?.fields ?? {}) } } });
+        check(s3.finish.draft?.fields.breakfast === 'without' && !bodies(s3).includes(line[lang]), `${where}: a tap on the last option goes on without meals (${tr(s3)} ${JSON.stringify(s3.finish.draft?.fields ?? {}).slice(0, 160)})`);
+      }
+    }
+  }
 }
 
 // ═══ the migration, the dashboard ═══

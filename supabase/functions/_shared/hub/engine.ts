@@ -8,7 +8,7 @@
  * Nothing here logs a guest's words or the understanding.
  */
 import { cancelConfirmations } from './cancel.ts';
-import { decide, handoffNote, maxRooms, replyLicence, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
+import { decide, handoffNote, maxRooms, replyLicence, ROOM_GONE_TOPICS, type Action, type Context, type Decision, type Draft, type Event, type State } from './machine.ts';
 import { applyDates, applyFloor, extractJson, understandStatic, understandUser, validateUnderstanding, type Lists, type Understanding } from './understand.ts';
 import { confirmDateText, hourFor, monthNamed, nightsOf as nightsBetweenIso, normalize as normDates, notedDate, nowLine, stayDateText } from './dates.ts';
 import { buttonForText, COPY, nightButtonForText, fixed as fixedBase, greeting, hasSalaam, quickReplies, salaamGreeting, statusText, stripOpening, thirdLanguage, titleLangs, type Lang, type Persona } from './copy.ts';
@@ -1019,6 +1019,21 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     lastAction = 'الإقامة لا تُؤكَّد فورًا — حُوّلت للاستقبال';
     return true;
   };
+  // 26 Dec 2026 (Ahmed): the reply is about to say that the type asked for is not available — nothing free on these dates (it, or
+  // every type that answers the feature asked), or switched off at this branch. A quote of its own: the quote action after it
+  // starts afresh
+  const roomGone = async (f: Record<string, unknown>): Promise<boolean> => {
+    const named = f.room_type && f.room_type !== 'any' ? String(f.room_type) : null;
+    if (named) {
+      const row = (await deps.adapter.roomTypes(String(f.branch ?? unit.branch)).catch(() => null));
+      if (!row) return false;
+      if (!row.some((r) => r.key === named && r.bookable)) return true;
+    }
+    const cards = await quoteCards(f, []);
+    if (named && roomsOf(f) > 1) return multiMiss.some((m) => m.room === named && m.free < 1);
+    if (named && quoteMiss.named) return AVAIL_MISS.includes(quoteMiss.named.reason);
+    return !cards.length && quoteMiss.reasons.length > 0 && quoteMiss.reasons.every((x) => AVAIL_MISS.includes(x));
+  };
   // H8: what the guest already gave for the stay (or the group / hall request) — a question about the rest may repeat it
   // («من 20 إلى 22 ديسمبر لشخصين — هل تريدها مع الإفطار؟») without the guard refusing the guest's own numbers
   const stayKnown = (dec: Decision): Record<string, unknown> | null => {
@@ -1352,10 +1367,15 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           break;
         }
         case 'answer': {
+          // 26 Dec 2026 (Ahmed): never «نعم، يتوفر…» right before «لا يتوفر … في هذه التواريخ» — the questions about the type itself
+          // are answered by that line; the other questions of the message (the parking …) keep their answer
+          const gone = !!a.mixed && a.topics.some((k) => ROOM_GONE_TOPICS.has(k)) && dec.actions.some((x) => x.type === 'quote' && !x.lite) && (await roomGone(fieldsOf(dec)));
+          const topics = gone ? a.topics.filter((k) => !ROOM_GONE_TOPICS.has(k)) : a.topics;
+          if (gone && !topics.length && !a.intents.includes('offer_question')) break;
           // 26 Dec 2026 (Ahmed's item 9): a branch in another city → «فروعنا حاليًا في الطائف…» (k-branches-taif-only) alone
           const elsewhere = branchElsewhere(read);
           const said = extra ? `${read.join(' ')} ${texts.join(' ')}` : texts.join(' ');
-          let k = await deps.knowledge(unit.key, elsewhere ? ['branch_info', ...a.topics.filter((x) => x !== 'branch_info')] : a.topics.length ? a.topics : [], L, a.branch && a.branch !== 'both' ? a.branch : unit.branch ?? null, elsewhere ? `${said} فروعنا الطائف Taif` : said).catch(() => ({ cards: [], faq: [] }));
+          let k = await deps.knowledge(unit.key, elsewhere ? ['branch_info', ...topics.filter((x) => x !== 'branch_info')] : topics.length ? topics : [], L, a.branch && a.branch !== 'both' ? a.branch : unit.branch ?? null, elsewhere ? `${said} فروعنا الطائف Taif` : said).catch(() => ({ cards: [], faq: [] }));
           const taif = elsewhere ? ((k?.cards ?? []) as Json[]).filter((c) => c.key === 'k-branches-taif-only').map((c) => ({ ...c, branch: 'both' })) : [];
           if (taif.length) k = { ...k, cards: taif, faq: [] };
           // S1 (25 Nov 2026): «السوشيال» with no branch known — an answer whose facts differ by branch asks «في أي فرع تقصد…؟»
@@ -1364,14 +1384,14 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           const shared = taif.length ? k : unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') ? sharedAnswer(k, read.join(' ')) : null;
           // a wish to become partners is answered from every groups card (the sales team's contacts among them), whatever its words
           if (shared && !partnershipTurn) k = shared;
-          if (!shared && unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') && !a.mixed && (branchDepends(k) || a.topics.includes('classification'))) {
+          if (!shared && unit.kind === 'brand' && !unit.branch && !(a.branch === 'airport-road' || a.branch === 'shafa-road') && !a.mixed && (branchDepends(k) || topics.includes('classification'))) {
             push(fixed('social_which_branch', L), { kind: 'interactive', payload: { buttons: branchButtons(deps.content, L) } });
-            finish.branch_pending = { topics: a.topics.slice(0, 8), intents: a.intents.slice(0, 6) };
+            finish.branch_pending = { topics: topics.slice(0, 8), intents: a.intents.slice(0, 6) };
             answered = true;
             lastAction = 'سؤال عن الفرع';
             break;
           }
-          const wantOffers = a.intents.includes('offer_question') || a.topics.includes('offers');
+          const wantOffers = a.intents.includes('offer_question') || topics.includes('offers');
           // 24 Dec 2026 (Ahmed): the offer ended and the package the guest names has no regular price in «أسعار الخدمات» — the
           // team, never a price of the ended offer and never an invented one
           // 26 Dec 2026 (Ahmed): the prices of the occasion's date — the packages go on after the offer's last day
@@ -1398,7 +1418,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           // Settings (adult price, child tiers) — the same prices for both; the fact is written by the code, never typed
           {
             const bf = await stayBreakfast(fieldsOf(dec));
-            if (bf && (a.topics.includes('breakfast') || BREAKFAST_WORDS.test(read.join(' ')))) {
+            if (bf && (topics.includes('breakfast') || BREAKFAST_WORDS.test(read.join(' ')))) {
               k = { ...k, cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
             }
           }
@@ -1509,7 +1529,18 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             const k = a.slots.includes('child_ages') ? 'ask_again_ages' : a.slots.includes('breakfast') ? 'ask_again_breakfast'
               : a.slots.includes('dates') ? 'ask_again_dates' : a.slots.includes('departure') ? 'ask_again_departure'
               : a.slots.includes('adults') ? 'ask_again_adults' : a.slots.includes('branch') ? 'ask_again_branch' : 'ask_again_name';
-            push(fixed(k, L));
+            // 26 Dec 2026 (Ahmed): on Instagram / Messenger the quick replies vanish once the guest writes — the line that points to
+            // them carries the same options again; WhatsApp keeps the buttons of the message itself
+            let options: Record<string, unknown> | null = null;
+            if (k === 'ask_again_breakfast' && unit.kind === 'brand') {
+              const f0 = fieldsOf(dec);
+              const synced = await syncPlans(f0);
+              const pl = await stayPlans(f0);
+              const mode = planMode(pl);
+              if (mode !== 'legacy' && !samePlanFields(synced, f0)) dec.draft_patch = { kind: 'stay', fields: { ...(dec.draft_patch?.fields ?? f0), ...synced } };
+              options = mode === 'plans' ? planChoices(offered(pl), L) : mode === 'legacy' ? { buttons: breakfastButtons(L) } : null;
+            }
+            push(fixed(k, L), options ? { kind: 'interactive', payload: options } : {});
             lastAction = 'سؤال بصيغة أخرى';
             break;
           }

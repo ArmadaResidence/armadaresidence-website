@@ -7547,3 +7547,22 @@ then «بدون إفطار») and nine existing booking cases, from the machine 
 
 **Released (26 Dec 2026).** hub-agent v87 and hub-admin v82, after green server checks (rollback `node scripts/fn-release.mjs --rollback cca16b9
 hub-agent hub-admin`). No migration; no unit mode, licence, audience or switch changed by the session.
+
+## 2026-12-26 — Guest Hub: no «نعم، يتوفر» before «لا يتوفر»; the breakfast buttons again on Instagram / Messenger
+
+Ahmed, 26 Dec 2026, in this session's chat («الاتنين مع بعض», with a lab ceiling of USD 0.19). No new guest wording.
+
+**A reply never says a type is available right before saying it is not.** A guest who asked for a type with its dates («عندكم الغرفة
+المهيأة؟ من … إلى …») could get «نعم، يتوفر في الفرع…» from a knowledge card, then «لا يتوفر … في هذه التواريخ». Now, when the message has a
+question about the type itself (`machine.ts → ROOM_GONE_TOPICS`: the room types, the availability, the jacuzzi / balcony, the accessible room)
+and the type has nothing free on the dates — or no type at all has, or it is switched off at this branch (T50) — that question is left to the
+line about the dates (`engine.ts → roomGone`). The other questions of the message (the parking, the offers …) keep their answer, and a type that
+is free is answered as before.
+
+**The breakfast buttons again.** On Instagram and Messenger a quick reply leaves the screen once the guest writes, so the line
+`ask_again_breakfast` («اختر من فضلك أحد الأزرار في الرسالة السابقة، …») pointed to buttons that were gone. There it now carries the same options
+(«مع الإفطار» / «بدون إفطار», or the plans offered with «بدون وجبات»). WhatsApp is unchanged: its buttons stay under the message. The words
+«في الرسالة السابقة» stay as approved.
+
+**Checks and lab.** `hub-review26-check` 17 and 18 (29 checks, 15 of them fail on the engine of before); from the machine: `btn-03` (tightened),
+`btn-04` and `btn-05` (new, synthetic) and two existing booking cases — 5 / 5, USD 0.14 (the day: USD 3.94 of 4.00). Engine mark e55. No migration.
