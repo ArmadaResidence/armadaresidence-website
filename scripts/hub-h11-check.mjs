@@ -213,10 +213,10 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
   check(bodies(r2).includes(line), '7 … the same text 10 minutes later is not dropped by that rule');
   // the summary unchanged → one line, no new version
   const f = { branch: 'airport-road', check_in: iso(10), check_out: iso(12), adults: 2, breakfast: 'without', room_type: 'king-room', guest_name: 'سالم أحمد' };
-  const dq = { key: quoteKey(f), cards: [{ room: 'king-room', total: 400 }] };
+  const dq = { key: quoteKey(f), cards: [{ room: 'king-room', total: 400, instant: true }] };
   const ctx = { unit_kind: 'branch', unit_branch: 'airport-road', skills: ['room_booking'], show_prices: true, instant_booking: true, window_open: true, failed_understandings: 0, failed_max: 2, out_of_scope: 0, out_of_scope_max: 3, group_min_rooms: 5, licences: {}, always_handoff: [], today: TODAY };
   const s = decide({ state: 'awaiting_confirmation', event: { type: 'guest', understanding: U({ kind: 'booking', intents: ['stay_booking'] }), kind: 'text' }, draft: { id: 'd2', kind: 'stay', version: 4, fields: f, quote: dq }, ctx });
-  check(s.next === 'awaiting_confirmation' && s.actions.some((x) => x.type === 'fixed' && x.key === 'summary_pending') && !s.draft_patch, `7 the summary never sent again unchanged (${JSON.stringify(s.actions.map((x) => x.key ?? x.type))})`);
+  check(s.next === 'awaiting_confirmation' && s.actions.some((x) => x.type === 'fixed' && x.key === 'summary_pending_instant') && !s.draft_patch, `7 the summary never sent again unchanged (${JSON.stringify(s.actions.map((x) => x.key ?? x.type))})`);
   const c = decide({ state: 'collecting', event: { type: 'tap', button: 'confirm', draft_id: 'd2', version: 4 }, draft: { id: 'd2', kind: 'stay', version: 4, fields: f }, ctx });
   check(c.actions.some((x) => x.type === 'book' && x.version === 4), '7 «إرسال طلب الحجز» on the current summary after «تعديل» books (never «كيف نساعدك؟»)');
 }

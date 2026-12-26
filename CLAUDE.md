@@ -956,6 +956,21 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   `conversations-review26.jsonl`; engine mark e53.
   Released 26 Dec 2026: hub-agent v85, hub-admin v80 (rollback `--rollback a3e3324 hub-agent hub-admin`; before the source-line hotfix
   `--rollback 15b45e5 …`), then v86 / v81 with the approved texts (rollback `--rollback e1476b6 hub-agent hub-admin`); the dashboard deployed the same evening. «اللغات الإضافية» is ON since 25 Dec 2026 (Ahmed's switch).
+- **A line names the button really under the summary; the name only after a room (Ahmed, 26 Dec 2026, in the planning chat —
+  DECISIONS.md 2026-12-26 «Guest Hub: the button under the summary; the name after the room»):** `booking.ts → summaryIsRequest` is the ONE
+  rule for the summary's button and for the line that points to it (`summary_pending_instant` «تأكيد الحجز» / `summary_pending`
+  «إرسال طلب الحجز») — one room is always instant (an extra bed included), several rooms a request. The guest's name (and the mobile number
+  on Instagram / Messenger) is asked only once a room that can take the stay is chosen or named; a type with nothing free, or switched
+  off here, is never kept as the chosen room. A guest line that quotes a button title must name an existing one (`hub-copy-check`). Checks
+  `hub-review26-check` 15, 16; offline bank `conversations-buttons.jsonl` (`hub-bank-run --rooms-free 3`); engine mark e54. Released
+  26 Dec 2026: hub-agent v87, hub-admin v82 (rollback `--rollback cca16b9 hub-agent hub-admin`).
+- **Never «نعم، يتوفر» before «لا يتوفر»; the breakfast options again on Instagram / Messenger (Ahmed, 26 Dec 2026 in chat —
+  DECISIONS.md 2026-12-26 «Guest Hub: no «نعم، يتوفر» before «لا يتوفر»…»):** a question about a room type itself is not answered from
+  the cards when the same reply says that it has nothing free on the dates or is switched off here (`engine.ts → roomGone`,
+  `machine.ts → ROOM_GONE_TOPICS`); the message's other questions keep their answer. Quick replies vanish on Instagram / Messenger once
+  the guest writes: a line that points to buttons carries them again there (`ask_again_breakfast`, the waiting summary), never on
+  WhatsApp. Checks `hub-review26-check` 17, 18; engine mark e55. Released 26 Dec 2026: hub-agent v88, hub-admin v83 (rollback
+  `--rollback b058d99 hub-agent hub-admin`).
 - **One escalation email (Ahmed, 26 Dec 2026 — DECISIONS.md 2026-12-26 «Guest Hub: one escalation email»; prepared, not released):** the
   escalations nobody else could take reach the system admin in ONE email (`hubEscalationAdminMail`), the first at once, then at most one in
   two hours (`internal.hub_escalation_digest_due`, asked by `hub_agent_kick`), the conversations still waiting only; the unanswered

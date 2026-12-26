@@ -7517,6 +7517,59 @@ would also have become the units' «latest full run» of the gates.
 items), then hub-agent v86 and hub-admin v81 (rollback `node scripts/fn-release.mjs --rollback e1476b6 hub-agent hub-admin`). No unit mode,
 licence, audience or switch changed by the session.
 
+## 2026-12-26 — Guest Hub: the button under the summary; the name after the room
+
+Ahmed, 26 Dec 2026, in the planning chat (relayed to the session that evening).
+
+**The line about a waiting summary names the button under it.** New approved line `summary_pending_instant` (copy.md §4.5, copy-ms-id.md; ar,
+en, ms, id in his wording) for a summary whose button is «تأكيد الحجز»; `summary_pending` («إرسال طلب الحجز») stays for a request summary. The
+button and the line follow ONE rule, `booking.ts → summaryIsRequest`: several rooms, or a stay the website would not confirm instantly. In the
+chat of today that means: one room → always «تأكيد الحجز», an extra bed included (since 6 Dec 2026 the room is confirmed at once and the bed is
+a note for reception); several rooms → «إرسال طلب الحجز»; a stay longer than the instant limit, or any other reason, gets no summary at all —
+it goes to reception (T52). On Instagram and Messenger a quick reply leaves the screen once the guest writes again, so there the line carries
+the summary's own buttons (the same version).
+
+**The name only after a room.** A type with nothing free on the dates, or switched off at this branch, stayed the draft's chosen room, so the
+guest's next message («بدون إفطار») was answered with the question about the full name. Now it is no chosen room: the guest goes on with the
+rooms shown (`room_type` back to «any»; the type is kept in `_offer_room` only for «نعم» to the other branch), and a question about the name —
+or the mobile number on Instagram / Messenger — in a reply that quotes is asked only when the room is among the rooms quoted. A new message
+that goes on at this branch closes the old offer of the other one.
+
+**Every other line that names a button** was compared with the buttons really sent, in the four languages (`hub-copy-check` now fails when a
+line quotes a title no button has): no other wrong name. Found, not changed (Ahmed's decision): `ask_again_breakfast` says «أحد الأزرار في
+الرسالة السابقة» — on Instagram / Messenger those buttons are gone once the guest writes, and with more than two meal plans on WhatsApp the
+choices are a list, not buttons (today only «الغرفة فقط» and «شامل الإفطار» are on, so the list does not happen).
+
+**Lab.** Three synthetic cases (`tests/hub-bank/conversations-buttons.jsonl`: the instant summary, the request summary, the unavailable type
+then «بدون إفطار») and nine existing booking cases, from the machine with production's published cards: 12 / 12, USD 0.31 (the day: USD 3.80 of
+4.00). They are not lab items of production: the request summary needs several rooms of one type free, and the website sells one a night in
+2027 (offline `--rooms-free 3`). The same rules run on every commit in `hub-review26-check` 15 and 16. No migration.
+
+**Released (26 Dec 2026).** hub-agent v87 and hub-admin v82, after green server checks (rollback `node scripts/fn-release.mjs --rollback cca16b9
+hub-agent hub-admin`). No migration; no unit mode, licence, audience or switch changed by the session.
+
+## 2026-12-26 — Guest Hub: no «نعم، يتوفر» before «لا يتوفر»; the breakfast buttons again on Instagram / Messenger
+
+Ahmed, 26 Dec 2026, in this session's chat («الاتنين مع بعض», with a lab ceiling of USD 0.19). No new guest wording.
+
+**A reply never says a type is available right before saying it is not.** A guest who asked for a type with its dates («عندكم الغرفة
+المهيأة؟ من … إلى …») could get «نعم، يتوفر في الفرع…» from a knowledge card, then «لا يتوفر … في هذه التواريخ». Now, when the message has a
+question about the type itself (`machine.ts → ROOM_GONE_TOPICS`: the room types, the availability, the jacuzzi / balcony, the accessible room)
+and the type has nothing free on the dates — or no type at all has, or it is switched off at this branch (T50) — that question is left to the
+line about the dates (`engine.ts → roomGone`). The other questions of the message (the parking, the offers …) keep their answer, and a type that
+is free is answered as before.
+
+**The breakfast buttons again.** On Instagram and Messenger a quick reply leaves the screen once the guest writes, so the line
+`ask_again_breakfast` («اختر من فضلك أحد الأزرار في الرسالة السابقة، …») pointed to buttons that were gone. There it now carries the same options
+(«مع الإفطار» / «بدون إفطار», or the plans offered with «بدون وجبات»). WhatsApp is unchanged: its buttons stay under the message. The words
+«في الرسالة السابقة» stay as approved.
+
+**Checks and lab.** `hub-review26-check` 17 and 18 (29 checks, 15 of them fail on the engine of before); from the machine: `btn-03` (tightened),
+`btn-04` and `btn-05` (new, synthetic) and two existing booking cases — 5 / 5, USD 0.14 (the day: USD 3.94 of 4.00). Engine mark e55. No migration.
+
+**Released (26 Dec 2026).** hub-agent v88 and hub-admin v83, after green server checks (rollback `node scripts/fn-release.mjs --rollback b058d99
+hub-agent hub-admin`). No unit mode, licence, audience or switch changed by the session.
+
 ## 2026-12-26 — Guest Hub: one escalation email (prepared, NOT released)
 
 Ahmed, 26 Dec 2026 in chat: the escalation emails arrive ten or more in a row, to him and to management's info@, and use up the day's
@@ -7541,8 +7594,14 @@ late).
 **Checks.** `hub-relaunch-check` 4, `hub-alert-switch-check`, SQL `guest_hub_escalation_digest.sql` (new, in server-checks),
 `guest_hub_alert_switch.sql` N3 / N5 and `guest_hub_ads.sql` H6 changed to the new rule.
 
-**Awaiting Ahmed:** the email's wording (copy.md §7) and the release — the migration first, then `node scripts/fn-release.mjs hub-agent`, then
-the dashboard. Undo: `docs/guest-hub/undo-escalation-digest.sql`.
+**Rechecked 26 Dec 2026, 22:30 Riyadh,** on main 944296d (hub-agent v88, hub-admin v83 — the button line, the name, the unavailable type, the
+breakfast buttons): main merged into the branch, no code overlap; the three database functions are still the ones this replaces. A release
+from the branch before that merge would have taken v87 and v88 back.
+
+**Awaiting Ahmed:** the email's wording (copy.md §7) and the release. Its order: branch into main (the site deploys from the push) → the
+migration: dry run (this one file only), then `npx.cmd supabase@2.120.0 db push --linked` by Ahmed unless the releasing session made the
+file itself (rule «ج» (1)) → confirmed applied → `build.py` (the function's `content.generated.json` must hold the new email) →
+`node scripts/fn-release.mjs --deploy hub-agent` (hub-admin does not change) → the dashboard. Undo: `docs/guest-hub/undo-escalation-digest.sql`.
 
 **Found, not changed:** the guests' follow-ups after the room cards and the package question wait for the same sweeps: in the last 7 days 60 of
 64 left more than 15 minutes late (median 2.5 to 3.5 hours).

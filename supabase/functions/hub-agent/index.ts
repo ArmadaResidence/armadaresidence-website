@@ -326,13 +326,19 @@ async function escalationAdmin(): Promise<void> {
     console.log('hub-agent: escalation admin email', 'suppressed (switch off)');
     return;
   }
-  const ok = await mail(r.recipients ?? [], hubEscalationAdminMail(content, {
-    at: new Date().toISOString(),
-    items: items.map((x) => ({
-      conversation_id: String(x.conversation_id ?? ''), branch: x.branch ?? null, unit_name: String(x.unit_name ?? ''), topic: x.topic ?? null,
-      reason: x.reason ?? null, why: Array.isArray(x.why) ? (x.why as string[]) : [], waiting_min: Number(x.waiting_min ?? 0),
-    })),
-  }));
+  let ok = false;
+  try {
+    ok = await mail(r.recipients ?? [], hubEscalationAdminMail(content, {
+      at: new Date().toISOString(),
+      items: items.map((x) => ({
+        conversation_id: String(x.conversation_id ?? ''), branch: x.branch ?? null, unit_name: String(x.unit_name ?? ''), topic: x.topic ?? null,
+        reason: x.reason ?? null, why: Array.isArray(x.why) ? (x.why as string[]) : [], waiting_min: Number(x.waiting_min ?? 0),
+      })),
+    }));
+  } catch (e) {
+    // e.g. deployed with a content.generated.json of before this email: the claimed conversations must come back
+    console.error('hub-agent: escalation admin email not built', String(e).slice(0, 80));
+  }
   console.log('hub-agent: escalation admin email', ok ? 'sent' : 'not sent', `conversations=${items.length}`);
   if (!ok) {
     await rpc('hub_escalation_admin_release', { p_ids: items.map((x) => x.id) })

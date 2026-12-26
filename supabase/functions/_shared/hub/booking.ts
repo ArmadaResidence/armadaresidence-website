@@ -457,6 +457,12 @@ export function parseTap(id: string | null | undefined): Tap | null {
   } else if (m[3]) return null;
   return t;
 }
+/** 26 Dec 2026 (Ahmed): is the summary of this card a REQUEST («إرسال طلب الحجز») or an instant booking («تأكيد الحجز»)? One rule
+ *  for the button under the summary (summaryButtons) and for the line that points to it (machine.ts T11) — several rooms, or a
+ *  stay the website would not confirm instantly, is a request */
+export const summaryIsRequest = (c: { rooms?: number; instant?: boolean }): boolean => CHAT_REQUEST_ONLY || (c.rooms ?? 1) > 1 || c.instant === false;
+/** the line for a guest who writes again while the summary waits: the one that names the button shown under it */
+export const summaryPendingKey = (c: { rooms?: number; instant?: boolean }): 'summary_pending' | 'summary_pending_instant' => (summaryIsRequest(c) ? 'summary_pending' : 'summary_pending_instant');
 /** the summary's three buttons, the more-rooms button, the nothing-instant buttons (copy.md §4.2, §4.3) */
 export function summaryButtons(draft: string, v: number, L: Lang, request = false): { id: string; title: string }[] {
   const b = COPY.btn_summary;

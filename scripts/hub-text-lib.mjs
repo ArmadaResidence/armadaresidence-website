@@ -207,7 +207,9 @@ const H11_CASES = {
   'Extension — handed to reception with the date': 'extend_handed',
   'A room type switched off here, on at the other branch': 'room_off_other',
   'A room type switched off at both branches (then the hand-off notice)': 'room_off_here',
-  'The summary already sent and nothing changed': 'summary_pending',
+  'The summary already sent and nothing changed — a booking request (the button under it is «إرسال طلب الحجز»)': 'summary_pending',
+  // 26 Dec 2026 (Ahmed): the line names the button really under the summary (booking.ts summaryPendingKey)
+  'The summary already sent and nothing changed — an instant booking (the button under it is «تأكيد الحجز»)': 'summary_pending_instant',
   'Photos of a room type (the caption of its published photo)': 'photos_room',
   'No published photo of the room type': 'photos_room_link',
   'Photos of the packages': 'photos_packages',

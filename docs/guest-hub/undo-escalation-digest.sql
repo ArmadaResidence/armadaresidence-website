@@ -1,7 +1,11 @@
 -- Undo of 20261226300000_guest_hub_escalation_digest (one email per escalated conversation, and info@'s copies, as before 26 Dec
--- 2026). Not a migration: to undo, first release the function of before (node scripts/fn-release.mjs --rollback c3c2359
--- hub-agent), then copy this file into a NEW migration and push it. The three definitions are the ones live before; the two
--- new functions (hub_escalation_digest_due, hub_escalation_admin_release) stay, unused.
+-- 2026). Not a migration. The three definitions are the ones live before it; the two new functions (hub_escalation_digest_due,
+-- hub_escalation_admin_release) stay, unused. To undo:
+--   1. hub-agent first. `fn-release.mjs --rollback` alone cannot rebuild it (its worktree lacks the gitignored
+--      content.generated.json — DECISIONS.md 8 Dec 2026, wa-automation v52). On main: put back the escalation parts of
+--      supabase/functions/hub-agent/index.ts, booking-request/email.ts and content/ui.json as in 358e4d1 (the code of hub-agent
+--      v88), run build.py, commit, then `node scripts/fn-release.mjs --deploy hub-agent`.
+--   2. Copy this file into a NEW migration and push it. Never delete or edit the applied one.
 create or replace function public.hub_agent_kick() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare

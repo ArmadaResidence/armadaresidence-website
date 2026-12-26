@@ -171,13 +171,13 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
   check(/emailAllowed\(await convAlertEmailsOn/.test(fn), '4 hub-agent reads the conversation-alert switch right before each send');
   check(/await escalationAdmin\(\)/.test(AG), '4 the sweep sends it');
   // the real function on stubs: no request leaves
-  const run = async ({ on = true, ok = true, items = [{ id: 'a1', ...esc('c-1', 'shafa-road', 35) }, { id: 'a2', ...esc('c-2', 'airport-road', 12) }] } = {}) => {
+  const run = async ({ on = true, ok = true, content = CONTENT, items = [{ id: 'a1', ...esc('c-1', 'shafa-road', 35) }, { id: 'a2', ...esc('c-2', 'airport-road', 12) }] } = {}) => {
     const log = { mails: [], rpcs: [] };
     const body = stripTypeScriptTypes(fn.slice(0, fn.lastIndexOf('\n}\n') + 2)).replace('async function escalationAdmin', 'return async function escalationAdmin');
     const f = new Function('rpc', 'mail', 'emailAllowed', 'convAlertEmailsOn', 'url', 'serviceKey', 'hubEscalationAdminMail', 'content', 'console', body)(
       async (name, args) => { log.rpcs.push([name, args]); return name === 'hub_escalation_admin_claim' ? { items, recipients: ['admin@x.invalid'], email_on: true } : 2; },
       async (to, mm) => { log.mails.push([to, mm]); return ok; },
-      emailAllowed, async () => on, () => 'https://x.invalid', () => 'svc', hubEscalationAdminMail, CONTENT, { log() {}, error() {} });
+      emailAllowed, async () => on, () => 'https://x.invalid', () => 'svc', hubEscalationAdminMail, content, { log() {}, error() {} });
     await f();
     return log;
   };
@@ -185,6 +185,8 @@ const BUTTONS = JSON.stringify(['hubt:tonight', 'hubt:tomorrow', 'hubt:weekend',
   check(sent.mails.length === 1 && sent.mails[0][0].join() === 'admin@x.invalid' && sent.mails[0][1].text.includes('c=c-1') && sent.mails[0][1].text.includes('c=c-2') && sent.rpcs.length === 1, '4 two escalations → ONE email with both');
   const refused = await run({ ok: false });
   check(refused.rpcs[1]?.[0] === 'hub_escalation_admin_release' && refused.rpcs[1][1].p_ids.join() === 'a1,a2', '4 a refused email → its alerts released for a new try');
+  const broken = await run({ content: {} });
+  check(broken.mails.length === 0 && broken.rpcs[1]?.[0] === 'hub_escalation_admin_release', '4 an email that cannot be built (old content) → released too, never lost');
   check((await run({ on: false })).mails.length === 0 && (await run({ items: [] })).mails.length === 0, '4 the switch off, or nothing due → no email');
   const DIG = read('supabase/migrations/20261226300000_guest_hub_escalation_digest.sql');
   check(/internal\.hub_escalation_digest_due\(\) then v_alerts/.test(DIG) && /interval '2 hours'/.test(DIG), '4 the sweep is asked for when the digest is due, at most one in two hours');
