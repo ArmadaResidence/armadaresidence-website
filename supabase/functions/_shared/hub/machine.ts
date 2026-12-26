@@ -74,6 +74,9 @@ export type Action =
   /** «باقات بسعر خاص» (Ahmed, 18 Nov 2026): the details of a package order still missing — asked in ONE fixed message
    *  (copy.md §5: the lead, then the branch, the occasion's date, the room booking) */
   | { type: 'package_ask'; missing: ('branch' | 'date' | 'booking')[]; package: string | null; branch_default?: string | null }
+  /** 26 Dec 2026 (Ahmed — one shared state): a package named while a room is being booked is kept with that booking — one line
+   *  (the package, the occasion's date, its price on that date), then the stay goes on */
+  | { type: 'package_noted'; package: string | null; date: string | null }
   | { type: 'booking_status'; ref: string }
   /** 6 Dec 2026 (Ahmed): «أبي ألغي حجزي» on a branch number — the confirmation with «نعم، ألغِ الحجز» / «لا، أبقِ الحجز»
    *  for each booking of this number (cancel.ts); wa-automation acts on the tap (public.hub_cancel_booking) */
@@ -84,6 +87,9 @@ export type Action =
   /** H6c (Ahmed, 15 Nov 2026): «بانتظار موظف» — a second thing the assistant cannot answer joins the SAME waiting hand-off:
    *  a short acknowledgement written by the model (never the fixed notice again), a note line, no new staff alert */
   | { type: 'handoff_add'; reason: string; priority?: 'high'; note: { intent: string; slots: Record<string, unknown>; stopped: string } }
+  /** 26 Dec 2026 (Ahmed): while the team holds the conversation — at most once an hour: 'waiting' the «still with the team»
+   *  line, 'added' the «added to your request» line, 'sorry' an apology for the wait with the first line; staff alerted again */
+  | { type: 'team_ack'; kind: 'waiting' | 'added' | 'sorry' }
   | { type: 'transfer'; unit: string }
   /** H9 (16 Nov 2026): the guest's answer to the departure check — recorded on «قائمة المغادرين» (leave → the review
    *  request at 19:00; extend → no review), then the fixed reply of copy.md §5 */
@@ -175,6 +181,12 @@ export interface TurnFlags {
   family?: boolean;
   /** S14 (24 Dec 2026): a room feature named without a type — the types whose key carries it */
   room_feature?: 'jacuzzi' | 'balcony' | null;
+  /** 26 Dec 2026 (Ahmed): «ما رديتوا علي، لسه أنتظر» — an apology for the wait, never «سوء الفهم» (context.ts waitingWords) */
+  waiting_complaint?: boolean;
+  /** 26 Dec 2026: the guest writes to a staff member by name («يا أحمد»، "is it Ahmed?") — the team's while it holds the chat */
+  staff_named?: boolean;
+  /** 26 Dec 2026: a couple (honeymoon, newlyweds, an anniversary) — king-bed rooms before twin rooms */
+  couple?: boolean;
 }
 /** H10: a booking the guest's phone holds, with what the claim knows of it (the context of every reply) */
 export interface GuestBooking {
@@ -260,6 +272,8 @@ export interface Context {
   /** H9: a departure check (stay_checkout_check) sent this morning and not answered yet — its row and Nazeel number */
   departure?: { id: string; ref: string } | null;
   /** today in Asia/Riyadh (YYYY-MM-DD) — the 24-hour notice of a package order; the clock's day when absent */
+  /** 26 Dec 2026: the occasion's day the guest gave earlier in the conversation (engine.ts occasionOf) */
+  occasion_date?: string | null;
   today?: string;
 }
 
@@ -291,7 +305,8 @@ export interface Decision {
   /** H6c: «بانتظار موظف» — where the assistant's flow stands while the hand-off waits (state_before_human) */
   resume_state?: State | null;
   /** H9 fix 3: the guest was annoyed with the conversation — the reply opens with one short apology (copy.md §2) */
-  apology?: boolean;
+  /** 26 Dec 2026: 'wait' = the guest is still waiting for an answer — an apology for the wait, not for a misunderstanding */
+  apology?: boolean | 'wait';
 }
 
 const MEDIA_NOTICE = 'media' as const;
@@ -387,8 +402,32 @@ export function joinExtra(prev: unknown, next: string): string {
 
 /** 24 Dec 2026 (Ahmed — the guest was asked again for what they had written): what the guest gave for a stay follows into the
  *  group request and back, until that request is sent; the hall takes the name and the contact only (its date is its own) */
+const isoDay = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+/** 26 Dec 2026 (Ahmed — one shared state): the package kept on a stay — its name, the occasion's date (the day given for it
+ *  inside the stay, else the arrival) — as the line every hand-off note and the booking carry */
+export function syncPackage(f: Record<string, unknown>): Record<string, unknown> {
+  if (!f._pkg_on) return f;
+  const ci = isoDay(f.check_in);
+  const co = isoDay(f.check_out);
+  let d = isoDay(f._pkg_date);
+  if (d && ci && (d < ci || (co && d > co))) d = null;
+  f._pkg_date = d;
+  f.package_request = [typeof f._pkg === 'string' && f._pkg ? f._pkg : 'باقة لم تُحدَّد', d ?? ci].filter(Boolean).join(' — ');
+  return f;
+}
+/** a package order that turns into a stay: the branch, the occasion's date as the arrival, the nights and guests given with
+ *  it — also once the order reached reception (the room is quoted from there, nothing asked again) */
+function fromPackage(d: Draft): Record<string, unknown> {
+  const p = d.fields;
+  const date = isoDay(p.date);
+  const keep = Object.fromEntries((['nights', 'adults', 'children', 'child_ages'] as const).filter((k) => p[`_${k}`] !== null && p[`_${k}`] !== undefined).map((k) => [k, p[`_${k}`]]));
+  return { ...(oneBranch(p.branch) ? { branch: p.branch } : {}), ...keep, ...(date ? { check_in: date, _pkg_date: date } : {}),
+    ...(date && Number(p._nights ?? 0) > 0 ? { check_out: addDaysIso(date, Number(p._nights)) } : {}),
+    _pkg_on: true, ...(typeof p.package === 'string' && p.package ? { _pkg: p.package } : {}), ...(p._routed ? { _pkg_routed: true } : {}) };
+}
 const CARRY = ['branch', 'check_in', 'check_out', 'nights', 'adults', 'children', 'child_ages', 'guest_name', 'phone', 'organisation', 'extra_request', '_group', '_family'];
 export function carryFields(d: Draft | null, state: State, to: 'stay' | 'group' | 'hall'): Record<string, unknown> {
+  if (d && state !== 'booked' && d.kind === 'package' && to === 'stay') return syncPackage(fromPackage(d));
   if (!d || state === 'booked' || d.kind === to || !(d.kind === 'stay' || d.kind === 'group') || d.fields._routed) return {};
   const keys = to === 'hall' ? ['branch', 'guest_name', 'phone', 'organisation', 'extra_request'] : CARRY;
   return Object.fromEntries(keys.filter((k) => d.fields[k] !== null && d.fields[k] !== undefined).map((k) => [k, d.fields[k]]));
@@ -473,6 +512,7 @@ function mergeFields(f: Record<string, unknown>, u: Understanding, unitBranch: s
   // 30 Nov 2026: an arrival read from relative words waits for its departure, then the whole stay is confirmed (copy.md §2.1)
   if (u.dates_rel) out._dates_rel = true;
   else if (u.check_in && u.check_out) out._dates_rel = null;
+  if (u.check_in) out._dates_reset = null;
   return out;
 }
 
@@ -560,10 +600,22 @@ const pendingDates = (d: Draft | null): { check_in: string | null; check_out: st
   return p && typeof p.check_in === 'string' ? { check_in: p.check_in, check_out: typeof p.check_out === 'string' ? p.check_out : null } : null;
 };
 
+/** 26 Dec 2026 (3cd67b52): the dates of a confirm question taken — the departure from the question, else the draft's when it is
+ *  after the arrival, else from the nights the guest already gave (they were asked again after «نعم») */
+const takePending = (f: Record<string, unknown>, p: { check_in: string | null; check_out: string | null }): Record<string, unknown> => {
+  const ci = String(p.check_in);
+  const n = Number(f.nights ?? 0) || Number(f._pick_nights ?? 0) || 0;
+  const kept = typeof f.check_out === 'string' && f.check_out > ci ? f.check_out : null;
+  return { ...f, check_in: ci, check_out: p.check_out ?? (n > 0 && n <= 60 ? addDaysIso(ci, n) : kept), _dates_pending: null };
+};
+
 /** the turn's decision (H9 fix 3: a guest annoyed with the conversation gets one short apology first — never a hand-off) */
 export function decide(input: DecideInput): Decision {
   const d = decideCore(input);
-  if (input.event.type === 'guest' && input.event.understanding?.frustrated && d.actions.some((a) => a.type !== 'noop')) d.apology = true;
+  const late = input.event.type === 'guest' && input.event.flags?.waiting_complaint === true;
+  // 26 Dec 2026 (598d0dd8): "you didn't reply, I am still waiting" is no misunderstanding — the wait's own apology
+  if (late) d.apology = d.actions.some((a) => a.type === 'team_ack' && a.kind === 'sorry') || !d.actions.some((a) => a.type !== 'noop') ? false : 'wait';
+  else if (input.event.type === 'guest' && input.event.understanding?.frustrated && d.actions.some((a) => a.type !== 'noop')) d.apology = true;
   return d;
 }
 
@@ -832,13 +884,13 @@ function decideCore(input: DecideInput): Decision {
     const pend = pendingDates(input.draft);
     if (ev.button_id === 'hubd:yes' && pend) {
       t.push('T42');
-      return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, check_in: pend.check_in, check_out: pend.check_out ?? input.draft!.fields.check_out ?? null, _dates_pending: null } });
+      return stayIntent(input, state, t, out, null, { fields: takePending(input.draft!.fields, pend) });
     }
     // 1 Dec 2026 (Ahmed): the after-midnight question «هل وصولك الآن، أم مساء اليوم …؟» — «مساء اليوم» = check-in today (the
     // pending dates), «أصل الآن» = the team (which night it counts as is reception's decision), reason arrive_now
     if (ev.button_id === 'hubn:evening' && pend) {
       t.push('T42');
-      return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, check_in: pend.check_in, check_out: pend.check_out ?? input.draft!.fields.check_out ?? null, _dates_pending: null, _dq: null } });
+      return stayIntent(input, state, t, out, null, { fields: { ...takePending(input.draft!.fields, pend), _dq: null } });
     }
     if (ev.button_id === 'hubn:now') {
       t.push('T21');
@@ -860,7 +912,7 @@ function decideCore(input: DecideInput): Decision {
     }
     if (ev.button_id === 'hubd:other' || (ev.button_id === 'hubd:yes' && !pend) || (ev.button_id === 'hubn:evening' && !pend)) {
       t.push('T15');
-      const fields = { ...(input.draft?.kind === 'stay' ? input.draft.fields : {}), check_in: null, check_out: null, nights: null, _dates_pending: null };
+      const fields = { ...(input.draft?.kind === 'stay' ? input.draft.fields : {}), check_in: null, check_out: null, nights: null, _dates_pending: null, _dates_reset: true };
       return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['dates'] }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
     }
   }
@@ -908,6 +960,12 @@ function decideCore(input: DecideInput): Decision {
     t.push('T64');
     return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'fixed', key: 'branch_whatsapp', vars: { branch: crossed } }], failed: 'reset' });
   }
+  // 26 Dec 2026 (Ahmed): "you didn't reply, I am still waiting" while the assistant holds the chat — an apology for the wait
+  // and the team at once; never «سوء الفهم» and never the request asked again
+  if (ev.flags?.waiting_complaint && ev.kind === 'text' && nothingAsked(u)) {
+    t.push('T65');
+    return out({ next: 'human', actions: [handoff('human_request', 'handoff', note('human_request'))], reason: 'human_request', failed: 'reset' });
+  }
   if (has('human_request') || (kind === 'sensitive' && !frustrated)) return H('human_request', 'handoff', 'human_request');
   // H10 (lab h10-03): «لماذا أُلغي حجزي؟» about a recorded cancellation is answered from the reason before any complaint
   // reading — only a dispute or a compensation request goes to the team
@@ -920,7 +978,12 @@ function decideCore(input: DecideInput): Decision {
   const pend = pendingDates(input.draft);
   if (ev.affirm && pend && !(u.dates_read && u.dates_read.status !== 'none')) {
     t.push('T42');
-    return stayIntent(input, state, t, out, null, { fields: { ...input.draft!.fields, check_in: pend.check_in, check_out: pend.check_out ?? input.draft!.fields.check_out ?? null, _dates_pending: null } });
+    return stayIntent(input, state, t, out, null, { fields: takePending(input.draft!.fields, pend) });
+  }
+  // 26 Dec 2026: «نعم» to «هل تاريخ مناسبتك هو يوم وصولك، …؟» — the package stays on the arrival day and the stay goes on
+  if (ev.affirm && input.draft?.kind === 'stay' && state !== 'booked' && input.draft.fields._pkg_date_asked === true) {
+    return packageOnStay({ ...input, draft: { ...input.draft, fields: { ...input.draft.fields, _pkg_date_asked: 'ok', _pkg_date: null } } }, state, t, out,
+      { ...u, package: null, check_in: null, check_out: null, dates_read: null, nights: null });
   }
   // H11: «نعم» to «… يتوفر في فرع … هل ترغب أن نعرض لك أسعاره هناك؟» (a type switched off at this branch, on at the other)
   const offerBranch = input.draft?.kind === 'stay' ? input.draft.fields._offer_branch : null;
@@ -1160,7 +1223,9 @@ function decideCore(input: DecideInput): Decision {
     if (!pricesShown(ctx, oneBranch(u.branch) ?? ctx.unit_branch)) return H('prices_hidden', 'handoff', 'price_question');
     return stayIntent(input, state, t, out, u, { price: true });
   }
-  if (kind === 'booking' || STAY_INTENTS.some(has) || has('group_request') || (has('price_question') && (u.check_in || u.check_out || datesWords)) || continuing) {
+  // 26 Dec 2026: the price of the packages for a day («أسعار الباقات لمناسبة يوم …») is no stay — answered, no nights asked
+  const packagePrice = has('offer_question') && ev.flags?.room_price !== true;
+  if (kind === 'booking' || STAY_INTENTS.some(has) || has('group_request') || (has('price_question') && !packagePrice && (u.check_in || u.check_out || datesWords)) || continuing) {
     if (state === 'booked') t.push('T19');
     return stayIntent(input, state, t, out, u);
   }
@@ -1219,6 +1284,10 @@ export function baseState(ctx: Context): State {
   return s && ASSISTANT_STATES.includes(s) && s !== 'new' ? s : 'inquiry';
 }
 
+/** 26 Dec 2026: a message with nothing in it to answer — a greeting, a word for the team, «ما زلت أنتظر» (or one not understood) */
+const nothingAsked = (u: Understanding | null): boolean => !u || ((['small_talk', 'unclear', 'sensitive'].includes(String(u.kind))
+  || u.intents.every((i) => ['greeting', 'thanks_or_closing', 'human_request', 'other', 'complaint'].includes(i))) && !u.check_in && !u.dates_read && !u.adults && !u.nights);
+
 /** H6c: a guest turn while «مع الفريق» and not silent. waiting → the decision of the flow before the hand-off, its
  *  hand-offs turned into additions to the waiting one (handoff_add, no notice), the state kept «مع الفريق» (T36 answered
  *  in place, T37 added to the hand-off); resume → the same decision as if the hand-off had not happened (T38); a hand-off
@@ -1226,8 +1295,22 @@ export function baseState(ctx: Context): State {
 function humanTurn(input: DecideInput, t: string[]): Decision {
   const ctx = input.ctx;
   const base = baseState(ctx);
+  // 26 Dec 2026 (Ahmed's decision — 758d9893, 598d0dd8): with the team, a greeting alone, a staff member written to by name or
+  // "I am still waiting" is answered by the «still with the team» line (at most once an hour, the staff alerted again) and
+  // stays the team's — also when the assistant could take the chat back; never a fresh welcome
+  const g = input.event.type === 'guest' ? input.event : null;
+  const gu = g?.understanding ?? null;
+  const plain = !!g && g.kind === 'text' && nothingAsked(gu);
+  const greets = plain && !!gu && gu.kind === 'small_talk' && gu.intents.includes('greeting') && !gu.intents.includes('thanks_or_closing') && !gu.ack_only;
+  const late = g?.flags?.waiting_complaint === true;
+  const named = g?.flags?.staff_named === true;
+  if (g && ((plain && (greets || late || named)) || (named && ctx.human_phase === 'resume'))) {
+    return { next: 'human', actions: [{ type: 'team_ack', kind: late ? 'sorry' : 'waiting' }], transitions: [...t, 'T65'], reason: 'waiting', resume_state: base, failed: 'reset' } as Decision;
+  }
   // 7 Dec 2026: media while the team waits is for the team (a document they asked for) — never the «write it as text» question
-  const inner = decide({ ...input, state: base, ctx: { ...ctx, human_phase: null, prev_media_ask: ctx.human_phase === 'waiting' ? true : ctx.prev_media_ask } });
+  // 26 Dec 2026: nor a message type we cannot open — the team has it on the phone
+  const held = ctx.human_phase === 'waiting';
+  const inner = decide({ ...input, state: base, ctx: { ...ctx, human_phase: null, prev_media_ask: held ? true : ctx.prev_media_ask, prev_unsupported: held ? true : ctx.prev_unsupported } });
   if (ctx.human_phase === 'resume') {
     return { ...inner, transitions: ['T38', ...inner.transitions.filter((x) => x !== 'T1')], resumed: true, reason: inner.next === 'human' ? inner.reason : inner.reason ?? 'resume' };
   }
@@ -1240,8 +1323,12 @@ function humanTurn(input: DecideInput, t: string[]): Decision {
     } else if (a.type === 'fixed' && a.key === 'third_language' && inner.next === 'human') {
       // the bilingual line once is enough: the team already has the conversation
       added = true;
+    } else if (a.type === 'chat' && a.mode === 'clarify') {
+      // 26 Dec 2026 (598d0dd8 — "which msg?"): the team has the request — never asked to say it again
+      actions.push({ type: 'team_ack', kind: late ? 'sorry' : 'waiting' });
     } else actions.push(a);
   }
+  if (late && !actions.some((a) => a.type === 'team_ack')) actions.unshift({ type: 'team_ack', kind: 'sorry' });
   const transitions = [...t, added ? 'T37' : 'T36', ...inner.transitions.filter((x) => x !== 'T1')];
   return {
     ...inner,
@@ -1263,6 +1350,11 @@ const clockToday = (): string => new Date(Date.now() + 3 * 3600_000).toISOString
  *  as for any booking (T41) */
 function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u: Understanding, _affirm: boolean): Decision {
   const ctx = input.ctx;
+  const flags = input.event.type === 'guest' ? input.event.flags : null;
+  // 26 Dec 2026 (Ahmed): a room being booked in this chat — the package joins that booking, nothing about the stay is asked again
+  if (input.draft?.kind === 'stay' && state !== 'booked' && ctx.skills.includes('room_booking') && ctx.instant_booking !== false && ctx.unit_kind !== 'dining' && stayStarted(input.draft)) {
+    return packageOnStay(input, state, t, out, u);
+  }
   const prev = input.draft?.kind === 'package' ? input.draft.fields : {};
   const replace = !!input.draft && input.draft.kind !== 'package';
   const f: Record<string, unknown> = { ...prev };
@@ -1281,6 +1373,11 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
     f._branch_src = 'both';
   }
   if (typeof u.has_room_booking === 'boolean') f.has_room_booking = u.has_room_booking;
+  // 26 Dec 2026: the nights and the guests written with the package are kept for the room (fromPackage)
+  if (u.nights) f._nights = u.nights;
+  if (u.adults) f._adults = u.adults;
+  if (u.children !== null && u.children !== undefined) f._children = u.children;
+  if (Array.isArray(u.child_ages)) f._child_ages = u.child_ages;
   const today = ctx.today ?? clockToday();
   const said = u.check_in ?? u.dates_read?.check_in ?? null;
   const past = !said && u.dates_read?.status === 'past' ? u.dates_read.candidates[0] ?? null : (said && said < today ? said : null);
@@ -1303,6 +1400,8 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
     f.date = said;
     f.same_day = said === today ? true : null;
   }
+  // 26 Dec 2026 (598d0dd8): the day the guest already gave for the occasion, before a package was named — never asked again
+  if (!f.date && typeof ctx.occasion_date === 'string' && ctx.occasion_date >= today) f.date = ctx.occasion_date;
   // the guest's own booking on that date tells the branch and that there is a room booking
   const own = ctx.bookings.filter((b) => b.status !== 'cancelled' && (typeof f.date === 'string' ? b.check_in <= f.date && f.date <= b.check_out : b.check_out >= today));
   if (own.length === 1) {
@@ -1325,11 +1424,18 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
   // stay draft (package_request — in every hand-off note) and goes to reception once the room is booked (bookResult)
   const stayIn = u.check_in ?? u.dates_read?.check_in ?? null;
   const stayRange = !!stayIn && !!(u.check_out || u.dates_read?.check_out || (typeof u.nights === 'number' && u.nights > 0));
-  if (stayRange && f.has_room_booking !== true && (f.branch === 'airport-road' || f.branch === 'shafa-road') && ctx.skills.includes('room_booking') && ctx.unit_kind !== 'dining') {
+  // 26 Dec 2026 (3cd67b52, be80f91f): a room asked beside the package («بكم الغرفة لليلة؟») with the occasion's date known — quoted
+  // from that date, the date never asked a second time
+  const roomToo = !!(f.date || stayIn) && !!(u.nights || u.adults || u.room_type || flags?.room_price || u.intents.includes('availability_question' as never));
+  if ((stayRange || roomToo) && f.has_room_booking !== true && (f.branch === 'airport-road' || f.branch === 'shafa-road') && ctx.skills.includes('room_booking') && ctx.unit_kind !== 'dining') {
     t.push('T57');
     const pkg = typeof f.package === 'string' && f.package ? f.package : null;
-    return stayIntent(input, state, t, out, u, { fields: { branch: f.branch, package_request: [pkg, typeof f.date === 'string' ? f.date : stayIn].filter(Boolean).join(' — ') } });
+    const base = fromPackage({ kind: 'package', version: 1, id: '', fields: { ...f, package: pkg, date: typeof f.date === 'string' ? f.date : stayIn } } as unknown as Draft);
+    // the stay range just written is the stay's; the occasion's date stays the package's
+    return stayIntent(input, state, t, out, u, { fields: syncPackage({ ...base, ...(stayRange ? { check_in: null, check_out: null } : {}) }) });
   }
+  // the order already reached reception: a further word about it joins that request — nothing is asked again
+  if (prev._routed) return routed(f, 'T48');
   const missing: ('branch' | 'date' | 'booking')[] = [];
   if (!f.branch) missing.push('branch');
   if (!f.date) missing.push('date');
@@ -1342,6 +1448,45 @@ function packageOrder(input: DecideInput, state: State, t: string[], out: Out, u
       draft_patch: { kind: 'package', fields: { ...f, _asks: asked + 1 } }, draft_replace: replace, failed: 'reset' });
   }
   return routed(f, 'T48');
+}
+
+/** a stay whose details the guest has begun to give in this chat (a date, a pending date, the nights, the guests or a quote) */
+const stayStarted = (d: Draft): boolean => {
+  const f = d.fields;
+  return !!(f.check_in || pendingDates(d) || f.nights || f.adults || (d.quote && Array.isArray((d.quote as unknown as { cards?: unknown[] }).cards)));
+};
+/** 26 Dec 2026 (Ahmed's item 3 — 3cd67b52, be80f91f, 598d0dd8): a package named while a room is being booked. It is kept on the
+ *  booking: the occasion's date is the day given for it inside the stay, else the arrival (one short question only when the
+ *  day given is outside the stay); «هل لديك حجز؟» is not asked; the room quote goes on and the request reaches reception with
+ *  the booking (bookResult) or with whatever hand-off the stay needs (package_request) */
+function packageOnStay(input: DecideInput, state: State, t: string[], out: Out, u: Understanding): Decision {
+  const f: Record<string, unknown> = { ...input.draft!.fields, _pkg_on: true, _last_ask: null };
+  const name = u.package ? String(u.package).slice(0, 60) : null;
+  if (name) f._pkg = name;
+  const said = isoDay(u.check_in) ?? isoDay(u.dates_read?.check_in);
+  const range = u.own_range ?? !!(u.check_out || u.dates_read?.check_out || u.nights);
+  const ci = isoDay(f.check_in);
+  const co = isoDay(f.check_out);
+  t.push('T67');
+  let own: Understanding | null = u;
+  if (said && !range && ci) {
+    own = { ...u, check_in: null, check_out: null, dates_read: null, dates_rel: undefined } as Understanding;
+    if (said >= ci && said <= (co ?? addDaysIso(ci, 30))) f._pkg_date = said;
+    else if (!f._pkg_date_asked) {
+      f._pkg_date_asked = true;
+      syncPackage(f);
+      return out({ next: state, actions: [{ type: 'fixed', key: 'package_date_confirm', vars: { date: ci } }], draft_patch: { kind: 'stay', fields: f }, failed: 'reset' });
+    } else own = u;
+  }
+  syncPackage(f);
+  // which package: the list from the offers (at the prices of the occasion's date) when none is named yet
+  const lead: Action[] = typeof f._pkg === 'string' && f._pkg ? [{ type: 'package_noted', package: f._pkg, date: isoDay(f._pkg_date) ?? ci }]
+    : [{ type: 'answer', topics: ['offers'], intents: ['offer_question'], branch: null, mixed: true, nogap: true }];
+  const tapped = input.event.type === 'guest' && input.event.kind === 'button';
+  const PKG_TOPICS = new Set(['offers', 'decoration', 'price', 'booking_new']);
+  if (own && !tapped) own = { ...own, topics: own.topics.filter((k) => !PKG_TOPICS.has(k)) };
+  const d = stayIntent({ ...input, draft: { ...input.draft!, fields: f } }, state, t, out, tapped ? null : own, { fields: f, quiet: true });
+  return { ...d, actions: [...lead, ...d.actions] };
 }
 
 function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u: Understanding, kind: 'hall' | 'group', b2b = false, size = false): Decision {
@@ -1452,7 +1597,8 @@ export function askGroup(missing: string[]): string[] {
 }
 const QUESTION_ONLY = ['facility_question', 'policy_question', 'location_question', 'offer_question', 'eyab_question', 'payment_question', 'dining_menu'];
 
-type StayOpts = { price?: boolean; fields?: Record<string, unknown> };
+/** quiet (26 Dec 2026): a package just noted — the cards already sent are not explained again, one line says the next step */
+type StayOpts = { price?: boolean; fields?: Record<string, unknown>; quiet?: boolean };
 /** S14: what the line about the other branch already answers */
 const CROSS_TOPICS = new Set(['jacuzzi_balcony', 'room_types', 'facilities', 'branch_info', 'branch_compare', 'room_amenities']);
 
@@ -1538,6 +1684,8 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   // 24 Dec 2026: a group or a family named once is remembered for the size rule above
   if (flags?.group_words) fields._group = true;
   if (flags?.family) fields._family = true;
+  if (flags?.couple) fields._couple = true;
+  syncPackage(fields);
   // S14 (Ahmed, 24 Dec 2026): a room type only the other branch has — the stay goes on there, said in one line
   const cross = crossBranch(ctx, u, flags, fields);
   if (cross.length) t.push('T63');
@@ -1686,6 +1834,13 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     // nothing the quote depends on changed (a name, a remark, «بدون إفطار»): the first cards again — or, breakfast chosen with
     // children whose ages are missing, the ages (once)
     if (ages) return askAges([], 'quoted');
+    // 26 Dec 2026 (17838a81, 598d0dd8): «بدون إفطار» — tapped or typed — is the answer to our own question: acknowledged in a few
+    // words with the next step, never «البطاقات أعلاه تعرض…»
+    const without = fields.breakfast === 'without' && (u ? u.breakfast === 'without' : prev.breakfast !== 'without');
+    if (without || opts.quiet) {
+      t.push('T66');
+      return out({ next: 'quoted', actions: [...first, { type: 'fixed', key: !without ? 'book_next' : Array.isArray(fields._plans) ? 'meals_without_ok' : 'bf_without_ok' }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
+    }
     return out({ next: 'quoted', actions: [...first, { type: 'send_room_cards', page: 0 }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
   }
   t.push('T9');
@@ -1924,6 +2079,9 @@ function bookResult(input: DecideInput, state: State, t: string[], out: Out): De
       const pkg = d?.kind === 'stay' && typeof d.fields.package_request === 'string' && d.fields.package_request ? d.fields.package_request : null;
       if (pkg) {
         const slots = Object.fromEntries(['branch', 'check_in', 'check_out', 'room_type', 'guest_name'].filter((k) => d!.fields[k]).map((k) => [k, d!.fields[k]]));
+        // 26 Dec 2026: the package, the branch and the occasion's date named to the guest (copy.md §5 package_handed_summary)
+        const pd = isoDay(d!.fields._pkg_date) ?? isoDay(d!.fields.check_in);
+        if (typeof d!.fields._pkg === 'string' && pd) Object.assign(slots, { package: d!.fields._pkg, date: pd });
         return out({ next: 'human', actions: [{ type: 'fixed', key: 'result_confirmed' }, handoff('package_order', 'package_handed', { intent: 'package_order', slots: { ...slots, package_request: pkg, has_room_booking: true, ...(d!.fields.extra_request ? { extra_request: d!.fields.extra_request } : {}) }, stopped: 'booked' })],
           draft_close: 'confirmed', reason: 'package_order' });
       }

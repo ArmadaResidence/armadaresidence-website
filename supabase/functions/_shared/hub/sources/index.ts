@@ -36,6 +36,8 @@ export interface OfferItem {
   /** 24 Dec 2026 (Ahmed): the packages at their regular prices («أسعار الخدمات») once the offer ended — no offer at all: the
    *  reply never says «عرض», «خصم» or «بدلًا من» about them (guard.ts offer_words) */
   regular_prices?: boolean;
+  /** the regular prices in one line («الباقة الفضية 450 ريال، …») — the packages offer names them for a date after it */
+  prices?: string;
 }
 export interface Payload {
   cards: Card[];
@@ -60,9 +62,44 @@ export const salesCard = (p: Payload, salesEmail: string): Card | null => (sales
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
-/** the live offers a reply may describe (spec §4.3): published, active on the Riyadh day, of this branch */
-export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', today: string): OfferItem[] {
-  const regular = regularPackages(rows, branch, L, today);
+/** 26 Dec 2026 (Ahmed): the packages offer that runs today for this branch — its last day; null when none runs or it has none */
+export function packagesUntil(rows: Json[], branch: string | null, today: string): string | null {
+  const o = (rows ?? []).map((r) => r?.live ?? r).find((x) => x && x.kind === 'packages' && (!x.valid_from || x.valid_from <= today) && (!x.valid_to || x.valid_to >= today)
+    && (!branch || !Array.isArray(x.branches) || x.branches.includes(branch)));
+  return typeof o?.valid_to === 'string' ? o.valid_to : null;
+}
+/** the day whose package prices a reply gives: the occasion's date when the offer runs today and is over on that date, else today */
+export const packagesDay = (rows: Json[], branch: string | null, today: string, occasion?: string | null): string => {
+  const until = packagesUntil(rows, branch, today);
+  return until && occasion && occasion > until ? occasion : today;
+};
+const nextDay = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const dayText = (iso: string, L: 'ar' | 'en'): string => `${Number(iso.slice(8))} ${(L === 'en' ? MONTHS_EN : MONTHS_AR)[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+
+/** 26 Dec 2026 (Ahmed): one package's price on the occasion's date — the offer's until its last day, the regular price after it;
+ *  null when the package is not known, or has no price recorded for that date */
+export function packagePriceOn(rows: Json[], branch: string | null, today: string, occasion: string, name: string): { name_ar: string; name_en: string; price: number } | null {
+  const fold = (x: unknown) => String(x ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ً-ْـ]/g, '').split(/[^a-z0-9\u0621-\u064A]+/).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '')).filter((w) => w.length > 2 && !/^(باقه|باقات|packages?)$/.test(w));
+  const day = packagesDay(rows, branch, today, occasion);
+  const list: Json[] = packagesRunning(rows, branch, day)
+    ? (rows ?? []).map((r) => r?.live ?? r).filter((o) => o?.kind === 'packages' && (!branch || !Array.isArray(o.branches) || o.branches.includes(branch))).flatMap((o: Json) => (o.packages ?? []) as Json[])
+    : (rows ?? []).map((r) => r?.service_package).filter((p) => p && (!branch || !Array.isArray(p.branches) || !p.branches.length || p.branches.includes(branch)));
+  const said = fold(name);
+  const p = list.find((x) => Number(x?.price) > 0 && [x.name_ar, x.name_en].some((n) => fold(n).some((w) => said.includes(w))));
+  return p ? { name_ar: String(p.name_ar ?? ''), name_en: String(p.name_en ?? ''), price: Number(p.price) } : null;
+}
+
+/** the live offers a reply may describe (spec §4.3): published, active on the Riyadh day, of this branch.
+ *  26 Dec 2026 (Ahmed): `occasion` = the occasion's date when the guest gave one. The packages go on after the offer's last day:
+ *  an occasion after it → the regular prices only; none given → the offer's prices with the regular ones from the day after */
+export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', today: string, occasion: string | null = null): OfferItem[] {
+  const day = packagesDay(rows, branch, today, occasion);
+  const after = day !== today;
+  const until = packagesUntil(rows, branch, today);
+  const regular = regularPackages(rows, branch, L, day);
+  const later = !after && until && !occasion ? regularPackages(rows, branch, L, nextDay(until)) : null;
   return [...(regular ? [regular] : []), ...(rows ?? [])
     .filter((r) => !r?.service_package)
     .map((r) => r?.live ?? r)
@@ -70,7 +107,9 @@ export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', t
     // S1: «السوشيال» with no branch known — every branch's offer (each names its branches)
     .filter((o) => !branch || !Array.isArray(o.branches) || !o.branches.length || o.branches.includes(branch))
     .filter((o) => o.audience !== 'members')
-    .map((o) => (o.kind === 'packages' ? packagesItem(o, L) : {
+    // the packages offer is over on the occasion's date: its regular prices stand in its place
+    .filter((o) => !(after && o.kind === 'packages'))
+    .map((o) => (o.kind === 'packages' ? packagesItem(o, L, later) : {
       id: `offer:${o.slug}`, category: String(o.category ?? ''), title: String((L === 'en' ? o.title_en : o.title_ar) ?? ''),
       text: String((L === 'en' ? o.description_en : o.description_ar) ?? '').slice(0, 600), valid_to: o.valid_to ?? null,
       // a dining offer keeps its own explicit price; a stay or b2b offer is described without one (its price comes only
@@ -119,6 +158,7 @@ export function regularPackages(rows: Json[], branch: string | null, L: 'ar' | '
     id: 'service:packages', category: 'service', packages: true, regular_prices: true,
     title: String((L === 'en' ? pk[0].title_en : pk[0].title_ar) || (L === 'en' ? 'Celebration packages' : 'باقات المناسبات')),
     text: lines.join('\n').slice(0, 2000), valid_to: null,
+    prices: pk.map((p: Json) => (L === 'en' ? `${p.name_en} SAR ${Number(p.price)}` : `${p.name_ar} ${Number(p.price)} ريال`)).join(L === 'en' ? ', ' : '، ') + (L === 'en' ? ', VAT included' : '، شاملة الضريبة'),
     choices: pk.map((p: Json, i: number) => ({ id: `hubp:${p.key || packageKey(p.name_en, i)}`, title: [...String((L === 'en' ? p.name_en : p.name_ar) ?? '').trim()].slice(0, 20).join('') })).filter((c: { title: string }) => c.title).slice(0, 10),
   };
 }
@@ -139,10 +179,12 @@ const PK_BRANCH: Record<string, { ar: string; en: string }> = { 'airport-road': 
 /** «باقات بسعر خاص» (18 Nov 2026): the offer as the reply may state it — the short text, each package with its price
  *  (SAR, VAT included), its «بدلًا من» price, its items and its choice note, the common note, the branches, the last
  *  day and the «المناسبات» page link (while the offer is listed there). Its own prices only — never a room price. */
-export function packagesItem(o: Json, L: 'ar' | 'en'): OfferItem {
+export function packagesItem(o: Json, L: 'ar' | 'en', later: OfferItem | null = null): OfferItem {
   const pk = (Array.isArray(o.packages) ? o.packages : []).filter((p: Json) => typeof p?.price === 'number' || /^\d/.test(String(p?.price ?? '')));
   const num = (x: unknown) => Number(x);
-  const lines = [String((L === 'en' ? o.short_en : o.short_ar) ?? '')];
+  // 26 Dec 2026 (Ahmed): the last day is the offer PRICES', never the packages' — «حتى 31 ديسمبر» leaves the short text and is said
+  // of the prices below
+  const lines = [String((L === 'en' ? o.short_en : o.short_ar) ?? '').replace(L === 'en' ? /,?\s*(?:available\s+)?until\s+(?:the\s+)?\d{1,2}\s+\p{L}+(?:\s+\d{4})?/giu : /[،,]?\s*حتى\s+\d{1,2}\s+\p{L}+(?:\s+\d{4})?/gu, '')];
   for (const p of pk) {
     const name = String((L === 'en' ? p.name_en : p.name_ar) ?? '');
     const items = ((L === 'en' ? p.items_en : p.items_ar) ?? []) as string[];
@@ -154,12 +196,17 @@ export function packagesItem(o: Json, L: 'ar' | 'en'): OfferItem {
   }
   const note = String((L === 'en' ? o.note_en : o.note_ar) ?? '');
   if (note) lines.push(note);
+  if (o.valid_to) {
+    lines.push(L === 'en' ? `These are the offer prices for an occasion up to ${dayText(o.valid_to, L)}. The packages themselves continue after that date.`
+      : `هذه أسعار العرض لمناسبة حتى ${dayText(o.valid_to, L)}. الباقات نفسها مستمرة بعد هذا التاريخ.`);
+    if (later?.prices) lines.push(L === 'en' ? `Regular prices for an occasion from ${dayText(nextDay(o.valid_to), L)}: ${later.prices}.` : `الأسعار المعتادة لمناسبة من ${dayText(nextDay(o.valid_to), L)}: ${later.prices}.`);
+  }
   const branches = (Array.isArray(o.branches) ? o.branches : []).map((b: string) => PK_BRANCH[b]?.[L]).filter(Boolean);
   if (branches.length) lines.push(L === 'en' ? `Branches: ${branches.join(' and ')}.` : `الفروع: ${branches.join(' و')}.`);
   if (o.show_celebrations) lines.push(L === 'en' ? 'Details: https://armadaresidence.com/en/celebrations/' : 'التفاصيل: https://armadaresidence.com/celebrations/');
   return {
     id: `offer:${o.slug}`, category: String(o.category ?? ''), packages: true, title: String((L === 'en' ? o.title_en : o.title_ar) ?? ''),
-    text: lines.filter(Boolean).join('\n').slice(0, 2000), valid_to: o.valid_to ?? null,
+    text: lines.filter(Boolean).join('\n').slice(0, 2400), valid_to: null,
     bases: pk.map((p: Json) => (p.was_price != null ? num(p.was_price) : null)).filter((x: number | null): x is number => typeof x === 'number'),
     choices: pk.map((p: Json, i: number) => {
       const slug = packageKey(p.name_en, i);

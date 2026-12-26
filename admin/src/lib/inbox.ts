@@ -388,13 +388,17 @@ export function metaWindow(windowIso: string | null, agentIso: string | null | u
   if (left > 0) return { open: true, agent: true, text: `انتهت نافذة الـ24 ساعة؛ يمكن رد الفريق بوسم Human Agent خلال ${durationG(left)}` };
   return { open: false, agent: false, text: 'انتهت نافذة الرد' };
 }
-export const LANGUAGE_FILTERS: { value: string; label: string }[] = [{ value: '', label: 'كل اللغات' }, { value: 'ar', label: 'العربية' }, { value: 'en', label: 'الإنجليزية' }];
+export const LANGUAGE_FILTERS: { value: string; label: string }[] = [{ value: '', label: 'كل اللغات' }, { value: 'ar', label: 'العربية' }, { value: 'en', label: 'الإنجليزية' },
+  // 26 Dec 2026 (Ahmed): Malay and Indonesian guests (hub_conversations.guest_language)
+  { value: 'ms', label: 'الماليزية' }, { value: 'id', label: 'الإندونيسية' }];
 export const ACTIONS = {
   take_over: 'تولّي المحادثة', release: 'إعادة للمساعد', transfer: 'تحويل', close: 'إغلاق المحادثة', note: 'ملاحظة', template: 'إرسال قالب', held: 'إرسال عند رد الضيف',
   block: 'حظر الرقم', unblock: 'إلغاء حظر الرقم', unanswered: 'المساعد لم يعرف', send: 'إرسال', send_close: 'إرسال وإغلاق', retry: 'إعادة الإرسال',
   suggestions: 'اقتراحات', translate: 'الترجمة', pause: 'إيقاف المساعد مؤقتًا',
 } as const;
-export const MARKS = { note: 'ملاحظة داخلية — لا تصل للضيف', phone: 'من الجوال', phone_auto: 'رسالة تلقائية من الجوال', media_gone: 'وسائط محذوفة', test: 'تجربة', template: 'قالب', unsent: 'سحب الضيف هذه الرسالة' } as const;
+export const MARKS = { note: 'ملاحظة داخلية — لا تصل للضيف', phone: 'من الجوال', phone_auto: 'رسالة تلقائية من الجوال',
+  // 26 Dec 2026 (Ahmed): the system admin's action under a human phone reply — never the automatic label itself
+  phone_auto_save: 'حفظها كرسالة تلقائية', media_gone: 'وسائط محذوفة', test: 'تجربة', template: 'قالب', unsent: 'سحب الضيف هذه الرسالة' } as const;
 /** the draft bubble's actions (copy.md §6) */
 export const DRAFT_ACTIONS = { send: 'إرسال', edit: 'تعديل ثم إرسال', reject: 'رفض' } as const;
 /** a guest message worth translating for staff: not Arabic (spec §2.8 — on demand) */

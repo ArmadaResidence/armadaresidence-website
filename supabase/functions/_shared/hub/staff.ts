@@ -436,7 +436,7 @@ export function escalationTargets<T extends Slot & { id: string; role: 'manager'
   return slots.filter((s) => s.active !== false && s.role === 'manager' && !alerted.includes(s.id));
 }
 /** internal.hub_human_phase */
-export function humanPhase(c: { state: string; human_reason?: string | null; owner_kind?: string | null; staff_active_at?: Date | null }, at: Date, resumeMinutes = 15): 'waiting' | 'resume' | null {
+export function humanPhase(c: { state: string; human_reason?: string | null; owner_kind?: string | null; staff_active_at?: Date | null }, at: Date, resumeMinutes = 30): 'waiting' | 'resume' | null {
   if (c.state !== 'human') return null;
   if (['test_mode', 'cart_order', 'abuse'].includes(String(c.human_reason ?? ''))) return null;
   if (!c.owner_kind) return 'waiting';

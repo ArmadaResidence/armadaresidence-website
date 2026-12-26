@@ -233,7 +233,8 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
   const p = await runTurn(claim('أبغى صور الباقات', {}), deps(adapter(), model(U({ intents: ['offer_question'], topics: ['offers'] })), { offers: async () => [{ live: { slug: 'pk', kind: 'packages', branches: ['airport-road', 'shafa-road'], valid_to: null, packages: [] } }] }));
   check(bodies(p).includes('https://armadaresidence.com/celebrations/') && p.finish.state !== 'human', '11 the packages\' page link');
   const pr = read('docs/guest-hub/prompts.md');
-  check(/A package's price never depends on a date: never ask for a date to give it\. Never mention or offer the celebration or wedding packages unless the guest asks/.test(pr), '9 / 10 the compose rules (prompts.md §2)');
+  // 26 Dec 2026 (Ahmed): the packages go on after their offer — the price follows the occasion's date, still never asked for alone
+  check(/never ask for a date to give/i.test(pr) && /Never mention or offer the celebration or wedding packages unless the guest asks/.test(pr), '9 / 10 the compose rules (prompts.md §2)');
 }
 
 // ── item 8, 12: the cards; item 14 ──
@@ -277,7 +278,7 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
 // ── H11c (Ahmed, 24 Nov 2026): reception 0 from the room phone at BOTH branches; another department's extension → the team ──
 {
-  check(JSON.stringify(BRANCH_ONLY) === JSON.stringify(BRANCH_ONLY_C) && !BRANCH_ONLY.includes('k-reception-room-phone'), 'H11c the reception extension is no branch-only card (retrieval.ts = the SQL list)');
+  check(JSON.stringify(BRANCH_ONLY.filter((k) => k !== 'k-shafa-classification')) === JSON.stringify(BRANCH_ONLY_C) && !BRANCH_ONLY.includes('k-reception-room-phone'), 'H11c the reception extension is no branch-only card (retrieval.ts = the SQL list)');
   const MC = read(OUT_C);
   check(MC === migrationC(), `${OUT_C} = scripts/hub-h11c-migration.mjs`);
   check(MC.includes(`set unit_keys = '{airport-road,shafa-road}'`) && MC.includes(`where key = 'k-reception-room-phone' and status = 'published'`) && /live = internal\.hub_card_snapshot\(k\)[^;]*where k\.key = 'k-reception-room-phone'/.test(MC), 'H11c the one reception card tagged both branches, its live copy too');

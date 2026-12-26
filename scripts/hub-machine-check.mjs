@@ -4,6 +4,7 @@
 // the invariants: one open draft; «مع الفريق» silent; no booking without a confirm tap; a cart message never answered.
 // The skills of H5 (room_booking, hall_request, group_request OFF) and of H8 (ON) are both exercised.
 //   node scripts/hub-machine-check.mjs
+import { quoteKey } from '../supabase/functions/_shared/hub/booking.ts';
 import { decide, handoffNote, missingSlots, noteSlots, replyLicence, ASSISTANT_STATES } from '../supabase/functions/_shared/hub/machine.ts';
 
 let n = 0;
@@ -508,7 +509,8 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   check(has(w, 'T36') && w.next === 'human' && acts(w).includes('answer') && w.resume_state === 'inquiry',
     'T36: «بانتظار موظف» — a sourced question is answered in place, the conversation stays with the team');
   w = run('human', guest(U({ intents: ['greeting'], topics: ['greeting'], kind: 'small_talk' })), W);
-  check(has(w, 'T36') && w.next === 'human' && acts(w).includes('chat'), 'T36: «بانتظار موظف» — small talk gets the model reply, still with the team');
+  // 26 Dec 2026 (Ahmed): a greeting while the team has the conversation → «ما زال طلبك مع فريقنا…» (once an hour), never a fresh welcome
+  check(has(w, 'T65') && w.next === 'human' && acts(w).join() === 'team_ack' && w.actions[0].kind === 'waiting', 'T65: «بانتظار موظف» — a greeting gets the still-with-the-team line, never a welcome');
   w = run('human', guest(U({ intents: ['human_request'] })), W);
   check(has(w, 'T37') && w.next === 'human' && acts(w).join() === 'handoff_add' && !w.actions.some((x) => x.type === 'handoff'),
     'T37: «بانتظار موظف» — a second thing for the team joins the SAME hand-off (handoff_add, never the fixed notice again)');
@@ -540,6 +542,16 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
     if (r.next !== 'human' || r.actions.some((x) => x.type === 'handoff')) bad++;
   }
   check(bad === 0, `300 waiting turns: always «مع الفريق», never a second hand-off notice (${bad} broke it)`);
+}
+
+// ── 26 Dec 2026 (Ahmed's brief): a typed answer to our own question; a package named while a stay is open ──
+{
+  const qf = { ...DRAFT.fields, room_type: null, breakfast: null, _bf_asked: 1 };
+  const Q = { ...DRAFT, fields: qf, quote: { key: quoteKey(qf), cards: [{ room: 'twin-room', total: 610 }] } };
+  const w = run('quoted', guest(U({ kind: 'booking', intents: ['stay_booking'], breakfast: 'without' })), { skills: H8, first_reply: false }, Q);
+  check(has(w, 'T66') && acts(w).includes('fixed') && !acts(w).includes('handoff') && w.next === 'quoted', `T66: «بدون إفطار» typed after our own question → acknowledged with the next step (${w.transitions} ${acts(w)})`);
+  const p = run('quoted', guest(U({ kind: 'booking', intents: ['package_order'], topics: ['offers'], package: 'gold' })), { skills: H8, first_reply: false }, { ...Q, fields: { ...Q.fields, breakfast: 'without' } });
+  check(has(p, 'T67') && acts(p).includes('package_noted') && !acts(p).includes('handoff') && p.next !== 'human', `T67: a package named while a stay is open joins it, no hand-off (${p.transitions} ${acts(p)})`);
 }
 
 // every transition of the spec has a case above

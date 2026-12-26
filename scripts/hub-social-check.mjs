@@ -251,7 +251,7 @@ const check = (ok, what) => {
   check(/early && claim\.channel\?\.provider !== 'meta' \? typing\(lastIn\)/.test(ha), 'E35 no YCloud typing call for a Meta channel (the 404s of 21:41)');
   const en = read('supabase/functions/_shared/hub/engine.ts');
   const add = en.slice(en.indexOf("case 'handoff_add': {"), en.indexOf("case 'partner_enquiry': {"));
-  check(/else if \(!ackDone && !noticeOpen\) push\(fixed\(/.test(add) && add.indexOf('!noticeOpen') < add.indexOf('waitingLine()'),
+  check(/else if \(!ackDone && !noticeOpen\) push\(fixed\(/.test(add) && add.indexOf('!noticeOpen') < add.indexOf('teamAck('),
     'E36 an addition to a hand-off whose notice never went sends the notice (the silent «شامبو» of 21:55)');
   // S1d (test message 7, 22:56): the acknowledgement's Instagram echo (no app id) was stored as a staff reply
   const s1d = await import('./hub-s1d-migration.mjs');
@@ -494,7 +494,8 @@ const check = (ok, what) => {
     && /drop function if exists public\.hub_knowledge_for\(text, text\[\], text, text\);/.test(sql) && /grant execute on function public\.hub_knowledge_for\(text, text\[\], text, text, text\)/.test(sql),
     'I12 both knowledge reads rank by the guest\'s words (p_text), the old signatures dropped, the grants kept to the service role');
   const eng = read('supabase/functions/_shared/hub/engine.ts');
-  check(/deps\.knowledge\(unit\.key, a\.topics\.length \? a\.topics : \[\], L, [^\n]+, (?:extra \? `\$\{read\.join\(' '\)\} \$\{texts\.join\(' '\)\}` : )?texts\.join\(' '\)\)/.test(eng) && /p_text: words \?\? null/.test(agent),
+  // 26 Dec 2026: the words in `said` (the guest's own, before a translation too); a branch in another city adds «فروعنا الطائف»
+  check(/const said = extra \? `\$\{read\.join\(' '\)\} \$\{texts\.join\(' '\)\}` : texts\.join\(' '\);/.test(eng) && /deps\.knowledge\(unit\.key, [^\n]+, elsewhere \? `\$\{said\} [^`]+` : said\)/.test(eng) && /p_text: words \?\? null/.test(agent),
     'I13 the engine hands the guest\'s words to the knowledge read');
   check(/IN_THREAD: yes \| no/.test(read('docs/guest-hub/prompts.md')) && /IN_THREAD: \$\{inThread \? 'yes' : 'no'\}/.test(read('supabase/functions/_shared/hub/comments.ts')),
     'I14 the classifier\'s user message carries IN_THREAD (prompts.md §11 = comments.ts)');

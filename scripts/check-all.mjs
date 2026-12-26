@@ -316,6 +316,8 @@ if (!live && built && plan.sampleQa) {
     OFFERS_FIXTURE: 'scripts/fixtures/offers-sample.json',
     // «الغرف» (10 Nov 2026): a type added, one renamed, one hidden, one deleted, unit counts entered
     ROOMS_FIXTURE: 'scripts/fixtures/rooms-sample.json',
+    // 26 Dec 2026: a next dated breakfast price — its validity line on /policies/ and /faq/
+    FEES_FIXTURE: 'scripts/fixtures/fees-sample.json',
   };
   const b = await run('sample build', PYTHON, ['build.py'], { env });
   results.push(b);

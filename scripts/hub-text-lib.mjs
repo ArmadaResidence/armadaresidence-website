@@ -294,6 +294,16 @@ const OTHER_BRANCH_CASES = {
   'Other branch — the room type is there only (then the dates question or its cards)': 'room_other_branch',
   'Other branch — the guest prefers to talk to that branch': 'branch_whatsapp',
 };
+// copy.md §4.17 (Ahmed's brief of 26 Dec 2026): a package with the room booking, «without breakfast», the guest who waits
+const WITH_ROOM_CASES = {
+  "Package with a room booking — noted, with its price on the occasion's date": 'package_noted',
+  'Package with a room booking — noted (the date or the price not known yet)': 'package_noted_short',
+  "Package with a room booking — the occasion's day is outside the stay": 'package_date_confirm',
+  'Without breakfast — noted, the next step': 'bf_without_ok',
+  'Without meals — noted, the next step': 'meals_without_ok',
+  'The next step after the room cards': 'book_next',
+  'The guest says nobody answered them (then the «still with the team» line)': 'wait_apology',
+};
 
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
@@ -550,7 +560,7 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     for (const k of Object.values(MULTI_CASES)) if (!out[k]) throw new Error(`copy.md §4.15: the line ${k} is missing`);
   }
   {
-    const s416 = md.slice(md.indexOf('**4.16 A room type only the other branch has'), md.indexOf('## 5. Notices'));
+    const s416 = md.slice(md.indexOf('**4.16 A room type only the other branch has'), md.indexOf('**4.17 A package with the room booking'));
     for (const r of tableRows(s416)) {
       const key = OTHER_BRANCH_CASES[r[0]];
       if (!key) continue;
@@ -560,6 +570,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0], en: en[0] };
     }
     for (const k of Object.values(OTHER_BRANCH_CASES)) if (!out[k]) throw new Error(`copy.md §4.16: the line ${k} is missing`);
+  }
+  {
+    const s417 = md.slice(md.indexOf('**4.17 A package with the room booking'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s417)) {
+      const key = WITH_ROOM_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.17: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+    }
+    for (const k of Object.values(WITH_ROOM_CASES)) if (!out[k]) throw new Error(`copy.md §4.17: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

@@ -286,6 +286,26 @@ export interface GuardResult {
   detail?: Record<string, string>;
 }
 
+/** 26 Dec 2026 (Ahmed's item 2): «الباقات متاحة حتى 31 ديسمبر» and «سعر الباقة ثابت لا يتغير بتاريخ المناسبة» are wrong — the packages
+ *  go on, the price follows the occasion's date */
+export const packageMisstated = (text: string): boolean => text.split(/[\n.؟!]+/).some((x) => {
+  const ar = unify(x);
+  if (/باق(?:ه|ات|اتنا|تنا)|الباق/.test(ar)
+    && (/(?:متاح|متوفر|متوافر|تتوفر|نوفر|نقدم|ساري|مستمر|قائم)\S*\s+(?:\S+\s+){0,4}?(?:حتي|لغايه|الي)\s+(?:\S+\s+){0,2}?\d/.test(ar) && !/سعر|اسعار/.test(ar)
+      || /(?:تنتهي|ينتهي|تتوقف)\s/.test(ar) && !/سعر|اسعار|عرض/.test(ar)
+      || /(?:سعر|اسعار)\S*\s[^،]*?ثابت|لا\s+(?:يتغير|تتغير|يختلف|تختلف)\s[^،]*?(?:تاريخ|موعد|يوم)/.test(ar))) return true;
+  return /\bpackages?\b/i.test(x)
+    && (/\b(?:available|offered|valid|running|run|continue)\b[^,;]{0,40}\b(?:until|till|through|up to)\b[^,;]{0,20}\d/i.test(x) && !/\bprices?\b/i.test(x)
+      || /\bpackages?\b[^,;]{0,30}\b(?:ends?|expires?)\b/i.test(x) && !/\b(?:prices?|offer)\b/i.test(x)
+      || /\bprices?\b[^,;]{0,40}\bfixed\b|\bdo(?:es)?(?: not|n[’']t) (?:change|vary|depend)[^,;]{0,40}\bdate/i.test(x));
+});
+/** 26 Dec 2026 (Ahmed's item 9): no «ليس لدينا فرع في الرياض» and no plan or date about Riyadh */
+export const riyadhMisstated = (text: string): boolean => text.split(/[\n.؟!]+/).some((x) => {
+  const ar = unify(x);
+  if (/الرياض/.test(ar) && (/(?:لا|ليس|ليست|لم|ما|غير)\s[^،]*?(?:فرع|فروع|فندق|موجود)|(?:فرع|فروع)[^،]*?(?:لا|ليس|غير)/.test(ar) || /قريبا|قادم|سنفتتح|سيفتتح|سيفتح|سنفتح|افتتاح|الايام القادمه|مستقبلا/.test(ar))) return true;
+  return /\briyadh\b/i.test(x) && (/\b(?:no|not|without)\b|n[’']t\b|\btidak\b|\btiada\b|\bbelum\b/i.test(x) || /\b(?:soon|coming|opening|open(?:s|ed)?|plan(?:s|ned|ning)?|future|segera|akan)\b/i.test(x));
+});
+
 export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardResult {
   const r: string[] = [];
   const text = String(reply ?? '').trim();
@@ -365,6 +385,10 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   }
   // 5b · 24 Dec 2026: the packages after their offer ended are no offer
   if (p.regular_only && /(?:^|[\s«(،])(?:و|ب|ف|ل)?(?:ال)?(?:عرض|عروض|خصم|خصومات|تخفيض)(?=[\s»)،.:؟!]|$)|بدلًا من|بدلا من|\boffers?\b|\bdiscount|\binstead of SAR/i.test(text)) r.push('offer_words');
+  // 5c · 26 Dec 2026 (Ahmed): the packages never end and their price depends on the occasion's date; Riyadh — no «no branch» line
+  // and no promise, only «فروعنا حاليًا في الطائف»
+  if (packageMisstated(text)) r.push('package_dates');
+  if (riyadhMisstated(text)) r.push('riyadh');
   // 6 · the conversation's language
   // (links left out: a URL is Latin in any language)
   const ar = (noUrls.match(/[\u0621-\u064A]/g) ?? []).length;
@@ -419,6 +443,8 @@ export const RETRY_REASONS: Record<string, string> = {
   rooftop: 'Never mention a rooftop restaurant.',
   facility: 'Never mention a pool, spa, airport transfer or gym unless the PAYLOAD states it.',
   discount: 'A discount must appear with its base price from the PAYLOAD.',
+  package_dates: 'The packages never end: only the offer PRICES have a last day. Never write that the packages are available until a date, or that a package price is fixed or does not change with the date. Give the prices of the PAYLOAD, and say «أسعار العرض لمناسبة حتى …» / "offer prices for an occasion up to …" only of the prices.',
+  riyadh: 'About Riyadh or any other city say only that our properties are currently in Taif: Airport Road and Shafa Road. Never write that we have no branch there, never a plan, a date or a promise.',
   offer_words: 'The packages in the PAYLOAD are at their regular prices, not an offer: never write «عرض», «خصم», «بدلًا من», "offer", "discount" or "instead of". Give the packages, their items and their prices only.',
   language: 'Reply in the conversation language only.',
   too_long: 'The reply is too long. Keep it under the limit.',

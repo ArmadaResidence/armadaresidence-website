@@ -457,7 +457,11 @@ for (const [role, level] of [['reception', 'edit'], ['management', 'view']]) {
   await page.goto(`${BASE}/inbox?c=${A.id}`, { waitUntil: 'load' });
   await page.locator(`[data-thread="${A.id}"]`).waitFor({ timeout: 30000 });
   check((await page.locator(`[data-msg="${id(510)}"] [data-action="phone-auto"]`).count()) === 1 && (await page.locator('[data-action="phone-auto"]').count()) === 1,
-    'admin: «رسالة تلقائية من الجوال» on the phone message only (never on a guest, staff, assistant or already-automatic one)');
+    'admin: «حفظها كرسالة تلقائية» on the phone message only (never on a guest, staff, assistant or already-automatic one)');
+  // 26 Dec 2026 (Ahmed): a human phone reply reads «من الجوال» — the automatic label is for the recognised messages only
+  check(/^من الجوال/.test((await page.locator(`[data-msg="${id(510)}"] .inbox-chip`).first().innerText()).trim()) && !(await page.locator(`[data-msg="${id(510)}"]`).innerText()).includes('رسالة تلقائية من الجوال')
+    && (await page.locator(`[data-msg="${id(510)}"] [data-action="phone-auto"]`).innerText()).trim() === 'حفظها كرسالة تلقائية', 'admin: a human phone reply is never labelled automatic');
+  check((await page.locator('[data-filter="language"] option').allInnerTexts()).join('|') === 'كل اللغات|العربية|الإنجليزية|الماليزية|الإندونيسية', 'the language filter holds Malay and Indonesian');
   await page.locator(`[data-msg="${id(510)}"] [data-action="phone-auto"]`).click();
   await page.waitForTimeout(450);
   check(await visible(page, 'text=يُحفظ نصها كما هو لهذا الرقم'), 'admin: the confirm says what it does');

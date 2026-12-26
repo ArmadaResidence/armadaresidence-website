@@ -668,7 +668,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
               {m.author === 'assistant' && ['queued', 'accepted', 'sent', 'delivered', 'read'].includes(m.status) && (flagged.includes(m.id)
                 ? <span className="text-xs text-ink-muted" data-flagged>أُبلغ أنه رد خاطئ</span>
                 : edit && <button type="button" className="inbox-link" onClick={() => setFlagging(m)} data-action="flag-wrong">إبلاغ: رد خاطئ</button>)}
-              {m.author === 'phone' && m.kind === 'text' && sysAdmin && <button type="button" className="inbox-link" onClick={() => setAutoAsk(m)} data-action="phone-auto">{MARKS.phone_auto}</button>}
+              {m.author === 'phone' && m.kind === 'text' && sysAdmin && <button type="button" className="inbox-link" onClick={() => setAutoAsk(m)} data-action="phone-auto">{MARKS.phone_auto_save}</button>}
               {!out && edit && m.author === 'guest' && (m.unanswered
                 ? <span className="text-xs text-ink-muted" data-unanswered>في «لم أعرف الإجابة»</span>
                 : <button type="button" className="inbox-link" onClick={() => onUnanswered(m.id)} data-action="unanswered">{ACTIONS.unanswered}</button>)}
@@ -677,7 +677,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
         })}
       </div>
       {edit && !closed && <Composer key={c.id} t={t} now={now} composerRef={composerRef} onSent={onChanged} onTemplate={() => onDialog('template')} />}
-      {autoAsk && <Confirm open title={MARKS.phone_auto} onClose={() => setAutoAsk(null)} busy={autoBusy} confirmLabel="حفظ نصها لهذا الرقم"
+      {autoAsk && <Confirm open title={MARKS.phone_auto_save} onClose={() => setAutoAsk(null)} busy={autoBusy} confirmLabel="حفظ نصها لهذا الرقم"
         body="استخدمها لرسالة يرسلها تطبيق واتساب للأعمال من الجوال تلقائيًا، مثل رسالة الترحيب أو رسالة الغياب. يُحفظ نصها كما هو لهذا الرقم، وإذا وصلت مرة أخرى بالنص نفسه تظهر «رسالة تلقائية من الجوال»: لا تنتقل المحادثة إلى الفريق، ولا يتوقف المساعد، ولا تُحسب ردًا من الفريق. تُعرض النصوص المحفوظة في «إعدادات المساعد» ويمكن حذفها من هناك."
         onConfirm={() => void doAuto()} />}
       {flagging && <Modal open onClose={() => setFlagging(null)} title="إبلاغ: رد خاطئ" busy={flagBusy} draftKey={`flag:${flagging.id}`}>

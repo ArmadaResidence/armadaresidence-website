@@ -91,18 +91,18 @@ check(!SEED.some((c) => c.unit_keys.includes('rooftop')), 'no seed card is tagge
 // ── 5. the café: its menu and ordering cards reach another branch's number only when the guest named Airport Road ──
 check(keys('airport-road', ['menu']).includes('k-cafe-menu'), 'the café menu card on airport-road');
 // H11 (24 Nov 2026): + the reception from the room phone (Airport Road's «اضغط 0»; a card of the H11 migration, not of the seed)
-check(JSON.stringify(BRANCH_ONLY) === JSON.stringify(['k-cafe-menu', 'k-cafe-phone', 'k-cafe-breakfast-menu']), "the branch-only cards = Ahmed's list of 14 Nov 2026 (the reception extension is both branches' since H11c, 24 Nov 2026)");
-for (const k of BRANCH_ONLY) check(SEED.some((c) => c.id === k && JSON.stringify(c.unit_keys) === '["airport-road"]'), `${k} exists, tagged airport-road`);
+check(JSON.stringify(BRANCH_ONLY) === JSON.stringify(['k-cafe-menu', 'k-cafe-phone', 'k-cafe-breakfast-menu', 'k-shafa-classification']), "the branch-only cards = Ahmed's list of 14 Nov 2026 (the reception extension is both branches' since H11c, 24 Nov 2026) + the Shafa Road classification (26 Dec 2026)");
+for (const k of BRANCH_ONLY) check(SEED.some((c) => c.id === k && JSON.stringify(c.unit_keys) === (k === 'k-shafa-classification' ? '["shafa-road"]' : '["airport-road"]')), `${k} exists, tagged ${k === 'k-shafa-classification' ? 'shafa-road' : 'airport-road'}`);
 check(read('supabase/migrations/20261124100000_guest_hub_h11.sql').includes(`('k-reception-room-phone', '{airport-road}'`)
   && read('supabase/migrations/20261124300000_guest_hub_h11c.sql').includes(`set unit_keys = '{airport-road,shafa-road}'`), 'k-reception-room-phone exists (H11), tagged both branches since H11c');
 for (const t of [['menu'], ['menu', 'cafe_ordering'], ['cafe_restaurant'], ['breakfast', 'menu'], TOPICS.map((x) => x.key)]) {
   const label = t.length > 3 ? 'every topic' : t.join(',');
   const s = keys('shafa-road', t, cards);
-  check(!BRANCH_ONLY.some((k) => s.includes(k)), `shafa-road (${label}), no branch named: never the café menu / ordering cards — ${s.join(', ')}`);
+  check(!BRANCH_ONLY.some((k) => k.startsWith('k-cafe') && s.includes(k)), `shafa-road (${label}), no branch named: never the café menu / ordering cards — ${s.join(', ')}`);
   const n = retrieve(UNITS, TOPICS, cards, 'shafa-road', t, TODAY, 5, 'airport-road').map((c) => c.key);
   if (t.length <= 3 && t.includes('menu')) check(n.includes('k-cafe-menu'), `shafa-road (${label}), Airport Road named: the café menu card — ${n.join(', ')}`);
   const both = retrieve(UNITS, TOPICS, cards, 'shafa-road', t, TODAY, 5, 'both').map((c) => c.key);
-  check(!BRANCH_ONLY.some((k) => both.includes(k)), `shafa-road (${label}), «both»: still not the café menu / ordering cards`);
+  check(!BRANCH_ONLY.some((k) => k.startsWith('k-cafe') && both.includes(k)), `shafa-road (${label}), «both»: still not the café menu / ordering cards`);
 }
 check(keys('shafa-road', ['cafe_restaurant'], cards).includes('k-shafa-restaurant'), "Shafa Road's restaurant card on shafa-road");
 check(keys('shafa-road', ['cafe_restaurant'], cards).indexOf('k-shafa-restaurant') === 0, "Shafa Road's restaurant first on its own number");
@@ -113,7 +113,7 @@ check(SEED.filter((c) => c.id.startsWith('k-cafe-')).every((c) => JSON.stringify
 const MIG5 = read('supabase/migrations/20261114200000_guest_hub_assistant.sql');
 {
   // H11c (24 Nov 2026): the latest definition of the list
-  const m = read('supabase/migrations/20261124300000_guest_hub_h11c.sql').match(/function internal\.hub_branch_only_cards\(\)[^$]*\$\$ select array\[([^\]]*)\] \$\$/);
+  const m = read('supabase/migrations/20261226100000_guest_hub_review26.sql').match(/function internal\.hub_branch_only_cards\(\)[^$]*\$\$ select array\[([^\]]*)\] \$\$/);
   const sql = m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
   check(JSON.stringify(sql) === JSON.stringify(BRANCH_ONLY), `the SQL list internal.hub_branch_only_cards() = retrieval.ts BRANCH_ONLY — ${sql}`);
 }

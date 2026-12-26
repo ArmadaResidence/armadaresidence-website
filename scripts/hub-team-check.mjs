@@ -121,9 +121,9 @@ check(S.escalationTargets(SL, ['a'], at('2026-11-16T10:00:00+03:00'), at('2026-1
   && S.escalationTargets(SL, ['a', 'm'], at('2026-11-16T10:00:00+03:00'), at('2026-11-16T10:11:00+03:00'), 10, false, false).length === 0
   && S.escalationTargets(SL, ['a'], at('2026-11-16T10:00:00+03:00'), at('2026-11-16T10:11:00+03:00'), 10, true, false).length === 0, 'escalationTargets: after the minutes, the managers not yet alerted; never an opened or answered hand-off');
 const now = at('2026-11-16T10:00:00+03:00');
-check(S.humanPhase({ state: 'human', owner_kind: null }, now) === 'waiting' && S.humanPhase({ state: 'human', owner_kind: 'staff', staff_active_at: at('2026-11-16T09:50:00+03:00') }, now) === null
-  && S.humanPhase({ state: 'human', owner_kind: 'phone', staff_active_at: at('2026-11-16T09:44:00+03:00') }, now) === 'resume' && S.humanPhase({ state: 'human', owner_kind: null, human_reason: 'abuse' }, now) === null
-  && S.humanPhase({ state: 'inquiry' }, now) === null, 'humanPhase: waiting · silent · resume after 15 minutes · abuse silent');
+check(S.humanPhase({ state: 'human', owner_kind: null }, now) === 'waiting' && S.humanPhase({ state: 'human', owner_kind: 'staff', staff_active_at: at('2026-11-16T09:35:00+03:00') }, now) === null
+  && S.humanPhase({ state: 'human', owner_kind: 'phone', staff_active_at: at('2026-11-16T09:29:00+03:00') }, now) === 'resume' && S.humanPhase({ state: 'human', owner_kind: null, human_reason: 'abuse' }, now) === null
+  && S.humanPhase({ state: 'inquiry' }, now) === null, 'humanPhase: waiting · silent · resume after 30 minutes (Ahmed, 26 Dec 2026) · abuse silent');
 check(S.routeNumber({ kind: 'staff' }) === 'staff' && S.routeNumber({ kind: 'report' }) === 'report' && S.routeNumber({ kind: 'staff', test_as_guest: true }) === 'guest' && S.routeNumber(null) === 'guest', 'routeNumber');
 
 // ── the migration and the wiring ──

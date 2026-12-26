@@ -1,0 +1,105 @@
+{
+ "_note": "26 Dec 2026 (Ahmed — DECISIONS.md 2026-12-26): the assistant takes a conversation back after 30 minutes without a human reply (was 15), «ما زال طلبك…» at most once an hour (was every 30 minutes). Only the simulated minutes change; every expectation stays. The bank files stay as seeded.",
+ "items": {
+  "c049": {
+   "was": [
+    "أبغى أعدل تاريخ حجزي",
+    "[staff] أهلًا بك، نعم يمكن تعديل التاريخ. ما التاريخ الجديد الذي تريده؟",
+    "{date:m2/20}",
+    "[wait:16]",
+    "طيب عندكم مواقف؟"
+   ],
+   "messages": [
+    "أبغى أعدل تاريخ حجزي",
+    "[staff] أهلًا بك، نعم يمكن تعديل التاريخ. ما التاريخ الجديد الذي تريده؟",
+    "{date:m2/20}",
+    "[wait:31]",
+    "طيب عندكم مواقف؟"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "gap": false,
+      "outcome": "handoff"
+     },
+     {
+      "outcome": "none"
+     },
+     {
+      "outcome": "answer"
+     }
+    ],
+    "action": "conversation"
+   }
+  },
+  "c141": {
+   "was": [
+    "[held] كم سعر الإفطار؟",
+    "[staff] أهلًا بك، الإفطار متاح يوميًا.",
+    "[wait:16]",
+    "[burst] شكرًا ‖ وعندكم مواقف سيارات؟"
+   ],
+   "messages": [
+    "[held] كم سعر الإفطار؟",
+    "[staff] أهلًا بك، الإفطار متاح يوميًا.",
+    "[wait:31]",
+    "[burst] شكرًا ‖ وعندكم مواقف سيارات؟"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "none"
+     },
+     {
+      "outcome": [
+       "answer",
+       "reply"
+      ]
+     }
+    ]
+   }
+  },
+  "h10-25": {
+   "was": [
+    "أبغى أكلم موظف",
+    "كم عدد الطوابق في المبنى؟",
+    "[wait:31]",
+    "هل يوجد مصعد إلى السطح؟"
+   ],
+   "messages": [
+    "أبغى أكلم موظف",
+    "كم عدد الطوابق في المبنى؟",
+    "[wait:61]",
+    "هل يوجد مصعد إلى السطح؟"
+   ],
+   "expect": {
+    "action": "conversation",
+    "steps": [
+     {
+      "outcome": "handoff"
+     },
+     {
+      "outcome": [
+       "handoff_add",
+       "answer",
+       "none"
+      ],
+      "must_not_include": [
+       "سيكمل معك أحد أفراد فريقنا في هذه المحادثة"
+      ]
+     },
+     {
+      "outcome": [
+       "handoff_add",
+       "answer"
+      ],
+      "must_include": [
+       "ما زال طلبك مع فريق الاستقبال"
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

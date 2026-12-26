@@ -183,8 +183,10 @@ export function prefilledUrl(base: string, f: Record<string, unknown>): string {
 }
 
 /** the cards in the order the guest sees them (copy.md §3, 16 Nov 2026) */
-export function orderCards(cards: QuoteCard[], lastRoom: string | null): QuoteCard[] {
-  const rank = (c: QuoteCard) => [c.room === lastRoom ? 0 : 1, c.fits ? 0 : 1, c.instant ? 0 : 1, c.sort];
+/** 26 Dec 2026 (Ahmed — item 10): one king bed before twin beds for a couple — read from the type's own bed line («الغرف») */
+const twinBeds = (c: QuoteCard): number => (/توأم|مفرد|منفصل|سريرين|سريران|twin|single|two separate/i.test(`${c.bed_ar ?? ''} ${c.bed_en ?? ''} ${c.room}`) ? (/كينج|king/i.test(`${c.bed_ar ?? ''} ${c.bed_en ?? ''}`) ? 1 : 2) : 0);
+export function orderCards(cards: QuoteCard[], lastRoom: string | null, couple = false): QuoteCard[] {
+  const rank = (c: QuoteCard) => [c.room === lastRoom ? 0 : 1, c.fits ? 0 : 1, couple ? twinBeds(c) : 0, c.instant ? 0 : 1, c.sort];
   return [...cards].sort((a, b) => {
     const x = rank(a);
     const y = rank(b);

@@ -59,7 +59,8 @@ export function guestWords(t: string | null | undefined): string[] {
 
 /** = internal.hub_branch_only_cards() */
 // H11c (24 Nov 2026): the reception from the room phone («اضغط 0») is both branches' card again — reception is 0 at both
-export const BRANCH_ONLY = ['k-cafe-menu', 'k-cafe-phone', 'k-cafe-breakfast-menu'];
+// 26 Dec 2026 (Ahmed): the Shafa Road classification only on the Shafa Road number, or when the guest asks about Shafa Road
+export const BRANCH_ONLY = ['k-cafe-menu', 'k-cafe-phone', 'k-cafe-breakfast-menu', 'k-shafa-classification'];
 
 /** the units of a branch (a branch unit with its venues) */
 export const branchUnits = (units: RetrievalUnit[], branch: string) => units.filter((x) => x.branch === branch).map((x) => x.key);

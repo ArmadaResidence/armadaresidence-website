@@ -84,8 +84,8 @@ update public.hub_channels set verified_at = now(), sending_enabled = true where
 select pg_temp._check('S1 the section «الفريق والتقارير» (view / edit), its presets: admin and management edit, reception view, sales none',
   exists (select 1 from public.sections where key = 'hub_team' and label_ar = 'الفريق والتقارير' and max_level = 'edit'
           and presets = '{"admin": "edit", "management": "edit", "sales": "none", "reception": "view"}'::jsonb));
-select pg_temp._check('S2 both branches have their settings: «عودة المساعد» 15 and «تصعيد» 10 minutes',
-  (select count(*) = 2 and bool_and(resume_minutes = 15 and escalate_minutes = 10) from public.hub_team_branches));
+select pg_temp._check('S2 both branches have their settings: «عودة المساعد» 30 (Ahmed, 26 Dec 2026) and «تصعيد» 10 minutes',
+  (select count(*) = 2 and bool_and(resume_minutes = 30 and escalate_minutes = 10) from public.hub_team_branches));
 create function pg_temp._slot(p_k text, p jsonb) returns void language plpgsql as $$
 begin
   perform pg_temp._save(p_k, public.hub_staff_slot_save(p));
@@ -188,8 +188,8 @@ update public.hub_conversations set last_staff_at = now() where id = pg_temp._id
 select pg_temp._check('H4 a staff reply: the first reply recorded, «مع موظف» (silent), the same hand-off',
   (pg_temp._ho()).first_reply_at is not null and (pg_temp._conv()).staff_active_at is not null
   and internal.hub_human_phase(pg_temp._conv(), (select u from public.hub_units u where u.id = pg_temp._id('unit'))) is null);
-select pg_temp._check('H5 after the branch''s 15 minutes of staff silence: resume', internal.hub_human_phase(pg_temp._conv(), (select u from public.hub_units u where u.id = pg_temp._id('unit')), now() + interval '16 minutes') = 'resume'
-  and internal.hub_human_phase(pg_temp._conv(), (select u from public.hub_units u where u.id = pg_temp._id('unit')), now() + interval '14 minutes') is null);
+select pg_temp._check('H5 after the branch''s 30 minutes of staff silence: resume', internal.hub_human_phase(pg_temp._conv(), (select u from public.hub_units u where u.id = pg_temp._id('unit')), now() + interval '31 minutes') = 'resume'
+  and internal.hub_human_phase(pg_temp._conv(), (select u from public.hub_units u where u.id = pg_temp._id('unit')), now() + interval '29 minutes') is null);
 -- resumed and handed again (hub_turn_finish's resumed path sets owner null in «مع الفريق»)
 update public.hub_conversations set owner_kind = null, owner_staff_id = null, human_reason = 'human_request', state_changed_at = now() where id = pg_temp._id('conv');
 select pg_temp._check('H6 a hand-off after the staff reply is a new one: a new row, its own alert; the first one closed',
@@ -286,7 +286,11 @@ select pg_temp._service();
 select pg_temp._save('w2', public.hub_turn_claim((pg_temp._j('w1') ->> 'turn_id')::uuid));
 select pg_temp._root();
 select pg_temp._check('W2 the claim hands over the phase «waiting» and the branch''s resume minutes', pg_temp._j('w2') #>> '{conversation,human_phase}' = 'waiting'
-  and (pg_temp._j('w2') #>> '{settings,resume_minutes}')::int = 15 and pg_temp._j('w2') #>> '{turn,kind}' = 'reply', (pg_temp._j('w2') -> 'conversation')::text);
+  and (pg_temp._j('w2') #>> '{settings,resume_minutes}')::int = 30 and pg_temp._j('w2') #>> '{turn,kind}' = 'reply', (pg_temp._j('w2') -> 'conversation')::text);
+-- Ahmed, 26 Dec 2026: the hourly line and the staff names for the engine (read by code only)
+select pg_temp._check('W2b the claim says that the hourly line is due and gives the first names of the branch''s team',
+  (pg_temp._j('w2') #>> '{handoff,ack_due}')::boolean and jsonb_typeof(pg_temp._j('w2') -> 'staff_names') = 'array' and jsonb_array_length(pg_temp._j('w2') -> 'staff_names') > 0
+  and not exists (select 1 from jsonb_array_elements_text(pg_temp._j('w2') -> 'staff_names') n where n ~ '\s|\d'), (pg_temp._j('w2') -> 'staff_names')::text);
 select pg_temp._service();
 select pg_temp._save('w3', public.hub_turn_finish((pg_temp._j('w1') ->> 'turn_id')::uuid, jsonb_build_object(
   'status', 'done', 'state', 'human', 'reason', 'no_source', 'resume_state', 'quoted', 'failed', 'reset', 'handoff_add', true, 'handoff_summary', 'سأل عن المواقف',

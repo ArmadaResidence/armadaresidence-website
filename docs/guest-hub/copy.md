@@ -526,6 +526,20 @@ A guest on one branch's number — or on «السوشيال» with a branch chos
 | Other branch — the room type is there only (then the dates question or its cards) | «نوع الغرفة الذي طلبته ({room}) موجود في {other_branch} فقط، ويمكنك حجزه من هنا مباشرة.» | “The room type you asked for ({room}) is only at {other_branch}, and you can book it right here.” |
 | Other branch — the guest prefers to talk to that branch | «للتواصل مباشرة مع {branch_name}، هذا رقم واتساب الفرع: {whatsapp}» | “To contact {branch_name} directly, here is the branch's WhatsApp number: {whatsapp}” |
 
+**4.17 A package with the room booking, «without breakfast», and the guest who waits** [Ahmed's brief of 26 Dec 2026 — DECISIONS.md 2026-12-26 «Guest Hub: the conversation review of 26 Dec». The rules are his; the seven lines below are the session's wording — **awaiting approval**.]
+
+A package named while a room is being booked stays with that booking (the occasion's date = the arrival unless the guest gives another day of the stay): the first or the second line once, then the stay goes on; the third only when the day given is outside the stay. `{package}` = the package's own name; `{price}` = its price on the occasion's date (the offer until its last day, the regular price of «أسعار الخدمات» after it). The fourth and the fifth answer «بدون إفطار» / «بدون وجبات», tapped or typed; the sixth is the next step alone. The last line comes before «ما زال طلبك…» when the guest says nobody answered them — never «نعتذر عن سوء الفهم».
+
+| Case | Arabic | English |
+|---|---|---|
+| Package with a room booking — noted, with its price on the occasion's date | «سجّلنا {package} مع حجزك ليوم {date}، وسعرها {price} شامل الضريبة ولا يشمل الغرفة. يرتّبها لك فريقنا بعد إتمام الحجز.» | “We’ve noted the {package} with your booking for {date}: {price} incl. VAT, not including the room. Our team will arrange it once your booking is made.” |
+| Package with a room booking — noted (the date or the price not known yet) | «سجّلنا {package} مع حجزك، ويرتّبها لك فريقنا بعد إتمام الحجز.» | “We’ve noted the {package} with your booking. Our team will arrange it once your booking is made.” |
+| Package with a room booking — the occasion's day is outside the stay | «هل تاريخ مناسبتك هو يوم وصولك، {date}؟» | “Is your occasion on your arrival day, {date}?” |
+| Without breakfast — noted, the next step | «حسنًا، إقامتك بدون إفطار. اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “Noted, your stay is without breakfast. Tap the book button under the room you like, or type its name.” |
+| Without meals — noted, the next step | «حسنًا، إقامتك بدون وجبات. اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “Noted, your stay is without meals. Tap the book button under the room you like, or type its name.” |
+| The next step after the room cards | «لإكمال الحجز، اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “To continue your booking, tap the book button under the room you like, or type its name.” |
+| The guest says nobody answered them (then the «still with the team» line) | «نعتذر عن الانتظار.» | “We’re sorry for the wait.” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |

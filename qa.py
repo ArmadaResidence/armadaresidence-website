@@ -249,6 +249,10 @@ def main() -> int:
     tiers = sorted(fees.get("breakfast_child_tiers") or pricing["breakfast"]["child_tiers"], key=lambda t: t["max_age"])
     paid = next((t for t in tiers if t["price"] > 0), tiers[-1])
     child_fee = paid["price"]
+    # 26 Dec 2026 (content.ts → breakfastNext): the line that follows today's breakfast price while a later one is set
+    nxt = fees.get("breakfast_next")
+    next_line = {loc: breakfast_next_line(nxt, ui, loc) for loc in ("ar", "en")} if nxt else None
+    next_amounts = [nxt["adult"], next((t["price"] for t in sorted(nxt["child_tiers"], key=lambda t: t["max_age"]) if t["price"] > 0), nxt["adult"])] if nxt else []
     allowed_fee_lines = [ui[loc]["form"]["extra_bed_fee"].replace("{fee}", sar_text(fee, loc)) for loc in ("ar", "en")]
     # «العروض» (2 Nov 2026): a restaurant / café offer states its own explicit price (CLAUDE.md §5) — exactly that line,
     # built from the offers data and ui.json, is removed before the price rules; any other price still fails
@@ -273,6 +277,9 @@ def main() -> int:
             "ar": [f"السرير الإضافي {sar_text(fee, 'ar')} لليلة", f"{sar_text(breakfast_fee, 'ar')} للشخص في اليوم شاملة الضريبة", f"رسومهم {sar_text(child_fee, 'ar')}"],
             "en": [f"An extra bed is {sar_text(fee, 'en')} per night", f"at {sar_text(breakfast_fee, 'en')} per person per day, VAT included", f"pay {sar_text(child_fee, 'en')}"],
         }
+        # 26 Dec 2026: the breakfast's next dated price — the pages that state today's price say until when it holds
+        for loc in ("ar", "en"):
+            policies_fee_lines[loc] += [next_line[loc]] if next_line else []
         if re.search(r"الشخص الإضافي|extra guest", guests_sec["body_ar"] + guests_sec["body_en"], re.I):
             rep.f("pricing", "policies.json guests: the extra-person fee was abolished on 23 Oct 2026")
 
@@ -442,6 +449,10 @@ def main() -> int:
             # /faq/ (3 Nov 2026): the answers state the breakfast and extra-bed fees through {breakfast} / {extra_bed},
             # filled from Settings at build time — exactly those amounts are removed; a room rate typed there still fails
             if lp == "/faq/":
+                if next_line and re.search(r"إفطار|breakfast", p.text, re.I) and next_line["en" if is_en(path) else "ar"] not in p.text:
+                    rep.f("pricing", f"{path}: the breakfast price without its validity ({next_line['en' if is_en(path) else 'ar']!r})")
+                for line in (next_line or {}).values():
+                    price_text = price_text.replace(line, " ")
                 for amount in (fee, breakfast_fee, child_fee, *meal_fees.values()):
                     for loc in ("ar", "en"):
                         price_text = price_text.replace(sar_text(amount, loc), " ")
@@ -462,11 +473,11 @@ def main() -> int:
 
         # decision 9 Oct 2026: no breakfast price anywhere on the site — except the /policies/ sentence (E1, Ahmed
         # 1 Nov 2026: the price per person per night from Settings at build time), checked below
-        bf_amount = str(int(breakfast_fee) if float(breakfast_fee).is_integer() else breakfast_fee)
+        bf_amount = "|".join(re.escape(str(int(a) if float(a).is_integer() else a)) for a in (breakfast_fee, *next_amounts[:1]))
         if lp not in ("/policies/", "/faq/"):
             for m in re.finditer(r"إفطار|breakfast", p.text, re.I):
                 window = p.text[max(0, m.start() - 80) : m.end() + 80]
-                if re.search(rf"{re.escape(bf_amount)}\s*ريال|SAR\s*{re.escape(bf_amount)}\b|\b{re.escape(bf_amount)}\s*SAR", window):
+                if re.search(rf"(?:{bf_amount})\s*ريال|SAR\s*(?:{bf_amount})\b|\b(?:{bf_amount})\s*SAR", window):
                     rep.f("breakfast price", f"{path}: breakfast price shown near {window.strip()[:70]!r}")
         # 6 Dec 2026 (meal plans): lunch and dinner prices — like breakfast, only in the booking form (runtime), /policies/
         # and /faq/; a lunch / dinner word next to its amount anywhere else fails
@@ -1369,6 +1380,22 @@ def sar_text(amount: float, L: str) -> str:
     k = n % 100
     noun = "ريال" if not whole else "ريالات" if 3 <= k <= 10 else "ريال" if k == 0 or (k <= 2 and n > 100) else "ريالًا"
     return f"{num} {noun}"
+
+
+def breakfast_next_line(nxt: dict, ui: dict, L: str) -> str:
+    """content.ts → breakfastNext: «أسعار الإفطار هذه للإقامات حتى …» with the dates and amounts of the dated price list."""
+    from datetime import date, timedelta
+    months = ui[L]["datepicker"]["months"]
+    d = date.fromisoformat(nxt["from"])
+    say = lambda x: f"{x.day} {months[x.month - 1]} {x.year}"  # noqa: E731
+    tiers = sorted(nxt["child_tiers"], key=lambda t: t["max_age"])
+    paid = next((t for t in tiers if t["price"] > 0), tiers[-1])
+    age = paid["max_age"]
+    age_text = f"{age} {'سنوات' if 3 <= age <= 10 else 'سنة'}" if L == "ar" else str(age)
+    out = ui[L]["fees"]["breakfast_next"]
+    for k, v in {"until": say(d - timedelta(days=1)), "from": say(d), "breakfast": sar_text(nxt["adult"], L), "breakfast_child": sar_text(paid["price"], L), "breakfast_child_age": age_text}.items():
+        out = out.replace("{" + k + "}", v)
+    return out
 
 
 def check_media(rep: "Report") -> None:

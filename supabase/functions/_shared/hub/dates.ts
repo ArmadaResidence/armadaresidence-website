@@ -18,6 +18,11 @@
  * never guessed. Dates read from relative words (today, tomorrow, a weekday, the weekend, «بعد N أيام») are confirmed with
  * the guest before a booking or a request (why 'relative', copy.md §2.1) — `relative` on the read.
  *
+ * 26 Dec 2026 (Ahmed — the conversations of that day): a backslash between the day and the month reads as a slash («14\1»);
+ * «12/28» — a second number that is no month — is the 28th of December (confirmed), never 12 → 28 of a month; a weekday
+ * written alone («Thursday evening to Friday evening») is read against the date the guest already gave, and falls back to
+ * its next occurrence only when no date was given (`noted`).
+ *
  * Never a silent guess: a past date, a departure on or before the arrival, a weekday that does not match the day given,
  * «الأسبوع الجاي» alone, the weekend or a bare day that has passed → a status other than 'exact' and the candidate(s), and
  * the engine asks ONE short question showing them (copy.md §2).
@@ -57,6 +62,8 @@ export function normalize(s: string | null | undefined): string {
     // the review of 7 Dec 2026 (0cbc6398 — «10ديسمبر 12ديسمبر2026»): a number glued to an Arabic word is read apart
     .replace(/(\d)([\u0621-\u064A])/g, '$1 $2').replace(/([\u0621-\u064A])(\d)/g, '$1 $2')
     .replace(/[ً-ٰٟـ]/g, '')
+    // 26 Dec 2026: «14\1», «١٤\١» — the backslash of a phone keyboard is a slash
+    .replace(/\\/g, '/')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .toLowerCase()
     .replace(/[،,.!؟?؛;:"“”«»()]/g, ' ')
@@ -184,6 +191,8 @@ interface One {
   week?: string | null;
   /** 30 Nov 2026: read from relative words (today, tomorrow, a weekday, the weekend, «بعد N أيام») */
   relative?: boolean;
+  /** 26 Dec 2026: the weekday alone, with nothing that places it in a week (no day, no «الجاي», no «هذا») */
+  weekday?: number;
 }
 
 const findName = (s: string, list: [string, number][], prefix = true): { v: number; at: number; len: number } | null => {
@@ -199,6 +208,15 @@ const findName = (s: string, list: [string, number][], prefix = true): { v: numb
 const nextWeekday = (today: string, wd: number): string => addDaysIso(today, ((wd - weekdayOf(today) + 7) % 7) || 7);
 /** the Sunday that starts next week (the Saudi week: Sunday → Saturday) */
 const nextWeekStart = (today: string): string => addDaysIso(today, 7 - weekdayOf(today));
+
+const NOT_NOW = /(?<![\p{L}])(?:not|n't|isn't|yet|ما|مو|مش|لسه|لسا|غير|لم)(?![\p{L}])[^\n]*(?<![\p{L}])(?:now|الحين|هالحين|الان|حالا)(?![\p{L}])|for now(?![\p{L}])/u;
+const NOT_FIXED = /(?<![\p{L}])(?:not|isn't|isnt|no)(?![\p{L}])[^\n]*(?:confirm|decid|fixed|sure|final|date)|(?<![\p{L}])(?:ما|مو|مش|لسه|لسا|غير|لم)(?![\p{L}])[^\n]*(?:موكد|تاكد|اكد|حدد|محدد|تحدد|يتحدد|قرر|ثابت|اعرف|عارف|ادري)/u;
+/** 26 Dec 2026 (598d0dd8): the guest says the date is not settled yet («التاريخ مو مؤكد الحين», "date is not confirmed now") —
+ *  no date words at all: nothing is asked about them and the dates already on the draft stay */
+export const dateNotSettled = (raw: string | null | undefined): boolean => {
+  const s = normalize(raw);
+  return !!s && (NOT_FIXED.test(s) || NOT_NOW.test(s)) && !/\d/.test(s);
+};
 
 /** one expression (the arrival's or the departure's words) → its date. `after`: a departure's arrival (a bare day after it) */
 export function readOne(raw: string, today: string, after: string | null = null, hour: number | null = null): One | null {
@@ -224,10 +242,17 @@ export function readOne(raw: string, today: string, after: string | null = null,
   // day/month/year with a four-digit year last («2/12/2026», «22/6/1448»)
   m = /(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})(?!\d)/.exec(s);
   if (m && Number(m[3]) >= 1400 && Number(m[3]) < 1500) return hijriDay(Number(m[1]), Number(m[2]), Number(m[3]), today);
-  m = /(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?:\s*[/\-.]\s*(\d{2,4}))?(?!\d)/.exec(s);
+  m = /(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?:\s*[/\-.]\s*(\d{2,4})(?!\d|\s*\/))?(?!\d)/.exec(s);
   if (m) {
     let d = Number(m[1]);
     let mo = Number(m[2]);
+    // 26 Dec 2026 (354ac6cd — «١٢/٢٨» read as 12 → 28 January): a slash and a second number that is no month, the first one
+    // a month → the month then the day, asked back («هل تقصد الوصول يوم …؟»); a dash («10-15») and two numbers that are no
+    // months («26 / 30») stay a range of days
+    if (!m[3] && mo > 12 && mo <= 31 && d >= 1 && d <= 12 && /\d\s*\/\s*\d/.test(m[0]) && !findName(s, G_MONTHS) && !findName(s, H_MONTHS, false)) {
+      const md = dayMonth(mo, d, null, today);
+      return !md ? { iso: null, confirm: 'unclear' } : md.iso && !after ? { ...md, confirm: 'month_day' } : md;
+    }
     // H11 (4d9cf8aa, b69f08cc — «٢١-٢٢», «٢٦ / ٣٠»): two days with no month (the second is no month) — a range of days
     if (!m[3] && mo > 12 && mo <= 31 && d <= 31 && !findName(s, G_MONTHS) && !findName(s, H_MONTHS, false)) {
       const a = bareDay(d, today, null);
@@ -337,8 +362,10 @@ export function readOne(raw: string, today: string, after: string | null = null,
     // the review of 7 Dec 2026 (8424df89 — «الوصول 24 الخميس» read as Thursday 10 Dec): the day number right before the weekday
     ?? (wd ? /(?<!\d)(\d{1,2})\s*(?:يوم\s*)?$/u.exec(s.slice(0, wd.at).trim()) : null);
   // «الليلة» = tonight, never «سعر الليلة» (the price of a night); «الحين» / «الآن» / "now" = today
-  const nowWord = /(?<![\p{L}])(?:الحين|هالحين|الحين|الان|حالا|now|right now|tonight)(?![\p{L}])/u.test(s)
-    || /(?<!(?:سعر|كم|بكم|اسعار|price)\s)(?<![\p{L}])الليله(?![\p{L}])/u.test(s);
+  // 26 Dec 2026 (598d0dd8): "the date is not confirmed now" / «ما تأكد التاريخ الحين» is no arrival today
+  const notNow = NOT_NOW.test(s);
+  const nowWord = (!notNow && /(?<![\p{L}])(?:الحين|هالحين|الحين|الان|حالا|now|right now)(?![\p{L}])/u.test(s)) || /(?<![\p{L}])tonight(?![\p{L}])/u.test(s)
+    || /(?<!(?:سعر|كم|بكم|اسعار|price)\s)(?<![\p{L}])الليله(?![\p{L}])(?!\s*(?:ب\s*كم|بكم|كم|سعرها|بسعر))/u.test(s);
   const todayWord = nowWord || /(?<![\p{L}])(?:اليوم|today)(?![\p{L}])/u.test(s);
   // 00:00–06:00 Riyadh: «الليلة» / "tonight" / "now" may mean the night already under way — one short question (why 'night')
   const night0 = nowWord && hour !== null && hour >= 0 && hour < 6 && !after;
@@ -360,7 +387,8 @@ export function readOne(raw: string, today: string, after: string | null = null,
       if (byDay.iso && weekdayOf(byDay.iso) === wd.v) return { iso: byDay.iso };
       return { iso, alt: byDay.iso ? [byDay.iso] : [], confirm: 'weekday_mismatch' };
     }
-    return { iso, relative: true };
+    const placed = saidNext || rx(`${B}(?:هذا|هذي|هالاسبوع|هذا الاسبوع|this|coming)${E}`, 'u').test(s);
+    return { iso, relative: true, ...(placed ? {} : { weekday: wd.v }) };
   }
   if (weekNext) return { iso: null, week: nextWeekStart(today), confirm: 'week', relative: true };
   if (todayWord) return night0 ? { iso: today, confirm: 'night', relative: true } : { iso: today, relative: true };
@@ -458,7 +486,7 @@ export interface DateInput {
 
 /** the stay's dates from the guest's words. `prev`: the dates of the open draft — a new arrival alone keeps the stay's
  *  length (a correction «لا، يوم 19» of a 1-night stay is 19 → 20) */
-export function resolveStay(inp: DateInput, today: string, prev: { check_in?: string | null; check_out?: string | null } | null = null, hour: number | null = null): StayRead {
+export function resolveStay(inp: DateInput, today: string, prev: { check_in?: string | null; check_out?: string | null; noted?: string | null; heard?: string | null; nights?: number | null } | null = null, hour: number | null = null): StayRead {
   const none: StayRead = { status: 'none', check_in: null, check_out: null, nights: null, candidates: [], why: null, hijri: false };
   let arr = String(inp.arrival_text ?? '').trim();
   let dep = String(inp.departure_text ?? '').trim();
@@ -480,6 +508,9 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
       const names = G_MONTHS.map(([w]) => w).join('|');
       const pairs = [...n.matchAll(new RegExp(`(?<!\\d)\\d{1,2}\\s*(?:من\\s*)?(?:${names})`, 'gu'))];
       if (pairs.length === 2 && pairs[1].index! > pairs[0].index!) n = `${n.slice(0, pairs[1].index)} الى ${n.slice(pairs[1].index)}`;
+      // 26 Dec 2026: two numeric dates («28/12 - 30/12», «14\1 15\1»)
+      const num = [...n.matchAll(/(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?:\s*\/\s*\d{2,4})?(?!\d)/g)];
+      if (!pairs.length && num.length === 2) n = `${n.slice(0, num[1].index).replace(/[-–—/]\s*$/, '')} الى ${n.slice(num[1].index)}`;
     }
     const sp = DEP_SPLIT.exec(n);
     if (sp) {
@@ -496,12 +527,21 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
       if (/^\d{1,2}$/.test(dep)) dep = `يوم ${dep}`;
     } else arr = all;
   }
-  const nightsStated = inp.nights && inp.nights > 0 && inp.nights <= 60 ? inp.nights : readNights(`${arr} ${dep} ${all}`);
-  const a = arr ? readOne(arr, today, null, hour) : null;
+  let nightsStated = inp.nights && inp.nights > 0 && inp.nights <= 60 ? inp.nights : readNights(`${arr} ${dep} ${all}`);
+  let a = arr ? readOne(arr, today, null, hour) : null;
+  // 26 Dec 2026: «١٢/٢٨» read by the model as 16 nights — only nights the guest wrote count beside it
+  if (a?.confirm === 'month_day') nightsStated = readNights(`${arr} ${dep} ${all}`);
+  // 26 Dec 2026 (598d0dd8 — 14 January given, then "Thursday evening to Friday evening" read as 31 December): a weekday alone
+  // means the date already given when they agree, else the first such weekday from that date on — never the coming one
+  const noted = prev?.check_in ?? prev?.noted ?? prev?.heard ?? null;
+  if (a?.iso && a.weekday !== undefined && noted && noted >= today) {
+    const same = weekdayOf(noted) === a.weekday;
+    a = { ...a, iso: same ? noted : addDaysIso(noted, (a.weekday - weekdayOf(noted) + 7) % 7) };
+  }
   const read: StayRead = { ...none, nights: nightsStated ?? null };
   if (!a && !dep) {
     // nights alone change the stay of the draft («ليلتين بدل ليلة»); words we cannot read are asked about, never guessed
-    if (nightsStated && prev?.check_in) return withNights(prev.check_in, nightsStated, today);
+    if (nightsStated && (prev?.check_in ?? prev?.noted)) return withNights(String(prev!.check_in ?? prev!.noted), nightsStated, today);
     return arr && !nightsStated ? { ...read, status: 'ambiguous', why: 'unreadable' } : read;
   }
   if (a?.hijri) read.hijri = true;
@@ -511,7 +551,13 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
     if (a.week) return { ...read, status: 'ambiguous', candidates: [a.week], why: 'week' };
     return { ...read, status: 'ambiguous', candidates: [], why: a.confirm ?? 'unclear' };
   }
-  const ci = a?.iso ?? prev?.check_in ?? null;
+  let ci = a?.iso ?? prev?.check_in ?? null;
+  // 26 Dec 2026 (3cd67b52): the departure alone («المغادرة 15 يناير») after an arrival given a message earlier — one stay
+  if (!ci && dep) {
+    const from = prev?.noted ?? prev?.heard ?? null;
+    const d = from && from >= today ? readOne(dep, today, from) : null;
+    if (from && d?.iso && d.iso > from && nightsOf(from, d.iso) <= 60) ci = from;
+  }
   let co: string | null = null;
   if (dep && ci) {
     const d = readOne(dep, today, ci);
@@ -529,6 +575,8 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   }
   if (!co && a?.until && !nightsStated) co = a.until;
   if (!co && ci && nightsStated) co = addDaysIso(ci, nightsStated);
+  // 26 Dec 2026 (3cd67b52): the nights given before the date («ليلة واحدة», then «14\1») complete the stay
+  if (!co && ci && a?.iso && !prev?.check_in && prev?.nights && prev.nights > 0 && prev.nights <= 60) co = addDaysIso(ci, prev.nights);
   // a new arrival alone keeps the stay's length of the draft it corrects
   if (!co && ci && a?.iso && prev?.check_in && prev?.check_out && prev.check_in !== ci) co = addDaysIso(ci, Math.max(1, nightsOf(prev.check_in, prev.check_out)));
   if (!co && ci && !a?.iso && prev?.check_out && prev.check_out > ci) co = prev.check_out;
@@ -579,6 +627,37 @@ export function nowLine(today: string, at: Date | number | string = Date.now()):
   const c = riyadhClock(at);
   const wd = new Date(`${today}T00:00:00Z`).getUTCDay();
   return `NOW (Asia/Riyadh): ${today}${c.date === today ? ` ${c.time}` : ''}, ${EN_WEEKDAYS[wd]} / ${AR_WEEKDAYS[wd]}`;
+}
+
+/** 26 Dec 2026: the day a guest named earlier in the conversation, newest first — a day with its month only («14 يناير»,
+ *  «14/1», "14 January"), never a weekday, a bare day or «بكرة»; read with today's rules, so a past one never counts */
+export function notedDate(texts: string[], today: string): string | null {
+  for (const raw of texts) {
+    const s = wordsToDigits(normalize(raw));
+    if (!s || !(findName(s, G_MONTHS) || findName(s, H_MONTHS, false) || /(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?!\d)/.test(s))) continue;
+    const r = resolveStay({ arrival_text: null, departure_text: null, dates_text: raw, nights: null }, today);
+    if (r.check_in && r.check_in >= today && !r.relative && (r.status === 'exact' || (r.status === 'confirm' && r.why !== 'dm_order' && r.why !== 'calendar' && r.why !== 'month_start'))) return r.check_in;
+  }
+  return null;
+}
+
+/** 26 Dec 2026: a month named with no day («في يناير», «شهر ١», "in January") — its first day, today for the running month (for the
+ *  prices of an occasion, never for a stay). Null when a day is named or no month is */
+export function monthNamed(texts: string[], today: string): string | null {
+  for (const raw of texts) {
+    const s = wordsToDigits(normalize(raw));
+    const m = /(?:^|\s)(?:في|ب|بشهر|شهر|خلال|اول|اخر|نهايه|بدايه|منتصف|لشهر|ل|in|for|during|early|mid|late|next|of|this)\s*(?:شهر\s*)?(\p{L}{3,}|\d{1,2})(?=$|[\s،,.؟?!])/giu;
+    for (const x of s.matchAll(m)) {
+      const w = x[1];
+      const n = /^\d/.test(w) ? (/شهر/.test(x[0]) ? Number(w) : 0) : findName(w, G_MONTHS)?.v ?? 0;
+      if (n < 1 || n > 12) continue;
+      if (/^\p{L}/u.test(w) && new RegExp(`\\d{1,2}\\s*(?:من\\s*)?(?:شهر\\s*)?${w}|${w}\\s*\\d{1,2}(?!\\d)`, 'u').test(s)) continue;
+      const y = Number(today.slice(0, 4)) + (n < Number(today.slice(5, 7)) ? 1 : 0);
+      const first = `${y}-${String(n).padStart(2, '0')}-01`;
+      return first < today ? today : first;
+    }
+  }
+  return null;
 }
 
 /** the review of 7 Dec 2026 (ec38c6c4 — two stays in one conversation, one recorded): two or more separate stays in the

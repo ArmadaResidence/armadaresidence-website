@@ -214,6 +214,10 @@
       "empty": "لا توجد باقات للمناسبات حاليًا.",
       "empty_link": "تصفّح العروض"
     },
+    "fees": {
+      "_note": "26 Dec 2026 (Ahmed's brief): while the breakfast has a next dated price («الوجبات والخطط»), every static text that states it is followed by this line — the dates and amounts come from the price list at build time, never typed",
+      "breakfast_next": "أسعار الإفطار هذه للإقامات حتى {until}. وابتداءً من {from}: {breakfast} للشخص في اليوم شاملة الضريبة، و{breakfast_child} للأطفال حتى {breakfast_child_age}."
+    },
     "faq": {
       "heading": "الأسئلة الشائعة",
       "intro": "إجابات مختصرة عن الحجز والإقامة في فرعَي أرمادا ريزيدنس بالطائف.",
@@ -1273,6 +1277,9 @@
       "regular_short": "Room decoration for an occasion to remember. Three packages at our Airport Road and Shafa Road branches.",
       "empty": "There are no celebration packages right now.",
       "empty_link": "See our offers"
+    },
+    "fees": {
+      "breakfast_next": "These breakfast prices apply to stays until {until}. From {from}: {breakfast} per person per day, VAT included, and {breakfast_child} for children up to {breakfast_child_age}."
     },
     "faq": {
       "heading": "Frequently asked questions",

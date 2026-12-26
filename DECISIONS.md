@@ -7421,3 +7421,47 @@ messages, and keep «المناسبات» filled after the offer; no audience sw
   pass** (run `c2aa7f3f`, engine `h6-b0af2286d15a`). No reply held a banned term and none had to be asked again for its words. The gate of
   «اللغات الإضافية (ماليزي وإندونيسي)» is open, so the system admin can switch it on in «إعدادات المساعد» → «الإعدادات» → «المفاتيح العامة»;
   **it is still OFF** — Ahmed's switch. No further lab run without him.
+
+## 2026-12-26 — Guest Hub: the source line hotfix; the conversation review of 26 Dec (Ahmed's brief and its addendum of 26 Dec 2026)
+
+**The hotfix («المصدر: …» seen in conversations).** The line was the dashboard's own annotation under the assistant's bubbles in
+«المحادثات» (`Inbox.tsx`, since 14 Nov 2026 — H5), drawn like a part of the message. No outgoing guest message ever held it: 0 of every
+stored and sent text; 883 assistant messages showed it in the dashboard only. The releases of 24–25 Dec are not the cause. Now the line
+reads «للفريق فقط، لا يصل للضيف — البطاقة المستخدمة: …», and a reply that would carry a source line in any language is refused by the
+guard and stripped by the engine. hub-agent v83, hub-admin v78 (rollback `node scripts/fn-release.mjs --rollback 15b45e5 hub-agent hub-admin`).
+
+**Decisions recorded (Ahmed, 26 Dec 2026, in his brief):**
+- **The packages and the occasion's date (item 2; it completes 24 Dec).** The celebration packages go on. The offer's prices are for an
+  occasion up to the offer's last day (31 Dec 2026); from the next day the regular prices of «أسعار الخدمات» (Silver 450, Gold 600, Platinum
+  1200, VAT included, the room not included). A date after the offer's last day → the regular prices alone; before it → the offer's; no date
+  → both, each with its dates. Never that the packages end, never that a price is fixed (cards `k-packages-no-jacuzzi` corrected,
+  `k-91793c0222` archived; the prompt, the offer item and the guard — reason `package_dates`).
+- **With the team (item 7).** The assistant takes a conversation back only after **30 minutes** without a human reply (it was 15 for both
+  branches, with a hard cap of 15 in the database since H10), never while the guest writes to a staff member by name. A real request while the
+  team has the conversation gets one short line — «أضفنا ذلك…» or «ما زال طلبك…» — at most once an hour per conversation (it was every 30
+  minutes, and only before a staff reply); a greeting gets «ما زال طلبك…», never a fresh welcome; no greeting on the return. A guest who says
+  nobody answered gets an apology for the wait, never «نعتذر عن سوء الفهم», and is never asked to repeat the request (item 14).
+- **The star rating (item 8).** The Shafa Road official classification only on its number or when the guest asks about Shafa Road; on
+  «السوشيال» the branch is asked first (`k-shafa-classification` is a branch-only card).
+- **Riyadh (item 9).** «فروعنا حاليًا في الطائف: طريق المطار وطريق الشفا.» / "Our properties are currently in Taif: Airport Road and Shafa
+  Road." — never «ليس لدينا فرع في الرياض», no plan, date or promise until Ahmed adds a confirmed card (`k-branches-taif-only`; the guard's
+  `riyadh`; a branch asked about in another city is answered from that card on every channel, without asking which branch).
+
+**Built.** One shared state for a package and a room (item 3, T67: a package named while a stay is open is noted with its price on the
+arrival day and handed to reception with the booking; the room quote goes on; at most two messages in the first reply to an ad); dates (items
+4, 13: «14\1», an arrival and a departure in two messages, «12/28», a date the guest gave is never replaced by the next weekday); a typed
+«بدون إفطار» after our own question is acknowledged and moves on (item 5, T66); automatic phone messages (item 6: a Nazeel link, the
+number's greeting arriving as a type we cannot open or slightly different within 15 seconds of the first message — `phone_auto`, no takeover;
+the dashboard's label «من الجوال» for a person's reply, the action «حفظها كرسالة تلقائية»); king beds first for a couple (item 10); Malay and
+Indonesian in the inbox's language filter (item 11). Migration `20261226100000_guest_hub_review26`; engine mark e52.
+
+**The website's breakfast price (item 12).** /policies/ and /faq/ showed today's price (SAR 20 / 10) with no validity while a 2027 stay is
+charged 25 / 12.50. `site_fees()` now also gives the next dated price of «الوجبات والخطط» (`breakfast_next`); both pages state until when
+today's price holds and the next one, written at build time from the list (`ui.json → fees.breakfast_next`, `content.ts → breakfastNext`),
+and qa.py fails when the line is missing. The booking form already quotes the price of the dates.
+
+**Awaiting Ahmed's approval (wording by the session):** the seven guest lines of copy.md §4.17 with their Malay and Indonesian rows, and the
+website's validity line in Arabic and English.
+
+**Lab.** Fourteen synthetic cases (`tests/hub-bank/conversations-review26.jsonl`, tag r26). Three older items simulate 31 / 61 minutes instead
+of 16 / 31 (`review26-2026-12-26.json`) — no expectation changed.

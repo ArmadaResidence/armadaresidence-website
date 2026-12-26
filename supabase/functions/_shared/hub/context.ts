@@ -201,6 +201,13 @@ export function scriptLang(texts: string[]): 'ar' | 'en' | null {
   return (last.match(/[A-Za-z]/g) ?? []).length >= 4 ? 'en' : null;
 }
 
+/** 26 Dec 2026 (Ahmed's item 9): «عندكم فرع في الرياض؟» — a branch asked about in another city (never a distance): the answer is where
+ *  the properties are, whichever number or channel it reached, with no «في أي فرع تقصد؟» */
+const OTHER_CITY = /الرياض|جد[ةه](?![\u0621-\u064A])|مك[ةه](?![\u0621-\u064A])|المدينة المنورة|الدمام|[أا]بها|تبوك|حائل|جا?زان|نجران|ينبع|القصيم|\b(?:riyadh|riyad|jeddah|makkah|mecca|mekah|mekkah|madinah|medina|dammam|khobar|abha|tabuk|hail|jazan|najran|yanbu|qassim)\b/i;
+const BRANCH_WORD = /فرع|فروع|\b(?:branch(?:es)?|locations?|propert(?:y|ies)|hotels? in|cawangan|cabang)\b/i;
+const DISTANCE_WORD = /يبعد|تبعد|بعيد|مساف|كيلو|\b(?:far|distance|km|minutes|jauh|jarak)\b/i;
+export const branchElsewhere = (texts: string[]): boolean => texts.some((x) => OTHER_CITY.test(x) && BRANCH_WORD.test(x) && !DISTANCE_WORD.test(x));
+
 /** Ahmed, 7 Dec 2026 (copy.md §4.12 booking_found_many): the guest's reply after we listed their upcoming bookings — a ref
  *  (whole, or its last part), a branch named, or dates (the understanding's, already resolved in code) — matched to ONE of
  *  those bookings; anything that does not single one out → null (the conversation goes to reception) */
@@ -230,6 +237,54 @@ export function pickBooking(texts: string[], bookings: Record<string, unknown>[]
     named = true;
   }
   return named && left.length === 1 ? String(left[0].ref) : null;
+}
+
+// 26 Dec 2026 (Ahmed — 598d0dd8): the guest says nobody answered them, or that they are still waiting for the reply — in any of the
+// guests' languages; waiting for a thing («still waiting for the towels») is a complaint about the stay, not this
+const WAITING_AR = /(?:ما|لم|محد|ليش ما|ليه ما|لحد الان ما|للحين ما)\s*(?:حد\s*)?(?:رديتو?ا?|رديتم|رد علي|تردون|ترد|تردو ا?|تردوا|ردو ا?|ردوا|رد|جاوبتو?ا?|جاوب|جاني رد|وصلني رد|وصلنا رد)(?=\s|$)|(?:انتظر|ننتظر|منتظر|منتظرين|مستني|مستنيه|استني|بانتظار)\s*(?:ال)?(?:رد|ردكم|ردك|الرد|جوابكم|جواب|الجواب|اجابه|اجابتكم|من زمان|من ساعه|من بدري|لسه|لحد الان|للحين)|(?:لسه|لسا|ما زلت|مازلت|لا زلت|لازلت|الي الان|للحين|لين الحين)\s*(?:و?انا\s*)?(?:انتظر|منتظر|ننتظر|مستني|منتظره|بانتظار)|^(?:وينكم|وين الرد|فين الرد|اين الرد|وين ردكم|فينكم|ماحد يرد|محد يرد|مافي رد|ما في رد|لا يوجد رد)(?=\s|$)/u;
+const WAITING_EN = /\b(?:you|nobody|no ?one|anyone)\s+(?:did ?n[o']?t|have ?n[o']?t|has ?n[o']?t|never|not|do ?n[o']?t|does ?n[o']?t)\s+(?:\w+\s+)?(?:repl(?:y|ied)|respond(?:ed)?|answer(?:ed)?|get back|got back)|\bno (?:reply|response|answer)\b|\b(?:nobody|no ?one) (?:is )?(?:repl(?:ied|ying)|respond(?:ed|ing)|answer(?:ed|ing))|\b(?:still|been) waiting\b(?!\s+(?:for|on)\s+(?!you\b|your\b|a\s+(?:reply|response)|an\s+answer|the\s+(?:reply|response|answer)|reply|response|an?\s+update))|\bwaiting for (?:your|a|the) (?:reply|response|answer)/i;
+const WAITING_MSID = /\b(?:belum|tak|tidak|tiada|tidak ada)\s+(?:di)?(?:balas|jawab|respon|balasan|jawaban|jawapan|respons)|\bmasih\s+(?:menunggu|tunggu|nunggu)\b/i;
+export const waitingWords = (texts: string[]): boolean => texts.some((x) => {
+  const raw = x.replace(/[’‘]/g, "'");
+  return WAITING_AR.test(normalize(x)) || WAITING_EN.test(raw) || WAITING_MSID.test(raw);
+});
+
+// 26 Dec 2026 (Ahmed — item 10): a couple — newlyweds, a honeymoon, an anniversary, husband and wife
+const COUPLE_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:عروسين|عرسان|عريس|عروس|عروسه|معرس|زوجين|شهر\s*(?:ال)?عسل|ذكري\s*(?:ال)?زواج(?:نا|ي)?|عيد\s*(?:ال)?زواج(?:نا|ي)?|متزوجين\s*جدد|زوجتي|زوجي|مدامتي|المدام)(?=\s|$)/u;
+const COUPLE_EN = /\b(?:honeymoon(?:ers)?|newly ?weds?|just married|newly married|(?:wedding |marriage |our |my )?anniversary|a couple|married couple|couples|my wife|my husband|bride|groom)\b/i;
+const COUPLE_MSID = /\b(?:bulan madu|pengantin(?: baru)?|pasangan|suami isteri|suami istri|isteri saya|istri saya|suami saya|ulang tahun (?:perkahwinan|pernikahan|perkawinan))\b/i;
+export const coupleWords = (texts: string[]): boolean => texts.some((x) => COUPLE_AR.test(normalize(x)) || (COUPLE_EN.test(x) && !/\ba couple of\b/i.test(x)) || COUPLE_MSID.test(x));
+
+// 26 Dec 2026 (Ahmed — 758d9893): the guest writes to a staff member by name. The names are the branch's («الفريق والتقارير») and
+// the ones the team signed with in this conversation; an Arabic and a Latin spelling of one name are the same name
+const NAME_PAIRS: Record<string, string> = {
+  احمد: 'ahmed', ahmad: 'ahmed', ahmet: 'ahmed', محمد: 'mohamed', mohammed: 'mohamed', mohammad: 'mohamed', muhammad: 'mohamed', muhammed: 'mohamed', mohamad: 'mohamed', محمود: 'mahmoud', mahmood: 'mahmoud', mahmud: 'mahmoud',
+  علي: 'ali', aly: 'ali', عمر: 'omar', umar: 'omar', عمرو: 'amr', خالد: 'khaled', khalid: 'khaled', عبدالله: 'abdullah', abdallah: 'abdullah', عبدالرحمن: 'abdulrahman', abdelrahman: 'abdulrahman', abdurrahman: 'abdulrahman',
+  يوسف: 'yousef', yusuf: 'yousef', youssef: 'yousef', yousuf: 'yousef', ابراهيم: 'ibrahim', ebrahim: 'ibrahim', حسن: 'hassan', hasan: 'hassan', حسين: 'hussein', hussain: 'hussein', husain: 'hussein', مصطفي: 'mustafa', mostafa: 'mustafa',
+  سعيد: 'saeed', saied: 'saeed', سعد: 'saad', سالم: 'salem', salim: 'salem', فهد: 'fahad', fahd: 'fahad', فيصل: 'faisal', faysal: 'faisal', سلطان: 'sultan', ناصر: 'nasser', naser: 'nasser', طارق: 'tarek', tariq: 'tarek', tarik: 'tarek',
+  كريم: 'karim', kareem: 'karim', هاني: 'hany', hani: 'hany', سامي: 'sami', samy: 'sami', رامي: 'rami', ramy: 'rami', وليد: 'waleed', walid: 'waleed', ياسر: 'yasser', yasir: 'yasser', اسلام: 'islam', حازم: 'hazem', ماجد: 'majed', majid: 'majed',
+  فاطمه: 'fatima', fatimah: 'fatima', ساره: 'sara', sarah: 'sara', نوره: 'noura', nora: 'noura', nura: 'noura', مريم: 'maryam', mariam: 'maryam', ريم: 'reem', rim: 'reem', عبدالعزيز: 'abdulaziz', بندر: 'bandar', تركي: 'turki', مشعل: 'mishal',
+};
+const nameKey = (w: string): string => NAME_PAIRS[w] ?? w;
+const nameWords = (s: string): string[] => normalize(s).replace(/عبد\s+(?=ال)/g, 'عبد').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter((w) => w.length >= 3);
+/** the staff names of a conversation: the first names the claim gives, and the name a staff message signs with («معك أحمد») */
+export function staffNames(names: unknown, teamTexts: unknown): string[] {
+  const out = (Array.isArray(names) ? names : []).map((x) => nameWords(String(x ?? ''))[0]).filter(Boolean);
+  for (const x of Array.isArray(teamTexts) ? teamTexts : []) {
+    const m = /(?:معك|معاك|معاكم|معكم|انا|اخوك|اخوكم)\s+(?:اخوك\s+)?(\p{L}{3,})|(?:this is|i am|i'm|my name is)\s+(\p{L}{3,})/iu.exec(normalize(String(x ?? '')));
+    const w = m?.[1] ?? m?.[2];
+    if (w && NAME_PAIRS[w] !== undefined || w && Object.values(NAME_PAIRS).includes(w)) out.push(w as string);
+  }
+  return [...new Set(out.map(nameKey))];
+}
+export function staffNamed(texts: string[], names: string[]): boolean {
+  if (!names.length) return false;
+  return texts.some((x) => {
+    const t = normalize(x);
+    // the guest's own name («اسمي أحمد», "under the name Ahmed") is no call to a colleague
+    if (/(?:اسمي|باسم|الاسم|بأسم|اسم الحجز)|\b(?:my name|name is|under the name|booked (?:by|under))\b/i.test(t)) return false;
+    return nameWords(t).some((w) => names.includes(nameKey(w.replace(/^يا/, ''))) || names.includes(nameKey(w)));
+  });
 }
 
 /** what code reads in the guest's own words this turn */
@@ -265,6 +320,8 @@ export function turnFlags(texts: string[]): TurnFlags {
     group_words: groupWords(texts) || partnerWords(texts),
     family: familyWords(texts),
     room_feature: roomFeature(texts),
+    waiting_complaint: waitingWords(texts),
+    couple: coupleWords(texts),
   };
 }
 

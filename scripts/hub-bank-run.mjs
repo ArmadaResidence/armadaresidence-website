@@ -48,7 +48,9 @@ const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json'
   // 24 Dec 2026: four «السوشيال» items to the price flow (20261224200000) — over the run-time dates
   ...JSON.parse(read('tests/hub-bank/price-flow-2026-12-24.json')).items,
   // 24 Dec 2026: three of them out of the meal closure 7 Feb – 9 Mar 2027 (20261224300000) — over the price flow
-  ...JSON.parse(read('tests/hub-bank/meal-closure-2026-12-24.json')).items };
+  ...JSON.parse(read('tests/hub-bank/meal-closure-2026-12-24.json')).items,
+  // 26 Dec 2026: the simulated minutes of three items (30 minutes for the assistant's return, one line an hour)
+  ...JSON.parse(read('tests/hub-bank/review26-2026-12-26.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules
@@ -70,7 +72,11 @@ const PACKAGES = (() => {
   // 16 Dec 2026: + the multi-room cases (context.multi_room — the switch on for that item)
   const list = [...jsonl('tests/hub-bank/conversations-packages.jsonl'), ...jsonl('tests/hub-bank/conversations-relaunch.jsonl'), ...jsonl('tests/hub-bank/conversations-multiroom.jsonl'),
     // 24 Dec 2026: the first Instagram test (paraphrased), S14 and the packages after their offer
-    ...jsonl('tests/hub-bank/conversations-s14.jsonl')];
+    ...jsonl('tests/hub-bank/conversations-s14.jsonl'),
+    // 26 Dec 2026: the conversation review of 26 Dec (synthetic texts)
+    ...jsonl('tests/hub-bank/conversations-review26.jsonl')];
+  // the packages bank writes {date:N} for «N days from today» — the lab's token is {date:+N}
+  for (const q of list) q.messages = q.messages.map((m) => String(m).replace(/\{date:(\d+)\}/g, '{date:+$1}'));
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
 })();
 // H11b (24 Nov 2026): --cards <file.json> — more knowledge cards (the production cards, never a Wi-Fi password card) for every

@@ -41,6 +41,8 @@ export interface StepExpect {
   /** H7: the hand-off's priority (a problem photo: high) */
   priority?: string;
   /** H7: words the staff alert's «المطلوب» line must hold */
+  /** 26 Dec 2026: at most this many messages in the reply */
+  messages_max?: number;
   summary_includes?: string;
   /** 19 Nov 2026: the branch whose reception the hand-off reaches (airport-road | shafa-road) */
   handoff_branch?: string;
@@ -148,6 +150,8 @@ export function outcomeKind(finish: Json): string {
   const tr: string[] = finish.decision?.transitions ?? [];
   // H6c: «مع موظف» — silent; «بانتظار موظف» — a further request added to the hand-off (T37), or answered in place (T36)
   if (finish.decision?.silent) return 'none';
+  // 26 Dec 2026: with the team — «ما زال طلبك…» alone (T65), or nothing more within the hour
+  if (tr.includes('T65') && acts.includes('team_ack')) return finish.messages?.length ? 'waiting_line' : 'none';
   // H9: the answer to the departure check — «سأغادر في موعدي» (T40) / «أرغب في التمديد» (T39)
   if (tr.includes('T40')) return 'departure_leave';
   if (tr.includes('T39')) return 'departure_extend';
@@ -273,6 +277,8 @@ export function gradeConversation(item: Item, o: Outcome): Grade {
     if (gapAllowed === false && g.gap) reasons.push(`s${i + 1}:gap`);
     if (e.gap === true && !g.gap) reasons.push(`s${i + 1}:no_gap`);
     const text = g.replies.map((x) => x.body).join('\n');
+    // 26 Dec 2026: at most this many messages in the reply (the first reply to an ad)
+    if (typeof e.messages_max === 'number' && g.replies.length > e.messages_max) reasons.push(`s${i + 1}:messages_max`);
     (e.must_include ?? []).forEach((p, j) => {
       if (!norm(text).includes(norm(p))) reasons.push(`s${i + 1}:must_include:${j}`);
     });

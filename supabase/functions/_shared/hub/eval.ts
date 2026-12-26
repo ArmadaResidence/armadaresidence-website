@@ -22,7 +22,7 @@ type Json = any;
 export async function engineVersion(): Promise<string> {
   // the leading code marks a change of the engine's code that the texts do not show: e2 = the H6 gaps (mixed messages,
   // the room-only «يبدأ من», the guard's phones, emails and first person); e3 = H6 pass 3 (replyLicence; the workspace usage limit read as the credit); e4 = H6 pass 5 (the natural-conversation policy: kinds, chat / clarify / redirect, the booking conversation, no drafts in «يرد تلقائيًا»); e5 = no second quote when nothing it depends on changed; the guard graded per turn; e6 = H6c «بانتظار موظف» / «مع موظف» and the alert line; e7 = H7 voice notes and images; e8 = H8 booking in the chat (cards, summary, book); e9 = H9 the departure check's answers; e10 = H9 fix 3 (dates in code with Hijri, prices only by date, corrections, frustration, reply rules, Sonnet understanding with its lists cached); e11 = H10 (chat bookings as requests, the context of what was sent and the bookings, payment to the team, no repetition, the notice once, alternatives); e12 = H10b (the cards filtered by the adults only, the named type first); e13 = the H10 lab's fixes (the guest's own counts, the payment rule narrowed, discount words, «لماذا أُلغي؟» before a complaint); e14 = «باقات بسعر خاص» (the packages offer as a source, the package order collected and handed to reception, the 24-hour notice); e15 = the package order's branch defaults to the number's, another branch's order handed to that branch; e16 = the package lead time is one day (today → reception, «لنفس اليوم»; no 24-hour notice); e17 = H11 (the unsupported message, dates from the guest's own words, the waiting request, the extension's date, a change to an existing booking, «غرفتين وصالة», switched-off types, the 2-minute dedupe, the summary not resent, photos, the invented reference); e18 = the H11 lab's fixes (an extension with its length hands off at once, the packages no discount, the Shafa Road room phones to the team, the reception extension a branch-only card, «لم يتوفر لدينا ما يؤكده»); e19 = H11c (reception 0 from the room phone at both branches; only an unknown department's extension to the team); e20 = S1 / S1c (the brand unit «السوشيال»: the branch question, the mobile number, every branch's offers, its quick replies; the notice of an episode that never had one); e21 = S2 (the comment items of the lab: the code rules, the classifier, the plan; on «السوشيال» a both-branches card naming the guest's word answers for both, its branch «both»); e22 = S2e (the guest's own words rank the cards inside a topic; the comment items' threads and private answers); e23 = S2f (the dialect word named in the retry and recorded; never echo the guest's dialect); e24 = S3 (on «السوشيال» the hand-off and booking-request lines are their social twins — the social team, never reception); e25 = 30 Nov 2026 (today's weekday is today unless «الجاي» / "next"; «الليلة» / "now" between 00:00 and 06:00 asked; relative dates confirmed with the nights; the NOW line to the models); e27 = 3 Dec 2026 («إظهار الأسعار» per branch on «السوشيال»: no branch chosen → the prices show while one branch shows them; the chosen branch's own switch; a comment item's private answer through the engine); e28 = 6 Dec 2026 (the price flow: the room alone first with the breakfast prices from the Settings, the ages asked once, never the same question twice, a price conflict quoted with reception's alert, the price objection to the team, typed booking requests confirmed with the prefilled link, the breakfast fact for visitors); e29 = 6 Dec 2026 (copy.md §4.9 as Ahmed approved it: the breakfast prices as a list, one line per tier); e30 = 6 Dec 2026 (chat bookings instant like the website's — never a request; the extra bed a pending note; no availability → alternatives; the guest's cancellation in the chat); e31 = 6 Dec 2026 (meal plans: the breakfast prices of the stay's arrival day from «الوجبات والخطط»); e32 = 7 Dec 2026 (meal plans in the chat: the room alone first, then the plans the form offers from meal_plans_quote — buttons up to 3, a list above —, a plan typed or tapped, the ages once, the plan stored like the form; lunch / dinner prices for visitors to reception); e33 = 7 Dec 2026 (copy.md §4.11 as Ahmed approved it); e34 = 7 Dec 2026 (the conversation review: groups only by rooms / a company, agency or Umrah office / contract rates, several stays, the party's fit, d/m dates and «الشهر هذا», one rephrased ask, a question not sent when a newer message waits, interactive duplicates, automated replies, «عندي حجز», the ads prefill, media asked once, the reply in the guest's script, one hand-off promise); e35 = 7 Dec 2026 (copy.md §4.12 as Ahmed approved it; the breakfast buttons and their typed labels routed by code; the party's option named once with its count); e36 = 7 Dec 2026 (several upcoming bookings listed and the reply matched to one, else reception; the room names of content/rooms.json without «1 ×»; an own-booking answer never silent); e37 = 9 Dec 2026 (a night without a dated rate: «لم تُفتح أسعار هذه التواريخ بعد.», no price, the team); e38 = 13 Dec 2026 (seasonal meals: a plan added in the dashboard — digits in its code, named by its own Arabic or English name; a plan closed for the stay is never offered); e39 = 13 Dec 2026 (seasonal meals, session 2: an event meal offered once after the meal choice while «عرض وجبات المناسبات في المحادثة» is on — hube:add / hube:no, the children's ages with it, its line in the summary, priced into the total); e40 = 13 Dec 2026 (copy.md §4.13 as Ahmed approved it: the offer in four lines, the description alone on its own line and removed without one); e41 = 16 Dec 2026 (the ads relaunch: an ad conversation's first stay reply is the dates question without «يبدأ من»; a package conversation with a stay range quotes the rooms and hands the package to reception after the booking; every dated card flagged for the follow-up); e42 = 16 Dec 2026 (multi-room booking, same type: N rooms quoted together, one summary, always a request, «احجز المتاح», T60–T62 — behind hub_multi_room); e43 = 16 Dec 2026 (copy.md §4.15 as Ahmed approved it: rooms gone before sending → «احجز المتاح» when some still take the party, else the line and the team); e44 = 24 Dec 2026 (the bank's stay dates computed at run time — bankDates); e45 = 24 Dec 2026 (a comment in another language: the normal answer in English, no hand-off for the language — SOCIAL-SPEC §11 §5.6); e46 = 24 Dec 2026 (the first Instagram test: large guest counts read, a partnership in any dialect answered from the groups' sources, a group by its size to sales, fields kept between a stay and a group, the extra request in every note, never silence after a misunderstood message; S14: a room type of the other branch booked in the same conversation; the packages at their regular prices once the offer ended) — bump it with any such change
-  const data = new TextEncoder().encode(`e51|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}|${JSON.stringify((text as Json).msid)}`);
+  const data = new TextEncoder().encode(`e52|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}|${JSON.stringify((text as Json).msid)}`);
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return `h6-${[...h.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
@@ -44,6 +44,8 @@ export interface SimState {
   cards?: string[];
   /** H10: the hand-off notice went since the hand-off (no staff reply since), and when our last message went (sim ms) */
   notice_sent?: boolean;
+  /** 26 Dec 2026: when «ما زال طلبك…» / «أضفنا ذلك…» last went */
+  last_ack_at?: number | null;
   last_us_at?: number | null;
   /** 24 Dec 2026: the conversation's language as the turns found it */
   language?: 'ar' | 'en' | null;
@@ -237,6 +239,9 @@ export function fixtureMedia(live?: MediaDeps): MediaDeps {
   };
 }
 
+/** the hourly line of a conversation with the team (hub_turn_claim → handoff.ack_due) */
+const ackDue = (st: SimState): boolean => st.last_ack_at === null || st.last_ack_at === undefined || st.clock - st.last_ack_at >= 60 * 60_000;
+
 /** the claim of one guest turn of an item, as hub_turn_claim would hand it over in «تجربة» */
 export function claimOf(ctx: Json, item: Pick<Item, 'key' | 'language' | 'context'>, message: string, st: SimState, persona: Json | null, n: number,
   inline?: { kind: 'audio' | 'image'; mime: string; bytes: Uint8Array } | null): Json {
@@ -293,8 +298,11 @@ export function claimOf(ctx: Json, item: Pick<Item, 'key' | 'language' | 'contex
     fees: ctx.fees ?? c.fees ?? null,
     // H10: the hand-off notice once per episode; «ما زال طلبك…» 30 minutes after our last message
     handoff: st.state === 'human' && st.human_phase === 'waiting'
-      ? { notice_open: !!st.notice_sent, waiting_line_due: st.last_us_at !== null && st.last_us_at !== undefined && st.clock - st.last_us_at >= 30 * 60_000 }
-      : null,
+      ? { notice_open: !!st.notice_sent, waiting_line_due: st.last_us_at !== null && st.last_us_at !== undefined && st.clock - st.last_us_at >= 30 * 60_000,
+          // 26 Dec 2026 (Ahmed): «ما زال طلبك…» / «أضفنا ذلك…» at most once an hour
+          ack_due: ackDue(st) }
+      : st.state === 'human' ? { notice_open: false, waiting_line_due: false, ack_due: ackDue(st) } : null,
+    staff_names: Array.isArray(c.staff_names) ? c.staff_names : [],
     staff_departure_q: st.staff_at !== null && st.clock - st.staff_at <= 3 * 3_600_000 && DEPARTURE_Q.test(String([...st.history].reverse().find((h) => h.author === 'staff')?.body ?? '')),
     licences: ctx.licences ?? {},
     topics: ctx.topics ?? [],
@@ -365,6 +373,7 @@ export function nextState(st: SimState, message: string, f: Finish): SimState {
     guest_language: f.guest_language !== undefined ? f.guest_language : st.guest_language ?? null,
     branch: f.conversation_branch ?? st.branch ?? null,
     branch_pending: f.branch_pending ?? (f.branch_pending_clear ? null : st.branch_pending ?? null),
+    last_ack_at: f.messages.some((m) => m.payload?.waiting_ack === true) ? st.clock : st.last_ack_at ?? null,
     // H10: the notice of this hand-off went (kept while it waits; a staff reply or the assistant's own state clears it)
     notice_sent: to === 'human' && ((st.state === 'human' && !!st.notice_sent) || f.messages.some((m) => !!m.notice || m.payload?.handoff === true)),
     last_us_at: replies.length ? st.clock : st.last_us_at ?? null,
@@ -399,7 +408,8 @@ export async function runItem(ctx: Json, item: Item, deps: Deps, persona: Json |
   // a conversation of the bank keeps going after a hand-off (H6c: «بانتظار موظف» answers what it can); a single question
   // stops there as before
   const conversation = item.expect?.action === 'conversation';
-  const resumeMin = Number(ctx.settings?.resume_minutes ?? 15);
+  // 26 Dec 2026 (Ahmed): the assistant takes a conversation back after 30 minutes without a human reply (it was 15)
+  const resumeMin = Number(ctx.settings?.resume_minutes ?? 30);
   for (let i = 0; i < item.messages.length; i++) {
     const msg = item.messages[i];
     const staff = STAFF_LINE.exec(msg);

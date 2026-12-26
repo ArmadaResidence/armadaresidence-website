@@ -284,7 +284,11 @@ const SEO_FEATURE_KEYS: (keyof RoomFeatures)[] = ['kitchen', 'living_room', 'bal
 export const pricing = withTexts('pricing.json', pricingJson);
 /** The fees the static site states (E1, 2 Nov 2026): Settings read at build time by build.py (resolve_fees →
  *  content/fees.generated.json, gitignored), pricing.json as the seed / fallback (astro dev). */
-type Fees = { extra_bed_per_night: number; breakfast_adult: number; breakfast_child_tiers?: { max_age: number; price: number }[] };
+type Fees = {
+  extra_bed_per_night: number; breakfast_adult: number; breakfast_child_tiers?: { max_age: number; price: number }[];
+  /** 26 Dec 2026: the breakfast's next dated price («الوجبات والخطط») — null while none is set */
+  breakfast_next?: { from: string; adult: number; child_tiers: { max_age: number; price: number }[] } | null;
+};
 const feeFiles = import.meta.glob<Fees>('../../content/fees.generated.json', { eager: true, import: 'default' });
 export const fees: Fees = Object.values(feeFiles)[0] ?? {
   extra_bed_per_night: pricingJson.extra_bed_per_night,
@@ -305,9 +309,26 @@ export const feeText = (locale: Locale, amount: number): string => sarText(amoun
 /** a guest text with its placeholders filled: the fees {extra_bed}, {breakfast}, then the facts of withFacts */
 /** «سنوات» for 3 to 10, «سنة» otherwise (Ahmed, 7 Dec 2026): an age typed before its unit agrees with the number */
 export const yearsWord = (n: number): string => (n >= 3 && n <= 10 ? 'سنوات' : 'سنة');
-export const withFees = (locale: Locale, text: string): string =>
+const feeDate = (locale: Locale, iso: string, shift = 0): string => {
+  const d = new Date(Date.parse(`${iso}T12:00:00Z`) + shift * 86400e3);
+  return `${d.getUTCDate()} ${ui(locale).datepicker.months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+};
+/** 26 Dec 2026 (Ahmed: a guest read SAR 20 on the site and was charged 25 for a 2027 stay): the validity of the static breakfast
+ *  price and the next dated one — ui.json → fees.breakfast_next, '' while no later price is set (qa.py checks it on the pages) */
+export function breakfastNext(locale: Locale): string {
+  const n = fees.breakfast_next;
+  if (!n) return '';
+  const k = breakfastChildren({ ...fees, breakfast_adult: n.adult, breakfast_child_tiers: n.child_tiers });
+  return ui(locale).fees.breakfast_next.replace('{until}', feeDate(locale, n.from, -1)).replace('{from}', feeDate(locale, n.from))
+    .replace('{breakfast}', feeText(locale, n.adult)).replace('{breakfast_child}', feeText(locale, k.child_price))
+    .replace('{breakfast_child_age}', locale === 'ar' ? `${k.child_age} ${yearsWord(k.child_age)}` : String(k.child_age));
+}
+export const withFees = (locale: Locale, source: string): string =>
   withFacts(locale, (() => {
     const k = breakfastChildren();
+    const next = source.includes('{breakfast}') ? breakfastNext(locale) : '';
+    // the paragraph that states the price is followed by its validity
+    const text = next ? source.split('\n').map((l) => (l.includes('{breakfast}') ? `${l.trimEnd()} ${next}` : l)).join('\n') : source;
     return text.replace(/\{(breakfast_free_age|breakfast_child_age)\} (?:سنوات|سنة)/g, (_m, ph: string) => {
       const n = ph === 'breakfast_free_age' ? k.free_age : k.child_age;
       return `${n} ${yearsWord(n)}`;
