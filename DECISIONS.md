@@ -7623,10 +7623,12 @@ hub-agent v88 is 358e4d1; `--rollback` alone cannot rebuild it).
 
 ## 2026-12-26 — The checks ask the database once (prepared, not released)
 
-**Why.** From 20:05 to about 20:31 UTC on 26 Dec the production database answered everything 50 to 100 times slower than usual: two guest
-messages were not recorded. Between 16:00 and 20:04 UTC the browser checks of 12 deploys (each checks its build, then the live site) had sent
-it about 14,000 price requests, two thirds of all Data API requests and 40 % of their time: every page with the booking form asks
-`rates_until` and others at load. That the checks caused the slowness is likely, not proved (no CPU figures were read).
+**Why.** Between 16:00 and 20:04 UTC on 26 Dec the browser checks of 12 deploys (each checks its build, then the live site) sent the production
+database about 14,000 price requests, two thirds of all Data API requests and 40 % of their time: every page with the booking form asks
+`rates_until` and others at load. It is load worth removing, NOT the main cause of that evening's slowness (20:05 to about 20:31 UTC, two guest
+messages not recorded): the busiest ten minutes of the checks (1,288 requests at 18:50 UTC, the dashboard's inbox closed) slowed nothing, last
+night's run neither, and the database was slow at 15:35–15:42 UTC with no check running. The slow spells all had the inbox page open
+(`hub_inbox_list` 2.8 s a call on average, `hub_inbox_badge` 1.4 s): that is the next thing to look at.
 
 **What.** `scripts/live-data.mjs`, preloaded by `check-all.mjs` into every browser check (CI shards, `--live`, the suite by hand): the first
 time a page asks a read-only price RPC a question, it goes to the database for real; the real answer serves every later page of that run that
@@ -7636,5 +7638,6 @@ is never kept and reaches the page. The real preflight is sent once per function
 **What the checks no longer see:** a price service that answers the first page of a shard and fails or slows down on a later one, and a price
 changed in the dashboard within the same run. Nothing else: no check, page, width or language is removed.
 
-- The site, the booking form, the dashboard and the functions are untouched. Checks: `live-data-check` (FAST_CHECKS).
+- The site, the booking form, the dashboard and the functions are untouched. Checks: `live-data-check` (FAST_CHECKS); dry run 52007003805: every
+  check job passed, 768 price questions from the pages, 37 reached the database. The live half was not run before the release.
 - By hand against the real database on every page: `ARMADA_REAL_DATA=1 node scripts/check-all.mjs --live`.
