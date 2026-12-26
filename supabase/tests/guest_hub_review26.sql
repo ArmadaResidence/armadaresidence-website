@@ -151,6 +151,5 @@ select pg_temp._check('E1 the items of 26 Dec 2026, active; the packages ones ca
 select pg_temp._check('E2 no mode, licence or switch changed by the migration', (select value from public.settings where key = 'hub_extra_languages') = 'false'::jsonb
   and not exists (select 1 from public.hub_units where assistant_mode <> 'off'));
 
-select n, test, ok, detail from _r where not ok order by n;
-select count(*) filter (where ok) as passed, count(*) filter (where not ok) as failed from _r;
+select n, test, ok, detail from _r order by n;
 rollback;

@@ -214,16 +214,16 @@ select pg_temp._root();
 select pg_temp._check('S4 its claim stays a tag (no reply; «مع موظف» and «عودة المساعد» as for any staff reply), outcome kept «staff»',
   pg_temp._j('cl2') #>> '{turn,kind}' = 'tag' and (pg_temp._turn('q4')).standby_outcome = 'staff', (pg_temp._j('cl2') -> 'turn')::text);
 update public.hub_turns set status = 'done' where id = (pg_temp._j('q4') ->> 'turn_id')::uuid;
--- 16 minutes later the staff member has been silent: the guest's next message waits again (a message after a staff reply)
-update public.hub_messages set created_at = now() - interval '16 minutes' where conversation_id = pg_temp._id('c2') and direction = 'out';
-update public.hub_turns set claimed_at = now() - interval '18 minutes' where id = (pg_temp._j('q4') ->> 'turn_id')::uuid;
+-- 31 minutes later the staff member has been silent: the guest's next message waits again (a message after a staff reply)
+update public.hub_messages set created_at = now() - interval '31 minutes' where conversation_id = pg_temp._id('c2') and direction = 'out';
+update public.hub_turns set claimed_at = now() - interval '33 minutes' where id = (pg_temp._j('q4') ->> 'turn_id')::uuid;
 -- the conversation's own triggers stamp «now»; the clock is moved with them off
 alter table public.hub_conversations disable trigger user;
-update public.hub_conversations set staff_active_at = now() - interval '16 minutes', last_staff_at = now() - interval '16 minutes', state_changed_at = now() - interval '16 minutes' where id = pg_temp._id('c2');
+update public.hub_conversations set staff_active_at = now() - interval '31 minutes', last_staff_at = now() - interval '31 minutes', state_changed_at = now() - interval '31 minutes' where id = pg_temp._id('c2');
 alter table public.hub_conversations enable trigger user;
 select pg_temp._in('c2', 'm5', 'وكم سعر الإفطار؟');
 select pg_temp._queue('c2', 'm5', 'q5');
-select pg_temp._check('S5 after a staff reply and the branch''s 15 minutes of silence, the guest''s message waits again',
+select pg_temp._check('S5 after a staff reply and the branch''s 30 minutes of silence (Ahmed, 26 Dec 2026), the guest''s message waits again',
   pg_temp._j('q5') ->> 'kind' = 'reply' and (pg_temp._turn('q5')).standby_until = now() + interval '5 minutes', pg_temp._j('q5')::text);
 
 -- ══ N — never delayed ══
