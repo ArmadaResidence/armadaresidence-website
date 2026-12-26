@@ -7620,3 +7620,21 @@ hub-agent v88 → v89 alone (`docs/guest-hub/releases.jsonl`); hub-admin stays v
 
 No unit mode, licence, audience, switch or recipient changed by the session. Undo: `docs/guest-hub/undo-escalation-digest.sql` (the code of
 hub-agent v88 is 358e4d1; `--rollback` alone cannot rebuild it).
+
+## 2026-12-26 — The checks ask the database once (prepared, not released)
+
+**Why.** From 20:05 to about 20:31 UTC on 26 Dec the production database answered everything 50 to 100 times slower than usual: two guest
+messages were not recorded. Between 16:00 and 20:04 UTC the browser checks of 12 deploys (each checks its build, then the live site) had sent
+it about 14,000 price requests, two thirds of all Data API requests and 40 % of their time: every page with the booking form asks
+`rates_until` and others at load. That the checks caused the slowness is likely, not proved (no CPU figures were read).
+
+**What.** `scripts/live-data.mjs`, preloaded by `check-all.mjs` into every browser check (CI shards, `--live`, the suite by hand): the first
+time a page asks a read-only price RPC a question, it goes to the database for real; the real answer serves every later page of that run that
+asks the same (function + body + origin), for 10 minutes at most. A check's own stub still wins. An error, a timeout or a refused CORS answer
+is never kept and reaches the page. The real preflight is sent once per function (Playwright answered it itself before).
+
+**What the checks no longer see:** a price service that answers the first page of a shard and fails or slows down on a later one, and a price
+changed in the dashboard within the same run. Nothing else: no check, page, width or language is removed.
+
+- The site, the booking form, the dashboard and the functions are untouched. Checks: `live-data-check` (FAST_CHECKS).
+- By hand against the real database on every page: `ARMADA_REAL_DATA=1 node scripts/check-all.mjs --live`.
