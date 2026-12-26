@@ -7473,3 +7473,7 @@ meal closure, the breakfast question before the price of 6 Dec, a renamed button
 
 **Lab.** Fourteen synthetic cases (`tests/hub-bank/conversations-review26.jsonl`, tag r26). Three older items simulate 31 / 61 minutes instead
 of 16 / 31 (`review26-2026-12-26.json`) — no expectation changed.
+
+**Released (26 Dec 2026).** The migration first (rule «ج»: one file of this session, server checks green, nothing deleted, no guest, booking or
+conversation row written), then hub-agent v85 and hub-admin v80 (rollback `node scripts/fn-release.mjs --rollback a3e3324 hub-agent hub-admin`)
+and the dashboard. No unit mode, licence, audience or switch changed by the session.
