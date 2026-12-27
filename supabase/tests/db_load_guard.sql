@@ -24,7 +24,7 @@ select pg_temp._check('C1 every job but hub-standby: a timeout of 20 to 120 seco
   not exists (select 1 from cron.job where jobname <> 'hub-standby' and command !~ ('^set statement_timeout = ''(20|30|60|120)s''; select [a-z_.]+\(\) where internal\.cron_free\(''' || jobname || '''\)$')),
   (select string_agg(jobname || ': ' || command, ' | ') from cron.job where jobname <> 'hub-standby' and command !~ ('^set statement_timeout = ''(20|30|60|120)s''; select [a-z_.]+\(\) where internal\.cron_free\(''' || jobname || '''\)$')));
 select pg_temp._check('C2 hub-standby as it was', (select schedule = '10 seconds' and command = 'select public.hub_standby_kick()' from cron.job where jobname = 'hub-standby'));
-select pg_temp._check('C3 21 jobs', (select count(*) = 21 from cron.job), (select count(*)::text from cron.job));
+select pg_temp._check('C3 22 jobs', (select count(*) = 22 from cron.job), (select count(*)::text from cron.job));
 select pg_temp._check('C4 the 5-minute jobs each on their own minute', (select count(distinct schedule) = 4 from cron.job where jobname in ('hub-departures', 'hub-cancel-word', 'hub-switch-schedule', 'hub-test-bookings')));
 select pg_temp._check('C5 the times guests and staff see are unchanged', (select count(*) = 6 from cron.job where (jobname, schedule) in
   (('wa-arrival-reminder', '0 13 * * *'), ('wa-stay-review', '0 7 * * *'), ('hub-departures', '*/5 * * * *'), ('hub-team', '* * * * *'), ('wa-drain', '* * * * *'), ('hub-agent', '* * * * *'))));
@@ -52,7 +52,7 @@ insert into cron.job_run_details (jobid, runid, database, username, command, sta
 values (999, 990000000, 'postgres', 'postgres', 'qa', 'succeeded', '', now() - interval '90 seconds', now() - interval '80 seconds'),
        (999, 990000001, 'postgres', 'postgres', 'qa', 'failed', 'job startup timeout', now(), now());
 select pg_temp._check('H2 the age of the last successful run, a failed one never counts', (public.db_health() ->> 'cron_age_s')::integer <= 80 and (public.db_health() ->> 'cron_failed')::integer >= 1 and (public.db_health() ->> 'ok')::boolean, public.db_health()::text);
-select pg_temp._check('H3 no name, text or number of a guest: five keys', (select array_agg(k order by k) = array['at', 'cron_age_s', 'cron_failed', 'cron_runs', 'ok'] from jsonb_object_keys(public.db_health()) k));
+select pg_temp._check('H3 no name, text or number of a guest: six keys', (select array_agg(k order by k) = array['at', 'cron_age_s', 'cron_failed', 'cron_runs', 'ok', 'topic'] from jsonb_object_keys(public.db_health()) k));
 
 -- K
 create temp table _m (k text, id uuid);

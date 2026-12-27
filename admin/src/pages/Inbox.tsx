@@ -30,7 +30,7 @@ import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json'
 import {
   stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
   block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendFailureText, sendSuggestion, statusText, suggest, takeOver, SEND_FAILED_LABEL,
-  standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
+  standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, waitsSince, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
   type Filters, type HubState, type InboxList, type PickerTemplate, type TemplateOptions, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
 } from '../lib/inbox';
 import { CancelButton, Confirm, DirtyScope, ErrorBox, Field, Loading, Modal, Spinner, useToast } from '../components/ui';
@@ -148,7 +148,7 @@ export default function Inbox() {
       setT(d);
       // H6c: opening the thread counts as opening its waiting hand-off (the escalation to the manager then waits) — said
       // once per wait, not at every refresh (27 Dec 2026)
-      const wait = `${selected}|${d?.conversation?.state ?? ''}|${d?.conversation?.waiting_since ?? ''}`;
+      const wait = `${selected}|${d?.conversation?.state ?? ''}|${d?.conversation?.waiting_since ?? ''}|${d?.conversation?.late_since ?? ''}`;
       if (seenFor.current !== wait) {
         seenFor.current = wait;
         void handoffSeen(selected);
@@ -239,7 +239,7 @@ export default function Inbox() {
       if (!sc) return;
       e.preventDefault();
       if (sc.code === 'KeyN') {
-        const next = [...rows].filter((r) => r.waiting_since && r.id !== selected).sort((a, b) => Date.parse(a.waiting_since!) - Date.parse(b.waiting_since!))[0];
+        const next = [...rows].filter((r) => (r.waiting_since || r.late_since) && r.id !== selected).sort((a, b) => Date.parse(waitsSince(a) ?? a.waiting_since!) - Date.parse(waitsSince(b) ?? b.waiting_since!))[0];
         if (next) open(next.id);
         else toast('لا محادثة أخرى تنتظر.');
       } else if (sc.code === 'KeyR') {
@@ -358,7 +358,8 @@ export default function Inbox() {
             {!data && !error && <li className="p-4"><Loading /></li>}
             {data && rows.length === 0 && <li className="p-4 text-sm text-ink-muted" data-empty>لا محادثات هنا.</li>}
             {[...rows, ...extra].map((r) => {
-              const tone = r.state === 'human' ? timerTone(r.waiting_since, data!.timers, now) : null;
+              const since = waitsSince(r);
+              const tone = since ? timerTone(since, data!.timers, now) : null;
               return (
                 <li key={r.id}>
                   <button type="button" className={`inbox-row ${selected === r.id ? 'is-on' : ''}`} onClick={() => open(r.id)} aria-current={selected === r.id ? 'true' : undefined} data-conv-row={r.id} data-tone={tone ?? 'none'}>
@@ -373,12 +374,13 @@ export default function Inbox() {
                       {r.tags.map((g) => <span key={g} className={`inbox-chip ${ALERT_TAGS.has(g) ? 'is-error' : 'is-bronze'}`} data-tag={g}>{TAG_LABELS[g] ?? g}</span>)}
                       {r.is_test && <span className="inbox-chip is-test">{MARKS.test}</span>}
                       {r.send_failed && <span className="inbox-chip is-error" title={sendFailureText(r.send_failed, r.channel_kind !== 'whatsapp').reason} data-send-failed={r.send_failed.class}>{SEND_FAILED_LABEL}</span>}
+                      {r.late_since && <span className="inbox-chip is-error" title={`أُرسلت ${riyadhDateTime(r.late_since)}`} data-row-late>{MARKS.late}</span>}
                       {r.standby_until && <StandbyCountdown until={r.standby_until} className="inbox-chip is-bronze" />}
                     </span>
                     <span className="text-xs text-ink-muted truncate" data-row-last>{r.last?.kind === 'template' ? MARKS.template : r.last?.line || (r.last ? 'وسائط أو رسالة بلا نص' : '')}</span>
                     <span className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                       <span>{ownerText(r.owner_kind, r.owner_name)}</span>
-                      {r.state === 'human' && r.waiting_since ? <span className={`inbox-timer is-${tone}`} data-timer>{waitingText(r.waiting_since, now)}</span> : <span className="num">{riyadhDateTime(r.last_at)}</span>}
+                      {since ? <span className={`inbox-timer is-${tone}`} data-timer>{waitingText(since, now)}</span> : <span className="num">{riyadhDateTime(r.last_at)}</span>}
                     </span>
                   </button>
                 </li>
@@ -607,6 +609,12 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
           </div>
         );
       })()}
+      {c.late_since && !closed && (
+        // 27 Dec 2026 (Ahmed): stored long after it was sent and nobody replied since — the team's, never the assistant's
+        <p className="note-amber text-sm p-3 border-b border-line" role="status" data-late-banner>
+          <strong>{MARKS.late}</strong> — رسالة أرسلها الضيف <span className="num">{riyadhDateTime(c.late_since)}</span> ولم يرد عليها أحد بعدها. المساعد لا يرد عليها، وتنتظر رد الفريق.
+        </p>
+      )}
       {edit && !closed && (
         <div className="flex flex-wrap gap-2 p-2 border-b border-line" data-tour="inbox-actions" data-actions>
           {!(mine && c.owner_staff_id && c.state === 'human') && <button type="button" className="btn btn-ghost btn-sm" onClick={onTakeOver} data-action="take-over" aria-keyshortcuts="Alt+T">{ACTIONS.take_over}</button>}
@@ -653,6 +661,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
           return (
             <div key={m.id} className={`inbox-bubble ${out ? 'is-out' : 'is-in'} ${m.status === 'pending_approval' ? 'is-draft' : ''}`} data-msg={m.id} data-author={m.author} data-status={m.status}
               data-tour={m.status === 'pending_approval' ? 'inbox-draft' : undefined}>
+              {m.late && <span className="inbox-chip is-error" data-late>{MARKS.late}</span>}
               {m.author === 'phone' && <span className="inbox-chip">{MARKS.phone}</span>}
               {m.author === 'phone_auto' && <span className="inbox-chip" data-auto-chip>{MARKS.phone_auto}</span>}
               {m.author === 'assistant' && <span className="inbox-chip" data-assistant-chip>{m.status === 'test' ? MARKS.test : m.status === 'pending_approval' ? 'مسودة المساعد' : 'المساعد'}</span>}
@@ -690,6 +699,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
               )}
               <span className="inbox-meta">
                 {out && m.staff_name ? `${m.staff_name} · ` : ''}<span className="num">{riyadhDateTime(m.sent_at)}</span>
+                {m.late && m.stored_at && <span data-late-stored> · وصلت <span className="num">{riyadhDateTime(m.stored_at)}</span></span>}
                 {out && <> · <span className={st.tone === 'error' ? 'text-error' : st.tone === 'ok' ? 'text-ok' : ''} data-msg-status>{st.text}</span></>}
               </span>
               {out && m.status === 'failed' && edit && !closed && m.retryable !== false && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void doRetry(m)} data-action="retry">{ACTIONS.retry}</button>}

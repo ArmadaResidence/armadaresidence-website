@@ -331,6 +331,15 @@ export default function Assistant() {
         </ul>
       </section>
 
+      {/* ── الرسائل المتأخرة (27 Dec 2026) ── */}
+      <LateCard key={`late-${String(o.settings.hub_late_minutes)}`} o={o} edit={global} onSaved={async (batch, label) => {
+        toast.undo(label, async () => {
+          await api.revertBatch(batch);
+          await load();
+        });
+        await load();
+      }} />
+
       {/* ── الميزانية (H5) ── */}
       <BudgetCard key={JSON.stringify([o.settings.hub_budget_daily_usd, o.settings.hub_budget_monthly_usd, o.settings.hub_budget_alert_pct])}
         o={o} onSaved={async (batches, label) => {
@@ -917,6 +926,48 @@ function SendLimitCard() {
         </dl>
       )}
       {s && <p className="text-xs text-ink-muted">مستوى الحساب كما قرأناه من YCloud: {s.tiers.map((t) => `${t.unit === 'airport-road' ? 'طريق المطار' : 'طريق الشفا'} ${t.tier ?? 'لم يُقرأ بعد'}`).join(' · ') || 'لم يُقرأ بعد'}. يتغير الحد وحده عندما ترفعه Meta.</p>}
+    </section>
+  );
+}
+
+/** 27 Dec 2026 (Ahmed): from how many minutes a guest message is «وصلت متأخرة» (hub_late_minutes) */
+function LateCard({ o, edit, onSaved }: { o: HubOverview; edit: boolean; onSaved: (batch: string, label: string) => Promise<void> }) {
+  const toast = useToast();
+  const was = Number(o.settings.hub_late_minutes ?? 15);
+  const [min, setMin] = useState(String(was));
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+  async function save() {
+    const v = Number(west(min).trim());
+    if (!Number.isInteger(v) || v < 5 || v > 1440) {
+      toast('اكتب عددًا صحيحًا من 5 إلى 1440 دقيقة.', 'error');
+      return;
+    }
+    if (v === was) {
+      toast('لا تغيير.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await settingSet('hub_late_minutes', v);
+      setVersion((x) => x + 1);
+      await onSaved(r.batch_id, 'حُفظ وقت الرسائل المتأخرة');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card p-4 grid gap-3" aria-labelledby="hub-late-h" data-hub-late>
+      <h2 id="hub-late-h" className="font-bold text-lg">الرسائل المتأخرة</h2>
+      <p className="text-xs text-ink-muted">رسالة الضيف التي تصلنا بعد إرسالها بأكثر من هذا الوقت تظهر في «المحادثات» بعلامة «وصلت متأخرة»، ولا يرد عليها المساعد ولا ينفّذ منها شيئًا. إن لم يرد عليها الفريق من قبل تنتظر في «بانتظار موظف»، ويصل تنبيه واحد لكل فرع عن كل دفعة.</p>
+      <DirtyScope version={version} draftKey="hub-late" className="flex flex-wrap items-end gap-2">
+        <Field label="تُعدّ الرسالة متأخرة بعد (دقيقة)" id="hub-late-min">
+          <input id="hub-late-min" className="field num" inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} disabled={!edit || busy} data-late-minutes />
+        </Field>
+        {edit && <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()} disabled={busy} data-action="late-save">{busy && <Spinner />} حفظ</button>}
+      </DirtyScope>
     </section>
   );
 }

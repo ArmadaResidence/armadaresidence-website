@@ -63,6 +63,9 @@ export function createHookDoor(ask: (token: string) => Promise<HookAnswer | null
 
 /** YCloud advises an answer within 6 seconds: the time an event has to be stored before it is told to deliver it again */
 export const ANSWER_BY_MS = 5_800;
+/** Meta (Instagram, Messenger) waits 5 seconds at most (its Messenger webhook page, read 27 Dec 2026): under that, with room for
+ *  the network. Not in time = an error, and Meta delivers the event again */
+export const META_ANSWER_BY_MS = 4_000;
 /** one event: `settle(true)` = stored (or nothing to store), `settle(false)` = not stored. The first word counts. */
 export function createReceipt() {
   let tell: (ok: boolean) => void = () => {};

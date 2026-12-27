@@ -57,10 +57,12 @@ const row = (n, name, state, waitingMin, windowMin, extra = {}) => ({
 const A = row(1, 'Guest Alpha', 'human', 20, 600, { standby_until: ahead(25) });
 const B = row(2, 'Guest Beta', 'human', 7, -30);
 const Cc = row(3, 'Guest Closed', 'closed', null, -600);
+// 27 Dec 2026: with the assistant, and a message of 5 hours ago that reached us 3 minutes ago waits for the team
+const L = row(4, 'Guest Late', 'inquiry', null, 1100, { late_since: ago(300) });
 const TIMERS = { amber: 5, red: 15, escalate: 30, human_close_hours: 72 };
 const LIST = (tab, edit) => ({
-  rows: tab === 'closed' ? [Cc] : tab === 'all' ? [A, B] : tab === 'waiting' ? [A, B] : [],
-  more: false, counts: { waiting: 2, assistant: 0, drafts: 0, all: 2, closed: 1 },
+  rows: tab === 'closed' ? [Cc] : tab === 'all' ? [A, B] : tab === 'waiting' ? [A, B] : tab === 'assistant' ? [L] : [],
+  more: false, counts: { waiting: 2, assistant: 1, drafts: 0, all: 2, closed: 1 },
   units: [{ id: UNIT_A, key: 'airport-road', kind: 'branch', name: 'فرع طريق المطار', status: 'active' }], timers: TIMERS, inbox_on: true, can_edit: edit,
 });
 const msg = (k, direction, author, body, extra = {}) => ({ id: id(500 + k), direction, author, staff_id: null, staff_name: author === 'staff' ? 'استقبال المطار' : null, kind: 'text', body, payload: {}, language: 'ar',
@@ -68,7 +70,7 @@ const msg = (k, direction, author, body, extra = {}) => ({ id: id(500 + k), dire
 const THREAD = (r, edit) => ({
   conversation: { id: r.id, unit_id: UNIT_A, unit_key: 'airport-road', unit_kind: 'branch', branch: 'airport-road', unit_name: 'فرع طريق المطار', channel_kind: 'whatsapp', channel_address: '+966536622277',
     sending_enabled: true, state: r.state, owner_kind: null, owner_staff_id: null, owner_name: null, human_reason: 'assistant_off', priority: 'normal', language: 'ar',
-    window_expires_at: r.window_expires_at, waiting_since: r.waiting_since, standby_until: r.standby_until ?? null, last_guest_at: ago(20), last_staff_at: null, tags: [], topics: [], referral: null, created_at: ago(40), closed_at: null,
+    window_expires_at: r.window_expires_at, waiting_since: r.waiting_since, late_since: r.late_since ?? null, standby_until: r.standby_until ?? null, last_guest_at: ago(20), last_staff_at: null, tags: [], topics: [], referral: null, created_at: ago(40), closed_at: null,
     is_test: false, can_edit: edit, templates_approved: ['ar'],
     // H5: the unit's assistant in «بموافقة الفريق» (the stub) — «إعادة للمساعد» and «إيقاف المساعد مؤقتًا» offered
     unit_mode: 'shadow', assistant: { active: true, mode: 'shadow', reason: null }, can_release: edit, can_pause: edit, test_state: null },
@@ -95,6 +97,7 @@ const THREAD = (r, edit) => ({
     msg(14, 'in', 'guest', null, { kind: 'audio', media_path: 'airport-road/x/f.ogg', media_mime: 'audio/ogg', media_status: 'failed_transcribe' }),
     // S13 (3 Dec 2026): a message the guest unsent — the placeholder only, with its time
     msg(15, 'in', 'guest', null, { kind: 'image', payload: { unsent_at: ago(2) } }),
+    ...(r.late_since ? [msg(16, 'in', 'guest', 'هل يوجد مسبح؟', { sent_at: r.late_since, late: true, stored_at: ago(3) })] : []),
   ],
   templates: [{ source: 'booking', template: 'booking_confirmed', meta_template: 'booking_confirmed_v2', status: 'read', ref: 'AR-20261020-ABCD', branch: 'airport-road', language: 'ar', at: ago(10000) }],
   events: [{ kind: 'state', from: null, to: 'human', reason: 'assistant_off', at: ago(40), actor: null }],
@@ -142,7 +145,7 @@ async function context(browser, role, perms, w, h, scheme) {
     const edit = perms.inbox === 'edit';
     if (fn === 'my_staff') return ok(me(role, perms));
     if (fn === 'hub_inbox_list') return ok(LIST(body?.p?.tab ?? 'waiting', edit));
-    if (fn === 'hub_thread') return ok(THREAD(body?.p_conversation === B.id ? B : A, edit));
+    if (fn === 'hub_thread') return ok(THREAD(body?.p_conversation === B.id ? B : body?.p_conversation === L.id ? L : A, edit));
     if (fn === 'hub_inbox_badge') return ok(2);
     if (fn === 'hub_take_over') return ok({ ok: true, changed: true });
     if (fn === 'hub_note_add') return ok({ ok: true, message_id: id(700) });
@@ -435,6 +438,20 @@ for (const [role, level] of [['reception', 'edit'], ['management', 'view']]) {
           check(!calls.some((c) => c.fn === 'hub-admin' && !['send', 'retry', 'send_template'].includes(c.body?.action)), `${tag}: the inbox calls hub-admin with send / retry / send_template only`);
         }
       }
+      // 27 Dec 2026: «وصلت متأخرة» — the list's mark and its wait from the message's own time, the banner, the bubble with both times
+      await page.goto(`${BASE}/inbox?tab=assistant`, { waitUntil: 'load' });
+      const late = page.locator(`[data-conv-row="${L.id}"]`);
+      await late.waitFor({ timeout: 10000 });
+      check((await late.locator('[data-row-late]').textContent())?.trim() === 'وصلت متأخرة' && (await late.getAttribute('data-tone')) === 'red' && /ينتظر منذ/.test((await late.locator('[data-timer]').textContent()) ?? ''),
+        `${tag}: a late message marks its row and waits, whoever owns the conversation`);
+      await late.click();
+      await page.locator(`[data-thread="${L.id}"]`).waitFor({ timeout: 10000 });
+      check(/وصلت متأخرة/.test((await page.locator('[data-late-banner]').textContent()) ?? ''), `${tag}: the thread says a late message waits`);
+      check((await page.locator('[data-late]').count()) === 1 && (await page.locator(`[data-msg="${id(516)}"] [data-late]`).textContent())?.trim() === 'وصلت متأخرة'
+        && /وصلت/.test((await page.locator(`[data-msg="${id(516)}"] [data-late-stored]`).textContent()) ?? ''), `${tag}: only the late message carries the mark, with when it reached us`);
+      await axe(page, `${tag} late`);
+      if (scheme === 'light') await page.screenshot({ path: join(SHOTS, `inbox-late-${role}-${w}.png`), fullPage: false });
+
       // the closed tab
       await page.goto(`${BASE}/inbox?tab=closed`, { waitUntil: 'load' });
       await page.locator('[data-conv-row]').first().waitFor({ timeout: 10000 });

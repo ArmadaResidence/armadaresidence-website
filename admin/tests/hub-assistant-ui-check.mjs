@@ -260,6 +260,19 @@ for (const [role, level] of [['admin', 'edit'], ['management', 'view']]) {
         check(bset.length === 1 && bset[0].body.p_key === 'hub_budget_daily_usd' && bset[0].body.p_value === 25, `${tag}: «حفظ الميزانية» sends the changed key only — ${JSON.stringify(bset.map((c) => c.body))}`);
         for (const c of bset) calls.splice(calls.indexOf(c), 1);
 
+        // 27 Dec 2026: «الرسائل المتأخرة» — the minutes after which a guest message is late (hub_late_minutes, 5–1440)
+        check((await page.locator('[data-late-minutes]').inputValue()) === '15', `${tag}: 15 minutes while nothing is stored`);
+        await page.locator('[data-late-minutes]').fill('2');
+        await page.locator('[data-action="late-save"]').click();
+        await page.waitForTimeout(300);
+        check(!calls.some((c) => c.fn === 'hub_setting_set'), `${tag}: 2 minutes refused before any request`);
+        await page.locator('[data-late-minutes]').fill('20');
+        await page.locator('[data-action="late-save"]').click();
+        await page.waitForTimeout(500);
+        const lset = calls.filter((c) => c.fn === 'hub_setting_set');
+        check(lset.length === 1 && lset[0].body.p_key === 'hub_late_minutes' && lset[0].body.p_value === 20, `${tag}: «حفظ» sends hub_late_minutes 20 — ${JSON.stringify(lset.map((c) => c.body))}`);
+        for (const c of lset) calls.splice(calls.indexOf(c), 1);
+
         // H2: «تخزين المحادثات» has no gate left — the switch asks the server (which audits it; «تراجع» follows)
         await page.locator('[data-switch-input="hub_inbox_on"]').click();
         await page.waitForTimeout(400);

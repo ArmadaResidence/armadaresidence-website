@@ -2,7 +2,7 @@
 // goes and when it does not, the metrics text, the estimated Disk IO balance, what a run remembers, the workflow.
 //   node scripts/db-health-check.mjs
 import { readFileSync } from 'node:fs';
-import { BALANCE, PLAN, balance, decide, readMetrics, readState, spell } from './db-health.mjs';
+import { BALANCE, PLAN, balance, decide, readMetrics, readState, spell, topicMark } from './db-health.mjs';
 
 let n = 0;
 const fails = [];
@@ -33,6 +33,8 @@ function watch(readings, state = readState('')) {
   check(pushes.length === 2 && pushes[0].kind === 'down' && pushes[0].i === 2 && pushes[1].kind === 'up' && pushes[1].i === 64, 'two failures in a row → one push, 11 hours later the recovery → one more', pushes.map((p) => `${p.kind}@${p.i}`).join());
   check(pushes[0].message.includes('من الساعة 01:55') && pushes[0].priority === 5, 'the push names the time it began, in Riyadh', pushes[0].message);
   check(pushes[1].message.includes('10 ساعات و30 دقيقة'), 'the recovery names how long it lasted', pushes[1].message);
+  check(pushes[1].message.includes('ربط الصفحة وحساب انستجرام'), 'after a stop of about an hour the recovery says how to connect Instagram and Messenger again', pushes[1].message);
+  check(!watch([ok, down, down, ok]).pushes[1].message.includes('انستجرام'), '… a short stop does not');
   check(state.fails === 0 && !state.told && state.since === null, 'and the watch starts afresh');
 }
 {
@@ -75,6 +77,9 @@ check(spell(1) === 'دقيقة' && spell(2) === 'دقيقتين' && spell(7) ===
   // the one line that names them prints which NAME is missing, never a value
   const printed = src.split('\n').filter((l) => /console\.(log|error)\(/.test(l) && !l.includes('db-health: missing'));
   check(printed.length >= 4 && printed.every((l) => !/\b(key|topic|url)\b/.test(l)), 'no key, topic or address is printed (the runs are public)');
+  const sql = readFileSync(new URL('../supabase/migrations/20261227200200_db_watch.sql', import.meta.url), 'utf8');
+  check(topicMark('qa-topic-000001').length === 12 && sql.includes("left(encode(extensions.digest(p_topic, 'sha256'), 'hex'), 12)") && /r\.mark !== topicMark\(topic\)/.test(src), 'the database learns the topic once, and again when it changes (the same 12 characters of the hash on both sides)');
+  check(sql.includes("interval '45 minutes'") && /'12,22,32,42,52 \* \* \* \*'/.test(sql) && !/[٠-٩]/.test(sql), 'the database tells when nobody asked for 45 minutes');
   const y = readFileSync(new URL('../.github/workflows/db-health.yml', import.meta.url), 'utf8');
   check(/environment:\n\s+name: db-health-wait\n\s+deployment: false/.test(y) && /if: \$\{\{ always\(\) && !contains\(inputs\.state, '"test"'\) \}\}/.test(y) && y.includes('steps.health.outputs.state || inputs.state'), 'the workflow: the wait timer, and the next run started whatever happened');
   check(/actions: write/.test(y) && !/contents: write/.test(y) && !/echo[^\n]*(NTFY|SERVICE_ROLE)/.test(y), 'the workflow: its rights, no secret echoed');

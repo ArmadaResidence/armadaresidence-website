@@ -390,7 +390,7 @@ const check = (ok, what) => {
   check(ups.length > 0 && ups.every((u) => /\bwhere\b/.test(u)) && !/\+9665\d{8}|\b05\d{8}\b/.test(sql) && !/update public\.hub_units|update public\.hub_licences/.test(sql), 'H18 S2: every UPDATE with a WHERE, no phone, no mode, licence or audience changed');
   check(/hide|delete from public\.hub_comments/.test(sql) === false || !/\/hide|is_hidden = true/.test(sql), 'H19 nothing hidden or deleted on Meta');
   const si = read('supabase/functions/social-inbound/index.ts');
-  check(/for \(const c of parseComments\(body\)\)/.test(si) && /codeSkip\(e\)/.test(si) && /'hub_comment_ingest'/.test(si) && /action: 'comment', comment: ing\.data\.id/.test(si),
+  check(/parseComments\(body\)\.map\(\(c\) => \(\{[^\n]*storeComment\(c, test, answered\)/.test(si) && /codeSkip\(e\)/.test(si) && /'hub_comment_ingest'/.test(si) && /action: 'comment', comment: ing\.data\.id/.test(si),
     'H20 social-inbound: the comments stored with the code rules, then hub-agent');
   const ha = read('supabase/functions/hub-agent/index.ts');
   check(/body\.action === 'comment'/.test(ha) && /'hub_comments_due'/.test(ha) && /action === 'comment'\) \{\n\s+const m = String\(ctx\.settings\?\.models\?\.tag/.test(ha), 'H21 hub-agent: the comment, the sweep and the lab\'s comment items');
@@ -668,7 +668,7 @@ const check = (ok, what) => {
     'L1 is_deleted → unsend (the mid, the time, nothing of the text); a bad sender or no mid → other');
   const si = read('supabase/functions/social-inbound/index.ts');
   const body = si.slice(si.indexOf("if (e.type === 'unsend')"), si.indexOf("if (e.type === 'echo')"));
-  check(body.includes("rpc<J>('hub_social_unsend'") && /prefixes: \[String\(r\.data\.media_path\)\]/.test(body) && body.includes("rpc('hub_media_done'")
+  check(/withRetry<J>\(rpc, 'hub_social_unsend'/.test(body) && /prefixes: \[String\(r\.data\.media_path\)\]/.test(body) && body.includes("rpc('hub_media_done'")
     && !/sendHub|sendFixed|queueTurn|sendAdminMail|hub_turn_queue/.test(body) && si.indexOf("if (e.type === 'unsend')") < si.indexOf('// a guest message'),
     'L2 social-inbound: the unsend goes to hub_social_unsend, deletes the file, then hub_media_done — nothing sent, no turn, no email');
   const mig = read('supabase/migrations/20261203200000_guest_hub_unsend.sql');

@@ -8,14 +8,22 @@
 //   - memory above 85 % twice in a row → one push, again only after it went below 80 %;
 //   - the Disk IO balance is NOT among the published metrics (Supabase says so): it is ESTIMATED from the disk's own
 //     counters against the plan's baseline and burst, starting from «full» → one push below 30 %, again only after 60 %.
+// Who watches this watch: the database remembers when it was last asked and pushes to the same topic when nobody asked for 45
+// minutes (27 Dec 2026 — supabase/migrations/20261227200200_db_watch.sql). It learns the topic from here, once: db_health
+// answers the first characters of the topic's hash, and a run whose topic is another one hands it over (public.db_watch_topic).
 // Runs are public (the repository is): nothing but states, percentages and counts is ever printed.
 //   node scripts/db-health.mjs            environment: PUBLIC_BOOKING_ENDPOINT, SUPABASE_SERVICE_ROLE_KEY, NTFY_TOPIC, STATE
 //   node scripts/db-health.mjs --dry      reads and prints, sends no push
+import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const ASK_MS = 20_000;
 export const CRON_STALE_S = 600;
+/** Meta stops delivering when ONE of its webhooks fails for an hour (its Messenger documentation, read 27 Dec 2026): after a
+ *  stop of about that length the recovery says what to press */
+export const META_LOST_MS = 45 * 60_000;
+export const topicMark = (topic) => createHash('sha256').update(topic).digest('hex').slice(0, 12);
 // Supabase Small, read 27 Dec 2026 (docs «Compute and Disk»): baseline 174 Mbps and 1,000 IOPS; burst 2,085 Mbps and
 // 11,800 IOPS for 30 minutes a day. A change of the plan's size changes these four numbers.
 export const PLAN = { name: 'Small', bytes: 174e6 / 8, iops: 1000, burstBytes: 2085e6 / 8, burstIops: 11_800, burstS: 1800 };
@@ -89,7 +97,8 @@ export function decide(old, r, now) {
     }
   } else {
     if (old.told) pushes.push({ kind: 'up', title: 'أرمادا: قاعدة البيانات رجعت تعمل', priority: 4, tags: ['white_check_mark'],
-      message: `رجعت الساعة ${clock(now)} بعد توقف ${spell((now - (old.since ?? now)) / 60_000)}.` });
+      message: `رجعت الساعة ${clock(now)} بعد توقف ${spell((now - (old.since ?? now)) / 60_000)}.`
+        + (now - (old.since ?? now) >= META_LOST_MS ? '\nانستجرام وماسنجر ممكن يكونوا اتفصلوا. من اللوحة: إعدادات المساعد > السوشيال > «ربط الصفحة وحساب انستجرام».' : '') });
     s.fails = 0;
     s.since = null;
     s.told = false;
@@ -127,6 +136,7 @@ async function read(url, key) {
     out = b?.ok !== true ? { ok: false, why: `http_${res.status}` } : age === null || age > CRON_STALE_S ? { ok: false, why: 'cron' } : { ok: true, why: null };
     out.cron_age_s = age;
     out.cron_failed = b?.cron_failed ?? null;
+    out.mark = b?.ok === true && 'topic' in b ? b.topic ?? '' : null;
   } catch (e) {
     out = { ok: false, why: e?.name === 'TimeoutError' ? 'timeout' : 'unreachable' };
   }
@@ -139,6 +149,16 @@ async function read(url, key) {
     out.metrics = 0;
   }
   return out;
+}
+
+/** the database's own copy of the topic, only when it has another one or none */
+async function handOver(url, key, topic) {
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/db_watch_topic`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_topic: topic }), signal: AbortSignal.timeout(ASK_MS) });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function push(topic, p) {
@@ -175,6 +195,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { state, pushes } = decide(old, r, Date.now());
   console.log(`db-health: ${r.ok ? 'ok' : `FAILED (${r.why}), ${state.fails} in a row`} in ${r.ms} ms; last job ${r.cron_age_s ?? '—'} s ago, ${r.cron_failed ?? '—'} of the last 300 failed; metrics ${r.metrics}: memory ${r.memory ?? '—'} % of ${r.total_mb ?? '—'} MB, `
     + `disk ${state.rate ? `${state.rate.mb} MB/s ${state.rate.iops} IOPS` : '—'}, balance about ${state.left} %`);
+  // null = a database without the watch's watch (before its migration)
+  if (!dry && r.mark !== null && r.mark !== undefined && r.mark !== topicMark(topic)) {
+    const taken = await handOver(url, key, topic);
+    console.log(`db-health: the push address handed to the database — ${taken ? 'taken' : 'NOT TAKEN'}`);
+  }
   for (const p of pushes) {
     const sent = dry ? 'dry run' : (await push(topic, p)) ? 'sent' : 'NOT SENT';
     console.log(`db-health: push «${p.kind}» — ${sent}`);

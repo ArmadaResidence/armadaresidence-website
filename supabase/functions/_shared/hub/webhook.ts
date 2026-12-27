@@ -240,6 +240,17 @@ export function route(m: Inbound, club: Json): Route {
   return { kind: 'none' };
 }
 
+/** 27 Dec 2026 (Ahmed — DECISIONS.md «Late messages, and three follow-ups of the stall»): what a message stored more than
+ *  hub_late_minutes after it was sent may still do. It never starts an assistant turn, never books, cancels, confirms or answers
+ *  anything, and nothing is sent to the guest: a wish to stop the offers is recorded (a typed «إلغاء» only for a guest without
+ *  a booking — public.hub_late_optout decides), a request to delete the guest's data is recorded, everything else is the team's */
+export type LateAction = 'optout' | 'cancel_word' | 'data_delete' | 'team';
+export function lateAction(r: Route): LateAction {
+  if (r.kind === 'optout' || (r.kind === 'cancel_answer' && r.choice === 'offers')) return 'optout';
+  if (r.kind === 'cancel_word' || r.kind === 'data_delete') return r.kind;
+  return 'team';
+}
+
 /** the «إلغاء» question (copy.md §5.1) in the guest's language: its body and its two buttons */
 export function cancelQuestion(club: Json, L: 'ar' | 'en'): { body: string; buttons: { id: string; title: string }[] } {
   const w = club?.[L] ?? {};

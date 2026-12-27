@@ -29,6 +29,8 @@ export interface InboxRow {
   priority: 'normal' | 'high';
   language: string | null;
   waiting_since: string | null;
+  /** 27 Dec 2026: the earliest late guest message no colleague has answered (stored long after it was sent) */
+  late_since?: string | null;
   window_expires_at: string | null;
   /** «وضع الاستعداد»: the end of the assistant's wait for a staff reply (null = none running) */
   standby_until?: string | null;
@@ -113,6 +115,9 @@ export interface Msg {
   send_attempts?: number | null;
   retryable?: boolean;
   sent_at: string;
+  /** 27 Dec 2026: «وصلت متأخرة», and when it reached us */
+  late?: boolean;
+  stored_at?: string | null;
   purged: boolean;
   unanswered: boolean;
   /** H5: the staff translation (Arabic) of a guest message — on demand, never sent */
@@ -170,6 +175,8 @@ export interface Thread {
     guest_language?: string | null;
     window_expires_at: string | null;
     waiting_since: string | null;
+    /** 27 Dec 2026 */
+    late_since?: string | null;
     standby_until?: string | null;
     /** H9 fix 3: why the last reply turn waited or not (internal.hub_standby_last) */
     standby_last?: { reason: StandbyReason | null; until: string | null; outcome: string | null; at: string } | null;
@@ -398,7 +405,12 @@ export const ACTIONS = {
 } as const;
 export const MARKS = { note: 'ملاحظة داخلية — لا تصل للضيف', phone: 'من الجوال', phone_auto: 'رسالة تلقائية من الجوال',
   // 26 Dec 2026 (Ahmed): the system admin's action under a human phone reply — never the automatic label itself
-  phone_auto_save: 'حفظها كرسالة تلقائية', media_gone: 'وسائط محذوفة', test: 'تجربة', template: 'قالب', unsent: 'سحب الضيف هذه الرسالة' } as const;
+  phone_auto_save: 'حفظها كرسالة تلقائية', media_gone: 'وسائط محذوفة', test: 'تجربة', template: 'قالب', unsent: 'سحب الضيف هذه الرسالة',
+  // 27 Dec 2026 (Ahmed): a guest message stored long after it was sent
+  late: 'وصلت متأخرة' } as const;
+/** since when the conversation waits for the team: its hand-off, or a late message nobody answered — the earlier one */
+export const waitsSince = (r: Pick<InboxRow, 'state' | 'waiting_since' | 'late_since'>): string | null =>
+  [r.state === 'human' ? r.waiting_since : null, r.state === 'closed' ? null : r.late_since ?? null].filter((x): x is string => !!x).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 /** the draft bubble's actions (copy.md §6) */
 export const DRAFT_ACTIONS = { send: 'إرسال', edit: 'تعديل ثم إرسال', reject: 'رفض' } as const;
 /** a guest message worth translating for staff: not Arabic (spec §2.8 — on demand) */

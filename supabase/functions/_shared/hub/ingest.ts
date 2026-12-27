@@ -22,6 +22,12 @@ const never = () => false;
 export const LOST_AFTER_MS = 5 * 60_000;
 export const isLost = (status: number, message: string, sentAt: string | null, now = Date.now()): boolean =>
   !canRetry(status, message) || !sentAt || !(now - Date.parse(sentAt) < LOST_AFTER_MS);
+/** 27 Dec 2026: what Meta is answered for an event (social-inbound) — true = 2xx. Stored → yes; the database busy or down → an
+ *  error, and Meta delivers it again. Meta stops calling us altogether when ONE delivery keeps failing for an hour, so a
+ *  refusal, which no other delivery cures, is an error only for the event's first LOST_AFTER_MS and is then accepted (the
+ *  admins were told about a guest's message) */
+export const metaAccepts = (r: RpcResult<unknown>, at: string | null, now = Date.now()): boolean =>
+  r.ok || (!canRetry(r.status, r.message) && isLost(0, '', at, now));
 
 /** a call that may be repeated as it is (the store, the turn's queueing: both keep one row per message); `stop` = no further try */
 export async function withRetry<T>(call: Call, name: string, args: Record<string, unknown>, wait: (ms: number) => Promise<void> = sleep, stop: () => boolean = never): Promise<{ r: RpcResult<T>; attempts: number; unsure: boolean }> {

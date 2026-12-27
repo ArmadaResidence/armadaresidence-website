@@ -63,7 +63,7 @@ import { ANSWER_BY_MS, HOOK_STATUS, createHookDoor, createReceipt } from '../_sh
 import { canRetry, isLost, reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
 import { allowedOrigins, ALLOWED_HEADERS } from '../_shared/cors.ts';
 import {
-  EVENT_ECHO, EVENT_INBOUND, EVENT_QUALITY, EVENT_STATUS, HUB_EVENTS, MEDIA_MAX_BYTES, cancelQuestion, describe, e164, mediaExt, parseEcho, parseInbound, parseQuality,
+  EVENT_ECHO, EVENT_INBOUND, EVENT_QUALITY, EVENT_STATUS, HUB_EVENTS, MEDIA_MAX_BYTES, cancelQuestion, describe, e164, lateAction, mediaExt, parseEcho, parseInbound, parseQuality,
   parseStatus, route, type Inbound,
 } from '../_shared/hub/webhook.ts';
 import { autoPayload, cleanParam, replyLocale, verifySignature, type AutoMessage, type AutoTemplate, type Locale, type OfferVars } from './templates.ts';
@@ -518,7 +518,7 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   if (m.id && m.from && m.to) {
     // 24 Dec 2026 (Ahmed): a collision with an assistant turn being saved is tried again (_shared/hub/ingest.ts); every try
     // failed → the system admin is told, so the message is looked up on the branch's phone
-    type Stored = { stored: boolean; reason?: string; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean };
+    type Stored = { stored: boolean; reason?: string; late?: boolean; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean };
     const { r: ing, attempts } = await storeGuestMessage<Stored>(rpc, 'hub_ingest_inbound', {
       channel: m.to, phone: m.from, provider_id: m.id, sent_at: m.sentAt, kind: m.kind, body: m.text || null, payload: m.payload,
       media: m.media ? { id: m.media.id, mime: m.media.mime } : null, profile_name: m.profileName, referral: m.referral, is_test: test,
@@ -532,7 +532,11 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
       if (isLost(ing.status, ing.message, m.sentAt ?? null)) await alertLost({ kind: 'whatsapp', channel: m.to, id: m.id, sent_at: m.sentAt ?? null, attempts, status: ing.status, message: ing.message, test });
       // a refusal no other delivery cures: a wish to stop the offers is honoured all the same (its reply goes once)
       const at = branchOfNumber(m.to);
-      if (at && !canRetry(ing.status, ing.message) && route(m, content.club_whatsapp).kind === 'optout') await optOut(m, at, test);
+      if (at && !canRetry(ing.status, ing.message) && route(m, content.club_whatsapp).kind === 'optout') {
+        // the database refused it, so its own answer to «late» is not known: the setting's default (15 minutes)
+        if (m.sentAt && Date.now() - Date.parse(m.sentAt) > 15 * 60_000) await lateOptOut(m, false, null, test);
+        else await optOut(m, at, test);
+      }
       return { kind: 'inbound', stored: false, reason: 'not_stored' };
     }
     let row: Stored | null = ing.data.stored ? ing.data : null;
@@ -552,11 +556,14 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
       convId = row.conversation_id ?? null;
       msgId = row.message_id;
       if (row.media_wanted && !test && row.unit && convId) await storeMedia(m, row.unit, convId, row.message_id);
+      // 27 Dec 2026 (Ahmed): a late message is stored for the team; nothing below — the held answers, the assistant's turn, the
+      // buttons, the questions — ever runs on it
+      if (row.late) return await lateInbound(m, convId, msgId, test);
       // «إرسال عند رد الضيف» (H3): the guest wrote — the held answers go now, once
       if (convId) await releaseHeld(convId);
     } else if (again) {
       return { kind: 'inbound', stored: false, duplicate: true };
-    }
+    } else if (ing.data.late) return await lateInbound(m, null, null, test); // «تخزين المحادثات» off: the same rule
   }
   // 1–3. the route (spec §3.7: a hub button by its id, then the opt-out words, then the typed «إلغاء»)
   const r = route(m, content.club_whatsapp);
@@ -572,18 +579,12 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   const xl = r.kind === 'none' && m.kind === 'text' && extraDeletion(m.text ?? '') && (await extraLanguagesOn()) ? resolveExtra([String(m.text)], 'other:id', null) : null;
   if (r.kind === 'data_delete' || xl) {
     if (!m.from || !m.to) return { kind: 'data_delete', created: false, stored };
-    const d = await rpc<{ created: boolean; request_id?: string; recipients?: string[]; reason?: string }>('hub_data_delete_request', {
-      p: convId ? { conversation: convId, kind: 'whatsapp', is_test: test } : { phone: m.from, kind: 'whatsapp', is_test: test },
-    });
+    const d = await dataDeleteRequest(m, convId, test);
     const L: Lang = xl ?? replyLocale(m.text);
     const ack = await sendSession({ payload: textPayload(m.to, m.from, fixed('data_delete_ack', L)), windowExpiresAt: windowOf(m.sentAt), test, log: null })
       .catch(() => ({ status: 'failed' }));
-    if (d.ok && d.data.created && !test) {
-      const ok = await sendAdminMail(d.data.recipients ?? [], hubDataDeleteMail(content, { channel: 'whatsapp', at: new Date().toISOString() }));
-      if (ok && d.data.request_id) await rpc('hub_data_delete_emailed', { p_request: d.data.request_id });
-    }
-    console.log('wa-automation: data deletion request', d.ok ? (d.data.created ? 'created' : d.data.reason) : 'failed', ack.status, test ? 'TEST' : '');
-    return { kind: 'data_delete', created: d.ok && d.data.created, stored };
+    console.log('wa-automation: data deletion request', d, ack.status, test ? 'TEST' : '');
+    return { kind: 'data_delete', created: d === 'created', stored };
   }
   // 6 Dec 2026 (Ahmed): «نعم، ألغِ الحجز» / «لا، أبقِ الحجز» under the cancellation confirmation — by its id, never the model
   if (r.kind === 'cancel_confirm') {
@@ -656,6 +657,43 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
     log: { table: 'eyab_messages', id: a.data.log_id },
   });
   return { kind: 'cancel_answer', choice: 'booking', resolved: true, notice: notice.status, handed_off: !!a.data.handed_off, stored };
+}
+
+/** 27 Dec 2026: the offers stop, silently (public.hub_late_optout: a typed «إلغاء» only for a guest without a booking then or
+ *  now; never when the guest asked for them again after it) */
+async function lateOptOut(m: Inbound, cancelWord: boolean, message: string | null, test: boolean): Promise<string> {
+  const { r } = await withRetry<{ honoured: boolean; changed?: boolean; reason?: string }>(rpc, 'hub_late_optout', { p_phone: m.from, p_at: m.sentAt, p_cancel_word: cancelWord, p_test: test, p_message: message });
+  if (!r.ok) {
+    console.error('wa-automation: late opt-out failed', r.status, r.message.slice(0, 120));
+    return 'failed';
+  }
+  return r.data.honoured ? (r.data.changed ? 'stopped' : 'already stopped') : r.data.reason ?? 'not honoured';
+}
+
+/** a message that reached us late (webhook.ts lateAction): stored and marked by the database, which also decides who waits for
+ *  whom; nothing is sent to the guest */
+async function lateInbound(m: Inbound, convId: string | null, msgId: string | null, test: boolean): Promise<Record<string, unknown>> {
+  const r = route(m, content.club_whatsapp);
+  const extra = r.kind === 'none' && m.kind === 'text' && extraDeletion(m.text ?? '') && (await extraLanguagesOn());
+  const action = extra ? 'data_delete' : lateAction(r);
+  let done = 'stored';
+  if (action === 'optout' || action === 'cancel_word') done = await lateOptOut(m, action === 'cancel_word', msgId, test);
+  else if (action === 'data_delete') done = await dataDeleteRequest(m, convId, test);
+  const at = branchOfNumber(m.to) ?? 'unknown';
+  console.log('wa-automation: late message', at, r.kind, action, done, test ? 'TEST' : '');
+  return { kind: 'late', stored: !!msgId, route: r.kind, action, done };
+}
+
+/** «احذف بياناتي»: the request recorded and ONE email to the admins */
+async function dataDeleteRequest(m: Inbound, convId: string | null, test: boolean): Promise<'created' | 'open' | 'failed'> {
+  const d = await rpc<{ created: boolean; request_id?: string; recipients?: string[]; reason?: string }>('hub_data_delete_request', {
+    p: convId ? { conversation: convId, kind: 'whatsapp', is_test: test } : { phone: m.from, kind: 'whatsapp', is_test: test },
+  });
+  if (d.ok && d.data.created && !test) {
+    const ok = await sendAdminMail(d.data.recipients ?? [], hubDataDeleteMail(content, { channel: 'whatsapp', at: new Date().toISOString() }));
+    if (ok && d.data.request_id) await rpc('hub_data_delete_emailed', { p_request: d.data.request_id });
+  }
+  return d.ok ? (d.data.created ? 'created' : 'open') : 'failed';
 }
 
 /** the guest's own bookings the assistant may cancel or ask to cancel (public.hub_cancel_candidates), a pending request left out */
