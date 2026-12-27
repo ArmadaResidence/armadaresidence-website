@@ -7772,4 +7772,14 @@ functions first (`--rollback 50c76b1 wa-automation social-inbound`), then the un
 **Released 28 Dec 2026, 01:02 to 01:03 Riyadh** (Ahmed's «انشر والنصوص معتمدة» of 27 Dec 2026 in chat, given before the window opened): the three
 migrations by the session (rule «ج»: the dry run listed only them, server-checks `52131145949` green on the commit that holds them), confirmed read-only
 (the setting 15, the four policies, `db-watch` scheduled, `hub-standby` still every 10 seconds, no conversation marked by the migration itself); then
-wa-automation v62 and social-inbound v22 (before: v61 and v21); then main.
+wa-automation v62 and social-inbound v22 (before: v61 and v21); then main (`2256b73`) and the dashboard.
+- Read on production 47 minutes later: 13 guest messages stored within 6 seconds of their sending, none marked late, answered as usual; 57 calls of
+  wa-automation all 200 (median 0.5 s); 502 cron runs, none failed; no error in the database's log; the advisor's three warnings gone.
+- Meta: one real event, 200 after 2.96 s, about 2.7 of them the platform's first load of the new version (earlier ones 0.03 to 0.5 s); under the limit.
+- The watch: GitHub handed the topic over at 01:21, `db-watch` runs every 10 minutes, no push sent.
+- The first site deploy was cancelled by GitHub's 20-minute limit: one shard spent 12 minutes downloading the build (4 seconds usually). That shard ran
+  again, green; the live checks after the deploy (smoke and cors) green.
+- **Not measured yet on production:** the read of rate_overrides after the change; nobody had opened «الأسعار» (before it: 24 calls, 3,560 ms and 44,806
+  pages each).
+- The YCloud Support request is safe to send from this release on (Ahmed sends it): what comes back late is stored, never answered by the assistant.
+  It asks for the staff's echoes too; without them a conversation a colleague answered during the stall would show as waiting.
