@@ -7,7 +7,8 @@
 //      «تم تطبيقها من قبل.»; an earlier hubl:… button still acts;
 //   2. «تعلّم: …» by text → stored and queued for hub-agent within a few seconds;
 //   3. a colleague's chat message → its reply within 30 s;
-//   4. every message has its row in public.hub_staff_timings (received, 2xx, stored, …) and no stage holds a text.
+//   4. every message has its row in public.hub_staff_timings (received, 2xx, stored, …) and no stage holds a text;
+//   5. a guest's message (27 Dec 2026): 200 once stored, 503 while the database API is paused, delivered again → once.
 // LOCAL ONLY: any database or function URL that is not localhost is refused (CLAUDE.md §11 «Test targets»). Fictional numbers.
 //   DB_URL=… FN_URL=http://127.0.0.1:54321/functions/v1 node scripts/hub-staff-path-local.mjs
 import { spawnSync } from 'node:child_process';
@@ -169,6 +170,65 @@ const results = [];
   check(rows.length >= 6 && rows.every((t) => t.received_at && t.stages.ack && t.stages.stored && t.provider_sent_at), `4a every message has its stage times: received, 2xx, stored, WhatsApp's time (${rows.length} rows)`,
     JSON.stringify(rows.map((t) => Object.keys(t.stages))));
   check(rows.every((t) => Object.values(t.stages).every((v) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v))), '4b every stage is a time (no text)');
+}
+// 5. a guest's message through the same door (27 Dec 2026 — DECISIONS.md «The database stall»): 2xx only once it is stored,
+// 503 while the database does not answer, delivered again → stored and handled once. The database's API is really paused.
+{
+  const GUEST = `+1555041${String(1000 + Math.floor(Math.random() * 8999))}`;
+  sql(`alter table public.hub_units disable trigger user; update public.hub_units set assistant_mode = 'licensed' where key = 'airport-road'; alter table public.hub_units enable trigger user;`);
+  const event = (body, from = GUEST) => {
+    const id = `qwh${randomUUID().slice(0, 12)}`;
+    return { id, raw: JSON.stringify({ id: `evt_${id}`, type: 'whatsapp.inbound_message.received', apiVersion: 'v2', createTime: new Date().toISOString(),
+      whatsappInboundMessage: { id, wamid: `wamid.${id}`, wabaId: 'qa', from, customerProfile: { name: 'QA Guest' }, to: NUM, sendTime: new Date().toISOString(), type: 'text', text: { body } } }) };
+  };
+  const deliver = async (raw, { token = hookToken, signature = sign(raw) } = {}) => {
+    const t0 = Date.now();
+    const res = await fetch(`${FN}/wa-automation?hook=${encodeURIComponent(token)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'ycloud-signature': signature }, body: raw });
+    await res.text();
+    return { status: res.status, ms: Date.now() - t0 };
+  };
+  const seen = (id) => json(`select json_build_object('rows', count(distinct m.id), 'claims', count(distinct k.message_id), 'turns', count(distinct t.id))
+    from public.hub_messages m left join public.hub_inbound_claims k on k.message_id = m.id left join public.hub_turns t on t.conversation_id = m.conversation_id where m.provider_message_id = '${id}'`);
+  const rest = spawnSync('docker', ['ps', '--format', '{{.Names}}'], { encoding: 'utf8' }).stdout.split('\n').find((x) => /^supabase_rest_/.test(x));
+  const docker = (what) => spawnSync('docker', [what, rest], { encoding: 'utf8' }).status === 0;
+
+  const a1 = event('السلام عليكم، هل يوجد موقف؟');
+  const r1 = await deliver(a1.raw);
+  await wait(() => seen(a1.id).turns === 1, 15000);
+  check(r1.status === 200 && JSON.stringify(seen(a1.id)) === '{"rows":1,"claims":1,"turns":1}', `5a a guest message: 200, stored, taken, one turn (${r1.ms} ms)`, JSON.stringify([r1, seen(a1.id)]));
+  const more = await Promise.all([deliver(a1.raw), deliver(a1.raw), deliver(a1.raw)]);
+  await sleep(2000);
+  check(more.every((x) => x.status === 200) && JSON.stringify(seen(a1.id)) === '{"rows":1,"claims":1,"turns":1}', '5b delivered three more times at once: 200, still one message and one turn', JSON.stringify([more, seen(a1.id)]));
+
+  check(!!rest && docker('pause'), '5c the database API is paused (as in the stall)', rest);
+  const a2 = event('كم سعر الغرفة؟', GUEST.replace(/.$/, (d) => String((Number(d) + 1) % 10)));
+  let down = [];
+  try {
+    const status = JSON.stringify({ id: `evt_${randomUUID().slice(0, 8)}`, type: 'whatsapp.message.updated', apiVersion: 'v2', createTime: new Date().toISOString(), whatsappMessage: { id: `qast${randomUUID().slice(0, 12)}`, wamid: 'wamid.qast', status: 'delivered', from: NUM, to: GUEST, wabaId: 'qa' } });
+    down = await Promise.all([deliver(a2.raw), deliver(status), deliver(a2.raw, { signature: sign('another body') }), deliver(a2.raw, { token: 'not-the-token' })]);
+  } finally {
+    docker('unpause');
+  }
+  check(down[0]?.status === 503 && down[0].ms < 7500, `5d no database: the guest message is answered 503 in ${down[0]?.ms} ms — YCloud delivers it again`, JSON.stringify(down));
+  check(down[1]?.status === 503, '5e … a delivery status too', JSON.stringify(down[1]));
+  check(down[2]?.status === 401 && down[3] && down[3].status !== 200 && down[2].ms < 5000, '5f … and a forged signature or address is still refused, from memory', JSON.stringify(down.slice(2)));
+  await sleep(1500);
+  let r2 = { status: 0 };
+  for (let i = 0; i < 10 && r2.status !== 200; i++) {
+    if (i) await sleep(2000);
+    r2 = await deliver(a2.raw);
+  }
+  await wait(() => seen(a2.id).turns >= 1, 15000);
+  await sleep(2000);
+  check(r2.status === 200 && JSON.stringify(seen(a2.id)) === '{"rows":1,"claims":1,"turns":1}', '5g the database is back, YCloud delivers again: 200, one message, one turn', JSON.stringify([r2, seen(a2.id)]));
+
+  // stored by a delivery that died before handling it: the next delivery takes it
+  const a3 = event('شكرًا', GUEST.replace(/.$/, (d) => String((Number(d) + 2) % 10)));
+  sql(`select public.hub_ingest_inbound(jsonb_build_object('channel', '${NUM}', 'phone', '${JSON.parse(a3.raw).whatsappInboundMessage.from}', 'provider_id', '${a3.id}', 'sent_at', now(), 'kind', 'text', 'body', 'شكرًا', 'payload', '{}'::jsonb, 'is_test', false))`);
+  const before = seen(a3.id);
+  const r3 = await deliver(a3.raw);
+  await wait(() => seen(a3.id).turns === 1, 15000);
+  check(before.rows === 1 && before.claims === 0 && r3.status === 200 && JSON.stringify(seen(a3.id)) === '{"rows":1,"claims":1,"turns":1}', '5h a message stored but never handled is taken by the next delivery', JSON.stringify([before, r3, seen(a3.id)]));
 }
 console.log('\nstage times (ms after the webhook got the message):');
 for (const r of results) {
