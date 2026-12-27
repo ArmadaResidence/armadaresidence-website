@@ -7641,3 +7641,43 @@ changed in the dashboard within the same run. Nothing else: no check, page, widt
 - The site, the booking form, the dashboard and the functions are untouched. Checks: `live-data-check` (FAST_CHECKS); dry run 52007003805: every
   check job passed, 768 price questions from the pages, 37 reached the database. The live half was not run before the release.
 - By hand against the real database on every page: `ARMADA_REAL_DATA=1 node scripts/check-all.mjs --live`.
+
+## 2026-12-27 — The database stall
+
+**What happened.** The production database (Supabase, Nano) stood almost still from about 01:40 to 13:13 Riyadh on 27 Dec 2026 (22:40 UTC
+26 Dec to 10:13 UTC 27 Dec), until Postgres was restarted. Ahmed upgraded the compute from Nano to **Small** (2 GB, 90 connections) at about
+13:45 Riyadh. Nobody was told in those 11½ hours, and most of the guests' WhatsApp messages of that time are not in «المحادثات».
+
+**The cause.**
+- *Proven (the logs):* every request slowed from 22:39 UTC (a price or inbox question from 0.24 s to 58 – 165 s); statement timeouts from 22:44;
+  pg_cron could no longer start its jobs from 22:45 («job startup timeout»: 3,041 of its last 9,000 runs; none since the restart). No checks
+  were running then and no deploy. The same evening had three shorter slow spells (15:30, 17:15 and 20:00 UTC).
+- *Proven:* what kept the small server busy — the checks of 12 deploys on 26 Dec sent 14,397 of the day's Data API requests; `hub_inbox_list`
+  read every conversation with its whole guest and wrote temporary files (6.1 s a call that day); the credit banner asked every minute in every
+  open tab (1,804 reads), 210 times from a tab whose session had ended («permission denied»); schedules that started together on the same
+  minutes, none with a time limit; pg_cron's log never emptied (109 MB of the database's 235 MB).
+- *Likely, not proven:* Nano ran out of memory and spent its Disk IO budget (Supabase's own notice about the budget came some 3 hours
+  before). The logs hold no out-of-memory kill, and the balance itself is shown in the dashboard only.
+- *Why the messages were lost:* the webhook asked the database for its token at every event and answered 404 when nobody replied, or 200 and then
+  could not store. YCloud delivers again only for about 5 h 36 min, and not after a 200.
+
+**What changed** (branch `db-load-guard`):
+1. *Checks:* a check of a build answers the price questions from fixtures (`scripts/price-fixtures.mjs`) and never asks production; a deploy's live
+   checks are a small smoke set, one run at a time, a newer deploy cancels the one before it (`gh workflow run live-checks.yml -f full=true` = all).
+2. *Database* (`20261227100000_db_load_guard`; undo `docs/db-load-guard-undo.sql`, tried on the preview branch): `hub_inbox_list` rewritten — the
+   same output for 18 filters × 2 users on 3,996 conversations, 53.7 → 28.6 ms on average there, no temporary file; three partial indexes; every
+   schedule but hub-standby has a time limit of 20 to 120 s, steps aside while its previous run is still going, and starts on its own minute (the
+   times guests and staff see are the same); the log of pg_cron keeps 7 days (**Ahmed approved deleting those log rows only**, 27 Dec 2026 in the
+   brief); `public.db_health()` for the watch; `public.hub_inbound_claim()`.
+3. *Dashboard:* `admin/src/lib/poll.ts` — one read at a time, 3 seconds apart at least, none in a hidden tab, a longer wait after each failure (5 s
+   to 5 minutes); the credit banner every 5 minutes, only with a session.
+4. *Webhook* (wa-automation): the signature judged in memory, no database call per event; 2xx only once the event is stored, 503 otherwise; a
+   message delivered twice is handled once. Tried end to end in server-checks with the database API really paused: 503, delivered again, one
+   message, one turn.
+5. *The watch outside Supabase* (`db-health.yml`): every 10 minutes from GitHub, ntfy to Ahmed's phone after two failures in a row and on the
+   recovery; memory above 85 % twice; the Disk IO balance below 30 %. The balance is not among Supabase's published metrics, so it is
+   ESTIMATED from the disk's counters against the plan's baseline and burst; the exact one: Observability → Database → «Disk IO Balance».
+
+**Not changed:** `hub_team_cron` (cheap already) and `hub_inbox_tick`'s code (its cost was the missing index); hub-standby. *Proposed for
+hub-standby:* 20 seconds instead of 10 halves its runs (8,640 to 4,320 a day) and adds 5 seconds on average, 10 at most, to a reply after a
+standby wait, and nothing to any other reply. It costs 13 ms a run, so there is no need on Small.

@@ -148,7 +148,7 @@ export default function Inbox() {
       setT(d);
       // H6c: opening the thread counts as opening its waiting hand-off (the escalation to the manager then waits) — said
       // once per wait, not at every refresh (27 Dec 2026)
-      const wait = `${selected}|${d.conversation.state}|${d.conversation.waiting_since ?? ''}`;
+      const wait = `${selected}|${d?.conversation?.state ?? ''}|${d?.conversation?.waiting_since ?? ''}`;
       if (seenFor.current !== wait) {
         seenFor.current = wait;
         void handoffSeen(selected);
