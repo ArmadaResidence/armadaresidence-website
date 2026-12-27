@@ -1,4 +1,4 @@
--- Undo of 20261227100000_db_load_guard (DECISIONS.md 2026-12-27 «The database stall»). Nothing runs this by itself.
+-- Undo of 20261227100000_db_load_guard and 20261227100100_cron_log_purge (or of the first alone) (DECISIONS.md 2026-12-27 «The database stall»). Nothing runs this by itself.
 -- FIRST release the earlier wa-automation (it no longer calls hub_inbound_claim): the commit before this change in
 -- docs/guest-hub/releases.jsonl. The monitor (.github/workflows/db-health.yml) needs db_health: switch it off first.
 begin;
@@ -7,7 +7,7 @@ drop index if exists public.hub_messages_held;
 drop index if exists public.hub_messages_provider_id;
 
 -- pg_cron as it was
-select cron.unschedule('cron-log-purge');
+select cron.unschedule(jobid) from cron.job where jobname = 'cron-log-purge';
 select cron.schedule('job-applications-purge', '7 * * * *', 'select public.job_applications_purge()');
 select cron.schedule('job-applications-sweep', '*/15 * * * *', 'select public.job_applications_kick()');
 select cron.schedule('blog-due-hourly', '2 * * * *', 'select public.blog_due_tick()');

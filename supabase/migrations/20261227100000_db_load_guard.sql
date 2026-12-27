@@ -6,10 +6,10 @@
 --   3. pg_cron: every job but hub-standby gets a statement timeout and steps aside while its previous run is still going,
 --      and the jobs that started together on the same minute are spread. The times guests and staff see are unchanged
 --      (the arrival reminder, the review request, «قائمة المغادرين», the 08:00 report);
---   4. cron.job_run_details: a daily purge of the rows older than 7 days (Ahmed approved deleting these log rows only);
---   5. public.db_health: one light question for the monitor outside Supabase (service role only);
---   6. public.hub_inbound_claims / hub_inbound_claim: a WhatsApp message delivered again is handled once, by whichever
+--   4. public.db_health: one light question for the monitor outside Supabase (service role only);
+--   5. public.hub_inbound_claims / hub_inbound_claim: a WhatsApp message delivered again is handled once, by whichever
 --      delivery comes first after it is stored (wa-automation answers YCloud only once the message is stored).
+-- The daily purge of pg_cron's log is a file of its own (20261227100100_cron_log_purge): it deletes, so Ahmed applies it.
 -- Undo: docs/db-load-guard-undo.sql (tested on a preview branch). hub-standby is untouched (a change is only proposed).
 set lock_timeout = '10s';
 
@@ -171,25 +171,7 @@ begin
   end loop;
 end $$;
 
--- ───────────── 4. the log of pg_cron ─────────────
--- 619,595 rows on 27 Dec 2026 and never emptied. At most 100,000 a night, the oldest first: the backlog leaves in about a week
-create or replace function internal.cron_log_purge(p_days integer default 7, p_limit integer default 100000)
-returns integer language plpgsql security definer set search_path = '' as $$
-declare v_n integer;
-begin
-  if p_days is null or p_days < 7 then raise exception 'cron_log_purge: at least 7 days are kept' using errcode = '22023'; end if;
-  delete from cron.job_run_details d
-   where d.runid in (select x.runid from cron.job_run_details x
-                      where coalesce(x.end_time, x.start_time) < now() - make_interval(days => p_days)
-                      order by x.runid limit least(greatest(coalesce(p_limit, 0), 0), 200000));
-  get diagnostics v_n = row_count;
-  return v_n;
-end;
-$$;
-revoke all on function internal.cron_log_purge(integer, integer) from public, anon, authenticated;
-select cron.schedule('cron-log-purge', '41 1 * * *', $c$set statement_timeout = '120s'; select internal.cron_log_purge() where internal.cron_free('cron-log-purge')$c$);
-
--- ───────────── 5. the health question ─────────────
+-- ───────────── 4. the health question ─────────────
 create or replace function public.db_health()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('ok', true, 'at', now(),
@@ -200,7 +182,7 @@ $$;
 revoke all on function public.db_health() from public, anon, authenticated;
 grant execute on function public.db_health() to service_role;
 
--- ───────────── 6. a message delivered again is handled once ─────────────
+-- ───────────── 5. a message delivered again is handled once ─────────────
 create table if not exists public.hub_inbound_claims (
   message_id uuid primary key references public.hub_messages (id) on delete cascade,
   at timestamptz not null default now()

@@ -7664,11 +7664,11 @@ changed in the dashboard within the same run. Nothing else: no check, page, widt
 **What changed** (branch `db-load-guard`):
 1. *Checks:* a check of a build answers the price questions from fixtures (`scripts/price-fixtures.mjs`) and never asks production; a deploy's live
    checks are a small smoke set, one run at a time, a newer deploy cancels the one before it (`gh workflow run live-checks.yml -f full=true` = all).
-2. *Database* (`20261227100000_db_load_guard`; undo `docs/db-load-guard-undo.sql`, tried on the preview branch): `hub_inbox_list` rewritten — the
+2. *Database* (`20261227100000_db_load_guard`, `20261227100100_cron_log_purge`; undo `docs/db-load-guard-undo.sql`, tried on the preview branch): `hub_inbox_list` rewritten — the
    same output for 18 filters × 2 users on 3,996 conversations, 53.7 → 28.6 ms on average there, no temporary file; three partial indexes; every
    schedule but hub-standby has a time limit of 20 to 120 s, steps aside while its previous run is still going, and starts on its own minute (the
    times guests and staff see are the same); the log of pg_cron keeps 7 days (**Ahmed approved deleting those log rows only**, 27 Dec 2026 in the
-   brief); `public.db_health()` for the watch; `public.hub_inbound_claim()`.
+   brief; a file of its own because it holds a DELETE — rule «ج» (3): Ahmed applies it); `public.db_health()` for the watch; `public.hub_inbound_claim()`.
 3. *Dashboard:* `admin/src/lib/poll.ts` — one read at a time, 3 seconds apart at least, none in a hidden tab, a longer wait after each failure (5 s
    to 5 minutes); the credit banner every 5 minutes, only with a session.
 4. *Webhook* (wa-automation): the signature judged in memory, no database call per event; 2xx only once the event is stored, 503 otherwise; a
