@@ -11,7 +11,7 @@ name: Database health every 10 minutes
 # again when it broke. What a run must remember travels in the next one's input `state`.
 #
 # Secrets, in GitHub only: SUPABASE_SERVICE_ROLE_KEY (there since 1 Nov 2026), NTFY_TOPIC. To stop the watch: disable this
-# workflow in Actions; to start it: enable it and run it by hand.
+# workflow in Actions; to start it: enable it and run it by hand. A trial push: gh workflow run db-health.yml -f state='{"test":true}'.
 on:
   schedule:
     - cron: '4,19,34,49 * * * *'
@@ -73,7 +73,8 @@ jobs:
           STATE: ${{ inputs.state }}
         run: node scripts/db-health.mjs
       - name: The next run
-        if: ${{ always() }}
+        # a trial push ({"test":true}) is no link of the chain
+        if: ${{ always() && !contains(inputs.state, '"test"') }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -164,6 +164,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error(`db-health: missing ${[!url && 'PUBLIC_BOOKING_ENDPOINT', !key && 'SUPABASE_SERVICE_ROLE_KEY', !topic && 'NTFY_TOPIC'].filter(Boolean).join(', ')}`);
     process.exit(1);
   }
+  // a trial of the push itself, and nothing else: gh workflow run db-health.yml -f state='{"test":true}'
+  if (/"test"\s*:\s*true/.test(process.env.STATE || '')) {
+    const sent = dry || (await push(topic, { title: '[تجربة] مراقبة قاعدة البيانات', message: 'المراقبة شغالة. لو القاعدة وقفت، هيوصلك إشعار زي ده خلال 10 إلى 20 دقيقة.', priority: 3, tags: ['test_tube'] }));
+    console.log(`db-health: trial push — ${dry ? 'dry run' : sent ? 'sent' : 'NOT SENT'}`);
+    process.exit(sent ? 0 : 1);
+  }
   const old = readState(process.env.STATE);
   const r = await read(url, key);
   const { state, pushes } = decide(old, r, Date.now());

@@ -76,7 +76,7 @@ check(spell(1) === 'دقيقة' && spell(2) === 'دقيقتين' && spell(7) ===
   const printed = src.split('\n').filter((l) => /console\.(log|error)\(/.test(l) && !l.includes('db-health: missing'));
   check(printed.length >= 4 && printed.every((l) => !/\b(key|topic|url)\b/.test(l)), 'no key, topic or address is printed (the runs are public)');
   const y = readFileSync(new URL('../.github/workflows/db-health.yml', import.meta.url), 'utf8');
-  check(/environment:\n\s+name: db-health-wait\n\s+deployment: false/.test(y) && /if: \$\{\{ always\(\) \}\}/.test(y) && y.includes('steps.health.outputs.state || inputs.state'), 'the workflow: the wait timer, and the next run started whatever happened');
+  check(/environment:\n\s+name: db-health-wait\n\s+deployment: false/.test(y) && /if: \$\{\{ always\(\) && !contains\(inputs\.state, '"test"'\) \}\}/.test(y) && y.includes('steps.health.outputs.state || inputs.state'), 'the workflow: the wait timer, and the next run started whatever happened');
   check(/actions: write/.test(y) && !/contents: write/.test(y) && !/echo[^\n]*(NTFY|SERVICE_ROLE)/.test(y), 'the workflow: its rights, no secret echoed');
 }
 if (fails.length) {
