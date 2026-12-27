@@ -7646,7 +7646,7 @@ changed in the dashboard within the same run. Nothing else: no check, page, widt
 
 **What happened.** The production database (Supabase, Nano) stood almost still from about 01:40 to 13:13 Riyadh on 27 Dec 2026 (22:40 UTC
 26 Dec to 10:13 UTC 27 Dec), until Postgres was restarted. Ahmed upgraded the compute from Nano to **Small** (2 GB, 90 connections) at about
-13:45 Riyadh. Nobody was told in those 11½ hours, and most of the guests' WhatsApp messages of that time are not in «المحادثات».
+13:45 Riyadh. Nobody was told in those 11½ hours.
 
 **The cause.**
 - *Proven (the logs):* every request slowed from 22:39 UTC (a price or inbox question from 0.24 s to 58 – 165 s); statement timeouts from 22:44;
@@ -7681,3 +7681,24 @@ changed in the dashboard within the same run. Nothing else: no check, page, widt
 **Not changed:** `hub_team_cron` (cheap already) and `hub_inbox_tick`'s code (its cost was the missing index); hub-standby. *Proposed for
 hub-standby:* 20 seconds instead of 10 halves its runs (8,640 to 4,320 a day) and adds 5 seconds on average, 10 at most, to a reply after a
 standby wait, and nothing to any other reply. It costs 13 ms a run, so there is no need on Small.
+
+**The guests' messages of 01:45 to 13:13 Riyadh** (by the time WhatsApp sent them; counted at 15:16 Riyadh, after YCloud's last retry; counts only):
+
+| branch | in «المحادثات» | the same hours, average of the 7 days before (lowest – highest) | missing, estimated |
+|---|---|---|---|
+| Airport Road | 17 (9 guests), all late | 78 (47 – 111) | about 60 |
+| Shafa Road | 25 (11 guests), all late | 55 (26 – 93) | about 30 |
+
+Between 01:45 and 07:38 only 3 are there (a usual night: about 40): by the time the database answered, YCloud had stopped retrying those. No
+Instagram or Messenger message and no comment is recorded in the window (usually none or one). YCloud's API lists neither its events nor its
+deliveries nor past inbound messages, so the exact number is not known here; the messages themselves are on the branches' phones. A message to
+YCloud Support asking them to send the events of the window again is drafted for Ahmed; sessions send nothing.
+
+**Released 27 Dec 2026, in this order:** server checks and the browser checks green on the branch → the dry run (one file) →
+`20261227100000_db_load_guard` applied 12:04 UTC by the session (rule «ج») and confirmed read-only → wa-automation v59 → v60 → v61 (rollback
+`node scripts/fn-release.mjs --rollback 5332ecf wa-automation`; the undo of the migration only after it) → main → the dashboard → the watch.
+The preview branch was deleted. **Left for Ahmed:** `20261227100100_cron_log_purge` (`npx.cmd supabase@2.120.0 db push --linked`). No unit mode,
+licence, audience, switch or recipient changed; the compute size untouched.
+
+**Found, not changed:** the calendar's read of `rate_overrides` checks the user's permission row by row (3.7 s a read, 44,800 pages): the next
+thing to make lighter. social-inbound (Instagram, Messenger) still answers 200 before it stores.
