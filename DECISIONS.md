@@ -7700,5 +7700,12 @@ YCloud Support asking them to send the events of the window again is drafted for
 The preview branch was deleted. **Left for Ahmed:** `20261227100100_cron_log_purge` (`npx.cmd supabase@2.120.0 db push --linked`). No unit mode,
 licence, audience, switch or recipient changed; the compute size untouched.
 
+**Measured after the release** (production, Small; before = the same server between the upgrade and the release, where it can be told apart):
+`hub_inbox_list` 95 → 41 ms a call and 3,450 → 2,100 pages, no temporary file (6.1 s a call on 26 Dec, on Nano); `hub_inbox_tick` 45 → 28 ms;
+the webhook asked for its token 281 times in 67 minutes before, 8 times for its next 75 events; pg_cron 421 runs, no failure; the 50 events after
+v61 all answered 200, half of them within 0.55 s (0.25 s before: the answer now waits for the store); a deploy with its checks sent about 10
+requests from the check browsers instead of about 1,200. The watch's first two checks on production: memory 37 to 38 %, disk 0.3 MB/s (the
+plan's baseline is 21.8), and a trial push delivered to ntfy from GitHub. The metrics endpoint works on this plan.
+
 **Found, not changed:** the calendar's read of `rate_overrides` checks the user's permission row by row (3.7 s a read, 44,800 pages): the next
 thing to make lighter. social-inbound (Instagram, Messenger) still answers 200 before it stores.
