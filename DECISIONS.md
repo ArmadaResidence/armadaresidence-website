@@ -7768,3 +7768,8 @@ database's copy differs) and kept in Vault: no new account, no new service, and 
 **Release order** (between 01:00 and 17:00 Riyadh, on Ahmed's «انشر»): the dry run (three files, no DROP, TRUNCATE or DELETE, no guest row updated) → `db push`
 (rule «ج») → read-only confirmation → `fn-release.mjs --deploy wa-automation social-inbound` → main (the dashboard and the watch). Back: the two
 functions first (`--rollback 50c76b1 wa-automation social-inbound`), then the undo files.
+
+**Released 28 Dec 2026, 01:02 to 01:03 Riyadh** (Ahmed's «انشر والنصوص معتمدة» of 27 Dec 2026 in chat, given before the window opened): the three
+migrations by the session (rule «ج»: the dry run listed only them, server-checks `52131145949` green on the commit that holds them), confirmed read-only
+(the setting 15, the four policies, `db-watch` scheduled, `hub-standby` still every 10 seconds, no conversation marked by the migration itself); then
+wa-automation v62 and social-inbound v22 (before: v61 and v21); then main.
