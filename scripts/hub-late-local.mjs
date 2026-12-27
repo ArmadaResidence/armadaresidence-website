@@ -151,6 +151,13 @@ const endSo = (u) => json(END(`g.id in (select guest_profile_id from public.hub_
 const near = (v, want) => (want === null ? v === null : v !== null && Math.abs(v - want) <= 6);
 const SHAPES = [['nobody replied', [], 200, true], ['a colleague replied after them', [60], null, false], ['between the second and the third', [120], 100, true], ['before them', [300], 200, true]];
 
+// the function keeps the signing secret it knew and asks for a changed one at most every 30 seconds (hook.ts): wait for ours
+{
+  const warm = { to: 'wa', raw: JSON.stringify({ id: `evt_${randomUUID().slice(0, 8)}`, type: 'whatsapp.message.updated', apiVersion: 'v2', createTime: new Date().toISOString(),
+    whatsappMessage: { id: `qawarm${randomUUID().slice(0, 12)}`, wamid: 'wamid.qawarm', status: 'delivered', from: NUM, to: phone(), wabaId: 'qa' } }) };
+  check(!!(await wait(async () => (await post(warm).catch(() => ({ status: 0 }))).status === 200, 45_000)), 'setup: the function knows the signing secret');
+}
+
 // ═══ W — WhatsApp ═══
 {
   const guests = SHAPES.flatMap((s) => [phone(), phone(), phone()].map((p) => ({ p, s })));

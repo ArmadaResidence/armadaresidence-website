@@ -52,7 +52,8 @@ value for the webhook's GET challenge). `META_APP_ID` is optional (the public id
 
 - Function **`social-inbound`** (verify_jwt off): GET `hub.mode=subscribe&hub.verify_token&hub.challenge` → the challenge;
   POST → `X-Hub-Signature-256: sha256=<hex>` = HMAC-SHA256 of the **raw body** with the App Secret (401 before anything
-  else); 200 at once, the events after it; idempotent on the message id (`hub_messages (channel_id, provider_message_id)`).
+  else); since 27 Dec 2026 **2xx only once every event of the delivery is stored**, within Meta's 5 seconds, else 503 and Meta
+  delivers it again (DECISIONS.md 2026-12-27 «Late messages…»; it replaces «200 at once»); idempotent on the message id (`hub_messages (channel_id, provider_message_id)`).
 - Subscriptions («ربط الصفحة وحساب انستجرام», hub-admin `meta_setup`, the system admin): app-level `POST /{app-id}/subscriptions`
   for `page` (messages, messaging_postbacks, message_echoes, message_deliveries, message_reads) and `instagram` (messages,
   messaging_postbacks, messaging_seen); the Page `POST /{page-id}/subscribed_apps`. No comment or feed field.

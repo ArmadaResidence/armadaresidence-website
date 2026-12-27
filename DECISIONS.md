@@ -7709,3 +7709,62 @@ plan's baseline is 21.8), and a trial push delivered to ntfy from GitHub. The me
 
 **Found, not changed:** the calendar's read of `rate_overrides` checks the user's permission row by row (3.7 s a read, 44,800 pages): the next
 thing to make lighter. social-inbound (Instagram, Messenger) still answers 200 before it stores.
+
+## 2026-12-27 — Late messages, and three follow-ups of the stall
+
+Ahmed's brief of 27 Dec 2026 (evening), after the planning chat had read production. **Verified first, on production, read-only (counts only):**
+20 conversations with WhatsApp messages stored late that day (42 messages, and 38 late replies from the branch phones); the assistant answered
+14 of them, 8 after a colleague had already replied; no code compared a message's own time with the time it was stored. The purge file of the
+previous entry, `20261227100100_cron_log_purge`, was applied by Ahmed that afternoon.
+
+**1. A late guest message is the team's (Ahmed).** Late = stored more than `hub_late_minutes` (a setting, 15; 5 to 1440) after it was sent.
+- Always stored, at its real time, marked «وصلت متأخرة» with the time it reached us.
+- It never starts or joins an assistant turn, releases a held answer, books, cancels, confirms or sends the guest anything — old buttons and a
+  typed «إلغاء» included. An opt-out word is honoured, silently; a typed «إلغاء» counts as one only for a guest without a booking (then or now).
+- A colleague's reply sent after it, from the phone or the dashboard → stored only. Nobody replied → «بانتظار موظف», and ONE staff alert per
+  unit for the batch (after 2 quiet minutes, 10 at most; 30 minutes apart; one escalation), on the oldest conversation, with the count.
+- The order never matters: whether anybody waits is worked out from the stored messages each time one arrives, never from the order of events.
+- An on-time message is answered as usual and the assistant reads the late ones as history. A turn that itself waited out a stall is handed to
+  the team instead of answered.
+
+*Chosen by the session, to be read by Ahmed:* the assistant's own reply does not end a late wait (only a person's does); a colleague's message
+in the same second as the guest's counts as before it; messages of staff numbers and public comments are outside the rule; a late «احذف بياناتي»
+is recorded and the admins emailed, with no acknowledgement to the guest; the 20 conversations of 27 Dec are not touched.
+
+**2. Instagram and Messenger: 2xx only once stored.** Meta's documentation, read 27 Dec 2026: answer within 5 seconds with 200; a failed delivery
+is tried again at once and then less and less often, for up to 36 hours; duplicates and any order are to be expected; and on the Messenger page:
+when a delivery keeps failing for **1 hour**, the app is unsubscribed from the Page or Instagram account and has to subscribe again. (Not in the
+documentation: how many tries, their spacing, and a figure in seconds for Instagram.) So:
+- social-inbound stores every event of a delivery first and answers within 4 seconds: 200, or 503 when one of them is not stored; the name, the
+  media, the turn and the emails come after the answer. An unsend that arrives before its message is remembered and applied to it.
+- A refusal that no other delivery cures is an error for its first 5 minutes and then accepted (the admins are told), so one bad event never
+  costs the subscription. After a stall of 45 minutes or more the watch's recovery push tells Ahmed to press «ربط الصفحة وحساب انستجرام».
+
+**3. The read policies ask once per query** (`20261227200100_read_policies_once`): rate_overrides, and the three tables Supabase's advisor names (staff,
+staff_permissions, staff_wa_test) by the same change. The same rows for 18 users — every role × every branch scope, inactive, without a section,
+without the email code, anonymous — compared with the old rule row by row (`read_policies_once.sql`). The calendar's read of the 1,581
+active rates on the preview branch: 1,784 → 7.5 ms, 24,275 → 691 pages (production before: 3,652 ms on average, 44,791 pages). `inventory_days`
+has the same per-row policy; not asked, not changed.
+
+**4. The watch is watched** (`20261227200200_db_watch`): `public.db_health()` records each call; every 10 minutes pg_cron asks whether one came in the last 45;
+none → one ntfy push from the database, and one when it returns; a push ntfy did not take is tried 3 times. A gap in its own runs (the database
+itself standing still) starts the 45 minutes again. The topic is given to the database by GitHub's own watch (`db-health.mjs`, only when the
+database's copy differs) and kept in Vault: no new account, no new service, and no session reads it.
+
+**Tested before production.**
+- The database, on the preview branch `hub-late` and on GitHub's empty one: `guest_hub_late.sql` 53 checks — among them two old guest messages, a repeated
+  delivery and a colleague's reply (none, after, between, before) in all 24 orders, on WhatsApp and Instagram: one end per case, whatever the
+  order —, `db_watch.sql` 16, `read_policies_once.sql` 12, and every earlier SQL file.
+- The functions as written, signed events, a real database: WhatsApp on the preview branch and on GitHub, Instagram and Messenger on GitHub
+  (`scripts/hub-late-local.mjs`): 45 old events of 12 guests, each delivered twice in random order, six at a time → no turn, no booking, no
+  cancellation, nothing sent, one alert for 11 conversations; with the database API really paused, a message, a staff reply, a comment, a
+  status and an unsend each answered 503 in 4.0 seconds, and delivered again three times → stored once.
+- The undo files (`docs/late-messages-undo.sql`, `docs/read-policies-once-undo.sql`, `docs/db-watch-undo.sql`) were run on the preview branch: the 23 changed functions were then
+  identical, by fingerprint, to production's; the migrations went back on after them.
+
+**Texts awaiting Ahmed's approval** (staff and his own phone only; no guest reads any): `docs/guest-hub/copy.md` §6 «Late guest messages», the two pushes of
+`internal.db_watch_tick`, and the line added to the recovery push of `scripts/db-health.mjs`.
+
+**Release order** (between 01:00 and 17:00 Riyadh, on Ahmed's «انشر»): the dry run (three files, no DROP, TRUNCATE or DELETE, no guest row updated) → `db push`
+(rule «ج») → read-only confirmation → `fn-release.mjs --deploy wa-automation social-inbound` → main (the dashboard and the watch). Back: the two
+functions first (`--rollback 50c76b1 wa-automation social-inbound`), then the undo files.
