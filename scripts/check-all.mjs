@@ -33,11 +33,12 @@
 //                                              pages listed, exit 0)
 //   node scripts/check-all.mjs --live [URL]    live: the browser checks against the deployed site (default: the domain)
 //                                              + admin-cors-check against the project's functions (no browser, no key)
-//   ... --live [URL] --shard <name|cors>       one CI shard's browser checks against the live site, or (cors) the two
-//                                              CORS checks only — .github/workflows/live-checks.yml after every deploy
+//   ... --live [URL] --shard <smoke|cors|name> the smoke set (check-plan LIVE_SMOKE) or the two CORS checks — what
+//                                              .github/workflows/live-checks.yml runs after every deploy — or one CI shard
 // Every browser check stubs the booking endpoint, wa.me and GTM: nothing is sent, no analytics hit. The price questions
-// its pages ask the production database are asked once per run and answered from that real answer after (26 Dec 2026 —
-// scripts/live-data.mjs, preloaded into every browser check; ARMADA_REAL_DATA=1 switches it off). Runs every check
+// of its pages never reach the production database from a local build (made-up answers, scripts/price-fixtures.mjs) and
+// reach it once per run from the live site (26–27 Dec 2026 — scripts/live-data.mjs, preloaded into every browser check;
+// ARMADA_REAL_DATA=1 switches it off). Runs every check
 // even after a failure (except when the build or qa.py fails: the browser checks need dist/), prints a summary and
 // exits non-zero on any failure.
 import { execFileSync, spawn } from 'node:child_process';
@@ -45,14 +46,14 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BROWSER_CHECKS, CI_SHARDS, CI_WINDOWS_CHECKS, STATIC_CHECKS, describe, fastPlan, planFor, stagedFiles } from './check-plan.mjs';
+import { BROWSER_CHECKS, CI_SHARDS, CI_WINDOWS_CHECKS, LIVE_ONLY_CHECKS, LIVE_SMOKE, STATIC_CHECKS, describe, fastPlan, planFor, stagedFiles } from './check-plan.mjs';
 import { serveDist } from './serve-dist.mjs';
 
 const REVIEW_URL = 'https://armadaresidence.com'; // the live site since launch day (8 Nov 2026)
 // live only: the deployed functions' CORS / preflight / gateway JWT handling from every dashboard origin
 const LIVE_CHECKS = ['admin-cors-check'];
-// live only: hero-scrim-check over the published hero (11 Nov 2026), in the shard of the other hero checks
-const LIVE_HERO_SHARD = 'home-phones';
+// live only: hero-scrim-check over the published hero (11 Nov 2026), in the smoke set and the shard of the hero checks
+const LIVE_HERO_SHARDS = ['smoke', 'home-phones'];
 const args = process.argv.slice(2);
 const live = args.includes('--live');
 const commitAt = args.indexOf('--commit');
@@ -72,8 +73,8 @@ if (commitAt >= 0 && !commit) {
   process.exit(2);
 }
 // --live --shard cors: only the two CORS checks (no browser) — the live-checks workflow's seventh job
-if (shardAt >= 0 && !CI_SHARDS[shard] && !(live && shard === 'cors')) {
-  console.error(`check-all: --shard needs one of ${Object.keys(CI_SHARDS).join(', ')}${live ? ', cors' : ''}`);
+if (shardAt >= 0 && !CI_SHARDS[shard] && !(live && ['cors', 'smoke'].includes(shard))) {
+  console.error(`check-all: --shard needs one of ${Object.keys(CI_SHARDS).join(', ')}${live ? ', smoke, cors' : ''}`);
   process.exit(2);
 }
 if (pixelAt >= 0 && !pixelBase) {
@@ -254,21 +255,23 @@ if (live) {
   liveGuard = { NODE_OPTIONS: `${process.env.NODE_OPTIONS ? `${process.env.NODE_OPTIONS} ` : ''}--import=${guard}`, ARMADA_LIVE_BASE: base, ARMADA_LIVE_EXPECT: expect, ARMADA_LIVE_EVIDENCE: join(cwd, 'reports', 'live-guard') };
   console.log(`live-guard: every page must be this site's${expect ? ` (build ${expect.slice(0, 12)})` : ''}`);
 }
-// every browser check (26 Dec 2026 — scripts/live-data.mjs): the pages' read-only price questions reach the production
-// database once per run, not once per page; its answers are shared through a folder that lives as long as this run
+// every browser check (26–27 Dec 2026 — scripts/live-data.mjs): the pages' read-only price questions of a LOCAL build are
+// answered from scripts/price-fixtures.mjs and never reach the production database; against the live site they reach it
+// once per run, not once per page — the answers are shared through a folder that lives as long as this run
 const pageEnv = { ...liveGuard };
 if (base && process.env.ARMADA_REAL_DATA !== '1') {
   const dataDir = mkdtempSync(join(tmpdir(), 'armada-live-data-'));
   process.on('exit', () => rmSync(dataDir, { recursive: true, force: true }));
   const before = pageEnv.NODE_OPTIONS ?? process.env.NODE_OPTIONS;
   pageEnv.NODE_OPTIONS = `${before ? `${before} ` : ''}--import=${pathToFileURL(join(cwd, 'scripts', 'live-data.mjs')).href}`;
-  pageEnv.ARMADA_LIVE_DATA = '1';
+  pageEnv.ARMADA_LIVE_DATA = live ? '1' : 'fixture';
   pageEnv.ARMADA_LIVE_DATA_DIR = dataDir;
 }
 if (base) {
   console.log(`\nbrowser checks against ${base}`);
   // --live --shard <name> (the live-checks workflow, 9 Nov 2026): that shard's browser checks only; cors: none
-  const liveChecks = !shard ? BROWSER_CHECKS : (CI_SHARDS[shard] ?? []);
+  // smoke (27 Dec 2026): the small set every deploy runs — the whole suite against the live site is a run by hand
+  const liveChecks = !shard ? [...LIVE_ONLY_CHECKS, ...BROWSER_CHECKS] : shard === 'smoke' ? LIVE_SMOKE : (CI_SHARDS[shard] ?? []);
   for (const name of live ? liveChecks : browser) {
     const env = { ...(name === 'a11y-check' && plan.a11yPages ? { ONLY: plan.a11yPages.join(',') } : {}), ...pageEnv };
     results.push(await run(name, process.execPath, [`scripts/${name}.mjs`, base], { env }));
@@ -276,7 +279,7 @@ if (base) {
   // live only (Ahmed, 11 Nov 2026): the hero's text — eyebrow, the h1 line, the slogan, subtitle, outline button — and
   // the «فرعانا» cards over the PUBLISHED photo and its measured scrim, every pixel, AR + EN × 5 widths × light + dark:
   // the deployed build's dist/ (unpacked by the live-checks job) with the live hero put in (--poster)
-  if (live && (!shard || shard === LIVE_HERO_SHARD)) {
+  if (live && (!shard || LIVE_HERO_SHARDS.includes(shard))) {
     if (existsSync(join(cwd, 'dist', 'index.html'))) results.push(await run('hero-scrim-check', process.execPath, ['scripts/hero-scrim-check.mjs', 'dist', 'live', '--poster', base], { env: pageEnv }));
     else results.push({ label: 'hero-scrim-check (dist/ of the deployed build missing)', code: 1, s: 0 });
   }

@@ -1,10 +1,13 @@
-// scripts/live-data.mjs (26 Dec 2026 — the browser checks ask the production database for its prices once per run). No
+// scripts/live-data.mjs (26–27 Dec 2026 — a local build's checks never ask the production database, the live ones ask once
+// per run). No
 // browser and no network: a stub database that counts what reaches it.
 //   node scripts/live-data-check.mjs
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { READ_RPCS, READ_URL, TTL_MS, createAnswers, watchContext } from './live-data.mjs';
+import { CI_SHARDS, LIVE_ONLY_CHECKS, LIVE_SMOKE } from './check-plan.mjs';
+import { READ_RPCS, READ_URL, TTL_MS, createAnswers, createFixtures, watchContext } from './live-data.mjs';
+import { fixtureAnswer, roomTypes } from './price-fixtures.mjs';
 
 let n = 0;
 const fails = [];
@@ -105,9 +108,31 @@ for (const [label, o] of [['no allow-origin', { allowOrigin: '' }], ['another or
   await none[0](route('POST'));
   check(did.join() === 'fulfill 200,fallback,abort', 'answer → fulfil, preflight → left alone, no answer → abort', did.join());
 }
+// a local build's checks (27 Dec 2026): made-up prices in the shapes of the real answers, no network at all
+{
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error('a fixture reached the network'); };
+  const rooms = roomTypes();
+  const f = createFixtures((fn, a) => fixtureAnswer(fn, a, { rooms, today: '2026-12-27' }));
+  const get = async (fn, a = {}) => { const r = await f.ask(q(fn, JSON.stringify(a))); return r && JSON.parse(r.body); };
+  check(rooms.length >= 10 && rooms.every((r) => r.branch && r.slug && r.name_ar && r.name_en && typeof r.bookable === 'boolean' && r.capacity >= 1), 'fixtures: the build’s own room types', rooms.length);
+  for (const fn of READ_RPCS) check((await get(fn, { p_branch: rooms[0].branch, p_room: rooms[0].slug, p_check_in: '2027-02-10', p_check_out: '2027-02-12', p_adults: 2, p_children: 0 })) !== null, `fixtures: ${fn} is answered`);
+  const stay = { p_branch: rooms[0].branch, p_room: rooms[0].slug, p_check_in: '2027-02-10', p_check_out: '2027-02-13', p_adults: 2, p_children: 2, p_extra_beds: 0, p_breakfast: 'bed_and_breakfast' };
+  const ages = await get('quote_stay', stay);
+  check(ages.quote.needs_ages && ages.quote.total === null && !ages.instant, 'fixtures: children without bands → no total');
+  const full = await get('quote_stay', { ...stay, p_children_bands: [0, 1] });
+  const sum = full.quote.nights.reduce((s, n) => s + n.price, 0) + full.quote.meals.lines.reduce((s, l) => s + l.total, 0);
+  check(full.quote.count === 3 && full.quote.total === sum && full.quote.meals_total === 3 * (2 * 20 + 10) && full.instant, 'fixtures: the total = the nights + the meals', JSON.stringify(full.quote.total));
+  check((await get('quote_stay', { ...stay, p_check_in: '2027-12-30', p_check_out: '2028-01-02' })).reason === 'no_rate', 'fixtures: no price after the last dated night');
+  check((await get('quote_stay', { ...stay, p_extra_beds: 1 })).instant === false, 'fixtures: an extra bed is a request');
+  check(f.count.real === 0 && f.count.asked > 0, 'fixtures: nothing reached the database', f.count.real);
+  globalThis.fetch = realFetch;
+}
+// the smoke set (27 Dec 2026): small, its live-only check first, the rest checks of the suite
+check(LIVE_SMOKE[0] === 'live-smoke-check' && LIVE_SMOKE.length <= 6 && LIVE_SMOKE.slice(1).every((c) => Object.values(CI_SHARDS).flat().includes(c)) && LIVE_ONLY_CHECKS.length === 1, 'the live smoke set', LIVE_SMOKE.join(', '));
 // the runner preloads it into every browser check, the live ones included
 const all = readFileSync(new URL('./check-all.mjs', import.meta.url), 'utf8');
-check(/'live-data\.mjs'/.test(all) && all.includes('...pageEnv }') && all.includes("'--poster', base], { env: pageEnv }"), 'check-all preloads live-data.mjs into the browser checks');
+check(/'live-data\.mjs'/.test(all) && all.includes('...pageEnv }') && all.includes("'--poster', base], { env: pageEnv }") && all.includes("ARMADA_LIVE_DATA = live ? '1' : 'fixture'"), 'check-all preloads live-data.mjs: fixtures for a local build, the database once for the live site');
 
 if (fails.length) {
   console.error(`live-data-check: ${fails.length} of ${n} failed\n  ✗ ${fails.join('\n  ✗ ')}`);

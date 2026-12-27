@@ -197,6 +197,10 @@ for (const [k, v] of Object.entries({ ...ROOMS_NOTE, failed: ROOMS_NOTE.failed(t
     for (const [n, y] of [...jobs, ['deploy.yml checks-static', job(dw, 'checks-static', 'checks-windows')]]) E(`${n}: no apt (no playwright install-deps / --with-deps)`, !/install-deps|--with-deps|apt-get/.test(y));
   }
   E('live-checks.yml: the alert job after gate, live and forced, only on a failure', /alert:\n\s+name: live · alert the admins\n\s+needs: \[gate, live, forced\]\n\s+if: \$\{\{ always\(\) && \(needs\.gate\.result == 'failure' \|\| needs\.live\.result == 'failure' \|\| needs\.forced\.result == 'failure'\) \}\}/.test(lw));
+  // 27 Dec 2026 (DECISIONS.md «The database stall»): one live run at a time, a run without a published deploy never cancels
+  // it, the smoke set by default and the whole suite only by hand; a local build's checks never ask the database
+  E('live-checks.yml: one live run at a time, the newer one wins', /concurrency:\n\s+group: \$\{\{ [^\n]*conclusion != 'success'[^\n]*\|\| 'live-checks' \}\}\n\s+cancel-in-progress: true/.test(lw));
+  E('live-checks.yml: the smoke set unless a person asks for the whole suite', /FULL: \$\{\{ inputs\.full && '--full' \|\| '' \}\}/.test(lw) && lw.includes('--shards-json --live $FULL)'));
   E('live-checks.yml: the alert reports with the service key', /SUPABASE_SERVICE_ROLE_KEY: \$\{\{ secrets\.SUPABASE_SERVICE_ROLE_KEY \}\}[\s\S]*node scripts\/site-deploy-report\.mjs live/.test(lw));
   E('live-checks.yml: force_fail skips the gate and fails one job', /force_fail:\n\s+description:/.test(lw) && /&& !inputs\.force_fail\)/.test(lw) && /forced:\n[\s\S]{0,200}inputs\.force_fail/.test(lw));
 }

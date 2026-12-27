@@ -21,6 +21,7 @@
 import { withTimeout } from '../lib/errors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { createPoll } from '../lib/poll';
 import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import { canEdit } from '../lib/api';
@@ -92,9 +93,13 @@ export default function Inbox() {
     }, { replace: true });
   }, [setSp]);
 
-  const loadList = useCallback(async () => {
+  // 27 Dec 2026: the answer of an earlier filter or conversation never replaces a newer one; false = the read failed (the poll waits)
+  const listSeq = useRef(0);
+  const loadList = useCallback(async (): Promise<boolean> => {
+    const n = ++listSeq.current;
     try {
       const d = await list(filters);
+      if (n !== listSeq.current) return true;
       setData(d);
       setRows(d.rows);
       setExtra((x) => {
@@ -103,8 +108,10 @@ export default function Inbox() {
         return kept;
       });
       setError(null);
+      return true;
     } catch (e) {
-      setError(loadError('list', (e as Error).message));
+      if (n === listSeq.current) setError(loadError('list', (e as Error).message));
+      return false;
     }
   }, [filters]);
   // a new filter starts from its first page
@@ -127,19 +134,33 @@ export default function Inbox() {
       setMoreBusy(false);
     }
   }, [filters, rows, extra]);
-  const loadThread = useCallback(async () => {
+  const threadSeq = useRef(0);
+  const seenFor = useRef('');
+  const loadThread = useCallback(async (): Promise<boolean> => {
+    const n = ++threadSeq.current;
     if (!selected) {
       setT(null);
-      return;
+      return true;
     }
     try {
-      setT(await thread(selected));
-      // H6c: opening the thread counts as opening its waiting hand-off (the escalation to the manager then waits)
-      void handoffSeen(selected);
+      const d = await thread(selected);
+      if (n !== threadSeq.current) return true;
+      setT(d);
+      // H6c: opening the thread counts as opening its waiting hand-off (the escalation to the manager then waits) — said
+      // once per wait, not at every refresh (27 Dec 2026)
+      const wait = `${selected}|${d.conversation.state}|${d.conversation.waiting_since ?? ''}`;
+      if (seenFor.current !== wait) {
+        seenFor.current = wait;
+        void handoffSeen(selected);
+      }
       setTError(null);
+      return true;
     } catch (e) {
-      setT(null);
-      setTError(loadError('thread', (e as Error).message));
+      if (n === threadSeq.current) {
+        setT(null);
+        setTError(loadError('thread', (e as Error).message));
+      }
+      return false;
     }
   }, [selected]);
   useEffect(() => void loadList(), [loadList]);
@@ -153,16 +174,22 @@ export default function Inbox() {
   // live: Realtime under RLS + the signals (kind, unit and time only)
   const listRef = useRef(loadList);
   const threadRef = useRef(loadThread);
+  const selectedRef = useRef(selected);
   listRef.current = loadList;
   threadRef.current = loadThread;
+  selectedRef.current = selected;
   useEffect(() => {
-    let timer = 0;
-    const bump = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void listRef.current();
-        void threadRef.current();
-      }, 400);
+    // 27 Dec 2026 (DECISIONS.md «The database stall»): through the shared poll (lib/poll.ts) — one read at a time, 3 seconds
+    // apart at least, none in a hidden tab, a longer wait after a failure; the open thread is read again only when a row
+    // of its own conversation changed
+    const lists = createPoll(() => listRef.current());
+    const threads = createPoll(() => threadRef.current(), { gap: 1_000 });
+    const bump = (p: { table: string; new: unknown; old: unknown }) => {
+      lists.kick();
+      if (p.table === 'dashboard_signals' || !selectedRef.current) return;
+      const row = { ...(p.old as object), ...(p.new as object) } as { id?: string; conversation_id?: string };
+      const of = p.table === 'hub_messages' ? row.conversation_id : row.id;
+      if (!of || of === selectedRef.current) threads.kick();
     };
     const ch = supabase
       .channel('inbox-live')
@@ -171,7 +198,8 @@ export default function Inbox() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, bump)
       .subscribe();
     return () => {
-      window.clearTimeout(timer);
+      lists.stop();
+      threads.stop();
       void supabase.removeChannel(ch);
     };
   }, []);

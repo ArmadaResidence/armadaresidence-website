@@ -16,6 +16,11 @@
 //     Access-Control-Allow-Origin is judged. A refusal → the page gets no answer, as in a guest's browser.
 // Nothing else is touched: no Edge Function, no write, no other host. ARMADA_REAL_DATA=1 switches it off (every page
 // asks the database again) for a run by hand that is about the database itself.
+//
+// Two modes (Ahmed, 27 Dec 2026 — DECISIONS.md 2026-12-27 «The database stall»):
+//   ARMADA_LIVE_DATA=fixture   a LOCAL build: every answer comes from scripts/price-fixtures.mjs; nothing reaches the
+//                              database at all (check-all's default for every run that serves dist/);
+//   ARMADA_LIVE_DATA=1         the live site: asked once per run, as above.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -132,9 +137,28 @@ export async function watchContext(ctx, answers) {
   return ctx;
 }
 
-if (process.env.ARMADA_LIVE_DATA === '1' && process.env.ARMADA_REAL_DATA !== '1') {
+/** The answers of a local build: the made-up prices of price-fixtures.mjs, no network. `answer(fn, args)` → the value. */
+export function createFixtures(answer) {
+  const count = { asked: 0, real: 0 };
+  return {
+    count,
+    ask: async ({ url, body }) => {
+      count.asked++;
+      const value = answer(url.match(READ_URL)[1], body ? JSON.parse(body) : {});
+      return value === undefined ? null : { status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify(value) };
+    },
+  };
+}
+
+const MODE = process.env.ARMADA_REAL_DATA === '1' ? '' : process.env.ARMADA_LIVE_DATA;
+if (MODE === '1' || MODE === 'fixture') {
   const pw = await import('playwright');
-  const answers = createAnswers({ dir: process.env.ARMADA_LIVE_DATA_DIR || '' });
+  let answers;
+  if (MODE === 'fixture') {
+    const { fixtureAnswer, roomTypes } = await import('./price-fixtures.mjs');
+    const rooms = roomTypes();
+    answers = createFixtures((fn, args) => fixtureAnswer(fn, args, { rooms }));
+  } else answers = createAnswers({ dir: process.env.ARMADA_LIVE_DATA_DIR || '' });
   const watchBrowser = (browser) => {
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (...a) => watchContext(await newContext(...a), answers);
@@ -154,6 +178,6 @@ if (process.env.ARMADA_LIVE_DATA === '1' && process.env.ARMADA_REAL_DATA !== '1'
     type.launchPersistentContext = async (...a) => watchContext(await persistent(...a), answers);
   }
   process.on('exit', () => {
-    if (answers.count.asked) console.log(`live-data: ${answers.count.asked} price questions from the pages, ${answers.count.real} asked of the database`);
+    if (answers.count.asked) console.log(`live-data: ${answers.count.asked} price questions from the pages, ${MODE === 'fixture' ? 'answered from price-fixtures.mjs, none reached the database' : `${answers.count.real} asked of the database`}`);
   });
 }

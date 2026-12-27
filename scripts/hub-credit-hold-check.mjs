@@ -105,7 +105,7 @@ check((sc.match(/guest_hub_credit_hold\.sql/g) ?? []).length === 2, 'd server-ch
 const BANNER = 'المساعد متوقف مؤقتًا — رد على الضيوف من جوال الفرع';
 const cb = read('admin/src/components/CreditBanner.tsx');
 const shell = read('admin/src/components/Shell.tsx');
-check(cb.includes(`'${BANNER}'`) && /rpc\('hub_credit_banner'\)/.test(cb) && /setInterval/.test(cb), 'e the banner: the sentence, read from hub_credit_banner, every minute');
+check(cb.includes(`'${BANNER}'`) && /rpc\('hub_credit_banner'\)/.test(cb) && /createPoll\(read, \{ every: EVERY_MS \}\)/.test(cb), 'e the banner: the sentence, read from hub_credit_banner, every five minutes (27 Dec 2026)');
 check(/<CreditBanner \/>\s*<UpdateBar \/>\s*<main/.test(shell), 'e the banner sits in the shell, above every page');
 check(/me\?\.role === 'admin'/.test(cb) && /data-action="credit-banner-open"/.test(cb), 'e the banner links «استئناف المساعد» for the system admin only');
 check(H && H.held.lines.some((l) => l.includes(`«${BANNER}»`)) && H.wa_held.includes(BANNER) && H.recovered.lines.some((l) => l.includes(BANNER)),

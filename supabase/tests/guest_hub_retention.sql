@@ -121,7 +121,7 @@ select pg_temp._root();
 select pg_temp._check('T8 hub_retention_months is read at each run (10 months → the 11-month text goes)', (pg_temp._j('r3') ->> 'texts')::int = 1
   and (select body is null from public.hub_messages where provider_message_id = 'RET-2'));
 select pg_temp._check('T9 the monthly job and the «إلغاء» tick are scheduled', exists (select 1 from cron.job where jobname = 'hub-retention' and command like '%hub_retention()%')
-  and exists (select 1 from cron.job where jobname = 'hub-cancel-word' and schedule = '*/5 * * * *'));
+  and exists (select 1 from cron.job where jobname = 'hub-cancel-word' and schedule = '1-59/5 * * * *'));
 select pg_temp._as('admin');
 select pg_temp._fails('T10 staff cannot run the retention', $$select public.hub_retention()$$, '42501');
 select pg_temp._fails('T10 … nor list the due files', $$select * from public.hub_media_due()$$, '42501');

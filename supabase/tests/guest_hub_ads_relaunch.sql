@@ -219,7 +219,7 @@ select pg_temp._check('W4 at the end → OFF', pg_temp._j('w4') = '1'::jsonb
   and (select value = 'false'::jsonb from public.settings where key = 'hub_handoff_email'), pg_temp._j('w4')::text);
 select pg_temp._check('W5 the change is audited like any setting', exists (select 1 from public.audit_log a where a.entity = 'settings' and a.entity_id = 'hub_handoff_email' and a.at >= now() - interval '1 minute'));
 select pg_temp._check('W6 staff cannot read the schedule', not has_table_privilege('authenticated', 'public.hub_switch_schedule', 'select'));
-select pg_temp._check('W7 the tick runs every 5 minutes', exists (select 1 from cron.job where jobname = 'hub-switch-schedule' and schedule = '*/5 * * * *'));
+select pg_temp._check('W7 the tick runs every 5 minutes', exists (select 1 from cron.job where jobname = 'hub-switch-schedule' and schedule = '3-59/5 * * * *'));
 
 -- ══ A — the ad link by phone ══
 create function pg_temp._ad_conv(p_phone text, p_at timestamptz) returns uuid language plpgsql as $$

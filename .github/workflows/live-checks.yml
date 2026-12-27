@@ -1,9 +1,10 @@
 name: Live checks after a deploy
 
-# The live suite (CLAUDE.md §11; Ahmed, 9 Nov 2026 — moved off the 4 GB developer machine): after every run of the deploy
-# workflow that published the site, the browser checks run against https://armadaresidence.com in the same shards as
-# before the deploy (scripts/check-plan.mjs CI_SHARDS) plus the CORS checks of the dashboard and public functions —
-# `node scripts/check-all.mjs --live <URL> --shard <name|cors>`. Every browser check stubs the booking endpoint, wa.me
+# The live checks (CLAUDE.md §11; Ahmed, 9 Nov 2026 — moved off the 4 GB developer machine): after every run of the deploy
+# workflow that published the site, a SMALL smoke set (27 Dec 2026, DECISIONS.md «The database stall»: check-plan.mjs
+# LIVE_SMOKE — it was the whole suite) runs against https://armadaresidence.com, plus the CORS checks of the dashboard
+# and public functions — `node scripts/check-all.mjs --live <URL> --shard <smoke|cors>`. The whole suite against the live
+# site is a run by hand: workflow_dispatch with `full`. Every browser check stubs the booking endpoint, wa.me
 # and GTM: nothing is sent, no analytics hit. A check that fails on a dropped connection runs once more (--live rule);
 # an assertion failure never does.
 # A separate workflow (workflow_run), so it never holds the Pages queue: the next deploy or dashboard publish does not
@@ -21,6 +22,11 @@ on:
         description: the deploy run whose live site to check (empty = the newest successful deploy)
         required: false
         default: ''
+      full:
+        description: every browser check against the live site (the shards of the deploy) instead of the smoke set
+        type: boolean
+        required: false
+        default: false
       force_fail:
         description: alert test — skip the checks, fail one job on purpose and send the admins the live-checks alert («[تجربة]» off main)
         type: boolean
@@ -31,8 +37,10 @@ permissions:
   contents: read
   actions: read
 
+# One live run at a time: a newer deploy's run cancels the one still running. A deploy run that failed or was cancelled
+# has nothing to check, so it gets a group of its own — it used to cancel the live checks of the deploy before it.
 concurrency:
-  group: live-checks
+  group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && format('live-checks-none-{0}', github.run_id) || 'live-checks' }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +58,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id || inputs.deploy_run }}
+      FULL: ${{ inputs.full && '--full' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +80,7 @@ jobs:
           echo "run=$RUN_ID" >> "$GITHUB_OUTPUT"
           URL=$(node -e "process.stdout.write(require('./content/seo.json').live_url.replace(/\/$/, ''))")
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "shards=$(node scripts/check-plan.mjs --shards-json --live)" >> "$GITHUB_OUTPUT"
+          echo "shards=$(node scripts/check-plan.mjs --shards-json --live $FULL)" >> "$GITHUB_OUTPUT"
           deployed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name=="deploy") | .conclusion')
           if [ "$deployed" != "success" ]; then
             echo "run $RUN_ID published nothing (deploy: ${deployed:-none} — a dry run or a failed check): no live checks"

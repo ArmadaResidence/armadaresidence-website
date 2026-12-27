@@ -14,6 +14,7 @@
 //     the dining-notify function, then each sent address is deleted.
 // Levels: view (read-only), edit (add, edit, order), publish (+ «نشر», the opening notice); the branch scope applies (RLS).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePoll } from '../lib/poll';
 import { Link } from 'react-router-dom';
 import * as api from '../lib/api';
 import type { Branch, DiningFields, DiningHours, DiningPublishResult, DiningVenue, MediaJob } from '../lib/api';
@@ -67,11 +68,7 @@ export default function Dining() {
     void load();
   }, [load]);
   // a job waiting for its build: re-read the list every 15 s
-  useEffect(() => {
-    if (!jobs.some((j) => j.status === 'queued' || j.status === 'building')) return;
-    const t = window.setInterval(async () => setJobs(await api.diningJobs().catch(() => jobs)), 15000);
-    return () => window.clearInterval(t);
-  }, [jobs]);
+  usePoll(jobs.some((j) => j.status === 'queued' || j.status === 'building'), async () => setJobs(await api.diningJobs()), 15000);
 
   const pendingAll = (venues ?? []).filter((v) => v.pending).length;
   const names = useMemo(() => new Map((venues ?? []).map((v) => [v.slug, v.name_ar])), [venues]);

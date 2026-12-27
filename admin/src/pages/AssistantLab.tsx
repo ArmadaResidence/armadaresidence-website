@@ -14,6 +14,7 @@
 //     decision, the sources, the guard's verdict and the cost; «حفظ كسؤال اختبار».
 // Western digits, the shared Modal with its dirty guard, counted nouns, RTL; every refusal in Arabic.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePoll } from '../lib/poll';
 import { countWord, longDate, riyadhDateTime, type CountNoun } from '../lib/format';
 import { usd, type HubOverview, type HubUnit, type Persona, MODE_LABELS, MEDIA_CATEGORY_LABELS, MEDIA_STATUS_LABELS } from '../lib/hub';
 import * as L from '../lib/lab';
@@ -300,19 +301,17 @@ export function LabPanel({ o, edit, onChanged }: { o: HubOverview; edit: boolean
       const [a, b] = await Promise.all([L.testItems(), L.evalRuns(20)]);
       setItems(a.items);
       setRuns(b.runs);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
   }, []);
   useEffect(() => {
     void load();
   }, [load]);
   const active = runs?.find((r) => r.status === 'queued' || r.status === 'running');
-  useEffect(() => {
-    if (!active) return;
-    const t = setTimeout(() => void load(), 4000);
-    return () => clearTimeout(t);
-  }, [active, runs, load]);
+  usePoll(!!active, load, 4000);
   const shown = useMemo(() => (items ?? []).filter((i) => (bank === 'conversations') === L.isConversation(i) && (!filter.unit || i.unit_key === filter.unit) && (!filter.language || i.language === filter.language)
     && (filter.status === 'all' || i.status === filter.status) && (!filter.last || (filter.last === 'none' ? !i.last : i.last?.status === filter.last))), [items, filter, bank]);
 

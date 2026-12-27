@@ -7,6 +7,7 @@
 // changed number glows bronze for about 1.5 s. Motion only on the first load; reduced motion → none.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { createPoll } from '../lib/poll';
 import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import * as m from '../lib/metrics';
@@ -56,23 +57,26 @@ export default function Overview() {
   const loadMain = useCallback(async (fromLive = false) => {
     setLive(fromLive);
     const run = <T,>(p: Promise<T>, set: (s: Sect<T>) => void) =>
-      p.then((data) => set({ data, error: null })).catch((e: Error) => set({ data: null, error: e.message }));
-    await Promise.all([
+      p.then((data) => { set({ data, error: null }); return true; }).catch((e: Error) => { set({ data: null, error: e.message }); return false; });
+    const done = await Promise.all([
       run(m.overviewCards(branch), setCards),
       run(m.overviewAlerts(branch), setAlerts),
       run(m.overviewTonight(branch), setTonight),
       run(m.overviewClub(branch), setClub),
       run(m.overviewForward(branch), setFwd),
-      canBookings ? run(m.overviewRecent(branch), setRecent) : Promise.resolve(),
+      canBookings ? run(m.overviewRecent(branch), setRecent) : Promise.resolve(true),
       run(m.overviewSources(branch), setSources),
     ]);
+    return done.every(Boolean);
   }, [branch, canBookings]);
   const loadTrend = useCallback(async (fromLive = false) => {
     setLive(fromLive);
     try {
       setTrend({ data: await m.overviewTrend(branch, period.from, period.to), error: null });
+      return true;
     } catch (e) {
       setTrend({ data: null, error: (e as Error).message });
+      return false;
     }
   }, [branch, period.from, period.to]);
   useEffect(() => void loadMain(), [loadMain]);
@@ -80,22 +84,17 @@ export default function Overview() {
 
   // live refresh: one signal row per new / changed booking, partner enquiry or club membership (RLS = this user's scope);
   // several in a burst refresh once
-  const timer = useRef(0);
-  const reload = useRef<() => void>(() => {});
-  reload.current = () => {
-    void loadMain(true);
-    void loadTrend(true);
-  };
+  // (27 Dec 2026, lib/poll.ts: at most every 15 seconds — a refresh is nine reads —, never in a hidden tab)
+  const reload = useRef<() => Promise<boolean>>(async () => true);
+  reload.current = async () => (await Promise.all([loadMain(true), loadTrend(true)])).every(Boolean);
   useEffect(() => {
+    const poll = createPoll(() => reload.current(), { gap: 15_000 });
     const ch = supabase
       .channel('overview-signals')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, () => {
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => reload.current(), 700);
-      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, poll.kick)
       .subscribe();
     return () => {
-      window.clearTimeout(timer.current);
+      poll.stop();
       void supabase.removeChannel(ch);
     };
   }, []);

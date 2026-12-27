@@ -181,7 +181,7 @@ select pg_temp._check('T5 after an hour: cancelled (test_booking), its history r
 select pg_temp._check('T6 … the inventory still untouched, and a real booking is never cancelled by the tick',
   (select jsonb_agg(jsonb_build_array(rooms_to_sell, booked) order by night) from public.inventory_days where room_type_id = pg_temp._id('rt') and night in (pg_temp._d(36), pg_temp._d(37))) = pg_temp._j('inv0')
   and (select status = 'confirmed' from public.reservations where ref = 'AR-20991231-HB01'));
-select pg_temp._check('T7 the job is scheduled every five minutes', exists (select 1 from cron.job where jobname = 'hub-test-bookings' and schedule = '*/5 * * * *'));
+select pg_temp._check('T7 the job is scheduled every five minutes', exists (select 1 from cron.job where jobname = 'hub-test-bookings' and schedule = '4-59/5 * * * *'));
 
 -- ══ N — «الآن» ══
 select pg_temp._as('admin');
