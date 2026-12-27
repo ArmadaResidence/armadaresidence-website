@@ -7762,7 +7762,7 @@ database's copy differs) and kept in Vault: no new account, no new service, and 
 - The undo files (`docs/late-messages-undo.sql`, `docs/read-policies-once-undo.sql`, `docs/db-watch-undo.sql`) were run on the preview branch: the 23 changed functions were then
   identical, by fingerprint, to production's; the migrations went back on after them.
 
-**Texts awaiting Ahmed's approval** (staff and his own phone only; no guest reads any): `docs/guest-hub/copy.md` §6 «Late guest messages», the two pushes of
+**Texts approved by Ahmed, 27 Dec 2026 in chat** («انشر والنصوص معتمدة»; staff and his own phone only, no guest reads any): `docs/guest-hub/copy.md` §6 «Late guest messages», the two pushes of
 `internal.db_watch_tick`, and the line added to the recovery push of `scripts/db-health.mjs`.
 
 **Release order** (between 01:00 and 17:00 Riyadh, on Ahmed's «انشر»): the dry run (three files, no DROP, TRUNCATE or DELETE, no guest row updated) → `db push`
