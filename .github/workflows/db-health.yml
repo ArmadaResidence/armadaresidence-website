@@ -1,0 +1,87 @@
+name: Database health every 10 minutes
+
+# The watch outside Supabase (Ahmed, 27 Dec 2026 — DECISIONS.md 2026-12-27 «The database stall»: the database stood still
+# for 11 hours and nobody was told). Each run asks the database one light question and reads the server's figures
+# (scripts/db-health.mjs), pushes to Ahmed's phone through ntfy when it must, and asks for the next run.
+#
+# Why a chain and not a schedule: GitHub starts few of a frequent schedule's runs — the deploy watchdog, scheduled every
+# 30 minutes, ran every 7 hours on average (median of 100 runs, 23 Nov – 27 Dec 2026; the longest gap 26.6 hours). So a
+# run starts the next one itself, and the 10 minutes between them are the wait timer of the environment `db-health-wait`:
+# no runner is held while waiting (about 20 seconds of a runner every 10 minutes). The schedule below only starts the chain
+# again when it broke. What a run must remember travels in the next one's input `state`.
+#
+# Secrets, in GitHub only: SUPABASE_SERVICE_ROLE_KEY (there since 1 Nov 2026), NTFY_TOPIC. To stop the watch: disable this
+# workflow in Actions; to start it: enable it and run it by hand.
+on:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+    inputs:
+      state:
+        description: set by the run before (empty = start the chain unless one is alive)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  start:
+    name: health · start the chain when none is alive
+    if: ${{ inputs.state == '' || inputs.state == null }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -eu
+          alive=0
+          for s in waiting queued in_progress pending; do
+            n=$(gh api "repos/$REPO/actions/workflows/db-health.yml/runs?status=$s&event=workflow_dispatch&per_page=20" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+            alive=$((alive + n))
+          done
+          if [ "$alive" -gt 0 ]; then echo "the chain is alive ($alive)"; exit 0; fi
+          gh api -X POST "repos/$REPO/actions/workflows/db-health.yml/dispatches" -f ref=main -f 'inputs[state]={}'
+          echo "the chain is started"
+
+  check:
+    name: health · the database
+    if: ${{ inputs.state != '' && inputs.state != null }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # the 10 minutes: this environment's wait timer (repository settings → Environments); no deployment is recorded
+    environment:
+      name: db-health-wait
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/db-health.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: One question, the figures, the push when needed
+        id: health
+        env:
+          PUBLIC_BOOKING_ENDPOINT: ${{ vars.PUBLIC_BOOKING_ENDPOINT }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          STATE: ${{ inputs.state }}
+        run: node scripts/db-health.mjs
+      - name: The next run
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NEXT: ${{ steps.health.outputs.state || inputs.state }}
+        run: |
+          for wait in 0 5 20 60; do
+            sleep "$wait"
+            gh api -X POST "repos/$REPO/actions/workflows/db-health.yml/dispatches" -f ref=main -f "inputs[state]=$NEXT" && exit 0
+          done
+          echo "::error::the next run was not started; the schedule starts the chain again"
+          exit 1

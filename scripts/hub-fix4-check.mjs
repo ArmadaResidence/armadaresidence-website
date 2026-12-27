@@ -181,13 +181,13 @@ async function run(m, answers = {}) {
 // ── E · the wiring ──
 {
   const wa = read('supabase/functions/wa-automation/index.ts');
-  const staffBranch = wa.slice(wa.indexOf("const who = await rpc<{ kind: string; test_as_guest: boolean } | null>('hub_staff_number', { p_phone: m.from })"), wa.indexOf('// 0. storage'));
+  const staffBranch = wa.slice(wa.indexOf("const { r: who } = await withRetry<{ kind: string; test_as_guest: boolean } | null>(rpc, 'hub_staff_number', { p_phone: m.from }"), wa.indexOf('// 0. storage'));
   check(staffBranch.indexOf('staffTyping(m.id)') > 0 && staffBranch.indexOf('staffTyping(m.id)') < staffBranch.indexOf('staffVoiceText(') && staffBranch.indexOf('staffTyping(m.id)') < staffBranch.indexOf('staffChat('),
     'E1 «يكتب…» for a colleague at once — before the voice note is heard and before the staff chat');
   check(/timing: T \}, test\)/.test(staffBranch) && /await recordTiming\(call, T, test\)/.test(staffBranch), 'E2 the stage times handed to the staff chat and recorded');
-  check(/meta\.ack_at = new Date\(\)\.toISOString\(\);\s*return new Response\('\{"ok":true\}'/.test(wa) && /received_at: new Date\(\)\.toISOString\(\), ack_at: null \};\s*const raw = await req\.text\(\);/.test(wa),
-    'E3 the webhook stamps its receipt before reading the body and its 2xx right before answering');
-  check(/rt\.waitUntil\(work\)/.test(wa) && wa.indexOf('rt.waitUntil(work)') < wa.indexOf("meta.ack_at = new Date().toISOString();"), 'E4 the 2xx is never held by the work (waitUntil, as before)');
+  check(/meta\.ack_at = new Date\(\)\.toISOString\(\);\s*if \(!ok\) \{[\s\S]{0,260}?\}\s*return new Response\('\{"ok":true\}'/.test(wa) && /received_at: new Date\(t0\)\.toISOString\(\), ack_at: null, [^}]*\};\s*const raw = await req\.text\(\);/.test(wa),
+    'E3 the webhook stamps its receipt before reading the body and its answer right before answering');
+  check(/rt\.waitUntil\(work\)/.test(wa) && wa.indexOf('rt.waitUntil(work)') < wa.indexOf("meta.ack_at = new Date().toISOString();"), 'E4 the 2xx waits for the store only, never for the work after it (waitUntil)');
   check(/hub_staff_timing_status/.test(wa), 'E5 delivered / read of a reply to a colleague recorded');
   const send = read('supabase/functions/_shared/hub/staff-send.ts');
   const chat = send.slice(send.indexOf('export async function staffChat'), send.indexOf('export async function drainReminders'));

@@ -13,6 +13,7 @@
 //     Meta charged (from the webhook); a running campaign shows its progress and can be stopped. «السجل» records the
 //     start and the finish of each campaign.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePoll } from '../lib/poll';
 import * as api from '../lib/api';
 import { useSession } from '../lib/session';
 import { BRANCH_NAMES, countWord, riyadhDateTime, riyadhToday, type CountNoun } from '../lib/format';
@@ -72,20 +73,18 @@ export default function EyabWhatsApp() {
       setBranches(b);
       setPhone((p) => p || o.test_phone || '');
       setError(null);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
   }, []);
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
   // a campaign is sending: its progress every 3 s
   const sending = ov?.campaigns.some((c) => c.state === 'sending');
-  useEffect(() => {
-    if (!sending) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
-  }, [sending, load]);
+  usePoll(!!sending, load, 3000);
 
   const current = JSON.stringify({ branch, audience, vars: Object.fromEntries(langsOf(audience).map((L) => [L, vars[L]])) });
   const dirty = current !== saved;

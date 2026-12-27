@@ -2,7 +2,7 @@
 // T23, T32–T35, §10 row A; DECISIONS.md 2026-11-13 «Guest Hub H2 — inbound messages»). OFFLINE and fast (FAST_CHECKS):
 // no database, no network — the router module and the sender run under Node on YCloud-shaped payloads
 // (scripts/fixtures/ycloud-webhook-events.json, the documented examples' shapes), and the function / migration are read.
-//   1. signatures: valid, tampered, stale, missing; the endpoint refuses before handling and answers 200 at once;
+//   1. signatures: valid, tampered, stale, missing; the endpoint refuses before handling and answers 200 once the event is stored, 503 otherwise;
 //   2. parsing: text, a button reply, a template quick reply, media, location, the referral (known keys only), echo,
 //      status, quality, an unknown event;
 //   3. the routing order: a hub button by its id first, then the opt-out words, then the typed «إلغاء», then the typed
@@ -63,9 +63,66 @@ check(!(await verifySignature(secret, sig(t, raw, 'whsec_other'), raw, now)), 's
 check(!(await verifySignature(secret, sig(t - 301, raw), raw, now)), 'signature: older than 5 minutes is refused');
 check(!(await verifySignature(secret, null, raw, now)) && !(await verifySignature('', sig(t, raw), raw, now)), 'signature: none / no secret is refused');
 const wh = FN.slice(FN.indexOf('async function webhook('), FN.indexOf('// ───', FN.indexOf('async function webhook(')));
-check(/if \(!v\.data\.secret \|\| !\(await verifySignature\(v\.data\.secret, req\.headers\.get\('ycloud-signature'\), raw\)\)\) \{[\s\S]{0,120}status: 401/.test(wh)
-  && wh.indexOf('verifySignature') < wh.indexOf('handleEvent'), 'the endpoint refuses an unsigned call (401) before handling anything');
-check(/rt\.waitUntil\(work\)/.test(wh) && /return new Response\('\{"ok":true\}', \{ status: 200/.test(wh), 'the endpoint answers 200 at once; the event runs after (EdgeRuntime.waitUntil)');
+check(wh.indexOf('await door(') > 0 && wh.indexOf('await door(') < wh.indexOf('handleEvent') && /if \(at !== 'ok'\) \{[\s\S]{0,420}return new Response\('', \{ status: HOOK_STATUS\[at\] \}\)/.test(wh)
+  && /\(secret\) => \(header, raw\) => verifySignature\(secret, header, raw\)/.test(FN), 'the endpoint refuses an unsigned call before handling anything');
+check(/rt\.waitUntil\(work\)/.test(wh) && /if \(!ok\) \{[\s\S]{0,200}status: 503/.test(wh) && wh.indexOf('receipt.answer(') < wh.indexOf("'{\"ok\":true}', { status: 200"), 'the endpoint answers 200 only once the event is stored, 503 otherwise; the rest runs after (EdgeRuntime.waitUntil)');
+// 27 Dec 2026 (DECISIONS.md «The database stall»): the door and the receipt of _shared/hub/hook.ts
+{
+  const H = await import('../supabase/functions/_shared/hub/hook.ts');
+  let clock = 0;
+  let db = { ok: true, secret };
+  let asked = 0;
+  const open = () => H.createHookDoor(async (token) => { asked++; if (db === null) return null; if (db instanceof Error) throw db; return token === 'tok' ? db : { ok: false, secret: null }; },
+    (x) => (h, r) => verifySignature(x, h, r, now), () => clock);
+  const good = sig(t, raw);
+  let door = open();
+  const many = await Promise.all(Array.from({ length: 30 }, () => door('tok', good, raw)));
+  check(many.every((x) => x === 'ok') && asked === 1, 'door: 30 events at once in a new worker → the database asked once', asked);
+  for (let i = 0; i < 200; i++) { clock += 2_000; await door('tok', good, raw); }
+  check(asked === 1, 'door: 200 more events → never asked', asked);
+  clock += H.HOOK_FRESH_MS;
+  check((await door('tok', good, raw)) === 'ok' && asked === 2, 'door: asked again after 10 minutes', asked);
+  check((await door('tok', good, raw.replace('موقف', 'مواقف'))) === 'refused' && (await door('tok', null, raw)) === 'refused', 'door: a tampered or unsigned event is refused');
+  check((await door('nope', good, raw)) === 'unknown' && (await door('', good, raw)) === 'unknown', 'door: another address is unknown');
+  const n0 = asked;
+  for (let i = 0; i < 50; i++) { await door('nope', good, raw); await door('tok', sig(t, raw, 'whsec_other'), raw); }
+  check(asked - n0 <= 1, 'door: 100 forged calls cost at most one question in 30 seconds', asked - n0);
+  // the secret changed in Vault: the new signature passes at the first event after 30 seconds, the old one no more
+  db = { ok: true, secret: 'whsec_new' };
+  clock += H.HOOK_REASK_MS;
+  check((await door('tok', sig(t, raw, 'whsec_new'), raw)) === 'ok' && (await door('tok', good, raw)) === 'refused', 'door: a secret changed in Vault is followed');
+  // the database does not answer
+  db = null;
+  clock += 5 * H.HOOK_FRESH_MS;
+  check((await door('tok', sig(t, raw, 'whsec_new'), raw)) === 'ok', 'door: the database down → what was kept still judges');
+  check((await door('tok', good, raw)) === 'refused', 'door: … and still refuses a wrong signature');
+  clock += H.HOOK_STALE_MS;
+  check((await door('tok', sig(t, raw, 'whsec_new'), raw)) === 'down', 'door: … for a day at most');
+  door = open();
+  check((await door('tok', good, raw)) === 'down', 'door: a new worker and no database → down (503, delivered again), never 404 or 200');
+  db = new Error('fetch failed');
+  check((await open()('tok', good, raw)) === 'down', 'door: an unreachable database is the same');
+  db = { ok: true, secret: null };
+  check((await open()('tok', good, raw)) === 'refused', 'door: no signing secret → refused');
+  check(H.HOOK_STATUS.down === 503 && H.HOOK_STATUS.refused === 401 && H.HOOK_STATUS.unknown === 404, 'door: the answers');
+  check(!/console\.|localStorage|Deno\.write/.test(readFileSync(new URL('../supabase/functions/_shared/hub/hook.ts', import.meta.url), 'utf8')), 'door: the secret is never logged or written');
+  let r = H.createReceipt();
+  setTimeout(() => r.settle(true), 5);
+  check((await r.answer(200)) === true && r.late(), 'receipt: stored in time → 2xx');
+  r = H.createReceipt();
+  r.settle(false);
+  r.settle(true);
+  check((await r.answer(200)) === false, 'receipt: not stored → not 2xx, whatever ends after it');
+  r = H.createReceipt();
+  const before = r.late();
+  check((await r.answer(20)) === false && !before && r.late(), 'receipt: no answer in time → not 2xx, and no further try');
+  check(H.ANSWER_BY_MS < 6_000, 'receipt: within the 6 seconds YCloud advises');
+  const inb = FN.slice(FN.indexOf('async function handleInbound('), FN.indexOf('// 1–3. the route'));
+  check(inb.indexOf('meta.settle?.(true); // stored') > inb.indexOf("storeGuestMessage<") && inb.indexOf("'hub_inbound_claim'") > inb.indexOf('meta.settle?.(true); // stored'), 'inbound: answered after the store, then taken by one delivery');
+  check(/if \(!ing\.ok\) \{[\s\S]*?meta\.settle\?\.\(false\);[\s\S]*?return \{ kind: 'inbound', stored: false, reason: 'not_stored' \}/.test(inb), 'inbound: not stored → 503 and nothing below runs');
+  check(/if \(first\.ok \? !first\.data : again\) return \{ kind: 'inbound', stored: false, duplicate: true \}/.test(inb), 'inbound: a message delivered again is handled once');
+  check(/canRetry\(who\.status, who\.message\)\) \{\n\s+meta\.settle\?\.\(false\);/.test(inb), 'inbound: an unanswered staff lookup never makes a colleague a guest');
+}
 check(/\[functions\.wa-automation\]\nverify_jwt = false/.test(CONFIG), 'wa-automation: verify_jwt = false (YCloud signs, the gateway does not)');
 check(!/hub-inbound/.test(CONFIG) && !/functions\/v1\/hub-(?!agent`)/.test(FN), 'one endpoint: no second webhook function, the URL unchanged (wa-automation?hook=…)');
 // H5 (14 Nov 2026): the router calls the worker hub-agent — not a webhook: it never reads a YCloud signature or event
@@ -209,7 +266,7 @@ check(/create unique index hub_messages_provider on public\.hub_messages \(chann
 check(/return \{ kind: 'inbound', stored: false, duplicate: true \};/.test(hi), 'a repeated delivery stops before the route (nothing runs twice)');
 const echo = fnOf(MIG, 'hub_ingest_echo');
 check(/'out', 'phone'/.test(echo) && /state = 'human',\s+owner_kind = 'phone'/.test(echo) && /waiting_since = null/.test(echo), 'echo: a «من الجوال» message; the conversation to staff, owner «الجوال» (T23)');
-check(/handleEcho\(ev\.whatsappMessage, test\)/.test(FN) && new RegExp(`'${EVENT_ECHO.replace(/\./g, '\\.')}'`).test(read('supabase/functions/_shared/hub/webhook.ts')), 'the router sends echoes to hub_ingest_echo');
+check(/handleEcho\(ev\.whatsappMessage, test, meta\)/.test(FN) && new RegExp(`'${EVENT_ECHO.replace(/\./g, '\\.')}'`).test(read('supabase/functions/_shared/hub/webhook.ts')), 'the router sends echoes to hub_ingest_echo');
 const stat = fnOf(MIG, 'wa_status_update');
 check(/update public\.whatsapp_messages/.test(stat) && /update public\.eyab_messages/.test(stat) && /update public\.hub_messages/.test(stat) && /w\.direction = 'out'/.test(stat), 'statuses: all three logs, forward only (an inbound row never moves)');
 const qual = fnOf(MIG, 'hub_quality_update');
@@ -245,10 +302,10 @@ check(/if not \(coalesce\(p_after, '\{\}'\) @> coalesce\(p_before, '\{\}'\)\) th
   const { HUB_REPLY_READY_PAYLOAD } = await import('../supabase/functions/_shared/hub/send.ts');
   const hi3 = tsFn(FN, 'handleInbound');
   const iStored = hi3.indexOf('stored = true;');
-  const iRelease = hi3.indexOf('await releaseHeld(ing.data.conversation_id)');
-  const iDup = hi3.indexOf("ing.data.reason === 'duplicate'");
+  const iRelease = hi3.indexOf('await releaseHeld(convId)');
+  const iDup = hi3.indexOf("if (first.ok ? !first.data : again) return { kind: 'inbound', stored: false, duplicate: true }");
   const iRoute = hi3.indexOf('const r = route(m, content.club_whatsapp);');
-  check(iStored > 0 && iRelease > iStored && iRelease < iDup && iRelease < iRoute, 'the held answers are released only after the guest\'s message is STORED — a repeated delivery (duplicate) returns before, never releasing twice');
+  check(iDup > 0 && iStored > iDup && iRelease > iStored && iRelease < iRoute, 'the held answers are released only after the guest\'s message is STORED — a repeated delivery (duplicate) returns before, never releasing twice');
   const rel = tsFn(FN, 'releaseHeld');
   check(/rpc<[\s\S]*?>\(\s*'hub_held_claim', \{ p_conversation: conversation \}\)/.test(rel) && /sendSession\(\{ payload: textPayload\(c\.data\.from!, c\.data\.to!, h\.body, h\.id\), windowExpiresAt: c\.data\.window_expires_at \?\? null, test: !!c\.data\.test, log: null \}\)/.test(rel)
     && /rpc\('hub_send_finish', \{ p_message: h\.id,/.test(rel), 'releaseHeld: the database claims them (held → queued, once), each goes inside the new window, its outcome recorded');

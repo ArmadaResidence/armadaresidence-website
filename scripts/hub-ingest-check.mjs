@@ -111,6 +111,21 @@ const store = (d, id = 'w1') => storeGuestMessage(d.call, 'hub_ingest_inbound', 
   const copy = read('docs/guest-hub/copy.md');
   for (const k of ['subject', 'lead', 'lead_comment', 'action_phone', 'action_social', 'action_comment', 'social_tool', 'more', 'button']) check(copy.includes(M[k]), `3 copy.md §7 = ui.json (${k})`);
 }
+// ── 3b. a message YCloud delivers again (27 Dec 2026 — DECISIONS.md «The database stall») ──
+{
+  const G = await import('../supabase/functions/_shared/hub/ingest.ts');
+  let tries = 0;
+  const down = async () => { tries++; return { ok: false, status: 504, message: 'upstream timeout' }; };
+  await G.storeGuestMessage(down, 'hub_ingest_inbound', {}, { kind: 'whatsapp', channel: 'x', id: 'y' }, async () => {});
+  check(tries === 4, `3b four tries while YCloud waits (${tries})`);
+  tries = 0;
+  await G.storeGuestMessage(down, 'hub_ingest_inbound', {}, { kind: 'whatsapp', channel: 'x', id: 'y' }, async () => {}, () => true);
+  check(tries === 1, `3b YCloud already answered 503 → no further try of its load (${tries})`);
+  const at = Date.parse('2026-12-27T02:00:00Z');
+  const sent = '2026-12-27T02:00:00Z';
+  check(!G.isLost(504, '', sent, at + 10_000) && !G.isLost(500, 'deadlock detected', sent, at + 45_000), '3b the first deliveries fail → nobody is told yet, another delivery follows');
+  check(G.isLost(504, '', sent, at + 6 * 60_000) && G.isLost(400, 'refused', sent, at + 1_000) && G.isLost(504, '', null, at), '3b still not stored after 5 minutes, refused, or of an unknown time → the admins are told (once per message)');
+}
 // ── 4. the wiring ──
 {
   const W = read('supabase/functions/wa-automation/index.ts');

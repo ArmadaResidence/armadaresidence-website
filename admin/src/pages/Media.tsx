@@ -16,6 +16,7 @@
 //     time and the build log link. Drafts and edits never reach the site before their target is published.
 // Levels: view (read-only), edit (upload, edit, order, archive), publish (+ «نشر»); the branch scope applies (RLS).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePoll } from '../lib/poll';
 import { useSearchParams } from 'react-router-dom';
 import * as api from '../lib/api';
 import type { MediaItem, MediaJob, MediaPublishResult, MediaSlot, MediaTarget, MediaTargetRow } from '../lib/api';
@@ -97,7 +98,10 @@ export default function Media() {
     try {
       // the dining venues' and the articles' publishes share the jobs table; they are listed in their own modules
       setJobs((await api.mediaJobs(16)).filter((j) => !j.targets.some((t) => (t.target as string) === 'venue' || (t.target as string) === 'article')).slice(0, 8));
-    } catch { /* the panel keeps the last list */ }
+      return true;
+    } catch {
+      return false; // the panel keeps the last list
+    }
   }, []);
   // keyed by the target itself, not by its overview row: a refreshed overview must not reload (and blank) the list
   const curTarget = current?.target;
@@ -127,11 +131,7 @@ export default function Media() {
     void loadItems();
   }, [loadItems]);
   // a job waiting for its build: re-read the list every 15 s
-  useEffect(() => {
-    if (!jobs.some((j) => j.status === 'queued' || j.status === 'building')) return;
-    const t = window.setInterval(loadJobs, 15000);
-    return () => window.clearInterval(t);
-  }, [jobs, loadJobs]);
+  usePoll(jobs.some((j) => j.status === 'queued' || j.status === 'building'), loadJobs, 15000);
 
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
   const galleryIndex = useMemo(() => new Map((items ?? []).filter((i) => i.slot === 'gallery').map((i, n) => [i.id, n + 1])), [items]);

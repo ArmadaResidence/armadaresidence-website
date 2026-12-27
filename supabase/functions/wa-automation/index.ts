@@ -16,7 +16,9 @@
 //     marked (90 days) are deleted from Storage, then public.hub_media_done.
 //   - YCloud (POST ?hook=<the Vault token wa_hook_token>, header YCloud-Signature): THE ONE endpoint (never a second one;
 //     the URL never changes). The signature is verified with the endpoint's signing secret (Vault ycloud_webhook_secret);
-//     the answer is 200 at once and the event is handled after it (EdgeRuntime.waitUntil). The router
+//     since 27 Dec 2026 the token and the secret are kept in this worker's memory (_shared/hub/hook.ts), the answer is 200
+//     once the event is STORED and 503 when it is not (YCloud then delivers it again, 7 times over about 5 h 36 min); the
+//     rest runs after the answer (EdgeRuntime.waitUntil), once per message (public.hub_inbound_claim). The router
 //     (_shared/hub/webhook.ts, spec §3.7):
 //       whatsapp.inbound_message.received — stored in the Guest Hub only while «تخزين المحادثات» is on
 //         (public.hub_ingest_inbound: dedupe, profile, episode, window, referral, media into hub-media); then 1) a hub
@@ -57,7 +59,8 @@ import { waErrorCode } from '../booking-request/whatsapp.ts';
 import { buttonsPayload, sendSession, textPayload, type WaResult } from '../booking-request/whatsapp-send.ts';
 import { hubDataDeleteMail, hubExpiryMail, hubIngestFailedMail, hubQualityMail, hubWaitingMail } from '../booking-request/email.ts';
 import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
-import { reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
+import { ANSWER_BY_MS, HOOK_STATUS, createHookDoor, createReceipt } from '../_shared/hub/hook.ts';
+import { canRetry, isLost, reportLost, storeGuestMessage, withRetry, type Lost } from '../_shared/hub/ingest.ts';
 import { allowedOrigins, ALLOWED_HEADERS } from '../_shared/cors.ts';
 import {
   EVENT_ECHO, EVENT_INBOUND, EVENT_QUALITY, EVENT_STATUS, HUB_EVENTS, MEDIA_MAX_BYTES, cancelQuestion, describe, e164, mediaExt, parseEcho, parseInbound, parseQuality,
@@ -115,12 +118,13 @@ function same(a: string, b: string): boolean {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Rpc<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
-async function rpcWith<T>(name: string, args: Record<string, unknown>, apikey: string, bearer: string): Promise<Rpc<T>> {
+async function rpcWith<T>(name: string, args: Record<string, unknown>, apikey: string, bearer: string, within?: number): Promise<Rpc<T>> {
   try {
     const res = await fetch(`${url()}/rest/v1/rpc/${name}`, {
       method: 'POST',
       headers: { apikey, Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
+      ...(within ? { signal: AbortSignal.timeout(within) } : {}),
     });
     const text = await res.text();
     if (!res.ok) {
@@ -456,9 +460,15 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   // H6c (Ahmed, 15 Nov 2026): a number in «فريق الاستقبال» or the report list is never a guest — no episode, no opt-out
   // words, no marketing: the colleague chat answers it (unless its «يُعامَل كضيف للتجربة» is on)
   if (m.from && m.to) {
-    const who = await rpc<{ kind: string; test_as_guest: boolean } | null>('hub_staff_number', { p_phone: m.from });
-    if (!who.ok) console.error('wa-automation: staff lookup failed', who.status);
-    else if (who.data && !who.data.test_as_guest) {
+    const { r: who } = await withRetry<{ kind: string; test_as_guest: boolean } | null>(rpc, 'hub_staff_number', { p_phone: m.from }, undefined, meta.late);
+    if (!who.ok) {
+      console.error('wa-automation: staff lookup failed', who.status);
+      // 27 Dec 2026: the database does not answer → YCloud delivers the message again; it is never taken for a guest's by guess
+      if (canRetry(who.status, who.message)) {
+        meta.settle?.(false);
+        return { kind: 'inbound', stored: false, reason: 'lookup' };
+      }
+    } else if (who.data && !who.data.test_as_guest) {
       // H9 fix 4 (Ahmed, 18 Nov 2026): the stage times of this message (times and ids only), and «يكتب…» at once
       const T = newTiming(timingKind(m.kind), isoOf(ev?.whatsappInboundMessage?.sendTime), isoOf(ev?.createTime), meta.received_at);
       stamp(T, 'picked', picked);
@@ -470,6 +480,9 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
       let voiceFailed = false;
       if (m.kind === 'audio') {
         const gate = await rpc<{ ok: boolean; left_seconds?: number; model?: string }>('hub_staff_voice_gate', { p_channel: m.to });
+        // 27 Dec 2026: hearing a voice note takes longer than YCloud waits — the database answering here is the answer
+        meta.settle?.(gate.ok || !canRetry(gate.status, gate.message));
+        if (!gate.ok && canRetry(gate.status, gate.message)) return { kind: 'staff', handled: false, reason: 'gate' };
         const got = await downloadMedia(m).catch(() => null);
         const v = await staffVoiceText({ bytes: got?.buf ?? null, mime: got?.mime ?? 'audio/ogg', leftSeconds: gate.ok && gate.data?.ok ? Number(gate.data.left_seconds ?? 0) : 0,
           model: String(gate.ok ? gate.data?.model ?? 'gpt-transcribe' : 'gpt-transcribe'), transcribe: openaiTranscribe(Deno.env.get('OPENAI_API_KEY') ?? '') });
@@ -479,10 +492,17 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
         console.log('wa-automation: staff voice', v.ok ? 'transcribed' : v.reason);
         stamp(T, 'voice');
       } else if (m.kind !== 'text' && m.kind !== 'interactive' && m.kind !== 'button_reply') return { kind: 'staff', handled: false, message_kind: m.kind };
+      // the colleague's message is stored by the chat's first call: YCloud is answered then
+      const watched: Call = async <T,>(name: string, args: Record<string, unknown>): Promise<T> => {
+        const got = await call<T>(name, args);
+        if (name === 'hub_staff_chat_begin') meta.settle?.(true);
+        return got;
+      };
       const model = hubModel();
-      const r = await staffChat(call, content, model, { from: m.from, to: m.to, text: voice ? voice.text : m.text, id: m.id ?? '', sentAt: m.sentAt, kind: m.kind, buttonId: m.buttonId,
+      const r = await staffChat(watched, content, model, { from: m.from, to: m.to, text: voice ? voice.text : m.text, id: m.id ?? '', sentAt: m.sentAt, kind: m.kind, buttonId: m.buttonId,
         audioSeconds: voice?.seconds ?? null, voiceFailed, timing: T }, test).catch((e) => {
         console.error('wa-automation: staff chat failed', String(e).slice(0, 120));
+        meta.settle?.(false); // before its first call was stored; after it the first word counts
         return { staff: true, error: true };
       });
       await typed;
@@ -498,26 +518,43 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   if (m.id && m.from && m.to) {
     // 24 Dec 2026 (Ahmed): a collision with an assistant turn being saved is tried again (_shared/hub/ingest.ts); every try
     // failed → the system admin is told, so the message is looked up on the branch's phone
-    const { r: ing, attempts } = await storeGuestMessage<{ stored: boolean; reason?: string; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean }>(rpc, 'hub_ingest_inbound', {
+    type Stored = { stored: boolean; reason?: string; conversation_id?: string; message_id?: string; unit?: string; media_wanted?: boolean };
+    const { r: ing, attempts } = await storeGuestMessage<Stored>(rpc, 'hub_ingest_inbound', {
       channel: m.to, phone: m.from, provider_id: m.id, sent_at: m.sentAt, kind: m.kind, body: m.text || null, payload: m.payload,
       media: m.media ? { id: m.media.id, mime: m.media.mime } : null, profile_name: m.profileName, referral: m.referral, is_test: test,
-    }, { kind: 'whatsapp', channel: m.to, id: m.id });
+    }, { kind: 'whatsapp', channel: m.to, id: m.id }, undefined, meta.late);
     if (ing.ok && attempts > 1) console.log('wa-automation: hub ingest stored after', attempts, 'tries');
     if (!ing.ok) {
       console.error('wa-automation: hub ingest failed', ing.status, ing.message.slice(0, 120), `tries=${attempts}`);
-      await alertLost({ kind: 'whatsapp', channel: m.to, id: m.id, sent_at: m.sentAt ?? null, attempts, status: ing.status, message: ing.message, test });
+      // 27 Dec 2026: not stored → YCloud is told so and delivers it again; nothing below runs on a message nobody has. The
+      // admins are told once another delivery did not help (isLost)
+      meta.settle?.(false);
+      if (isLost(ing.status, ing.message, m.sentAt ?? null)) await alertLost({ kind: 'whatsapp', channel: m.to, id: m.id, sent_at: m.sentAt ?? null, attempts, status: ing.status, message: ing.message, test });
+      // a refusal no other delivery cures: a wish to stop the offers is honoured all the same (its reply goes once)
+      const at = branchOfNumber(m.to);
+      if (at && !canRetry(ing.status, ing.message) && route(m, content.club_whatsapp).kind === 'optout') await optOut(m, at, test);
+      return { kind: 'inbound', stored: false, reason: 'not_stored' };
     }
-    else if (ing.data.stored) {
+    let row: Stored | null = ing.data.stored ? ing.data : null;
+    const again = !row && ing.data.reason === 'duplicate';
+    if (again) {
+      const f = await rpc<Stored | null>('hub_ingest_found', { p_kind: 'whatsapp', p_channel: m.to, p_provider_id: m.id });
+      if (f.ok && f.data?.stored) row = f.data;
+    }
+    meta.settle?.(true); // stored (or nothing to store: the switch off, an unknown number): YCloud is answered now
+    if (row?.message_id) {
+      // delivered again: everything below runs once, for the delivery that takes it (public.hub_inbound_claim) — also for a
+      // message an earlier delivery stored without living long enough to handle it
+      const first = await rpc<boolean>('hub_inbound_claim', { p_message: row.message_id });
+      if (first.ok ? !first.data : again) return { kind: 'inbound', stored: false, duplicate: true };
+      if (again) console.log('wa-automation: a stored message nobody handled, taken by a later delivery');
       stored = true;
-      convId = ing.data.conversation_id ?? null;
-      msgId = ing.data.message_id ?? null;
-      if (ing.data.media_wanted && !test && ing.data.unit && ing.data.conversation_id && ing.data.message_id) {
-        await storeMedia(m, ing.data.unit, ing.data.conversation_id, ing.data.message_id);
-      }
+      convId = row.conversation_id ?? null;
+      msgId = row.message_id;
+      if (row.media_wanted && !test && row.unit && convId) await storeMedia(m, row.unit, convId, row.message_id);
       // «إرسال عند رد الضيف» (H3): the guest wrote — the held answers go now, once
-      if (ing.data.conversation_id) await releaseHeld(ing.data.conversation_id);
-    } else if (ing.data.reason === 'duplicate') {
-      // the same message delivered again: everything below already ran for it
+      if (convId) await releaseHeld(convId);
+    } else if (again) {
       return { kind: 'inbound', stored: false, duplicate: true };
     }
   }
@@ -738,15 +775,20 @@ async function departureAnswer(m: Inbound, choice: 'leave' | 'extend', id: strin
 }
 
 // deno-lint-ignore no-explicit-any
-async function handleEcho(raw: any, test: boolean): Promise<Record<string, unknown>> {
+async function handleEcho(raw: any, test: boolean, meta: HookMeta): Promise<Record<string, unknown>> {
   const e = parseEcho(raw);
   if (!e.id || !e.from || !e.to) return { kind: 'echo', stored: false };
   // H6c: the branch phone writing to a colleague is never a guest conversation
-  const who = await rpc<{ kind: string; test_as_guest: boolean } | null>('hub_staff_number', { p_phone: e.to });
+  const { r: who } = await withRetry<{ kind: string; test_as_guest: boolean } | null>(rpc, 'hub_staff_number', { p_phone: e.to }, undefined, meta.late);
+  if (!who.ok && canRetry(who.status, who.message)) {
+    meta.settle?.(false); // 27 Dec 2026: YCloud delivers it again
+    return { kind: 'echo', stored: false, reason: 'lookup' };
+  }
   if (who.ok && who.data && !who.data.test_as_guest) return { kind: 'echo', stored: false, reason: 'staff_number' };
   const { r } = await withRetry<{ stored: boolean; reason?: string }>(rpc, 'hub_ingest_echo', {
     p: { channel: e.from, phone: e.to, provider_id: e.id, sent_at: e.sentAt, kind: e.kind, body: e.text || null, payload: e.payload, is_test: test },
-  });
+  }, undefined, meta.late);
+  meta.settle?.(r.ok);
   if (!r.ok) console.error('wa-automation: hub echo failed', r.status, r.message.slice(0, 120));
   // acknowledged either way; while «تخزين المحادثات» is off nothing is stored (the reason only — never the text)
   else if (!r.data.stored) console.log('wa-automation: echo acknowledged', r.data.reason ?? '');
@@ -820,7 +862,7 @@ async function expiry(): Promise<{ sent: boolean; items: number }> {
 }
 
 // deno-lint-ignore no-explicit-any
-async function handleQuality(raw: any, test: boolean, at: string | null): Promise<Record<string, unknown>> {
+async function handleQuality(raw: any, test: boolean, at: string | null, meta: HookMeta): Promise<Record<string, unknown>> {
   const q = parseQuality(raw);
   // a QA event never writes the real channel
   if (test || !q.phone) return { kind: 'quality', rating: q.rating, written: false };
@@ -828,6 +870,7 @@ async function handleQuality(raw: any, test: boolean, at: string | null): Promis
     'hub_quality_update', { p_address: q.phone, p_rating: q.rating, p_limit: q.limit });
   if (!r.ok) {
     console.error('wa-automation: quality store failed', r.status, r.message.slice(0, 120));
+    meta.settle?.(false);
     return { kind: 'quality', written: false };
   }
   console.log('wa-automation: quality', q.rating ?? '?', r.data.low ? 'LOW' : 'ok', r.data.new_alert ? 'new alert' : '');
@@ -839,49 +882,71 @@ async function handleQuality(raw: any, test: boolean, at: string | null): Promis
 }
 
 // deno-lint-ignore no-explicit-any
-async function handleEvent(ev: any, test: boolean, meta?: HookMeta): Promise<Record<string, unknown>> {
+async function handleEvent(ev: any, test: boolean, meta: HookMeta = { received_at: new Date().toISOString(), ack_at: null }): Promise<Record<string, unknown>> {
   const type = String(ev?.type ?? '');
   if (type === EVENT_STATUS) {
     const s = parseStatus(ev.whatsappMessage);
     const r = await rpc<number>('wa_status_update', { p_ycloud_id: s.id ?? '', p_status: s.status, p_price: s.price, p_currency: s.currency, p_error_code: s.errorCode });
+    // 27 Dec 2026: not recorded because the database did not answer → delivered again (a status only ever moves forward)
+    if (!r.ok) {
+      console.error('wa-automation: status not recorded', r.status, r.message.slice(0, 80));
+      meta.settle?.(!canRetry(r.status, r.message));
+    }
     // H9 fix 4: a reply to a colleague is in no message log — its delivered / read time goes to the staff path's stage times
     if (r.ok && !r.data && s.id && (s.status === 'delivered' || s.status === 'read')) {
       await rpc('hub_staff_timing_status', { p_ycloud_id: s.id, p_status: s.status, p_at: isoOf(ev?.createTime) });
     }
     return { kind: 'status', status: s.status, updated: r.ok ? r.data : 0 };
   }
-  if (type === EVENT_INBOUND) return await handleInbound(ev, test, meta ?? { received_at: new Date().toISOString(), ack_at: null });
-  if (type === EVENT_ECHO) return await handleEcho(ev.whatsappMessage, test);
-  if (type === EVENT_QUALITY) return await handleQuality(ev.whatsappPhoneNumber, test, ev.createTime ?? null);
+  if (type === EVENT_INBOUND) return await handleInbound(ev, test, meta);
+  if (type === EVENT_ECHO) return await handleEcho(ev.whatsappMessage, test, meta);
+  if (type === EVENT_QUALITY) return await handleQuality(ev.whatsappPhoneNumber, test, ev.createTime ?? null, meta);
   console.log('wa-automation: event acknowledged', describe(ev));
   return { kind: 'ignored' };
 }
 
 /** H9 fix 4: when our webhook got the request and when it answered 2xx (the staff path's first two stages) */
-interface HookMeta { received_at: string; ack_at: string | null }
+interface HookMeta { received_at: string; ack_at: string | null;
+  /** 27 Dec 2026 (_shared/hub/hook.ts): stored (true) or not (false) — what YCloud is answered; late = it was answered already */
+  settle?: (ok: boolean) => void; late?: () => boolean }
+
+// the token and the signing secret, kept in this worker's memory: no database call per event (27 Dec 2026)
+const door = createHookDoor(async (token) => {
+  const v = await rpcWith<{ ok: boolean; secret: string | null }>('wa_hook_verify', { p_token: token }, serviceKey(), serviceKey(), 4000);
+  return v.ok && v.data ? v.data : null;
+}, (secret) => (header, raw) => verifySignature(secret, header, raw));
 
 async function webhook(req: Request, token: string): Promise<Response> {
-  const meta: HookMeta = { received_at: new Date().toISOString(), ack_at: null };
+  const t0 = Date.now();
+  const receipt = createReceipt();
+  const meta: HookMeta = { received_at: new Date(t0).toISOString(), ack_at: null, settle: receipt.settle, late: receipt.late };
   const raw = await req.text();
-  const v = await rpc<{ ok: boolean; secret: string | null }>('wa_hook_verify', { p_token: token });
-  if (!v.ok || !v.data?.ok) return new Response('', { status: 404 });
-  if (!v.data.secret || !(await verifySignature(v.data.secret, req.headers.get('ycloud-signature'), raw))) {
-    console.warn('wa-automation: webhook signature refused');
-    return new Response('', { status: 401 });
+  const at = await door(token, req.headers.get('ycloud-signature'), raw);
+  if (at !== 'ok') {
+    if (at === 'refused') console.warn('wa-automation: webhook signature refused');
+    if (at === 'down') console.error('wa-automation: webhook not verified — the database did not answer (503, YCloud delivers it again)');
+    return new Response('', { status: HOOK_STATUS[at] });
   }
-  // 200 at once (spec §3.7); the event is handled after the answer
+  // 27 Dec 2026 (Ahmed — «Always return non-2xx when an event was not stored»): 2xx only once the event is stored, within
+  // the time YCloud advises; the rest (the assistant's turn, the media, the alerts) runs after the answer
   const work = (async () => {
     try {
       await handleEvent(JSON.parse(raw), false, meta);
+      receipt.settle(true);
     } catch (e) {
+      receipt.settle(false);
       console.error('wa-automation: webhook event failed', String(e).slice(0, 200));
     }
   })();
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime;
   if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(work);
-  else await work;
+  const ok = await receipt.answer(ANSWER_BY_MS - (Date.now() - t0));
   meta.ack_at = new Date().toISOString();
+  if (!ok) {
+    console.error('wa-automation: event not stored in time — 503, YCloud delivers it again', `ms=${Date.now() - t0}`);
+    return new Response('', { status: 503 });
+  }
   return new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 

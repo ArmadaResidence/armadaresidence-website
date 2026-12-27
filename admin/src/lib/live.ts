@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { canView, type Me } from './api';
+import { createPoll } from './poll';
 import { BRANCH_NAMES } from './format';
 
 const testEvents = () => {
@@ -64,19 +65,18 @@ export function useBookingBadge(me: Me | null, alerts: () => { notify: boolean; 
       return;
     }
     let alive = true;
-    let timer = 0;
-    const recount = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(async () => {
-        const n = await requestCount();
-        if (alive && n !== null) setCount(n);
-      }, 250);
+    // 27 Dec 2026: through the shared poll — one read at a time, none in a hidden tab, a longer wait after a failure
+    const read = async () => {
+      const n = await requestCount();
+      if (alive && n !== null) setCount(n);
+      return n !== null;
     };
-    recount();
+    void read();
+    const poll = createPoll(read);
     const ch = supabase
       .channel('nav-bookings-badge')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, (p) => {
-        recount();
+        poll.kick();
         const row = p.new as { ref?: string; branch?: string | null; status?: string; is_test?: boolean } | null;
         if (p.eventType !== 'INSERT' || !row || row.status !== 'request' || !row.ref) return;
         if (row.is_test && !testEvents()) return;
@@ -92,7 +92,7 @@ export function useBookingBadge(me: Me | null, alerts: () => { notify: boolean; 
       .subscribe();
     return () => {
       alive = false;
-      window.clearTimeout(timer);
+      poll.stop();
       void supabase.removeChannel(ch);
     };
   }, [allowed]);
@@ -118,22 +118,21 @@ export function usePartnersBadge(me: Me | null): number | null {
       return;
     }
     let alive = true;
-    let timer = 0;
-    const recount = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(async () => {
-        const n = await newEnquiries();
-        if (alive && n !== null) setCount(n);
-      }, 250);
+    // 27 Dec 2026: through the shared poll — one read at a time, none in a hidden tab, a longer wait after a failure
+    const read = async () => {
+      const n = await newEnquiries();
+      if (alive && n !== null) setCount(n);
+      return n !== null;
     };
-    recount();
+    void read();
+    const poll = createPoll(read);
     const ch = supabase
       .channel('nav-partners-badge')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'partner_enquiries' }, recount)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'partner_enquiries' }, poll.kick)
       .subscribe();
     return () => {
       alive = false;
-      window.clearTimeout(timer);
+      poll.stop();
       void supabase.removeChannel(ch);
     };
   }, [allowed]);
@@ -158,44 +157,47 @@ export function useHubBadge(me: Me | null, alerts: () => { hubNotify: boolean; h
       return;
     }
     let alive = true;
-    let timer = 0;
     let last: number | null = null;
     const units = new Map<string, string>();
     void supabase.from('hub_units').select('id,name_ar').then(({ data }) => {
       for (const u of (data ?? []) as { id: string; name_ar: string }[]) units.set(u.id, u.name_ar);
     });
-    const recount = (sig?: { kind: string; unit_id: string | null }) => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(async () => {
-        const { data, error } = await supabase.rpc('hub_inbox_badge', { p_test: testEvents() });
-        if (!alive || error) return;
-        const n = Number(data ?? 0);
-        if (sig && last !== null && n > last) {
-          const a = alertsRef.current();
-          const t = hubNotifyText(sig.unit_id ? units.get(sig.unit_id) ?? null : null, sig.kind === 'hub_handoff');
-          if (a.hubNotify && 'Notification' in window && Notification.permission === 'granted') {
-            try {
-              new Notification(t.title, { body: t.body, tag: `hub:${sig.unit_id ?? ''}`, lang: 'ar', dir: 'rtl' });
-            } catch { /* some browsers only notify from a service worker */ }
-          }
-          if (a.hubSound) chime();
+    let sig: { kind: string; unit_id: string | null } | null = null;
+    // 27 Dec 2026: through the shared poll. A hidden tab counts only for a user who asked for its notification or sound
+    const read = async () => {
+      const from = sig;
+      const { data, error } = await supabase.rpc('hub_inbox_badge', { p_test: testEvents() });
+      if (error) return false;
+      if (!alive) return true;
+      const n = Number(data ?? 0);
+      if (from && last !== null && n > last) {
+        const a = alertsRef.current();
+        const t = hubNotifyText(from.unit_id ? units.get(from.unit_id) ?? null : null, from.kind === 'hub_handoff');
+        if (a.hubNotify && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(t.title, { body: t.body, tag: `hub:${from.unit_id ?? ''}`, lang: 'ar', dir: 'rtl' });
+          } catch { /* some browsers only notify from a service worker */ }
         }
-        last = n;
-        setCount(n);
-      }, 300);
+        if (a.hubSound) chime();
+      }
+      last = n;
+      setCount(n);
+      return true;
     };
-    recount();
+    void read();
+    const poll = createPoll(read, { hidden: () => alertsRef.current().hubNotify || alertsRef.current().hubSound });
     const ch = supabase
       .channel('nav-hub-badge')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, (p) => {
         const row = p.new as { kind?: string; unit_id?: string | null } | null;
         if (!row?.kind?.startsWith('hub_')) return;
-        recount({ kind: row.kind, unit_id: row.unit_id ?? null });
+        sig = { kind: row.kind, unit_id: row.unit_id ?? null };
+        poll.kick();
       })
       .subscribe();
     return () => {
       alive = false;
-      window.clearTimeout(timer);
+      poll.stop();
       void supabase.removeChannel(ch);
     };
   }, [allowed]);

@@ -16,6 +16,7 @@
 // Levels: view (read-only), edit (add, edit, order, archive a draft), publish (+ «نشر», «إيقاف النشر», archive a live
 // offer); the branch scope applies (an offer on both branches needs both); the pop-up needs all branches.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePoll } from '../lib/poll';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as api from '../lib/api';
 import type { Branch, DiningVenue, MediaJob, RoomType } from '../lib/api';
@@ -100,11 +101,7 @@ export default function Offers() {
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    if (!jobs.some((j) => j.status === 'queued' || j.status === 'building')) return;
-    const t = window.setInterval(async () => setJobs(await off.offersJobs().catch(() => jobs)), 15000);
-    return () => window.clearInterval(t);
-  }, [jobs]);
+  usePoll(jobs.some((j) => j.status === 'queued' || j.status === 'building'), async () => setJobs(await off.offersJobs()), 15000);
 
   const names = useMemo(() => {
     const m = new Map<string, string>((list ?? []).map((o) => [o.slug, o.title_ar]));

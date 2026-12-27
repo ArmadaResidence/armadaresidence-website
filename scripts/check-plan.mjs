@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 // the suite, in the order check-all runs it
-export const STATIC_CHECKS = ['typecheck', 'admin-digits-check', 'admin-format-check', 'admin-sidebar-check', 'admin-audit-check', 'admin-rooms-check', 'admin-offers-check', 'admin-hub-check', 'auth-emails-check', 'whatsapp-check', 'email-print-check', 'offers-engine-check', 'turnstile-check', 'deploy-alert-check', 'wa-automation-check', 'storage-backup-check', 'hub-controls-check', 'hub-webhook-check', 'hub-privacy-check', 'hub-email-check', 'hub-retrieval-check', 'hub-seed-check', 'hub-machine-check', 'hub-guard-check', 'hub-copy-check', 'hub-adapter-check', 'hub-fixtures-check', 'hub-eval-check', 'hub-licence-check', 'hub-learn-check', 'hub-speed-check', 'hub-failure-check', 'hub-team-check', 'hub-media-check', 'hub-send-watch-check', 'hub-booking-check', 'hub-departures-check', 'hub-standby-check', 'hub-dates-check', 'hub-fix3-check', 'hub-fix4-check', 'hub-h10-check', 'hub-h11-check', 'hub-packages-check', 'hub-social-check', 'hub-ads-check', 'hub-relaunch-check', 'hub-alert-switch-check', 'hub-credit-hold-check', 'hub-send-fail-check', 'hub-quote-live-check', 'hub-price-flow-check', 'hub-cancel-check', 'hub-meals-check', 'hub-review7-check', 'hub-rates-closed-check', 'hub-multiroom-check', 'hub-s14-check', 'hub-ingest-check', 'hub-msid-check', 'hub-review26-check', 'gtm-container-check', 'guest-data-guard'];
+export const STATIC_CHECKS = ['typecheck', 'admin-digits-check', 'admin-format-check', 'admin-sidebar-check', 'admin-audit-check', 'admin-rooms-check', 'admin-offers-check', 'admin-hub-check', 'auth-emails-check', 'whatsapp-check', 'email-print-check', 'offers-engine-check', 'turnstile-check', 'deploy-alert-check', 'wa-automation-check', 'storage-backup-check', 'hub-controls-check', 'hub-webhook-check', 'hub-privacy-check', 'hub-email-check', 'hub-retrieval-check', 'hub-seed-check', 'hub-machine-check', 'hub-guard-check', 'hub-copy-check', 'hub-adapter-check', 'hub-fixtures-check', 'hub-eval-check', 'hub-licence-check', 'hub-learn-check', 'hub-speed-check', 'hub-failure-check', 'hub-team-check', 'hub-media-check', 'hub-send-watch-check', 'hub-booking-check', 'hub-departures-check', 'hub-standby-check', 'hub-dates-check', 'hub-fix3-check', 'hub-fix4-check', 'hub-h10-check', 'hub-h11-check', 'hub-packages-check', 'hub-social-check', 'hub-ads-check', 'hub-relaunch-check', 'hub-alert-switch-check', 'hub-credit-hold-check', 'hub-send-fail-check', 'hub-quote-live-check', 'hub-price-flow-check', 'hub-cancel-check', 'hub-meals-check', 'hub-review7-check', 'hub-rates-closed-check', 'hub-multiroom-check', 'hub-s14-check', 'hub-ingest-check', 'hub-msid-check', 'hub-review26-check', 'gtm-container-check', 'guest-data-guard', 'live-data-check', 'admin-poll-check', 'db-health-check'];
 export const BROWSER_CHECKS = ['booking-nav-check', 'drawer-check', 'booking-whatsapp-check', 'datepicker-check', 'click-id-check', 'team-device-check', 'motion-check', 'booking-instant-check', 'partners-form-check', 'careers-form-check', 'dining-site-check', 'gallery-site-check', 'offers-site-check', 'celebrations-site-check', 'blog-site-check', 'faq-site-check', 'content-site-check', 'club-site-check', 'home-sections-check', 'consent-check', 'partners-button-check', 'theme-check', 'hero-video-check', 'hero-slides-check', 'mobile-forms-check', 'a11y-check'];
 // the static checks that open a browser (the dashboard's sidebar and «السجل» pages, the emails' print layout): CI only
 export const STATIC_BROWSER_CHECKS = ['admin-sidebar-check', 'admin-audit-check', 'admin-rooms-check', 'admin-offers-check', 'admin-hub-check', 'email-print-check'];
@@ -48,6 +48,11 @@ export const CI_SHARDS = {
     throw new Error(`check-plan: CI_SHARDS out of step with BROWSER_CHECKS — missing ${missing.join(', ') || '—'}; twice ${twice.join(', ') || '—'}; unknown ${unknown.join(', ') || '—'}`);
   }
 }
+// after a deploy, against the live site (Ahmed, 27 Dec 2026 — «keep only a small live smoke set per deploy»): the pages
+// answer and read real prices from the database once (live-smoke-check), then the four checks whose behaviour depends on
+// the real domain or the published content. The whole suite against the live site: live-checks.yml by hand with `full`.
+export const LIVE_ONLY_CHECKS = ['live-smoke-check'];
+export const LIVE_SMOKE = [...LIVE_ONLY_CHECKS, 'home-sections-check', 'booking-instant-check', 'consent-check', 'click-id-check'];
 // a11y-check on sample pages for a content change: home, one branch, one room, offers, policies — both languages
 const A11Y_SAMPLE = ['/', '/airport-road/', '/airport-road/one-bedroom-suite/', '/offers/', '/policies/'];
 const BOOKING = ['booking-nav-check', 'drawer-check', 'booking-whatsapp-check', 'datepicker-check', 'booking-instant-check'];
@@ -289,8 +294,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const invisible = process.env.ARMADA_INVISIBLE === '1';
   if (args.includes('--shards-json')) {
     // deploy.yml's matrix (the build job's `shards` output)
-    // --live: live-checks.yml's matrix — the same shards against the live site, plus `cors` (the CORS checks)
-    console.log(JSON.stringify([...Object.keys(CI_SHARDS), ...(args.includes('--live') ? ['cors'] : [])]));
+    // --live: live-checks.yml's matrix — the smoke set and `cors` (the CORS checks); with --full every shard instead
+    const shards = args.includes('--live') && !args.includes('--full') ? ['smoke'] : Object.keys(CI_SHARDS);
+    console.log(JSON.stringify([...shards, ...(args.includes('--live') ? ['cors'] : [])]));
   } else if (args.includes('--shards')) {
     for (const [name, checks] of Object.entries(CI_SHARDS)) console.log(`${name}: ${checks.join(', ')}`);
     console.log(`static (CI): build, qa, ${STATIC_CHECKS.filter((c) => !CI_WINDOWS_CHECKS.includes(c)).join(', ')}, sample qa`);

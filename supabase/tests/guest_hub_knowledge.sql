@@ -424,7 +424,7 @@ select pg_temp._check('P1 retention clears the queue''s excerpts after 12 months
   (select question_excerpt is null and status = 'dismissed' from public.hub_unanswered where message_id = pg_temp._msg('YC4-Q3'))
   and (select question_excerpt is not null from public.hub_unanswered where message_id = pg_temp._msg('YC4-Q1')) and (pg_temp._j('p1') ->> 'excerpts')::int = 1, pg_temp._j('p1')::text);
 select pg_temp._check('P2 the H4 gate hook no longer passes alone: a publish needs a test-lab run (H6)', internal.hub_knowledge_gate(array[gen_random_uuid()]) ->> 'gate' = 'eval_required');
-select pg_temp._check('P3 the daily job hub-expiry is scheduled (08:00 Riyadh)', exists (select 1 from cron.job where jobname = 'hub-expiry' and schedule = '0 5 * * *'));
+select pg_temp._check('P3 the daily job hub-expiry is scheduled (08:00 Riyadh)', exists (select 1 from cron.job where jobname = 'hub-expiry' and schedule = '6 5 * * *'));
 
 -- ══ G — «لم أعرف الإجابة» holds only real gaps (H6 gaps, 14 Nov 2026 — 20261114600000_guest_hub_gaps) ══
 select pg_temp._root();

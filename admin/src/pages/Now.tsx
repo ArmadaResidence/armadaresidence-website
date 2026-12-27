@@ -7,6 +7,7 @@
 // waiting times. «وضع الشاشة»: full screen, larger type, no navigation, the clock in Asia/Riyadh. now: view + branch scope.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
+import { createPoll } from '../lib/poll';
 import { supabase } from '../lib/supabase';
 import { hubNow } from '../lib/metrics';
 import { useSession } from '../lib/session';
@@ -47,7 +48,6 @@ export default function Now() {
   const [error, setError] = useState<string | null>(null);
   const [screen, setScreen] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
-  const timer = useRef(0);
 
   useEffect(() => {
     api.branches().then(setBranches).catch(() => setBranches([]));
@@ -56,8 +56,10 @@ export default function Now() {
     try {
       setData((await hubNow(branch)) as NowData);
       setError(null);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
   }, [branch]);
   const reload = useRef(load);
@@ -65,19 +67,15 @@ export default function Now() {
   useEffect(() => void load(), [load]);
   // live: a signal (a message, a hand-off, a booking) refreshes without a reload; several in a burst refresh once
   useEffect(() => {
+    // the waiting times grow by themselves: a refresh every minute (lib/poll.ts — 27 Dec 2026); the clock every second
+    const poll = createPoll(() => reload.current(), { every: 60_000 });
     const ch = supabase
       .channel('now-signals')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, () => {
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => void reload.current(), 600);
-      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dashboard_signals' }, poll.kick)
       .subscribe();
-    // the waiting times grow by themselves: a refresh every minute; the clock every second
-    const minute = window.setInterval(() => void reload.current(), 60_000);
     const sec = window.setInterval(() => setClock(Date.now()), 1000);
     return () => {
-      window.clearTimeout(timer.current);
-      window.clearInterval(minute);
+      poll.stop();
       window.clearInterval(sec);
       void supabase.removeChannel(ch);
     };

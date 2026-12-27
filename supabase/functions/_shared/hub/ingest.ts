@@ -15,14 +15,21 @@ export const canRetry = (status: number, message = ''): boolean => status === 0 
 /** the answer never came or names no database error: the first try may have been saved after all */
 export const mayHaveSaved = (status: number, message = ''): boolean => !ROLLED_BACK.test(message) && (status === 0 || status === 408 || status >= 500);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const never = () => false;
+/** 27 Dec 2026: a WhatsApp message that was not stored is delivered again by YCloud (10 s, 30 s, 5 min, 30 min, 1 h, 2 h, 2 h
+ *  apart), so the admins are told only when that did not help: a refusal (never cured by another delivery), or a message
+ *  still not stored 5 minutes after it was sent. The alert itself is one per message (public.hub_ingest_failed). */
+export const LOST_AFTER_MS = 5 * 60_000;
+export const isLost = (status: number, message: string, sentAt: string | null, now = Date.now()): boolean =>
+  !canRetry(status, message) || !sentAt || !(now - Date.parse(sentAt) < LOST_AFTER_MS);
 
-/** a call that may be repeated as it is (the store, the turn's queueing: both keep one row per message) */
-export async function withRetry<T>(call: Call, name: string, args: Record<string, unknown>, wait: (ms: number) => Promise<void> = sleep): Promise<{ r: RpcResult<T>; attempts: number; unsure: boolean }> {
+/** a call that may be repeated as it is (the store, the turn's queueing: both keep one row per message); `stop` = no further try */
+export async function withRetry<T>(call: Call, name: string, args: Record<string, unknown>, wait: (ms: number) => Promise<void> = sleep, stop: () => boolean = never): Promise<{ r: RpcResult<T>; attempts: number; unsure: boolean }> {
   let r = await call<T>(name, args);
   let attempts = 1;
   let unsure = false;
   for (const ms of INGEST_WAITS_MS) {
-    if (r.ok || !canRetry(r.status, r.message)) break;
+    if (r.ok || !canRetry(r.status, r.message) || stop()) break;
     unsure = unsure || mayHaveSaved(r.status, r.message);
     await wait(ms);
     r = await call<T>(name, args);
@@ -33,9 +40,9 @@ export async function withRetry<T>(call: Call, name: string, args: Record<string
 
 /** store one guest message. «duplicate» after an unsure try = the first try had saved it: go on with that row (its turn was
  *  never queued); «duplicate» otherwise = another delivery of the same message, already handled */
-export async function storeGuestMessage<T extends Stored>(call: Call, name: string, p: Record<string, unknown>, at: { kind: string; channel: string; id: string }, wait: (ms: number) => Promise<void> = sleep):
+export async function storeGuestMessage<T extends Stored>(call: Call, name: string, p: Record<string, unknown>, at: { kind: string; channel: string; id: string }, wait: (ms: number) => Promise<void> = sleep, stop: () => boolean = never):
   Promise<{ r: RpcResult<T>; attempts: number }> {
-  const { r, attempts, unsure } = await withRetry<T>(call, name, { p }, wait);
+  const { r, attempts, unsure } = await withRetry<T>(call, name, { p }, wait, stop);
   if (r.ok && unsure && !r.data?.stored && r.data?.reason === 'duplicate') {
     const f = await withRetry<T | null>(call, 'hub_ingest_found', { p_kind: at.kind, p_channel: at.channel, p_provider_id: at.id }, wait);
     if (f.r.ok && f.r.data?.stored) return { r: { ok: true, data: f.r.data }, attempts };

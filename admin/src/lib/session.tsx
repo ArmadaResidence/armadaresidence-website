@@ -17,6 +17,7 @@
 // nothing a form holds is touched. Only a different user, or no user, takes the full path.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { createPoll } from './poll';
 import { supabase } from './supabase';
 import { me as loadMe, type Me } from './api';
 
@@ -44,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const sessionRef = useRef<Session | null>(null);
 
   /** load my_staff for `s`; `soft` keeps the current me (and status) until the answer arrives */
-  const load = useCallback(async (s: Session | null, soft: boolean) => {
+  const load = useCallback(async (s: Session | null, soft: boolean): Promise<boolean> => {
     const n = ++seq.current;
     // the same user again (a token refresh, the tab back in front, a duplicate event): never a new screen
     const sameUser = !!s && !!sessionRef.current && sessionRef.current.user.id === s.user.id && meRef.current !== null;
@@ -58,12 +59,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       meRef.current = null;
       setMe(null);
       setStatus('ready');
-      return;
+      return true;
     }
     if (!soft) setStatus('loading');
     try {
       const m = await loadMe();
-      if (n !== seq.current) return;
+      if (n !== seq.current) return true;
       // the same answer keeps the same object: nothing downstream re-renders for an unchanged user
       if (!meRef.current || JSON.stringify(meRef.current) !== JSON.stringify(m)) {
         meRef.current = m;
@@ -71,13 +72,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       setStatus('ready');
     } catch {
-      if (n !== seq.current) return;
+      if (n !== seq.current) return true;
       if (!soft) {
         meRef.current = null;
         setMe(null);
         setStatus('error');
       }
+      return false;
     }
+    return true;
   }, []);
 
   const refresh = useCallback(async (soft = false) => {
@@ -114,15 +117,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // the second step can be withdrawn from elsewhere (an admin revoked the devices, a password change): re-read quietly
   useEffect(() => {
     if (!uid) return;
-    const again = () => {
-      if (document.visibilityState === 'visible') void load(sessionRef.current, true);
-    };
-    document.addEventListener('visibilitychange', again);
-    const t = setInterval(again, 60_000);
-    return () => {
-      document.removeEventListener('visibilitychange', again);
-      clearInterval(t);
-    };
+    // 27 Dec 2026 (lib/poll.ts): every minute while visible, never two at once
+    const p = createPoll(() => load(sessionRef.current, true), { every: 60_000 });
+    return p.stop;
   }, [uid, load]);
 
   // idle sign-out after 12 h without interaction

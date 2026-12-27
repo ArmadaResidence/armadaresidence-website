@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
+import { createPoll } from '../lib/poll';
 import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
 import type { Reservation, RoomType, StatusHistory, CalendarCell, WhatsAppMessage } from '../lib/api';
@@ -132,15 +133,21 @@ export default function Bookings() {
     setParams(p, { replace: true });
   }, [load, branch, status, coord, kind, arriveOn, departOn, bookingSource, locked, setParams, reqView]);
 
-  // realtime: a new or changed booking refreshes the list (RLS filters what each user receives)
+  // realtime: a new or changed booking refreshes the list (RLS filters what each user receives), through lib/poll.ts
+  const liveLoad = useRef(load);
+  liveLoad.current = load;
   useEffect(() => {
+    const poll = createPoll(async () => (await liveLoad.current()) !== null);
     const ch = supabase
       .channel('reservations-list')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, poll.kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_cancel_requests' }, () => loadPending())
       .subscribe();
-    return () => void supabase.removeChannel(ch);
-  }, [load, loadPending]);
+    return () => {
+      poll.stop();
+      void supabase.removeChannel(ch);
+    };
+  }, [loadPending]);
 
   const rtName = useCallback((id: string | null) => (id ? roomTypes.find((r) => r.id === id)?.name_ar ?? '—' : 'أي غرفة متاحة'), [roomTypes]);
 
