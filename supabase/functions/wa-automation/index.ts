@@ -873,6 +873,7 @@ async function handleQuality(raw: any, test: boolean, at: string | null, meta: H
     meta.settle?.(false);
     return { kind: 'quality', written: false };
   }
+  meta.settle?.(true);
   console.log('wa-automation: quality', q.rating ?? '?', r.data.low ? 'LOW' : 'ok', r.data.new_alert ? 'new alert' : '');
   if (r.data.new_alert && r.data.alert_id) {
     const mail = hubQualityMail(content, { unit_name: r.data.unit_name ?? '', address: r.data.address ?? q.phone, rating: r.data.rating ?? q.rating ?? '', at: at ?? new Date().toISOString() });
@@ -891,7 +892,7 @@ async function handleEvent(ev: any, test: boolean, meta: HookMeta = { received_a
     if (!r.ok) {
       console.error('wa-automation: status not recorded', r.status, r.message.slice(0, 80));
       meta.settle?.(!canRetry(r.status, r.message));
-    }
+    } else meta.settle?.(true); // recorded: YCloud is answered before what follows
     // H9 fix 4: a reply to a colleague is in no message log — its delivered / read time goes to the staff path's stage times
     if (r.ok && !r.data && s.id && (s.status === 'delivered' || s.status === 'read')) {
       await rpc('hub_staff_timing_status', { p_ycloud_id: s.id, p_status: s.status, p_at: isoOf(ev?.createTime) });

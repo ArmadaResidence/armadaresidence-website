@@ -121,6 +121,8 @@ check(/rt\.waitUntil\(work\)/.test(wh) && /if \(!ok\) \{[\s\S]{0,200}status: 503
   check(inb.indexOf('meta.settle?.(true); // stored') > inb.indexOf("storeGuestMessage<") && inb.indexOf("'hub_inbound_claim'") > inb.indexOf('meta.settle?.(true); // stored'), 'inbound: answered after the store, then taken by one delivery');
   check(/if \(!ing\.ok\) \{[\s\S]*?meta\.settle\?\.\(false\);[\s\S]*?return \{ kind: 'inbound', stored: false, reason: 'not_stored' \}/.test(inb), 'inbound: not stored → 503 and nothing below runs');
   check(/if \(first\.ok \? !first\.data : again\) return \{ kind: 'inbound', stored: false, duplicate: true \}/.test(inb), 'inbound: a message delivered again is handled once');
+  const st = FN.slice(FN.indexOf('if (type === EVENT_STATUS)'), FN.indexOf('if (type === EVENT_INBOUND)'));
+  check(/\} else meta\.settle\?\.\(true\);/.test(st) && st.indexOf('else meta.settle?.(true)') < st.indexOf("'hub_staff_timing_status'"), 'status: answered as soon as it is recorded');
   check(/canRetry\(who\.status, who\.message\)\) \{\n\s+meta\.settle\?\.\(false\);/.test(inb), 'inbound: an unanswered staff lookup never makes a colleague a guest');
 }
 check(/\[functions\.wa-automation\]\nverify_jwt = false/.test(CONFIG), 'wa-automation: verify_jwt = false (YCloud signs, the gateway does not)');
