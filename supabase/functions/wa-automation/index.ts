@@ -480,6 +480,9 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
       let voiceFailed = false;
       if (m.kind === 'audio') {
         const gate = await rpc<{ ok: boolean; left_seconds?: number; model?: string }>('hub_staff_voice_gate', { p_channel: m.to });
+        // 27 Dec 2026: hearing a voice note takes longer than YCloud waits — the database answering here is the answer
+        meta.settle?.(gate.ok || !canRetry(gate.status, gate.message));
+        if (!gate.ok && canRetry(gate.status, gate.message)) return { kind: 'staff', handled: false, reason: 'gate' };
         const got = await downloadMedia(m).catch(() => null);
         const v = await staffVoiceText({ bytes: got?.buf ?? null, mime: got?.mime ?? 'audio/ogg', leftSeconds: gate.ok && gate.data?.ok ? Number(gate.data.left_seconds ?? 0) : 0,
           model: String(gate.ok ? gate.data?.model ?? 'gpt-transcribe' : 'gpt-transcribe'), transcribe: openaiTranscribe(Deno.env.get('OPENAI_API_KEY') ?? '') });
@@ -527,6 +530,9 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
       // admins are told once another delivery did not help (isLost)
       meta.settle?.(false);
       if (isLost(ing.status, ing.message, m.sentAt ?? null)) await alertLost({ kind: 'whatsapp', channel: m.to, id: m.id, sent_at: m.sentAt ?? null, attempts, status: ing.status, message: ing.message, test });
+      // a refusal no other delivery cures: a wish to stop the offers is honoured all the same (its reply goes once)
+      const at = branchOfNumber(m.to);
+      if (at && !canRetry(ing.status, ing.message) && route(m, content.club_whatsapp).kind === 'optout') await optOut(m, at, test);
       return { kind: 'inbound', stored: false, reason: 'not_stored' };
     }
     let row: Stored | null = ing.data.stored ? ing.data : null;
