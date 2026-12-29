@@ -7,8 +7,8 @@
 -- Every phone is +1555… (fictional). ONE transaction, ROLLED BACK at the end. CI: .github/workflows/server-checks.yml.
 begin;
 set constraints all immediate;
--- 30 Dec 2026: the release was undone (20261229223800_guest_hub_repair_undo); the repair's own functions are put in place for this test only
-\ir ../migrations/20261229100000_guest_hub_repair.sql
+-- 30 Dec 2026: undone by 20261229223800_guest_hub_repair_undo and put back by 20261230060000_guest_hub_repair_again: what is tested here is
+-- the database as the migrations leave it
 create temp table _r (n serial primary key, test text, ok boolean, detail text);
 create temp table _ids (k text primary key, id uuid);
 create temp table _res (k text primary key, j jsonb);

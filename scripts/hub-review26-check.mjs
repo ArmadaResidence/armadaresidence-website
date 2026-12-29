@@ -237,7 +237,8 @@ const DW = { arrival_text: '14 يناير', departure_text: '15 يناير', dat
   const g = await run('السلام عليكم', greet, waiting);
   check(bodies(g).endsWith(STILL) && !acts(g).includes('chat') && g.finish.state === 'human' && g.finish.realert === true, `7 a greeting → the still-with-the-team line, the staff alerted (${bodies(g)})`);
   const g2 = await run('السلام عليكم', greet, { ...waiting, handoff: { ...waiting.handoff, ack_due: false } });
-  check(g2.finish.messages.length === 0, '7 … at most once an hour');
+  // 30 Dec 2026 (Ahmed): a line again when nothing else would go — never silence; the staff alerted again once an hour as before
+  check(g2.finish.messages.length === 1 && bodies(g2).endsWith(STILL) && g2.finish.realert !== true, `7 … within the hour: the line, the staff not alerted again (${bodies(g2)})`);
   const person = await run('أبغى أكلم الفريق', U({ intents: ['human_request'] }), waiting);
   check(bodies(person) === STILL, `7 a second «أبغى الفريق» (${bodies(person)})`);
   const add = await run('نبغى نمدد ليلتين واكتبوا لنا الإجمالي', U({ kind: 'staff_request', intents: ['booking_change'], topics: ['booking_change'] }), waiting);

@@ -5,6 +5,8 @@
  * nothing is sent, the draft keeps what this turn read, and the question is not recorded as asked — the next turn never
  * reads it as a repeated question.
  */
+import { maySilence } from './context.ts';
+
 type FinishLike = {
   messages?: unknown[];
   state?: string;
@@ -24,6 +26,10 @@ export function askOnly(f: FinishLike): boolean {
   if (acts.length && f.decision?.reason === 'unsupported' && f.state !== 'human') return true;
   return acts.length > 0 && acts.every((a) => ASK_ACTIONS.has(a)) && f.state !== 'human' && !f.booking && !f.partner;
 }
+
+/** the messages that wait in the newer turn: one of them gets a reply (Ahmed, 30 Dec 2026) — a reaction, a bare thank-you or an edit does not,
+ *  and then the question of this turn is sent */
+export const newerAnswers = (msgs: unknown): boolean => Array.isArray(msgs) && msgs.length > 0 && !maySilence(msgs as Parameters<typeof maySilence>[0]);
 
 /** nothing sent; the question not recorded as asked */
 export function dropAsk(f: FinishLike): void {

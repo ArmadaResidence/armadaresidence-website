@@ -219,7 +219,8 @@ check(CHAT_REQUEST_ONLY === false, '1 6 Dec 2026: chat bookings are instant (boo
   check(!!draftF, '5 —');
   // the notice once per episode
   const wait = await run('وهل يوجد مصعد إلى السطح؟', { state: 'human', phase: 'waiting', before: 'inquiry', handoff: { notice_open: true, waiting_line_due: false } }, U({ intents: ['facility_question'], topics: ['elevator'] }));
-  check(!wait.finish.messages.some((m) => m.body.includes('سيكمل معك') || m.body.includes('أضفنا ذلك')), '5 while the hand-off waits with its notice sent: no notice and no acknowledgement each time');
+  // 30 Dec 2026 (Ahmed): nothing else to send → the approved line of the team, never silence
+  check(wait.finish.messages.length === 1 && !wait.finish.messages[0].body.startsWith(fixed('handoff', 'ar')), `5 while the hand-off waits with its notice sent: never the notice again, never silence (${wait.finish.messages.map((m) => m.body).join(' | ')})`);
   const due = await run('وهل يوجد مصعد إلى السطح؟', { state: 'human', phase: 'waiting', before: 'inquiry', handoff: { notice_open: true, waiting_line_due: true } }, U({ intents: ['facility_question'], topics: ['elevator'] }));
   check(bodies(due).includes('ما زال طلبك مع فريق الاستقبال، وسيردّون عليك هنا.') && due.finish.realert === true, '5 30 minutes later → «ما زال طلبك…» once, the staff on shift alerted again');
   const quiet = await run('؟', { state: 'human', human_reason: 'rate_limit', rate: { phone_hour: 99, replies_hour: 99, phone_max: 30, replies_max: 20, repeated: false } }, U());

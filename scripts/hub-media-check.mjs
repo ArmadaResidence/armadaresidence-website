@@ -283,7 +283,8 @@ for (const [label, o2, status, reason, calls] of voiceCases) {
   check(o.finish.state !== 'human' && bodies(o).includes('كيف نساعدك') && bodies(o).includes('مرحبًا بك في') && s.model.calls.length === 0, `a sticker as the first message: the greeting reply, no model call (${bodies(o)})`);
   s = setup({ messages: [st] });
   o = await runTurn(s.claim, s.deps);
-  check(o.finish.messages.length === 0 && o.finish.state !== 'human' && !(o.finish.unanswered ?? []).length, 'a sticker later in the episode: nothing, no hand-off, never «لم أعرف الإجابة»');
+  // 30 Dec 2026 (Ahmed): only a reaction, a bare thank-you or «ok», an edit or a deletion end without a reply
+  check(o.finish.messages.length === 1 && bodies(o) === 'كيف نساعدك؟' && o.finish.state !== 'human' && !(o.finish.unanswered ?? []).length && s.model.calls.length === 0, 'a sticker later in the episode: one short line, no hand-off, never «لم أعرف الإجابة»');
   s = setup({ messages: [st], images: false });
   s.claim.history = ASKED;
   o = await runTurn(s.claim, s.deps);

@@ -7928,3 +7928,33 @@ old version left 17 messages without any reply within 5 minutes (991 reply turns
 before).
 
 **The code of the repair stays on main; it is not what is live.** hub-agent and hub-admin are not released from main before the fix below and Ahmed's yes. No release until 2 Jan 2027 01:00 unless he says so.
+
+## 2026-12-30 — Guest Hub: the last word (no guest message without a reply, in every state)
+
+**Ahmed's conditions (30 Dec 2026 in chat, after the rollback).** The fix is made and proved the same night; the release waits for his approval in the morning and happens only between 10:00
+and 13:00 Riyadh, so that he can test it himself at once. This replaces "no other release until 2 Jan" for this one release. Not ready or not approved by 13:00 → it waits until after 2 Jan.
+
+**The rule.** At the end of the engine: a reply turn that holds a real guest message ends with something sent, in every state, the conversations waiting for the team included. When everything was
+dropped (a repeat, a refusal of the guard, no action): the answer again (the totals in front of the guest), else the question still open, else the team's approved line. Never a line of our last
+three messages; a word for the team is answered by the team's line, never by a question of ours. Only a reaction, a bare thank-you or «ok», an edit or a deletion, and a conversation a colleague
+is handling may end in silence. `context.ts maySilence / bareAck`, engine step T80. T79 (one sentence written for this message) now also runs while the team is awaited.
+
+**Two more silences, not in his list and told to him:** another business's automated reply (his decision of 7 Dec: the team, nothing sent — answering it would start a loop of two machines), and an
+event WhatsApp cannot open that arrives within 10 seconds of a message we can read (his decision of 29 Dec; the window was 60 seconds — the pairs of 26–29 Dec are 0 to 9 seconds apart).
+
+**What this changes in earlier rules.** The team's lines may go again within the hour when nothing else would be sent (26 Dec: at most once an hour; 18 Nov: no acknowledgement each time); the
+staff are still alerted again at most once an hour. A sticker later in a conversation gets one short line (15 Nov: nothing). A question of ours is dropped for a newer message only when that message
+gets a reply itself.
+
+**450fcd86.** The price for other days («في أيام الأسبوع») after a stay was quoted → the «يبدأ من» list with the dates question (T81), asked again → the dates question alone.
+
+**Also corrected on the way:** two lines that said the same after an extension with its date; a dates question for dates already given (two rooms handed over, the price asked again).
+
+**The proof.** The 356 conversations of the three days, 1,752 guest messages, without a model call: as they were — 1,146 answered, 527 while a colleague was handling, 32 late messages (the team's, 27 Dec),
+18 of social accounts that are recorded only, 19 reactions, 10 bare «تمام / طيب / 👍»; forced into "waiting for the team" — 1,441 answered, 246 reactions, 14 bare acknowledgements, 32 late, 18 recorded only, 1
+automated reply. Outside the exceptions: 0 in both, also with the model down and with every reply of the model refused. Twenty conversations in the waiting state with the real models, every reply read: USD 2.53 on
+our counter. `hub-last-word-check` (FAST): every state × every kind of message × a model that answers, repeats itself, is refused or is down, three times in a row.
+
+**The database.** `20261230060000_guest_hub_repair_again` puts back the seven functions and the reply rule of the repair, word for word. **The way back:** `node scripts/fn-release.mjs --rollback 0022f34 hub-agent hub-admin`,
+then `docs/guest-hub/undo-repair29.sql` as a new migration — tested against this migration too; the check-out card stays at 12:00 noon. **The watch after the release** counts guest messages left with nothing
+sent for 5 minutes, in every state, against the same count before it; the first one outside the exceptions → rolled back.

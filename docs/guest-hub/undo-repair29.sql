@@ -7,6 +7,8 @@
 --   1. the functions first: node scripts/fn-release.mjs --rollback 0022f34 hub-agent hub-admin
 --      (what it would deploy, without deploying: the same command with --check);
 --   2. then this file: copy it into a NEW migration (never edit or delete the applied two), dry run, `supabase db push`.
+-- 30 Dec 2026: run once as 20261229223800_guest_hub_repair_undo; it is the way back of 20261230060000_guest_hub_repair_again as well (same
+-- functions, same rule), tested the same way.
 -- internal.hub_control_event is new and stays, unused. The rights of the seven functions do not change (create or replace keeps them).
 -- Part 2 is safe to run twice, and leaves the rule alone when it was edited after the release.
 

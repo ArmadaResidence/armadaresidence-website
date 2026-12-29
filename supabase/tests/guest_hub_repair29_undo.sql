@@ -37,6 +37,22 @@ insert into _r select 20, 'the rights did not change: nothing for anon; the dash
   bool_and(not has_function_privilege('anon', w.fn, 'execute')) and bool_and(has_function_privilege('authenticated', w.fn, 'execute') = w.staff), string_agg(w.fn, ', ')
   from (values ('public.hub_ingest_inbound(jsonb)', false), ('public.hub_turn_queue(uuid, uuid)', false), ('public.hub_card_job_finish(uuid, jsonb)', false), ('public.hub_decisions_list()', true), ('public.hub_unanswered_list(text)', true)) w(fn, staff);
 
+-- 30 Dec 2026: the second release (20261230060000_guest_hub_repair_again) and its undo: the same change and the same way back
+create temp table _fns (fn text, md5 text);
+insert into _fns values ('internal.hub_late_ask(public.hub_messages)', '21568a5c94e176319e5baa8292dd041e'), ('internal.hub_open_items(uuid)', '7b2bd98fa368a732530275cc6dfe8c28'),
+  ('public.hub_card_job_finish(uuid, jsonb)', '4608e6fbca0217ca7e41c5cfa5e398ab'), ('public.hub_decisions_list()', '8da40dd892eca24b989704994094dc01'),
+  ('public.hub_ingest_inbound(jsonb)', 'd5cd69122454b870e68e95cb9402388a'), ('public.hub_turn_queue(uuid, uuid)', 'a24b4e0c445cc2cf0e46672ae595291f'),
+  ('public.hub_unanswered_list(text)', 'dfe4d675ca09ae966c80068003bb7213');
+\ir ../migrations/20261230060000_guest_hub_repair_again.sql
+insert into _r select 30, 'the second release changes all seven functions', bool_and(md5(pg_get_functiondef(fn::regprocedure)) <> md5) and count(*) = 7, count(*)::text from _fns;
+insert into _r select 31, 'the second release: the reply rule of 29 Dec, published; the check-out card untouched at 12:00 noon', count(*) = 2, count(*)::text from public.hub_knowledge_cards c
+ where (key = 'k-d4b0ca0df7' and source = 'قاعدة رد — أحمد — 29 ديسمبر 2026 (بدل قاعدة 18 نوفمبر)' and live ->> 'text_ar' = text_ar and live ->> 'text_en' = text_en and text_ar like '%«يبدأ من»%')
+    or (key = 'k-ca5dd7d940' and text_ar like '%12:00 ظهرًا.' and live ->> 'text_ar' = text_ar);
+\ir ../../docs/guest-hub/undo-repair29.sql
+insert into _r select 32, 'its undo: the seven functions are production''s again', bool_and(md5(pg_get_functiondef(fn::regprocedure)) = md5) and count(*) = 7, count(*)::text from _fns;
+insert into _r select 33, 'its undo: the rule as it was, every field; the check-out card still at 12:00 noon', count(*) = 2, count(*)::text from public.hub_knowledge_cards c join _before b using (key)
+ where (key = 'k-d4b0ca0df7' and to_jsonb(c) - 'updated_at' = b.row) or (key = 'k-ca5dd7d940' and c.text_ar like '%12:00 ظهرًا.' and c.live ->> 'text_ar' = c.text_ar);
+
 -- a second run changes nothing, and a card edited after the release is left alone
 \ir ../../docs/guest-hub/undo-repair29.sql
 insert into _r select 21, 'run twice: the rule as it was, the check-out card still at 12:00', count(*) = 2, count(*)::text from public.hub_knowledge_cards c join _before b using (key)

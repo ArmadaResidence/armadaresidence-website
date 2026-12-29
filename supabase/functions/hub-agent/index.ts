@@ -36,7 +36,7 @@ import { convAlertEmailsOn, emailAllowed } from '../_shared/hub/conv-alerts.ts';
 import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
-import { askOnly, dropAsk } from '../_shared/hub/supersede.ts';
+import { askOnly, dropAsk, newerAnswers } from '../_shared/hub/supersede.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed, type Lang } from '../_shared/hub/copy.ts';
@@ -634,8 +634,12 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   // that only asks is not sent when a newer guest message waits for its own turn; the draft keeps what this turn read, and
   // the question is not counted as asked (the next turn never treats it as a repeat)
   if (claim.turn?.kind === 'reply' && askOnly(outcome.finish) && claim.conversation?.id) {
-    const newer = await rest<Json[]>(`hub_turns?select=id&conversation_id=eq.${encodeURIComponent(String(claim.conversation.id))}&status=eq.pending&kind=eq.reply&id=neq.${encodeURIComponent(turnId)}&limit=1`).catch(() => []);
-    if (Array.isArray(newer) && newer.length) dropAsk(outcome.finish);
+    const newer = await rest<Json[]>(`hub_turns?select=id,inbound_message_ids&conversation_id=eq.${encodeURIComponent(String(claim.conversation.id))}&status=eq.pending&kind=eq.reply&id=neq.${encodeURIComponent(turnId)}&limit=1`).catch(() => []);
+    // 30 Dec 2026 (Ahmed — no guest message without a reply): only for a newer message that gets a reply of its own — a «شكرًا» or a
+    // reaction that came after the guest's question leaves the question's reply standing
+    const ids = Array.isArray(newer) ? newer.flatMap((t) => (Array.isArray(t.inbound_message_ids) ? t.inbound_message_ids : [])).map(String) : [];
+    const waiting = ids.length ? await rest<Json[]>(`hub_messages?select=kind,body,transcript,payload&id=in.(${ids.map(encodeURIComponent).join(',')})`).catch(() => []) : [];
+    if (newerAnswers(waiting)) dropAsk(outcome.finish);
   }
   const fin = await rpc<Json>('hub_turn_finish', { p_turn: turnId, p: outcome.finish });
   // S1 (25 Nov 2026): «السوشيال» — the branch the guest named, and the question that waits for it («في أي فرع تقصد…؟»)

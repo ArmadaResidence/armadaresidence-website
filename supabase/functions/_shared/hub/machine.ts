@@ -148,6 +148,10 @@ export type Event =
 
 /** H10: read by code from the guest's words (engine.ts → turnFlags), never by the model alone */
 export interface TurnFlags {
+  /** 30 Dec 2026 (Ahmed): a bare thank-you or «ok» — the only typed words that may get no reply (context.ts bareAck) */
+  bare_ack?: boolean;
+  /** 30 Dec 2026 (450fcd86): the price of other days than the stay's, none of them named («في أيام الأسبوع») */
+  other_days?: boolean;
   /** Ahmed, 7 Dec 2026: the booking ref the guest reply names after booking_found_many (context.ts pickBooking) */
   booking_pick?: string | null;
   /** a payment question: method, bank transfer, account details, refunds, deposits, payment confirmation */
@@ -1270,7 +1274,8 @@ function decideCore(input: DecideInput): Decision {
   // ── H6 pass 5 (Ahmed, 15 Nov 2026): plain conversation is handled naturally, by the model, before any topic rule ──
   if (kind === 'small_talk') {
     // a bare acknowledgement right after our answer: no reply (never «لم أعرف الإجابة»)
-    if (u.ack_only && ctx.last_from_us) return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'noop' }], reason: 'ack', failed: 'reset' });
+    // 30 Dec 2026 (Ahmed): only a bare thank-you or «ok» — «دقيقة» gets its short answer; a «نعم» with nothing to say yes to gets the next step
+    if (u.ack_only && ctx.last_from_us && (ev.flags?.bare_ack !== false || ev.affirm)) return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'noop' }], reason: 'ack', failed: 'reset' });
     t.push('T4');
     // H10 (41e1a3fb): thanks after a cancellation, with no confirmed booking ahead — the plain approved line (copy.md §4.4)
     if (u.intents.includes('thanks_or_closing') && !ctx.confirmed_upcoming && ctx.recent_cancel) {
@@ -1529,6 +1534,9 @@ function humanTurn(input: DecideInput, t: string[]): Decision {
     } else if (a.type === 'chat' && a.mode === 'clarify') {
       // 26 Dec 2026 (598d0dd8 — "which msg?"): the team has the request — never asked to say it again
       actions.push({ type: 'team_ack', kind: late ? 'sorry' : 'waiting' });
+    } else if (a.type === 'fixed' && a.key === 'how_help' && !ctx.first_reply) {
+      // 30 Dec 2026: nor «كيف نساعدك؟» to a guest who waits for the team (a photo, a remark) — the team's line
+      actions.push({ type: 'team_ack', kind: g?.kind === 'media' ? 'added' : 'waiting' });
     } else actions.push(a);
   }
   if (late && !actions.some((a) => a.type === 'team_ack')) actions.unshift({ type: 'team_ack', kind: 'sorry' });
@@ -2124,6 +2132,14 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   const version = d ? d.version + 1 : 1;
   // 29 Dec 2026 (Ahmed — 8a7e3ed8, aea95853, 6b9455e0): the price asked once the stay is quoted — at the name step or after the cards —
   // is answered with the totals: a room named just now with its card and button, else the chosen room's total, else every room shown
+  // 30 Dec 2026 (Ahmed — 450fcd86 «في أيام الأسبوع كم السعر؟» after the prices of 1 January): other days than the ones quoted — the «يبدأ من»
+  // list with the dates question; sent already → the dates question alone. The stay quoted stays on the draft
+  if (dq && opts.price && flags?.other_days && !u?.check_in && !u?.check_out && (fields.branch === 'airport-road' || fields.branch === 'shafa-road')) {
+    t.push('T81');
+    const at: State = ['collecting', 'quoted', 'awaiting_confirmation'].includes(state) ? state : 'quoted';
+    const list: Action = ctx.price_first && !listSent(prev, ctx) ? { type: 'price_from', branch: fields.branch } : { type: 'price_from', branch: fields.branch, lines: false };
+    return out({ next: at, actions: [...first, list], draft_patch: { kind: 'stay', fields: { ...fields, ...(list.lines === false ? {} : fromSent(list, ctx)) } }, failed: 'reset' });
+  }
   if (same && opts.price) {
     t.push('T72');
     const at: State = ['collecting', 'quoted', 'awaiting_confirmation'].includes(state) ? state : 'quoted';

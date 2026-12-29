@@ -27,7 +27,7 @@ import {
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { agesGiven, applyAges, applySiteRequest, exampleDates, nightlyPrice, siteRequest } from './facts.ts';
-import { branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking } from './context.ts';
+import { bareAck, branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, maySilence, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, robotTurn, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import { baseOf, extraDate, gloss, isExtra, latinSalaam, pick, resolveExtra, unit as unitWord, type ExtraLang } from './lang.ts';
@@ -644,10 +644,11 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     today: claim.today,
     // 26 Dec 2026: the day the guest already gave for the occasion — never asked again
     occasion_date: occasionOf(claim, null, []),
-    // 29 Dec 2026: right beside a message we can read (H11's own question is asked only for one that stands alone)
+    // 29 Dec 2026: right beside a message we can read (H11's own question is asked only for one that stands alone). 30 Dec 2026: the same
+    // moment, 10 seconds — the pairs of 26–29 Dec are 0 to 9 seconds apart, the next is 12 —, and only beside a message that gets a reply
     beside_readable: (() => {
       const at = Math.min(...msgs.map((m) => Date.parse(String(m.sent_at ?? ''))).filter(Number.isFinite));
-      return Number.isFinite(at) && ((claim.history ?? []) as Json[]).some((h) => h.author === 'guest' && h.kind !== 'unsupported' && String(h.body ?? '').trim() && Math.abs(at - Date.parse(String(h.at ?? ''))) <= 60_000);
+      return Number.isFinite(at) && ((claim.history ?? []) as Json[]).some((h) => h.author === 'guest' && h.kind !== 'unsupported' && String(h.body ?? '').trim() && !bareAck(String(h.body)) && Math.abs(at - Date.parse(String(h.at ?? ''))) <= 10_000);
     })(),
     unopened_told: ((claim.history ?? []) as Json[]).some((h) => h.author === 'us' && sentIn.some((l) => String(h.body ?? '').includes(fixedBase('unopened_first', l)))),
     // H11: our last message asked the guest to type an unopened message as text
@@ -2325,7 +2326,11 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           // a group request routed once with its details (15 Nov 2026): its own fixed line — never «أيضًا»
           // H10 (Ahmed, 18 Nov 2026 — c14aece0, bd27baf4): the notice went once; no acknowledgement each time — at most one
           // line every 30 minutes, the staff on shift alerted again
-          if (!ackDone && a.note.slots?._routed) push(fixed('multi_room', L), { handoff: true });
+          // 30 Dec 2026: another business's automated reply again — never a line of ours, or the two would answer each other
+          if (a.reason === 'auto_reply' && robotTurn(msgs, texts, (claim.history ?? []) as Json[])) { /* nothing */ }
+          // the extension's own line just said that the team goes on: no second one
+          else if (extendUntil && a.reason === 'extension') { /* said */ }
+          else if (!ackDone && a.note.slots?._routed) push(fixed('multi_room', L), { handoff: true });
           // S1c (25 Nov 2026 — an Instagram test conversation that began while the unit was off): an episode whose notice
           // never went (it reached the team without one) gets the notice now, once — never silence
           else if (!ackDone && !noticeOpen) push(fixed(a.reason === 'no_source' ? 'no_source' : a.reason === 'complaint' ? 'complaint' : 'handoff', L), { notice: true, handoff: true });
@@ -2662,10 +2667,12 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     const crossed = Number.isFinite(lastAt) && Number.isFinite(sentAt) && sentAt < lastAt;
     const spoke = final.actions.some((a) => !['noop', 'tag_order', 'close', 'transfer', 'team_ack', 'handoff', 'handoff_add', 'departure'].includes(a.type));
     const thin = nothingNew && ev.type === 'guest' && ev.kind === 'text' && answers.length === 1 && answers[0].body === fixed('book_next', L);
-    if ((!answers.length || thin) && us.length && !crossed && spoke && ev.type === 'guest' && (ev.kind === 'text' || ev.kind === 'button') && texts.length && final.next !== 'human' && phase !== 'waiting' && !composeDown) {
+    if ((!answers.length || thin) && us.length && !crossed && spoke && ev.type === 'guest' && (ev.kind === 'text' || ev.kind === 'button') && texts.length && (final.next !== 'human' || phase === 'waiting') && !composeDown) {
       const f = (final.draft_patch?.fields ?? lastPatch?.fields ?? draft?.fields ?? {}) as Record<string, unknown>;
       const missing = draft?.kind === 'stay' || final.draft_patch?.kind === 'stay' ? bookingMissing(f, unit.kind) : [];
-      const step = final.next === 'quoted' ? 'choose a room: tap the booking button under its card, or write its name' : final.next === 'awaiting_confirmation' ? 'press the button under the booking summary'
+      // 30 Dec 2026: while the team is awaited the flow goes on under the hand-off — its own step is the next one
+      const at = final.next === 'human' ? final.resume_state ?? null : final.next;
+      const step = at === 'quoted' ? 'choose a room: tap the booking button under its card, or write its name' : at === 'awaiting_confirmation' ? 'press the button under the booking summary'
         : missing.length ? `tell us: ${missing.join(', ')}` : null;
       const ask = !!u && (u.kind === 'hotel_question' || (ev.kind === 'text' && ev.flags?.question === true));
       let k: Json = ask && u!.topics.length ? await deps.knowledge(unit.key, u!.topics, L, unit.branch ?? null, texts.join(' ')).catch(() => ({ cards: [], faq: [] })) : { cards: [], faq: [] };
@@ -2687,7 +2694,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
       }
       const said = c === 'guard' || c === 'error' ? '' : stripOpening(c.reply, L);
       const prev3 = us.slice(-3).map((h) => String(h.body ?? ''));
-      const plain = final.next === 'quoted' ? fixed('book_next', L) : null;
+      const plain = at === 'quoted' ? fixed('book_next', L) : null;
       const body = said && !prev3.some((p) => nearSame(p, said)) ? said : plain && !prev3.some((p) => p.includes(plain)) ? plain : null;
       if (thin && !(said && body === said)) {
         // the next step stands as it was
@@ -2695,7 +2702,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
         if (thin) answers.splice(0, 1);
         answers.push({ seq: 1, kind: 'text', body, payload: {}, source_card_ids: [] });
         final = { ...final, transitions: [...final.transitions, 'T79'] };
-      } else if (c === 'guard' || c === 'error' || !((deps.now?.() ?? Date.now()) - lastAt < 2 * 60_000)) {
+      } else if (phase !== 'waiting' && (c === 'guard' || c === 'error' || !((deps.now?.() ?? Date.now()) - lastAt < 2 * 60_000))) {
         // (H11, Ahmed 24 Nov 2026: a text identical to one of the last 2 minutes is dropped, never a hand-off — 30 Dec 2026: but a message
         // written after our reply whose own sentence could not be written is the team's, however soon it came: never silence)
         if (!noticeOpen) answers.push({ seq: 1, kind: 'text', body: fixed('handoff', L), payload: {}, source_card_ids: [], notice: true, handoff: true });
@@ -2726,6 +2733,55 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     if (!a.notice && !a.handoff && a.kind === 'text' && b.handoff && b.kind === 'text') {
       answers.splice(i, 2, { ...a, body: `${a.body}\n\n${b.body}`, payload: { ...a.payload, ...b.payload, handoff: true } });
     }
+  }
+  // 30 Dec 2026 (Ahmed — 450fcd86: a price question in a conversation waiting for the team was dropped as a repeat and nothing went out):
+  // THE LAST WORD. Whatever was dropped above — a repeat, a refusal of the guard, no action at all — and whatever the state, a reply turn
+  // holding a real guest message sends the next useful line: the answer again, else the question still open, else the approved line of the
+  // team. Only a reaction, a bare thank-you or «ok», an edit or a deletion end without a reply (context.ts maySilence), and an unopenable
+  // event right beside a message we can read, answered by that message's own turn (Ahmed, 29 Dec 2026)
+  if (!answers.length && turnKind === 'reply' && (ev.type === 'guest' || ev.type === 'tap') && !maySilence(msgs) && final.reason !== 'unsupported_beside'
+    && !robotTurn(msgs, texts, (claim.history ?? []) as Json[])) {
+    const us = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'us').map((h) => String(h.body ?? ''));
+    const f = (final.draft_patch?.fields ?? lastPatch?.fields ?? draft?.fields ?? {}) as Record<string, unknown>;
+    const stay = draft?.kind === 'stay' || final.draft_patch?.kind === 'stay';
+    const at = final.next === 'human' ? final.resume_state ?? conv.state_before_human ?? null : final.next;
+    const acts = new Set(final.actions.map((a) => a.type));
+    const cards = draftQuote && stay ? (draftQuote as DraftQuote).cards : [];
+    const wants = ev.type === 'guest' && !!u && (roomPriceAsked(u, ev.flags) || ev.flags?.bare_price === true);
+    const ack = final.actions.find((a) => a.type === 'team_ack') as Extract<Action, { type: 'team_ack' }> | undefined;
+    const add = final.actions.find((a) => a.type === 'handoff_add') as Extract<Action, { type: 'handoff_add' }> | undefined;
+    // a word for the team (a request added to theirs, a greeting, «ما زلت أنتظر») is answered by the team's line alone — never by a question of ours
+    const forTeam = !!add || !!ack;
+    const lines: { body: string; payload?: Record<string, unknown>; team?: boolean }[] = [];
+    // the answer: the prices or the cards already in front of the guest
+    if (!forTeam && cards.length && (wants || acts.has('price_repeat') || acts.has('stay_prices'))) {
+      const one = typeof f.room_type === 'string' && f.room_type !== 'any' ? cards.filter((c) => c.room === f.room_type) : [];
+      lines.push({ body: totalsText(one.length ? one : pageOf(cards, 0), f), payload: { prices: true } });
+    }
+    if (!forTeam && cards.length && (acts.has('send_room_cards') || acts.has('quote')) && at === 'quoted') lines.push({ body: fixed('cards_again', L) });
+    // the question still open: the dates first, then what the stay still needs
+    const missing = stay ? bookingMissing(f, unit.kind) : [];
+    if (!forTeam && missing.length && (at === 'collecting' || acts.has('ask') || acts.has('dates_question'))) {
+      const nights = Number(f.nights ?? 0) > 0;
+      const k = missing[0] === 'dates' ? (nights ? 'ask_again_arrival' : 'ask_again_dates') : missing[0] === 'departure' ? 'ask_again_departure' : missing[0] === 'adults' ? 'ask_again_adults'
+        : missing[0] === 'branch' ? 'ask_again_branch' : missing[0] === 'breakfast' ? 'ask_again_breakfast' : missing[0] === 'child_ages' ? 'ask_again_ages' : null;
+      if (k) lines.push({ body: fixed(k, L, k === 'ask_again_dates' || k === 'ask_again_arrival' ? exampleDates(claim.today, L) : {}) });
+    } else if (!forTeam && wants && !cards.length && !stay && !(f.check_in && f.check_out)) lines.push({ body: fixed('ask_dates_free', L) });
+    if (!forTeam && at === 'quoted' && cards.length) lines.push({ body: fixed('book_next', L) });
+    // the team's line: «أضفنا ذلك إلى طلبك…» for what adds to the request, else «ما زال طلبك…» — here also within the hour (Ahmed, 30 Dec 2026)
+    if (final.next === 'human' && (phase === 'waiting' || noticeOpen)) {
+      const still = fixed('still_waiting', L);
+      const sorry = `${fixed('wait_apology', L)} ${still}`;
+      const adds = (!!add && add.reason !== 'human_request') || ack?.kind === 'added';
+      const team = adds ? [fixed('handoff_added', L), still, sorry] : ack?.kind === 'sorry' ? [sorry, still] : [still, sorry];
+      lines.push(...team.map((body) => ({ body, team: true })));
+    } else if (final.next === 'human') lines.push({ body: fixed('handoff', L), team: true });
+    else lines.push({ body: fixed('how_help', L) }, { body: fixed('ask_question', L) });
+    // never the line of one of our last three messages (without the greeting line above it), nor — when each of them went — the very last one
+    const said = us.slice(-3).map((x) => [normDates(x), normDates(x.slice(x.indexOf('\n') + 1))]);
+    const pickLine = lines.find((x) => !said.some((y) => y.includes(normDates(x.body)))) ?? lines.find((x) => !(said[said.length - 1] ?? []).includes(normDates(x.body))) ?? lines[lines.length - 1];
+    answers.push({ seq: 1, kind: 'text', body: pickLine.body, payload: { ...(pickLine.payload ?? {}), last_word: true }, source_card_ids: [], ...(pickLine.team ? { notice: true } : {}) });
+    final = { ...final, transitions: [...final.transitions, 'T80'] };
   }
   answers.forEach((m, i) => {
     m.seq = i + 1;

@@ -599,6 +599,13 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   // T79 is the engine's (what this turn would say is in front of the guest already) — its replies are run by hub-review29-check
   const eng = (await import('node:fs')).readFileSync(new URL('../supabase/functions/_shared/hub/engine.ts', import.meta.url), 'utf8');
   check(eng.includes("'T79'") && eng.includes("'again', undefined, step"), 'T79: a repeat never leaves the message without its own sentence');
+  // T80, the last word (30 Dec 2026), is the engine's too — every state and kind of message is run by hub-last-word-check
+  check(eng.includes("'T80'") && eng.includes('!maySilence(msgs)'), 'T80: a reply turn never ends without a reply');
+}
+{
+  const P = guest(S({ intents: ['price_question'], topics: ['price'], dates_text: 'أيام الأسبوع' }), F({ other_days: true, bare_price: true }));
+  w = run('quoted', P, O, Q);
+  check(has(w, 'T81') && acts(w).includes('price_from') && !w.draft_close, `T81: the price for other days → the «يبدأ من» list with the dates question (${acts(w)})`);
 }
 }
 

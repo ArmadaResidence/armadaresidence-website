@@ -369,6 +369,51 @@ const PLAIN_NO = /^(?:لا|لاا+|كلا|لا شكرا|لا مشكور|لا ي�
 export const plainNo = (texts: string[]): boolean => texts.length === 1 && PLAIN_NO.test(normalize(texts[0]).replace(/[^\p{L}\s,]/gu, '').trim());
 
 /** what code reads in the guest's own words this turn */
+/** 30 Dec 2026 (Ahmed — no guest message without a reply): a bare thank-you or «ok», in the four languages, or emoji alone — the only
+ *  typed words a turn may leave without a reply. «نعم», «دقيقة», «؟» are not among them */
+const ACK_PHRASES = ['جزاك الله خيرا', 'جزاك الله خير', 'جزاكم الله خيرا', 'جزاكم الله خير', 'الله يعطيك العافيه', 'الله يعطيكم العافيه', 'يعطيك العافيه', 'يعطيكم العافيه', 'بارك الله فيك', 'بارك الله فيكم',
+  'الله يعافيك', 'الله يسلمك', 'ان شاء الله', 'ان شالله', 'انشاء الله', 'انشالله', 'باذن الله', 'شكرا', 'الشكر', 'مشكورين', 'مشكوره', 'مشكور', 'تسلمون', 'تسلم', 'العفو', 'تمام', 'اوكيه', 'اوكي', 'اوك', 'طيب', 'حسنا', 'تم',
+  'in sha allah', 'inshallah', 'insha allah', 'jazakallahu khairan', 'jazakallah khair', 'jazakallah', 'thank you', 'thanks', 'thx', 'okay', 'okey', 'ok', 'terima kasih', 'makasih', 'oke', 'baiklah', 'baik'];
+const ACK_BESIDE = new Set(['لك', 'لكم', 'جزيلا', 'جدا', 'كثير', 'كثيرا', 'يا', 'اخي', 'اختي', 'الغالي', 'حبيبي', 'so', 'much', 'very', 'you', 'brother', 'bro', 'sir', 'dear', 'banyak', 'ya']);
+export function bareAck(text: string): boolean {
+  const raw = String(text ?? '');
+  if (!raw.trim()) return false;
+  if (/[؟?]|\d|[٠-٩]/.test(raw)) return false;
+  const words = normalize(raw).replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  // emoji alone (a thumbs up typed instead of a reaction)
+  if (!words) return /\p{Extended_Pictographic}/u.test(raw);
+  let rest = ` ${words} `;
+  for (const p of ACK_PHRASES) rest = rest.replaceAll(` ${p} `, '  ').replaceAll(` و${p} `, '  ');
+  return rest.trim() !== words && rest.split(/\s+/).filter(Boolean).every((w) => ACK_BESIDE.has(w));
+}
+/** the messages of a turn that may end without a reply (Ahmed, 30 Dec 2026): a reaction, a bare thank-you or «ok», an edit or a deletion */
+export function maySilence(msgs: { kind?: string | null; body?: string | null; transcript?: string | null; payload?: Record<string, unknown> | null }[]): boolean {
+  return msgs.length > 0 && msgs.every((m) => m.kind === 'reaction'
+    || (m.kind === 'unsupported' && ['revoke', 'edit', 'system'].includes(String(m.payload?.type ?? '')))
+    || ((m.kind === 'text' || m.kind === 'audio') && !m.payload?.button_id && bareAck(String(m.body ?? m.transcript ?? ''))));
+}
+/** 30 Dec 2026: what is no guest message at all — another business's automated reply (Ahmed, 7 Dec 2026: the team, nothing sent), and the
+ *  loop it makes: one long text for the fifth time, each copy within 20 seconds of a message of ours. A person who asks the same thing
+ *  three times is a guest, and gets a reply each time */
+export function robotTurn(msgs: { kind?: string | null; sent_at?: string | null }[], texts: string[], history: { author?: string; body?: string | null; at?: string | null }[]): boolean {
+  if (!texts.length || !msgs.every((m) => m.kind === 'text')) return false;
+  if (autoReplyText(texts)) return true;
+  const last = texts[texts.length - 1];
+  if (last.trim().length < 20) return false;
+  let us = NaN;
+  let copies = 0;
+  for (const h of [...history, { author: 'guest', body: last, at: msgs[msgs.length - 1].sent_at }]) {
+    const at = Date.parse(String(h.at ?? ''));
+    if (h.author === 'us') us = at;
+    else if (h.author === 'guest' && nearSame(String(h.body ?? ''), last) && at - us >= 0 && at - us <= 20_000) copies++;
+  }
+  return copies >= 5;
+}
+/** 30 Dec 2026 (450fcd86 — «طيب الحجز في ايام الاسبوع كم السعر للغرفه؟» after the prices of 1 January): the price of other days than the
+ *  stay's, none of them named — never the same totals again */
+const OTHER_DAYS = /(?:^|\s)(?:في |ف |ب|باقي |بقيه )?(?:ال)?(?:ايام|يام)\s+(?:ال)?(?:عاديه|اسبوع|ثانيه|اخرى|اخري|تانيه|غير|ما ?فيها)(?=\s|$)|(?:^|\s)(?:باقي|بقيه)\s+(?:ال)?(?:ايام|اسبوع)(?=\s|$)|(?:^|\s)(?:تاريخ|تواريخ|وقت|مواعيد)\s+(?:ثاني|ثانيه|اخر|اخرى|اخري|تاني|تانيه|غير)(?=\s|$)|\bweek ?days?\b|\bother (?:days?|dates?|nights?)\b|\bnormal days?\b|\banother (?:day|date|night)\b|\bhari biasa\b|\bhari lain\b/i;
+export const otherDays = (texts: string[]): boolean => texts.some((x) => OTHER_DAYS.test(normalize(x)));
+
 export function turnFlags(texts: string[]): TurnFlags {
   const raw = texts.join('\n');
   const t = normalize(raw);
@@ -405,6 +450,8 @@ export function turnFlags(texts: string[]): TurnFlags {
     waiting_complaint: waitingWords(texts),
     couple: coupleWords(texts),
     bare_price: barePrice(texts),
+    other_days: otherDays(texts),
+    bare_ack: texts.length > 0 && texts.every(bareAck),
     too_expensive: tooExpensive(texts),
     later: laterWords(texts),
     drop: dropWords(texts),
