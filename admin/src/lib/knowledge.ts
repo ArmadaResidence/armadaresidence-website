@@ -103,9 +103,16 @@ export interface QueueRow {
   /** H6: the draft card written from a staff reply to this question (prompts.md §7) — never published by itself */
   draft_card?: { id: string; key: string; title_ar: string; title_en: string; source: string; price_note: string | null; status: string; problems: number } | null;
   /** H7b «يحتاج قرارك»: a staff reply that was not learned (a price, a contradiction) — the staff wording for the unit's team only */
-  decision?: { kind: 'price' | 'contradiction'; at: string; reply: string | null; conflicts: { key: string; title_ar: string }[] } | null;
+  decision?: { kind: DecisionReason; note?: string | null; at: string; reply: string | null; conflicts: { key: string; title_ar: string }[] } | null;
 }
-export const DECISION_LABEL: Record<'price' | 'contradiction', string> = {
+/** why a staff reply was not learned — 29 Dec 2026 (Ahmed) adds the approved policies and one guest's case */
+export type DecisionReason = 'price' | 'contradiction' | 'policy' | 'one_off';
+const POLICY_NOTE: Record<string, string> = { check_out: 'موعد المغادرة', check_in: 'موعد الوصول', cancellation: 'الإلغاء', breakfast_hours: 'مواعيد الإفطار', child_ages: 'أعمار الأطفال' };
+/** the policy it goes against, for «تخالف السياسة المعتمدة» */
+export const decisionNote = (d: { kind: DecisionReason; note?: string | null }): string => (d.kind === 'policy' && d.note && POLICY_NOTE[d.note] ? ` (${POLICY_NOTE[d.note]})` : '');
+export const DECISION_LABEL: Record<DecisionReason, string> = {
+  policy: 'تخالف السياسة المعتمدة — لم يتعلّمها المساعد',
+  one_off: 'تخص حالة ضيف واحد — لم يتعلّمها المساعد',
   price: 'فيه سعر — لم يتعلّمه المساعد',
   contradiction: 'يتعارض مع بطاقة منشورة — لم يتعلّمه المساعد',
 };
@@ -240,10 +247,10 @@ export function riyadhDay(ts: string): string {
 /** H9 fix 3 (Ahmed, 17 Nov 2026): «يحتاج قرارك» in one place — the staff replies that were not learned (a price, a
  *  contradiction), each with «اعتماد كمعلومة» (a card made from it) or «تجاهل»; the daily report's link opens it */
 export interface Decision {
-  id: string; kind: 'price' | 'contradiction'; at: string; unit: string; branch: string; topic_key: string | null; unanswered_id: string;
+  id: string; kind: DecisionReason; note?: string | null; at: string; unit: string; branch: string; topic_key: string | null; unanswered_id: string;
   question: string | null; reply: string | null; staff: string; conflicts: { key: string; title_ar: string; text_ar: string }[];
 }
 export const decisions = async () => (await rpc<{ rows: Decision[] }>('hub_decisions_list')).rows;
 export const decide = (id: string, decided: 'approved' | 'dismissed', card: string | null = null) =>
   rpc<{ ok: boolean; previous: { decided: string | null } }>('hub_decision_set', { p_job: id, p_decided: decided, p_card: card });
-export const DECISION_KIND: Record<Decision['kind'], string> = { price: 'سعر في رد الفريق', contradiction: 'يتعارض مع معلومة مسجّلة' };
+export const DECISION_KIND: Record<Decision['kind'], string> = { policy: 'تخالف السياسة المعتمدة', one_off: 'تخص حالة ضيف واحد', price: 'سعر في رد الفريق', contradiction: 'يتعارض مع معلومة مسجّلة' };

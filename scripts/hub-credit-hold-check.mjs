@@ -56,7 +56,8 @@ const failure = read('scripts/hub-failure-check.mjs');
 check(/the credit: the team, NO message to the guest \(the credit hold\)/.test(failure), 'b hub-failure-check runs a credit turn and expects no message');
 const engine = read('supabase/functions/_shared/hub/engine.ts');
 const creditBlocks = engine.split("finish.reason = 'api_credit';").slice(1).map((s) => s.slice(0, 220));
-check(creditBlocks.length === 2 && creditBlocks.every((b) => /finish\.messages = \[\];/.test(b)), 'b both credit exits of the engine send no message');
+// (29 Dec 2026: a third exit — the reply written again when everything was already said)
+check(creditBlocks.length === 3 && creditBlocks.every((b) => /finish\.messages = \[\];/.test(b)), 'b every credit exit of the engine sends no message');
 check(!/finish\.messages = turnKind === 'tag' \? \[\] : \[downNotice\(\)\];\s*finish\.decision = \{ actions: \['handoff'\], reason: 'api_credit'/.test(engine), 'b the old notice on a credit answer is gone');
 
 // ── c. the wiring ──

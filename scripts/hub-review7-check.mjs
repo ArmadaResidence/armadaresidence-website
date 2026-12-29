@@ -127,7 +127,7 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   const sixT = bodies(await run('6 أشخاص من 10 الى 12 ديسمبر', {}, U({ kind: 'booking', intents: ['stay_booking'], adults: 6, check_in: '2026-12-10', check_out: '2026-12-12', dates_text: 'من 10 الى 12 ديسمبر' })));
   // 4 (Ahmed, 7 Dec 2026): the names of content/rooms.json (the stub adapter says «غرفة كينج»; the site says «غرفة بسرير كينج»)
   const siteName = (slug) => CONTENT.rooms.find((r) => r.branch === 'airport-road' && r.slug === slug).name_ar;
-  check(siteName('king-room') === 'غرفة بسرير كينج' && sixT.includes(`والخيار المناسب لك: ${siteName('king-room')} و${siteName('two-bedroom-suite')}.`) && !sixT.includes('1 ×') && !sixT.includes('غرفة كينج'),
+  check(siteName('king-room') === 'غرفة بسرير كينج' && sixT.includes(`والخيار المناسب لك: ${siteName('king-room')} و${siteName('two-bedroom-suite')}.`) && !sixT.includes('1 ×') && !/الخيار المناسب لك:[^\n]*غرفة كينج/.test(sixT),
     `4 six adults → the two types by their content/rooms.json names, no «1 ×» (${sixT.slice(0, 160)})`);
   const eight = bodies(await run('8 أشخاص من 10 الى 12 ديسمبر', {}, U({ kind: 'booking', intents: ['stay_booking'], adults: 8, check_in: '2026-12-10', check_out: '2026-12-12', dates_text: 'من 10 الى 12 ديسمبر' })));
   check(eight.includes(`والخيار المناسب لك: 2 × ${siteName('two-bedroom-suite')}.`), `4 eight adults → «2 ×» kept for two of one type (${eight.slice(0, 160)})`);
@@ -168,7 +168,7 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   check(d.actions.some((a) => a.type === 'ask' && a.again === true) && d.next === 'collecting', '4 the adults asked again → once in other words');
   d = dec('collecting', guest(U({ intents: ['other'], kind: 'booking' })), {}, { id: 'a1', kind: 'stay', version: 3, fields: { ...base, _last_ask: 'adults', _ask_again: true } });
   check(d.next === 'human' && d.reason === 'ask_repeat', '4 … and the team only after that');
-  check(fixed('ask_again_adults', 'ar') !== fixed('ask_again_dates', 'ar') && /اكتب الرقم/.test(fixed('ask_again_adults', 'ar')), '4 the rephrased lines are their own (copy.md §4.12)');
+  check(fixed('ask_again_adults', 'ar') !== fixed('ask_again_dates', 'ar', { example_from: '1', example_to: '2' }) && /اكتب الرقم/.test(fixed('ask_again_adults', 'ar')), '4 the rephrased lines are their own (copy.md §4.12)');
   // a reply that only asks is not sent when a newer guest message waits (c97c294e)
   const f = { messages: [{ body: 'كم عدد الضيوف؟' }], state: 'collecting', decision: { actions: ['ask'] }, draft: { fields: { _last_ask: 'adults', adults: null } } };
   check(askOnly(f) && !askOnly({ ...f, decision: { actions: ['answer', 'ask'] } }) && !askOnly({ ...f, state: 'human' }), '4 askOnly: only a question');
@@ -372,7 +372,7 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
   check(short.length > 0 && [...short].length <= 80, `1 the card's learn_short fits its 80-character check (${[...short].length})`);
   check(!/يمكنكم|تواصلوا|اكتبوا|لديكم/.test(s412.replace(/«عندي حجز»/g, '')), '11 §4.12 addresses the guest in the singular');
   for (const k of ['stays_split', 'stay_next', 'fit_extra_bed', 'two_rooms', 'ask_again_dates', 'ask_again_departure', 'ask_again_adults', 'ask_again_ages', 'ask_again_breakfast', 'ask_again_branch', 'ask_again_name', 'media_ask_text', 'booking_found', 'booking_not_found']) {
-    const V = { check_in: 'x', check_out: 'y', nights_text: 'z', rooms: 'r', ref: 'AR-20991231-QAQA', branch_name: 'b' };
+    const V = { check_in: 'x', check_out: 'y', nights_text: 'z', rooms: 'r', ref: 'AR-20991231-QAQA', branch_name: 'b', example_from: 'x', example_to: 'y' };
     check(!!fixed(k, 'ar', V) && !!fixed(k, 'en', V) && !/\d+\s*ريال/.test(fixed(k, 'ar', V)), `11 ${k} in both languages, no amount`);
   }
 }

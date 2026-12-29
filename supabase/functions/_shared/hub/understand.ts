@@ -6,7 +6,7 @@
  * as missing. Nothing here calls the model or logs the understanding (guest text).
  */
 import { addDays, nightsBetween, riyadhToday, validIsoDate } from '../../booking-request/rules.ts';
-import { dateNotSettled, dayRange, multiStays, nightsOf, normalize, resolveStay, type StayRead } from './dates.ts';
+import { dateNotSettled, dayRange, multiStays, namesNoDay, nightsOf, normalize, readMonths, resolveStay, wordsToDigits, type StayRead } from './dates.ts';
 
 export const INTENTS = [
   'greeting', 'stay_booking', 'price_question', 'availability_question', 'offer_question', 'facility_question', 'policy_question',
@@ -248,11 +248,15 @@ export function applyDates(u: Understanding, today: string = riyadhToday(), prev
   // 26 Dec 2026: joined by a line, never by a slash («5» then «20» is no «5/20»)
   const joined = raw.join('\n');
   const dateish = !!dayRange(joined) || /\d{1,2}\s*[/-]\s*\d{1,2}/.test(normalize(joined)) || /(?:يوم|بكر|غد|اليوم|الليله|الليلة|خميس|جمع|سبت|احد|أحد|اثنين|ثلاث|اربع|أربع|نوفمبر|ديسمبر|يناير|فبراير|tomorrow|today|tonight|nov|dec|jan|feb|\d{1,2}\s*[/\-]\s*\d{1,2})/i.test(joined);
-  if (!dateish) return r0;
+  if (!dateish && !DATE_WORDS.test(wordsToDigits(normalize(joined))) && !readMonths(joined)) return r0;
   const alt = applyDatesWords({ ...u, arrival_text: null, departure_text: null, dates_text: joined }, today, prev, hour);
   const st = alt.dates_read?.status;
   return st === 'exact' || st === 'confirm' || st === 'past' || st === 'order' ? alt : r0;
 }
+
+/** 29 Dec 2026: a day with a month's name (misspelled ones read — wordsToDigits), tonight and today as guests write them, the
+ *  middle of the week, «الربوع» */
+const DATE_WORDS = /\d{1,2}\s*(?:من\s+|of\s+)?(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:january|february|march|april|august|september|october|november|december)\s*\d|(?:^|\s)(?:الليله|الربوع|ربوع)(?=\s|$)|(?:نص|نصف|وسط|منتصف)\s*(?:ال)?اسبوع|mid[ -]?week/u;
 
 function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unknown; check_out?: unknown; [k: string]: unknown } | null, hour: number | null = null): Understanding {
   const out: Understanding = { ...u, check_in: null, check_out: null, dates_invalid: undefined };
@@ -260,14 +264,16 @@ function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unk
   // 26 Dec 2026: beside the draft's own dates, the date the guest already gave — a pending arrival or the occasion's date
   // (_noted), a day written earlier in the conversation (_heard) — and the nights given before the date
   const iso = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-  const p = prev && (iso(prev.check_in) || iso(prev._noted) || iso(prev._heard) || prev.nights)
-    ? { check_in: iso(prev.check_in), check_out: iso(prev.check_in) ? iso(prev.check_out) : null, noted: iso(prev._noted), heard: iso(prev._heard), nights: Number(prev.nights ?? 0) || null } : null;
+  const p = prev && (iso(prev.check_in) || iso(prev._noted) || iso(prev._heard) || prev.nights || prev._pick_nights)
+    ? { check_in: iso(prev.check_in), check_out: iso(prev.check_in) ? iso(prev.check_out) : null, noted: iso(prev._noted), heard: iso(prev._heard), nights: Number(prev.nights ?? 0) || Number(prev._pick_nights ?? 0) || null } : null;
   if (!words && !u.nights) return { ...out, dates_read: null };
   // a time of day only («أوصل الساعة 11») is no date (prompts.md §1 rule 21)
   const timeOnly = !u.arrival_text && !u.departure_text && !!u.dates_text && /(?:الساعه|الساعة|ساعه|ساعة|\bat\s*\d|\d\s*(?:am|pm)|الصبح|الظهر|العصر|المغرب|العشا|بالليل|مساء|صباحا)/i.test(u.dates_text)
     && !/(?:يوم|بكر|غد|خميس|جمع|سبت|احد|اثنين|ثلاث|اربع|نوفمبر|ديسمبر|يناير|\d{1,2}\s*[/-])/.test(u.dates_text);
   if (timeOnly) return { ...out, nights: u.nights, dates_read: null };
-  let r = resolveStay({ arrival_text: u.arrival_text, departure_text: u.departure_text, dates_text: u.arrival_text || u.departure_text ? null : u.dates_text, nights: u.nights }, today, p, hour);
+  // 29 Dec 2026: words that name no day of a stay («بسعر اليوم», «الأيام العادية», «ساعتين», two children's ages)
+  if (!u.nights && [u.arrival_text, u.departure_text, u.dates_text].every((x) => !x || namesNoDay(x))) return { ...out, dates_read: null };
+  let r = resolveStay({ arrival_text: u.arrival_text && namesNoDay(u.arrival_text) ? null : u.arrival_text, departure_text: u.departure_text, dates_text: u.arrival_text || u.departure_text ? null : u.dates_text && namesNoDay(u.dates_text) ? null : u.dates_text, nights: u.nights, phrase: u.dates_text }, today, p, hour);
   // 26 Dec 2026: did this message itself give a stay (a departure or the nights), or one day alone? — a package's own day named
   // while a room is being booked is not a new arrival (machine.ts packageOnStay)
   out.own_range = !!u.departure_text || !!u.nights || !!resolveStay({ arrival_text: u.arrival_text, departure_text: null, dates_text: u.arrival_text ? null : u.dates_text, nights: null }, today, null, hour).check_out;
@@ -296,12 +302,19 @@ function applyDatesWords(u: Understanding, today: string, prev: { check_in?: unk
  *  on the draft); never twice for the same dates: dates the draft already holds, or the same dates repeated by the guest
  *  after the question (the draft's `_dq`), count as their «نعم» */
 export function relativeConfirm(r: StayRead, prev: Record<string, unknown> | null): StayRead {
+  // 29 Dec 2026 (Ahmed): an unusually long stay is confirmed once — the same dates again after the question, or on the draft, count
+  if (r.status === 'confirm' && (r.why === 'long_stay' || r.why === 'two_days')) {
+    const known = (prev?.check_in === r.check_in && prev?.check_out === r.check_out) || prev?._dq === `confirm:${r.why}:${r.check_in},${r.check_out}`;
+    return known ? { ...r, status: 'exact', candidates: [], why: null } : r;
+  }
   const rel = r.relative || (r.status === 'exact' && prev?._dates_rel === true && typeof prev?.check_in === 'string' && r.check_in === prev.check_in);
   if (!rel || !r.check_in || !r.check_out) return r;
   if (r.status !== 'exact' && !(r.status === 'confirm' && r.why === 'relative')) return r;
   // the draft already holds these dates (confirmed or written out before), or the guest repeats the question's dates
   if (prev?.check_in === r.check_in && prev?.check_out === r.check_out) return { ...r, status: 'exact', candidates: [], why: null };
   if (prev?._dq === `confirm:relative:${r.check_in},${r.check_out}`) return { ...r, status: 'exact', candidates: [], why: null };
+  // 29 Dec 2026 (f47f72db): the arrival is a day the guest wrote out before — a weekday for the departure within the week is plain
+  if (prev?.check_in === r.check_in && prev._dates_rel !== true && nightsBetween(r.check_in, r.check_out) <= 7) return { ...r, status: 'exact', candidates: [], why: null };
   return { ...r, status: 'confirm', candidates: [r.check_in, r.check_out], why: 'relative', relative: true };
 }
 

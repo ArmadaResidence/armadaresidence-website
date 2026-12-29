@@ -74,6 +74,37 @@ export const sourceLine = (text: string): boolean => {
 /** the reply without its whole citation lines (what is left inside a sentence is refused by the guard) */
 export const stripSourceLines = (text: string): string =>
   String(text ?? '').split('\n').filter((l) => !SOURCE_LINE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+/**
+ * 29 Dec 2026 (Ahmed — b1eae7fc: "The payload gives no price for them on your dates"): our own internal words never reach a guest, in
+ * any language — the names of what the model is given (payload, context, field, null, JSON, tool, prompt, a snake_case key, an unfilled
+ * {placeholder}, the knowledge base) and "the information provided". Returns the word found; one the hotel's own card uses passes
+ */
+const INTERNAL_RE: RegExp[] = [
+  /\b(?:payload|json|null|undefined|nan|prompts?|metadata|schema|placeholder|database|api|token|parameters?|variables?|dataset)\b/i,
+  /\b(?:tools?|contexts?|fields?|input|output|instructions?|knowledge (?:base|cards?)|source (?:cards?|ids?|text)|system message)\b/i,
+  /\b(?:provided|given|available|supplied) (?:information|data|details|text|cards?|facts?)\b|\b(?:information|data|details|facts) (?:i was given|i have been given|(?:we|i) (?:were|was) given|provided(?: to (?:me|us))?|given to (?:me|us))\b/i,
+  /\b(?:konteks|basis data|pangkalan data|kad pengetahuan|kartu pengetahuan|(?:maklumat|informasi|data) yang (?:diberikan|disediakan|tersedia))\b/i,
+  /(?<![\p{L}\d/@.])[a-z]{2,}(?:_[a-z]+)+(?![\p{L}\d@])/u,
+  /\{\w+\}|\[(?:TODO|MISSING|object)[^\]]*\]/,
+  /(?<![ء-ي])(?:و|ف|ب|ل|ك)?(?:ال)?(?:بايلود|برومبت|جيسون|سياق|حقل|حقول|مدخلات|مخرجات|قاعدة البيانات|قاعدة المعرفة|بطاقة المعرفة|بطاقات المعرفة)(?![ء-ي])/u,
+  /(?<![ء-ي])(?:المعلومات|البيانات|التفاصيل|المعطيات) (?:المعطاة|المقدمة|المتاحة|المتوفرة|المزوّدة|المزودة)(?: لي| لنا| لدي| لدينا)?(?![ء-ي])/u,
+];
+export function internalWord(text: string, pay = ''): string | null {
+  const s = String(text ?? '');
+  for (const re of INTERNAL_RE) {
+    const m = re.exec(s);
+    if (m && !lower(pay).includes(lower(m[0]))) return m[0];
+  }
+  return null;
+}
+/**
+ * 29 Dec 2026 (Ahmed — b7b96fcb: «لديناكل»): two Arabic words the model wrote without the space between them. «ة», «ى» and «ًا» only ever
+ * end a word, and «لدينا», «يمكنك» … take nothing after them — the space is put back, so a good reply never waits on it
+ */
+const ENDS_WORD = /(?<=[ء-ي])(?:[ىة]|ًا|اً)(?=[ء-ي])/gu;
+const WHOLE_WORDS = /(?<![ء-ي])((?:و|ف)?(?:لدينا|لديك|يمكنك|يمكننا|يسعدنا|نحن|هذه|هذا|لكن|وصولك|مغادرتك|تاريخ الوصول|تاريخ المغادرة|شكرًا|أهلًا|مرحبًا|تتوفر|يتوفر))(?=(?!ما(?![ء-ي]))[ء-ي]{2,})/gu;
+export const unjoin = (text: string): string => String(text ?? '').replace(ENDS_WORD, '$& ').replace(WHOLE_WORDS, '$1 ');
+
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>()«»"“”]+|\b[a-z0-9.-]+\.(?:com|sa|net|org|gl|page)(?:\/[^\s<>()«»"“”]*)?/gi;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
@@ -124,14 +155,14 @@ export const SELF_EXACT_AR = /(^|[^ء-ي])(?:و|ف|ب|ك|ل)?(?:ال)?آلي(?:�
 /** the first person singular (Ahmed, 14 Nov 2026 — the H6 gaps: q100 wrote «فلا أستطيع تأكيدهما هنا»): the reply speaks
  *  as the property, «نحن» — these verbs as whole words are refused. «أرسل» is also the singular imperative to the guest
  *  («أرسل لنا…»), which passes */
-export const FIRST_PERSON_AR = ['أنا', 'أستطيع', 'أقدر', 'أعرف', 'أؤكد', 'أتأكد', 'سأتأكد', 'أرسل', 'سأرسل', 'أنصح', 'أقترح', 'أعتقد', 'أرى', 'أعتذر', 'أملك'];
+export const FIRST_PERSON_AR = ['أنا', 'أستطيع', 'أقدر', 'أعرف', 'أؤكد', 'أتأكد', 'سأتأكد', 'أرسل', 'سأرسل', 'أنصح', 'أقترح', 'أعتقد', 'أرى', 'أعتذر', 'أملك', 'أعطي', 'أساعد', 'أزود', 'أخبر'];
 const IMPERATIVE_SEND = /(^|[^ء-ي])(?:و|ف)?أرسل\s+(?:لنا|إلينا)(?![ء-ي])/gu;
 /** a first-person verb by its exact letters (unified, «أرسل» would read «ارسل» = the imperative too) */
 export function firstPerson(text: string): string | null {
   const t = String(text ?? '').replace(IMPERATIVE_SEND, ' ');
   for (const w of FIRST_PERSON_AR) {
     const e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`(^|[^\\u0621-\\u064A])(?:و|ف|ب|ك|ل)?${e}(?:ك|ه|ها|هما|هم)?(?![\\u0621-\\u064A])`, 'u').test(t)) return w;
+    if (new RegExp(`(^|[^\\u0621-\\u064A])(?:و|ف)?(?:ب|ك|ل)?${e}(?:ك|ه|ها|هما|هم)?(?![\\u0621-\\u064A])`, 'u').test(t)) return w;
   }
   return null;
 }
@@ -140,6 +171,11 @@ export function firstPerson(text: string): string | null {
 /** matched on the unified text (أ إ آ → ا, ة → ه): a few words may sit between the parts («لا تتوفر لدينا عنه معلومة») */
 export const NON_ANSWER_AR: RegExp[] = [
   /لا (?:تتوفر|يتوفر|توجد|يوجد) (?:لدينا|عندنا)(?:\s+\S+){0,3}?\s+(?:معلومه|معلومات|تفاصيل|بيانات)/u,
+  // 29 Dec 2026 (the replay): «لا توجد معلومة لدينا عن…», «لا يوجد لدينا فيه ما يؤكد…», «غير مذكور في التفاصيل», «ليس لدينا سعر …»
+  /لا (?:تتوفر|يتوفر|توجد|يوجد) (?:معلومه|معلومات|بيانات)/u,
+  /لا (?:يوجد|يتوفر|توجد|تتوفر) (?:لدينا|عندنا)(?:\s+\S+){0,2}?\s+ما (?:يوكد|يؤكد|يوضح|يثبت)/u,
+  /(?:غير|ليس|ليست) (?:مذكور|مذكوره)(?![\p{L}])|لم (?:يذكر|تذكر)(?![\p{L}])/u,
+  /(?:ليس|لا يوجد|لا يتوفر|لا تتوفر|لا توجد) (?:لدينا|عندنا)(?:\s+\S+){0,2}?\s+(?:سعر|اسعار)(?![\p{L}])/u,
   /(?:ليس|ليست) (?:لدينا|عندنا)(?:\s+\S+){0,2}?\s+(?:معلومه|معلومات|تفاصيل)/u,
   /لا (?:نملك|نعرف|نعلم)(?:\s+\S+){0,2}?\s*(?:معلومه|معلومات|تفاصيل)?/u,
   /لا (?:نستطيع|يمكننا|نقدر)(?: ان)? (?:نؤكد|تاكيد|نجزم|الجزم|نحدد|تحديد)/u,
@@ -153,7 +189,7 @@ export const NON_ANSWER_AR: RegExp[] = [
 export const FOLLOW_UP_AR: RegExp[] = [/(?:سيتابع|سيتواصل|سيكمل|سيرد|سيعود|سيقوم)\s+(?:معك|عليك|اليك|إليك)?\s*(?:\S+\s+){0,2}?(?:الاستقبال|فريق|الفريق|المبيعات|احد|موظف)/u,
   /(?:الاستقبال|فريق الاستقبال|الفريق|فريقنا|المبيعات|فريق المبيعات)\s+(?:سيتابع|سيتواصل|سيكمل|سيرد|سيعود)/u];
 export const FOLLOW_UP_EN = /\b(?:will|'ll) (?:follow up|contact you|get back to you|reach out|be in touch|continue with you)\b|\bour (?:team|reception|sales team) will\b/i;
-export const NON_ANSWER_EN = ["we don't have that information", "we don't have information", 'we do not have information', "we can't confirm", 'we cannot confirm', "i can't confirm",
+export const NON_ANSWER_EN = ["we don't have a price", 'we do not have a price', 'is not mentioned in', "we don't have that information", "we don't have information", 'we do not have information', "we can't confirm", 'we cannot confirm', "i can't confirm",
   'the reception will let you know', 'the team will let you know'];
 /** dialect words (Modern Standard Arabic only — 13 Nov 2026; H6 pass 5: the model now writes small talk), as whole words;
  *  a word the payload itself holds passes (the «إياب» slogan «حيّاك دايم») */
@@ -306,6 +342,20 @@ export const riyadhMisstated = (text: string): boolean => text.split(/[\n.؟!]+/
   return /\briyadh\b/i.test(x) && (/\b(?:no|not|without)\b|n[’']t\b|\btidak\b|\btiada\b|\bbelum\b/i.test(x) || /\b(?:soon|coming|opening|open(?:s|ed)?|plan(?:s|ned|ning)?|future|segera|akan)\b/i.test(x));
 });
 
+/** «ليس لدينا X», "we do not have X": X in none of the payload's texts → the word, else null (what we lack is said only from a card) */
+export function unsourcedNo(text: string, payload: string): string | null {
+  const pay = unify(payload);
+  for (const m of unify(text).matchAll(/(?:ليس|ليست|لا يوجد|لا توجد|لا يتوفر|لا تتوفر)\s+(?:لدينا|عندنا)\s+[«"]?(\p{L}+)/gu)) {
+    const stem = m[1].replace(/^(?:وال|بال|ال)/u, '').replace(/(?:ات|ين|ون|ه)$/u, '');
+    if (stem.length >= 3 && !/^(?:معلوم|تفاصيل|بيان|سعر|اسعار|اي|عرض|عروض|غرف|حجز|توافر)/u.test(stem) && !pay.includes(stem)) return m[1];
+  }
+  for (const m of text.toLowerCase().replace(/’/g, "'").matchAll(/\b(?:we (?:do not|don't) have|there (?:is|are) no)\s+(?:a |an |any )?([a-z]{4,})/g)) {
+    const stem = m[1].replace(/(?:ies|es|s)$/, '');
+    if (!/^(?:information|detail|price|room|booking|availab|offer|other|separate|specific|extra)/.test(m[1]) && !pay.toLowerCase().includes(stem)) return m[1];
+  }
+  return null;
+}
+
 export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardResult {
   const r: string[] = [];
   const text = String(reply ?? '').trim();
@@ -313,6 +363,9 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   const pay = p.text ?? '';
   // 0 · 26 Dec 2026: no source / citation line, no card id
   if (sourceLine(text)) r.push('source_line');
+  // 0b · 29 Dec 2026: our internal words
+  const internal = internalWord(text.replace(EMAIL_RE, ' ').replace(URL_RE, ' '), pay);
+  if (internal) r.push('internal');
   // 1a · emails and phone numbers (H6 gaps): each one must be in the payload — a phone in any common spacing, an email
   // whatever its case — and is then taken out, so its domain is not read as a link nor its digits as numbers
   const payEmails = new Set(emailsIn(pay));
@@ -366,6 +419,9 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   // H10: a payment or transfer policy only from a card; an appointment line only with a confirmed upcoming booking
   if (paymentPolicy(text) && !paymentPolicy(p.cards_text ?? '')) r.push('payment');
   if (APPOINTMENT_RE.test(text) && !p.confirmed_upcoming) r.push('appointment');
+  // 29 Dec 2026 (the replay — «ليس لدينا جلسة خارجية», in no card): that we do not have something is a fact too — only from a source
+  const absent = unsourcedNo(text, p.text);
+  if (absent) r.push('negative');
   for (const w of DEPOSIT_WORDS) if (has(text, w)) {
     r.push('deposit');
     break;
@@ -423,7 +479,7 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
   else if (!o.handoff_ok && (FOLLOW_UP_AR.some((re) => re.test(unify(text))) || FOLLOW_UP_EN.test(text))) r.push('non_answer');
   // 9 · the cancellation policy: the approved sentence, word for word
   if (/إلغاء|الإلغاء|cancel/i.test(text) && p.cancellation_sentence && !text.includes(p.cancellation_sentence)) r.push('cancellation');
-  const detail: Record<string, string> = { ...(plural ? { plural } : {}), ...(dialect ? { dialect } : {}), ...(wording ? { wording } : {}) };
+  const detail: Record<string, string> = { ...(plural ? { plural } : {}), ...(internal ? { internal } : {}), ...(r.includes('language') ? { language: o.language } : {}), ...(dialect ? { dialect } : {}), ...(wording ? { wording } : {}), ...(absent ? { negative: absent } : {}) };
   return { ok: r.length === 0, reasons: [...new Set(r)], ...(Object.keys(detail).length ? { detail } : {}) };
 }
 
@@ -431,6 +487,7 @@ export function guard(reply: string, p: GuardPayload, o: GuardOptions): GuardRes
 export const RETRY_REASONS: Record<string, string> = {
   empty: 'The reply was empty.',
   source_line: 'Never write where the information comes from: no «المصدر», "Source" or "Sumber" line and no card id. The ids go in "used_card_ids" only.',
+  internal: 'The guest must never read our internal words (payload, context, field, null, JSON, tool, prompt, a key name, "the information provided"). Say only the fact itself in the hotel\'s own words, or leave it out.',
   digits: 'Use Western digits (0-9) only.',
   number: 'A number in the reply is not in the PAYLOAD. Use only numbers written in the PAYLOAD.',
   ref: 'A booking reference in the reply is not in the PAYLOAD. Never write a booking reference the PAYLOAD does not give.',
@@ -455,6 +512,7 @@ export const RETRY_REASONS: Record<string, string> = {
   exclamation: 'At most one exclamation mark.',
   self_description: 'Never describe yourself and never use the words assistant, bot, AI, automated, or I. Speak as the property in the plural.',
   cancellation: 'Quote the PAYLOAD cancellation_sentence word for word, or do not mention cancellation.',
+  negative: 'The PAYLOAD does not say that we lack this: never state it. Answer what the PAYLOAD covers and list the rest in "unanswered".',
   non_answer: 'Delete every sentence about what the PAYLOAD does not cover, about what you cannot confirm, or about who will tell the guest later (e.g. «لا تتوفر لدينا معلومة…», «سيوافيك الاستقبال…»). Keep only the facts the PAYLOAD gives and list the rest in "unanswered" — the system adds the hand-off notice after your reply.',
   payment: 'Never state how, when or by what means payment is made (transfer, cash, card, prepayment, refunds): the PAYLOAD cards do not state it. Leave the payment part out and list it in "unanswered".',
   appointment: 'The guest has no confirmed upcoming booking: never write an appointment line («بانتظارك في الموعد», "we look forward to hosting you"). End the reply without it.',
@@ -468,6 +526,10 @@ export const retryReason = (reasons: string[], detail?: Record<string, string>) 
     : x === 'plural_address' && detail?.plural ? `${RETRY_REASONS[x]} The plural word «${detail.plural}» must become its singular form.`
     // S2e: the exact dialect word and its Modern Standard Arabic (never the same word again)
     : x === 'dialect' && detail?.dialect ? `${RETRY_REASONS[x]} The reply used the dialect word «${detail.dialect}»: remove it and write it in Modern Standard Arabic${DIALECT_MSA[detail.dialect] ? ` («${DIALECT_MSA[detail.dialect]}»)` : ''}. Never repeat a dialect word the guest wrote.`
+    : x === 'negative' && detail?.negative ? `${RETRY_REASONS[x]} (It is about «${detail.negative}».)`
+    : x === 'internal' && detail?.internal ? `${RETRY_REASONS[x]} Remove «${detail.internal}».`
+    // 29 Dec 2026: the language named (319d4a27 — an English guest in a conversation that began in Arabic)
+    : x === 'language' && detail?.language ? `${RETRY_REASONS[x]} Write the whole reply in ${{ ar: 'Arabic', en: 'English', ms: 'Malay', id: 'Indonesian' }[detail.language] ?? 'the conversation language'}, whatever language the earlier messages are in.`
     : x === 'wording' && detail?.wording ? `${RETRY_REASONS[x]} Replace ${detail.wording}.`
     : RETRY_REASONS[x] ?? x)).join(' ');
 /** the reply's only problem is a word that is not ours: said once, then sent (never a reason to hand the guest to the team) */

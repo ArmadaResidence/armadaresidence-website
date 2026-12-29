@@ -73,6 +73,7 @@ export const REASON_LINES: Record<string, string> = {
   typed_booking: 'طلب حجز مكتوب لم يكتمل — تابع مع الضيف',
   price_objection: 'يعترض على السعر أو يذكر سعرًا أرسله الفريق',
   ask_repeat: 'تفاصيل حجز لم تكتمل بعد سؤال الضيف مرتين',
+  day_use: 'يريد الغرفة بالساعات',
 };
 export const reasonLine = (reason: string | null | undefined): string => REASON_LINES[String(reason ?? '')] ?? 'محادثة تحتاج رد الاستقبال';
 

@@ -41,7 +41,9 @@ const U = (o = {}) => ({ intents: ['other'], topics: [], new_topic_hint: null, b
 const CTX = { unit_kind: 'branch', unit_branch: 'airport-road', skills: ['shared_knowledge', 'stay_services', 'room_booking'], show_prices: true, instant_booking: true, window_open: true,
   failed_understandings: 0, failed_max: 2, out_of_scope: 0, out_of_scope_max: 3, group_min_rooms: 5, licences: {}, always_handoff: ['complaint'], bookings: [], first_reply: false };
 let d = decide({ state: 'collecting', event: { type: 'guest', kind: 'text', understanding: U({ intents: ['stay_booking', 'complaint'], complaint: true, frustrated: true, kind: 'booking', adults: 4 }) }, draft: null, ctx: CTX });
-check(d.next !== 'human' && d.apology === true, 'B1 «لا تضحك علي…» (frustrated) → no hand-off, an apology');
+check(d.next !== 'human' && !d.apology, 'B1 «لا تضحك علي…» (frustrated) → no hand-off, and no «سوء الفهم» unless the guest says so (29 Dec 2026)');
+d = decide({ state: 'collecting', event: { type: 'guest', kind: 'text', flags: { misread: true }, understanding: U({ intents: ['stay_booking', 'complaint'], complaint: true, frustrated: true, kind: 'booking', adults: 4 }) }, draft: null, ctx: CTX });
+check(d.next !== 'human' && d.apology === true, 'B1 «فهمتني غلط» → no hand-off, the apology');
 d = decide({ state: 'inquiry', event: { type: 'guest', kind: 'text', understanding: U({ intents: ['complaint'], complaint: true }) }, draft: null, ctx: CTX });
 check(d.next === 'human' && d.priority === 'high', 'B2 a real complaint → the team, high priority');
 const COPY = read('docs/guest-hub/copy.md');

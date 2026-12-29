@@ -115,7 +115,7 @@ Buttons: «نعم» · «تواريخ أخرى» / “Yes” · “Other dates�
 We work with Gregorian dates. Please send us your arrival and departure dates in the Gregorian calendar.
 ```
 
-**2.3 Date questions and the apology** [H9 fix 3 — Ahmed, 17 Nov 2026; the wording is the session's, for Ahmed's review]. `{check_in}`, `{date}`, `{date_a}`, `{date_b}` are stay dates as above (weekday, Gregorian, Hijri). One question at a time; the buttons of 2.1 go with the confirm lines.
+**2.3 Date questions and the apology** [H9 fix 3 — Ahmed, 17 Nov 2026; the wording is the session's, for Ahmed's review]. `{check_in}`, `{date}`, `{date_a}`, `{date_b}` are stay dates as above (weekday, Gregorian, Hijri). One question at a time; the buttons of 2.1 go with the confirm lines. `{example}` / `{example_from}` / `{example_to}` (29 Dec 2026, Ahmed — here and in §4.12): the coming Thursday, and that Thursday with the Sunday after it, worked out from today in every language — a typed example had gone past.
 
 | Case | Arabic | English |
 |---|---|---|
@@ -125,7 +125,7 @@ We work with Gregorian dates. Please send us your arrival and departure dates in
 | A date that has passed | «يوم {date} قد مضى. ما تاريخ وصولك؟» | “{date} has already passed. When will you arrive?” |
 | A departure on or before the arrival | «يكون تاريخ المغادرة بعد الوصول يوم {check_in}. ما تاريخ مغادرتك، أو كم ليلة ستقيم؟» | “The departure comes after your arrival on {check_in}. When will you leave, or how many nights will you stay?” |
 | «الأسبوع الجاي» without a day | «في أي يوم من الأسبوع القادم تصل؟ يبدأ الأسبوع القادم يوم {date}.» | “Which day next week will you arrive? Next week starts on {date}.” |
-| Dates that cannot be read | «اكتب لنا من فضلك يوم الوصول ويوم المغادرة، مثل: الخميس 19 نوفمبر.» | “Please tell us your arrival and departure days, for example: Thursday 19 November.” |
+| Dates that cannot be read | «اكتب لنا من فضلك يوم الوصول ويوم المغادرة، مثل: {example}.» | “Please tell us your arrival and departure days, for example: {example}.” |
 | The apology (a guest annoyed with the conversation — one line before the fix, never a hand-off) | «نعتذر عن سوء الفهم.» | “Sorry for the misunderstanding.” |
 | A room price asked again without dates (never a price; the website's link) | «تختلف أسعار الغرف حسب تواريخ الإقامة، ويسعدنا أن نتحقق لك من أي تاريخ تختاره: اكتب لنا يوم الوصول وعدد الليالي. ويمكنك كذلك الاطلاع على الأسعار والحجز من الموقع: {booking_url}» | “Room prices depend on the dates of your stay, and we’d be glad to check any dates for you: tell us your arrival day and the number of nights. You can also see the prices and book on our website: {booking_url}” |
 
@@ -429,7 +429,7 @@ Several stays in one message are booked one by one (the first now, the next afte
 | Review — several stays: the next one after a booking | «نكمل الآن حجز إقامتك التالية: من {check_in} إلى {check_out} ({nights_text}).» | “Now your next stay: from {check_in} to {check_out} ({nights_text}).” |
 | Review — the party fits a type with its extra bed | «الخيار المناسب لعدد الضيوف في حجزك: {rooms} مع سرير إضافي برسوم إضافية، ويؤكد فريق الاستقبال توفّر السرير الإضافي.» | “The option that suits the number of guests in your booking: {rooms} with an extra bed for an additional fee; our reception team confirms that the extra bed is available.” |
 | Review — the party needs two rooms | «عدد الضيوف في حجزك يحتاج إلى أكثر من غرفة، والخيار المناسب لك: {rooms}.» | “The number of guests in your booking needs more than one room; the option that suits you: {rooms}.” |
-| Review — the dates asked again | «اكتب لنا من فضلك تاريخ الوصول وتاريخ المغادرة باليوم والشهر، مثل: 24 ديسمبر إلى 27 ديسمبر.» | “Please write your arrival and departure dates with the day and the month, for example: 24 December to 27 December.” |
+| Review — the dates asked again | «اكتب لنا من فضلك تاريخ الوصول وتاريخ المغادرة باليوم والشهر، مثل: {example_from} إلى {example_to}.» | “Please write your arrival and departure dates with the day and the month, for example: {example_from} to {example_to}.” |
 | Review — the departure asked again | «ما تاريخ مغادرتك؟ اكتب اليوم والشهر، أو عدد الليالي، مثل: 3 ليالٍ.» | “What is your departure date? Write the day and the month, or the number of nights, for example: 3 nights.” |
 | Review — the adults asked again | «كم عدد البالغين في الحجز؟ اكتب الرقم فقط، مثل: 2.» | “How many adults are in the booking? Just write the number, for example: 2.” |
 | Review — the children's ages asked again | «اكتب من فضلك عمر كل طفل بالأرقام، مثل: 4 و7.» | “Please write each child's age in numbers, for example: 4 and 7.” |
@@ -540,6 +540,22 @@ A package named while a room is being booked stays with that booking (the occasi
 | Without meals — noted, the next step | «حسنًا، إقامتك بدون وجبات. اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “Noted, your stay is without meals. Tap the book button under the room you like, or type its name.” |
 | The next step after the room cards | «لإكمال الحجز، اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “To continue your booking, tap the book button under the room you like, or type its name.” |
 | The guest says nobody answered them (then the «still with the team» line) | «نعتذر عن الانتظار.» | “We’re sorry for the wait.” |
+
+**4.18 The review of 26–29 Dec 2026** [Ahmed's brief of 29 Dec 2026 — DECISIONS.md 2026-12-29 «Guest Hub: the repair session». The first line is **approved by Ahmed, 29 Dec 2026 in the brief** (in chat), word for word; every other line is the session's: **awaiting approval**.]
+
+The first message that cannot be opened: the welcome line, the first row, and the date quick replies of §4.8 («الليلة» · «بكرة» · «نهاية الأسبوع» · «تاريخ آخر»). `{room}: {total}` lines (the names of «الغرف», the totals from the rate calendar) follow the price heads, written by the code. A stay by the hour or in and out the same day hears once that rooms are booked by the night only, then one night is offered: with its dates when the day is known, else with the question and the date quick replies.
+
+| Case | Arabic | English |
+|---|---|---|
+| The first message could not be opened (then the date quick replies) | «رسالتك الأولى لم تصلنا كاملة. أعد إرسالها من فضلك، أو اختر موعد إقامتك لنرسل لك الأسعار.» | “Your first message didn't reach us in full. Please send it again, or choose your dates and we'll send you the prices.” |
+| The guest will check and come back | «شكرًا لك. خذ وقتك، واكتب لنا هنا متى قررت.» | “Thank you. Take your time, and write to us here once you’ve decided.” |
+| By the hour — the rule, said once | «نحجز الغرف بالليلة فقط، ولا يتوفر الحجز بالساعات.» | “We book rooms by the night only; hourly stays are not available.” |
+| By the hour — one night offered, the day not known (then the date quick replies) | «إن ناسبتك ليلة واحدة، فمتى تنوي الإقامة؟» | “If one night suits you, when would you like to stay?” |
+| By the hour — one night offered, the day known | «يمكنك حجز ليلة واحدة: من {check_in} إلى {check_out}.» | “You can book one night: from {check_in} to {check_out}.” |
+| A bare count — rooms or guests (buttons) | «هل العدد {count} هو عدد الغرف أم عدد الضيوف؟» — buttons «عدد الغرف» · «عدد الضيوف» | “Is {count} the number of rooms or the number of guests?” — “Rooms” · “Guests” |
+| The other branch asked for — its rooms for the same dates (then the room cards) | «هذه الغرف المتاحة في {branch_name} للتواريخ نفسها:» | “These are the rooms available at {branch_name} for the same dates:” |
+| Several rooms — the price of one room (then the room lines) | «سعر الغرفة الواحدة لإقامتك من {check_in} إلى {check_out} ({nights_text})، شاملًا الضريبة:» | “The price of one room for your stay from {check_in} to {check_out} ({nights_text}), VAT included:” |
+| The arrival asked again, the nights known | «ما تاريخ وصولك؟ اكتب اليوم والشهر، مثل: {example_from}.» | “What is your arrival date? Write the day and the month, for example: {example_from}.” |
 
 ## 5. Notices and other fixed replies
 
@@ -721,6 +737,7 @@ Who may teach: Ahmed (his number in «التقارير», linked to his dashboar
 | service_price | a service price from a manager | «أسعار الخدمات بيعلّمها أحمد بس 🙏 ابعتها له.» |
 | guest_detail | a guest's name, room, phone, email, booking or dates | «دي تفاصيل ضيف بعينه، ومش هحفظها للكل 🙏 ابعت المعلومة العامة من غير اسم أو رقم أو غرفة أو تاريخ.» |
 | one_off | an exception or a promise for one guest | «دي حاجة لمرة واحدة أو لضيف معيّن، فمش هحفظها كمعلومة عامة 🙏» |
+| policy | 29 Dec 2026 (awaiting approval): it says otherwise than content/policies.json or the Settings (check-in, check-out, cancellation, breakfast hours, the children's ages) — nothing stored | «دي بتخالف السياسة المعتمدة عندنا في المواعيد أو الإلغاء أو أعمار الأطفال، فمش هسجّلها 🙏 لو السياسة نفسها اتغيرت بلّغ أحمد.» |
 | not_a_fact | an opinion, a greeting, nothing general (H9 fix 1: never asks to resend in a format) | «مش لاقي فيها معلومة عامة أقولها للضيوف 🤔 قولّي إيه اللي عايزني أرد بيه على الضيف.» |
 | empty | «تعلّم:» with nothing after it | «اكتب المعلومة بعد «تعلّم:» 🙂 مثال: تعلّم: فيه ميكروويف في لوبي الفرع.» |
 | teach_off | «التعليم بـ تعلّم:» switched off in «الفريق والتقارير» | «التعليم بـ «تعلّم:» متوقف دلوقتي من اللوحة.» |

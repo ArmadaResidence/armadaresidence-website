@@ -101,7 +101,9 @@ export function scopeVerdict(t: Teacher | null | undefined, scope: Scope): 'ok' 
 export type Mode = 'teach' | 'staff_reply';
 export type RefuseReason = 'room_price' | 'availability' | 'offer' | 'guest_detail' | 'one_off' | 'opinion' | 'not_a_fact' | 'service_price' | 'price' | 'forbidden' | 'missing'
   /** H9 fix 3: a reply rule that cannot apply at all (it breaks a safety rule) */
-  | 'rule_conflict';
+  | 'rule_conflict'
+  /** 29 Dec 2026 (Ahmed): it says otherwise than content/policies.json or the Settings */
+  | 'policy';
 export interface CardFacts {
   title_ar: string;
   title_en: string;
@@ -120,7 +122,7 @@ export interface CardFacts {
 }
 export type Fact =
   | { verdict: 'card'; card: CardFacts; contradicts: string[] }
-  | { verdict: 'refuse'; reason: RefuseReason }
+  | { verdict: 'refuse'; reason: RefuseReason; note?: PolicyNote }
   /** H9 fix 1: the teaching asks for a link that LINKS does not hold — asked for, never invented */
   | { verdict: 'ask_link'; link_name: string }
   /** H9 fix 3: a reply rule — how to answer a topic; `part` = what of it cannot apply (a safety rule wins), else '' */
@@ -139,7 +141,85 @@ export interface CheckContext {
   links?: string[];
   /** H9 fix 1: today (YYYY-MM-DD, Riyadh) — an expiry before it is dropped (a standing answer) */
   today?: string;
+  /** 29 Dec 2026: the approved policies (content/policies.json) a card is held against */
+  official?: Official;
+  /** 29 Dec 2026: the colleague's own words — an exception for one guest is seen there, whatever the model made of it */
+  said?: string;
 }
+
+// ═══ the approved policies (Ahmed, 29 Dec 2026 — DECISIONS.md 2026-12-29: a card learned from a staff reply told 14 Shafa Road guests
+// that check-out is 2:00 pm) ═══
+export type PolicyNote = 'check_out' | 'check_in' | 'cancellation' | 'breakfast_hours' | 'child_ages';
+export interface Official { check_in: string; check_out: string; cancellation: string; breakfast: string[]; late?: { until: string; fee: number }[] }
+const HM = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+/** the approved times, read from the built content (one source: content/policies.json and the breakfast hours of pricing.json) */
+export function officialPolicies(c: Json): Official {
+  return { check_in: String(c?.policy_times?.check_in ?? ''), check_out: String(c?.policy_times?.check_out ?? ''), cancellation: String(c?.cancellation_deadline_time ?? ''),
+    breakfast: (Array.isArray(c?.policy_times?.breakfast) ? c.policy_times.breakfast : []).map(String),
+    late: Object.entries(c?.policy_times?.late_checkout ?? {}).map(([until, fee]) => ({ until, fee: Number(fee) })) };
+}
+/** the policies as EXISTING_CARDS shows them to the model, so it names what a fact contradicts */
+export const officialCards = (c: Json): { key: string; branch: Scope; title: string; text: string }[] => ([
+  ['policy:check_out', 'موعد المغادرة المعتمد', c?.check_out_line?.ar], ['policy:check_in', 'موعد الوصول المعتمد', c?.check_in_line?.ar],
+  ['policy:cancellation', 'سياسة الإلغاء المعتمدة', c?.cancellation_line?.ar]] as const)
+  .filter((x) => !!x[2]).map(([key, title, t]) => ({ key, branch: 'both' as Scope, title, text: String(t) }));
+const NOTE_OF: Record<string, PolicyNote> = { 'policy:check_out': 'check_out', 'policy:check_in': 'check_in', 'policy:cancellation': 'cancellation' };
+
+const HOURS_AR: Record<string, number> = { الواحده: 1, الثانيه: 2, الثالثه: 3, الرابعه: 4, الخامسه: 5, السادسه: 6, السابعه: 7, الثامنه: 8, التاسعه: 9, العاشره: 10, 'الحاديه عشر': 11, 'الحاديه عشره': 11, 'الثانيه عشر': 12, 'الثانيه عشره': 12 };
+const PM = /^(?:ظهر|الظهر|عصر|العصر|مساء|المساء|المغرب|مغرب|العشاء|ليل|الليل|م|pm|noon|afternoon|evening)/;
+const AM = /^(?:صباح|الصباح|الصبح|صبح|فجر|الفجر|ص|am|morning)/;
+/** every clock time of a text with where it stands: «2:00 ظهرًا», «الساعة 2», «14:00», "2 PM", «الثانية ظهرًا» */
+function clockTimes(t: string): { at: number; time: string }[] {
+  const out: { at: number; time: string }[] = [];
+  const add = (at: number, h: number, m: number, after: string) => {
+    if (h > 23 || m > 59) return;
+    let hh = h;
+    const w = after.trim().toLowerCase();
+    if (PM.test(w) && h < 12) hh = h + 12;
+    else if (AM.test(w) && h === 12) hh = 0;
+    // no word beside it («الساعة 2»): the afternoon for 1–6, as guests are told
+    else if (!AM.test(w) && !PM.test(w) && h >= 1 && h <= 6) hh = h + 12;
+    out.push({ at, time: HM(hh, m) });
+  };
+  for (const x of t.matchAll(/(?<![\d/:.])(\d{1,2})(?:\s*[:.]\s*(\d{2}))?(?![\d/])/g)) {
+    const after = t.slice(x.index! + x[0].length, x.index! + x[0].length + 12);
+    const before = t.slice(Math.max(0, x.index! - 9), x.index!);
+    if (x[2] !== undefined || PM.test(after.trim()) || AM.test(after.trim()) || /(?:الساعه|ساعه|at|until|till)\s*$/i.test(before)) add(x.index!, Number(x[1]), Number(x[2] ?? 0), after);
+  }
+  for (const [w, h] of Object.entries(HOURS_AR)) for (const x of t.matchAll(new RegExp(`(?<![ء-ي])${w}(?![ء-ي])`, 'g'))) {
+    const after = t.slice(x.index! + w.length, x.index! + w.length + 12);
+    if (/الساعه\s*$/.test(t.slice(Math.max(0, x.index! - 8), x.index!)) || PM.test(after.trim()) || AM.test(after.trim())) add(x.index!, h, 0, after);
+  }
+  return out;
+}
+const TIME_TOPICS: { note: PolicyNote; re: RegExp }[] = [
+  { note: 'check_out', re: /مغادر[هة]|المغادر|تسجيل الخروج|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?خروج|تشيك ?[-]?اوت|check[- ]?out|\bleave\b|departure/gi },
+  { note: 'check_in', re: /(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?وصول|تسجيل الدخول|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?دخول|استلام الغرف|تشيك ?[-]?ان(?![ء-ي])|check[- ]?in|arrival/gi },
+  { note: 'cancellation', re: /ال?غاء|cancel/gi },
+  { note: 'breakfast_hours', re: /(?<![ء-ي])(?:ال)?(?:افطار|فطور)|breakfast/gi },
+];
+/** what a card says otherwise than the approved policies, or null */
+export function policyConflict(textIn: string, o: Official): PolicyNote | null {
+  const t = normalize(textIn);
+  const marks = TIME_TOPICS.flatMap((x) => [...t.matchAll(x.re)].map((m) => ({ at: m.index!, note: x.note }))).sort((a, b) => a.at - b.at);
+  const right: Record<PolicyNote, string[]> = { check_out: [o.check_out], check_in: [o.check_in], cancellation: [o.cancellation], breakfast_hours: o.breakfast, child_ages: [] };
+  for (const c of clockTimes(t)) {
+    // the topic named before the time, else the first after it
+    const near = [...marks].reverse().find((m) => m.at < c.at) ?? marks.find((m) => m.at > c.at);
+    const ok = near ? right[near.note].filter(Boolean) : [];
+    // the published late check-out — its time WITH its fee — is no other check-out time
+    if (near?.note === 'check_out' && /تاخير|متاخر|تاخر|\blate\b/i.test(t) && (o.late ?? []).some((x) => x.until === c.time && new RegExp(`(?<!\\d)${x.fee}(?!\\d)`).test(t))) continue;
+    if (near && ok.length && !ok.includes(c.time)) return near.note;
+  }
+  // «الإلغاء مجاني قبل 24 ساعة»: any period before the arrival is not the approved deadline
+  if (/(?:غاء|cancel)/i.test(t) && /\d+\s*(?:ساعه|ساعات|hours?|يوم|ايام|days?)/i.test(t)) return 'cancellation';
+  // the ages and the prices of the meals come from the Settings alone
+  if (/(?:افطار|فطور|وجب|breakfast|meal)/i.test(t) && /(?:تحت|دون|اقل من|فوق|من عمر|حتي|under|below|up to|over|aged?)\s*(?:عمر|سن|ال)?\s*\d{1,2}|\d{1,2}\s*(?:سنه|سنوات|سنين|years?)/i.test(t)) return 'child_ages';
+  return null;
+}
+/** a reply that settles one guest's case: an exception, a courtesy, a promise or a discount for them */
+const ONE_CASE = /استثناء|استثنائي|هال?مره|هذه المره|هذي المره|المره هذي|لك انت|عشانك|علشانك|لاجلك|خصيصا|كرما?ل?ك|مجامله|اكرام|بما انك|بما انكم|طالما (?:انك|وصلت)|لانك (?:وصلت|ضيف|عميل)|وصلت(?:م|وا)? متاخر|راح نخليك|بنخليك|نخليك|بنمدد لك|نمدد لك|نسمح لك|بنسمح لك|سمحنا لك|خليناه?ا? لك|راح نعطيك|بنعطيك|نعطيك|اعطيناك|بنسوي لك|نسوي لك|نرتب لك|بنرتب لك|خصم لك|this time|just for you|for you only|as an exception|exception for|courtesy|since you|because you|we(?:'ll| will| can) (?:let|give|allow) you/i;
+export const oneCase = (s: string): boolean => ONE_CASE.test(normalize(s));
 
 const MODEL_REASONS: RefuseReason[] = ['room_price', 'availability', 'offer', 'guest_detail', 'one_off', 'opinion', 'not_a_fact', 'rule_conflict'];
 const AMOUNT = /([0-9][0-9,.]*\s*(ريال|ريالًا|ريالا|ر\.\s?س|sar|riyals?|﷼|رس\b)|(sar|﷼)\s*[0-9])/i;
@@ -236,9 +316,12 @@ export function checkFacts(raw: string, c: CheckContext, known: string[] = ['966
       facts.push({ verdict: 'ask_link', link_name: 'الرابط' });
       continue;
     }
-    const reason = cardRefusal(card, c, known);
+    // 29 Dec 2026 (Ahmed): never live when it says otherwise than the policies or the Settings, or settles one guest's case
+    const against = (Array.isArray(f.contradicts) ? f.contradicts : []).map((k: unknown) => NOTE_OF[String(k)]).find(Boolean) as PolicyNote | undefined;
+    const note = c.official ? policyConflict(card.text_ar, c.official) ?? policyConflict(card.text_en, c.official) ?? against ?? null : null;
+    const reason = note ? 'policy' as const : c.mode === 'staff_reply' && c.said && oneCase(c.said) ? 'one_off' as const : cardRefusal(card, c, known);
     if (reason) {
-      facts.push({ verdict: 'refuse', reason });
+      facts.push({ verdict: 'refuse', reason, ...(note ? { note } : {}) });
       continue;
     }
     if (!card.title_ar) card.title_ar = card.short_ar || card.text_ar.slice(0, 60);
@@ -304,20 +387,29 @@ export function textRefusal(text: string, mode: Mode, prices: boolean): RefuseRe
   return prices ? null : 'service_price';
 }
 
-/** a staff reply's facts: the cards to learn, and what needs Ahmed's decision (a price, a contradiction); everything
- *  else (a guest's detail, a one-off promise, an opinion, nothing general) is dropped */
-export function replyOutcome(facts: Fact[]): { learn: { card: CardFacts }[]; decision: { kind: 'price' | 'contradiction'; conflicts: string[] } | null } {
+export type DecisionKind = 'price' | 'contradiction' | 'policy' | 'one_off';
+/** a staff reply's facts: the cards to learn, and what needs Ahmed's decision (a price, a contradiction; since 29 Dec 2026 also what says
+ *  otherwise than the policies, and one guest's case); everything else (a guest's detail, an opinion, nothing general) is dropped */
+export function replyOutcome(facts: Fact[]): { learn: { card: CardFacts }[]; decision: { kind: DecisionKind; conflicts: string[]; note?: PolicyNote } | null } {
   const learn: { card: CardFacts }[] = [];
   const conflicts: string[] = [];
   let price = false;
+  let policy: PolicyNote | null = null;
+  let policyHit = false;
+  let single = false;
   for (const f of facts) {
     if (f.verdict === 'card') {
       if (f.contradicts.length) conflicts.push(...f.contradicts.filter((k) => !conflicts.includes(k)));
       else learn.push({ card: f.card });
-    } else if (f.verdict === 'refuse' && ['room_price', 'availability', 'offer', 'price', 'service_price'].includes(f.reason)) price = true;
+    } else if (f.verdict === 'refuse' && f.reason === 'policy') {
+      policyHit = true;
+      policy = f.note ?? policy;
+    } else if (f.verdict === 'refuse' && f.reason === 'one_off') single = true;
+    else if (f.verdict === 'refuse' && ['room_price', 'availability', 'offer', 'price', 'service_price'].includes(f.reason)) price = true;
   }
   // a contradiction wins over a price (it names the cards to look at)
-  const decision = conflicts.length ? { kind: 'contradiction' as const, conflicts } : price ? { kind: 'price' as const, conflicts: [] as string[] } : null;
+  const decision = policyHit ? { kind: 'policy' as const, conflicts, ...(policy ? { note: policy } : {}) } : conflicts.length ? { kind: 'contradiction' as const, conflicts }
+    : single ? { kind: 'one_off' as const, conflicts: [] as string[] } : price ? { kind: 'price' as const, conflicts: [] as string[] } : null;
   return { learn, decision };
 }
 
@@ -341,6 +433,8 @@ export function refusalLine(reason: RefuseReason): LineKey {
       return 'not_a_fact';
     case 'rule_conflict':
       return 'rule_conflict';
+    case 'policy':
+      return 'policy';
     default:
       return 'failed';
   }
@@ -386,7 +480,7 @@ export function cardScope(unitKeys: string[] | null | undefined): Scope {
 export type LineKey = 'saved' | 'saved_both' | 'revised' | 'intent_ask' | 'intent_no' | 'ok_ack' | 'edit_ask' | 'link_ask' | 'ask_replace' | 'replaced' | 'kept' | 'removed' | 'removed_n' | 'remove_none' | 'remove_n_none' | 'remove_n_other'
   | 'not_allowed' | 'other_branch' | 'room_price' | 'offer' | 'service_price' | 'guest_detail' | 'one_off' | 'not_a_fact' | 'empty' | 'teach_off' | 'failed' | 'conflict_shared'
   // H9 fix 3: the reply rules and a staff voice note that could not be heard
-  | 'rule_saved' | 'rule_saved_part' | 'rule_conflict' | 'rule_owner' | 'voice_failed'
+  | 'policy' | 'rule_saved' | 'rule_saved_part' | 'rule_conflict' | 'rule_owner' | 'voice_failed'
   // H9 fix 4: a reply rule moved to both branches or removed, a quick reply already applied or expired
   | 'rule_saved_both' | 'rule_removed' | 'rule_removed_n' | 'tap_already' | 'tap_expired';
 export const LINES = (text as Json).learn_lines as Record<LineKey, string>;

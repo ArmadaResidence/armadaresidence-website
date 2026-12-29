@@ -100,6 +100,8 @@ export function offersFor(rows: Json[], branch: string | null, L: 'ar' | 'en', t
   const until = packagesUntil(rows, branch, today);
   const regular = regularPackages(rows, branch, L, day);
   const later = !after && until && !occasion ? regularPackages(rows, branch, L, nextDay(until)) : null;
+  // 29 Dec 2026 (f18083d3 — «في الوقت الحالي 450» while the offer still ran): the prices of a later occasion say from when
+  if (regular && after && until) regular.text = `${regular.text}\n${L === 'en' ? `These prices are for an occasion from ${dayText(nextDay(until), L)}.` : `هذه الأسعار لمناسبة من ${dayText(nextDay(until), L)}.`}`;
   return [...(regular ? [regular] : []), ...(rows ?? [])
     .filter((r) => !r?.service_package)
     .map((r) => r?.live ?? r)

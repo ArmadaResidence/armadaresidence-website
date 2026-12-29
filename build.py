@@ -570,6 +570,11 @@ def generate_function_content(content: dict[str, dict], fees: dict) -> None:
         # 6 Dec 2026: the free-cancellation deadline the assistant checks before it cancels a guest's booking itself
         # (policies.json → cancellation.deadline_time on the arrival day, Asia/Riyadh — public.hub_cancel_booking)
         "cancellation_deadline_time": content["policies.json"]["cancellation"]["deadline_time"],
+        # 29 Dec 2026: the approved times a learned card is held against (hub learn.ts officialPolicies — a card that says
+        # otherwise never goes live): policies.json check-in / check-out and the breakfast hours of pricing.json
+        "policy_times": {"check_in": content["policies.json"]["check_in"], "check_out": content["policies.json"]["check_out"],
+                         "late_checkout": {k.removeprefix("until_"): v for k, v in content["policies.json"]["late_checkout"].items() if k.startswith("until_")},
+                         "breakfast": [f"{int(h):02d}:{m}" for h, m in re.findall(r"(\d{1,2}):(\d{2})", content["pricing.json"]["breakfast"]["hours_ar"])]},
         # Guest Hub H5 (14 Nov 2026): the site's «يبدأ من» sentence (spec §4.2) and the booking form's request reasons, reused
         "price_from_line": {loc: ui[loc]["price"]["from_line"] for loc in ("ar", "en")},
         "quote_reasons": {loc: ui[loc]["quote"]["reasons"] for loc in ("ar", "en")},

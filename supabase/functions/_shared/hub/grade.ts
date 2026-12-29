@@ -182,6 +182,11 @@ export function outcomeKind(finish: Json): string {
   if (finish.state === 'quoted' && acts.includes('fixed')) return 'quote';
   // H9 fix 3: a question about the dates (copy.md §2.3) and «the price depends on the dates» are the booking's own asks
   if (acts.includes('dates_question')) return 'ask';
+  // 29 Dec 2026: the totals repeated, or one room's price for the dates, is the quote step; the date buttons after an unopened
+  // first message, «by the night only» with its question and «rooms or guests?» are the booking's own asks
+  if (acts.includes('price_repeat') || acts.includes('stay_prices')) return 'quote';
+  if (acts.includes('unopened_first') || acts.includes('night_only') || acts.includes('count_question')) return 'ask';
+  if (acts.includes('fixed') && ['later', 'dropped'].includes(String(finish.decision?.reason))) return 'reply';
   // «السعر أولًا» (Ahmed, 27 Nov 2026): the «يبدأ من» lines are the dates question's own lead
   if (acts.includes('price_from')) return 'ask';
   // 18 Nov 2026: a package order's details and its 24-hour notice are the order's own asks

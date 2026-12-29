@@ -640,7 +640,7 @@
         "topic": "الموضوع: {topic}",
         "button": "فتح المحادثة",
         "branches": {"airport-road": "طريق المطار", "shafa-road": "طريق الشفا", "brand": "السوشيال"},
-        "reasons": {"no_source": "سؤال لا يملك المساعد إجابته", "package_order": "طلب باقة", "multi_room": "حجز أكثر من غرفة", "human_request": "طلب التحدث مع موظف", "early_extension": "وصول مبكر أو تمديد", "complaint": "شكوى", "payment": "سؤال عن الدفع", "booking_change": "تعديل حجز أو إلغاؤه", "repeat": "رسالة متكررة", "unclear": "رسالة غير واضحة", "dates_unclear": "تواريخ غير واضحة", "media": "صورة أو رسالة صوتية", "failed_understanding": "رسالة لم تُفهم"},
+        "reasons": {"no_source": "سؤال لا يملك المساعد إجابته", "package_order": "طلب باقة", "multi_room": "حجز أكثر من غرفة", "human_request": "طلب التحدث مع موظف", "early_extension": "وصول مبكر أو تمديد", "complaint": "شكوى", "payment": "سؤال عن الدفع", "booking_change": "تعديل حجز أو إلغاؤه", "repeat": "رسالة متكررة", "unclear": "رسالة غير واضحة", "dates_unclear": "تواريخ غير واضحة", "media": "صورة أو رسالة صوتية", "failed_understanding": "رسالة لم تُفهم", "day_use": "يريد الغرفة بالساعات"},
         "topic_none": "غير محدد"
       },
       "hub_escalation_admin": {

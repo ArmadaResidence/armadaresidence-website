@@ -11,7 +11,7 @@
  */
 import { buttonsPayload, sendSession, textPayload, type WaResult } from '../../booking-request/whatsapp-send.ts';
 import content from '../../booking-request/content.generated.json' with { type: 'json' };
-import { CONFIRM_LINES, checkFacts, confirmButtons, confirmedLinks, learnCommand, linksOf, learnLine, learnSystem, learnUser, refusalLine, replyOutcome, teachOutcome, textRefusal, type LineKey, type Scope } from './learn.ts';
+import { CONFIRM_LINES, checkFacts, confirmButtons, confirmedLinks, learnCommand, linksOf, learnLine, learnSystem, learnUser, refusalLine, officialCards, officialPolicies, replyOutcome, teachOutcome, textRefusal, type LineKey, type Scope } from './learn.ts';
 import { withFallback, type ModelFn, type ModelResult } from './model.ts';
 import { newTiming, stamp, timedModel, type StaffTiming } from './staff.ts';
 import { recordTiming, registeredButtons } from './staff-send.ts';
@@ -26,6 +26,9 @@ export interface RunOpts {
 }
 /** H9 fix 1: the confirmed links a teaching may give guests (content/contact.json → social) */
 export const LINKS = confirmedLinks(content);
+/** 29 Dec 2026: the approved policies a learned card is held against */
+const OFFICIAL = officialPolicies(content);
+const POLICY_CARDS = officialCards(content);
 const DAY_MS = 24 * 3600_000;
 const used = (modelId: string, r: { input_tokens: number; output_tokens: number }) => [{ layer: 'draft_card', model: modelId, input_tokens: r.input_tokens, output_tokens: r.output_tokens }];
 
@@ -79,14 +82,14 @@ export async function runTeachJobs(call: Call, rawModel: ModelFn, opts: RunOpts)
       const pre = textRefusal(body, 'teach', !!j.teacher?.owner);
       const r: ModelResult = pre ? { ok: true, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 0 }
         : await model({ layer: 'compose', model: modelId, system: learnSystem(),
-          user: learnUser({ mode: 'teach', scope: j.scope, today: String(c.today), text: body, topics, cards: cards.filter((k) => k.key !== j.revises?.key), links: LINKS, revising: j.revises ?? null }) });
+          user: learnUser({ mode: 'teach', scope: j.scope, today: String(c.today), text: body, topics, cards: [...POLICY_CARDS, ...cards.filter((k) => k.key !== j.revises?.key)], links: LINKS, revising: j.revises ?? null }) });
       if (!pre) {
         timedModel(T, 'teach', r, modelId);
         if (r.fallback) console.warn('hub learn: opus fallback', 'teach');
       }
       const out = pre ? { status: 'refused' as const, reason: pre } : r.ok
         ? teachOutcome(checkFacts(r.text, { mode: 'teach', topics: topics.map((t) => t.key), cards: cards.map((k) => k.key).filter((k) => k !== j.revises?.key), forbidden: c.forbidden ?? [],
-          prices: !!j.teacher?.owner, links: [...Object.values(LINKS), ...linksOf(body)], today: String(c.today) }, c.known_phones ?? undefined))
+          prices: !!j.teacher?.owner, links: [...Object.values(LINKS), ...linksOf(body)], today: String(c.today), official: OFFICIAL }, c.known_phones ?? undefined))
         : { status: 'failed' as const, reason: r.error === 'credit' ? 'api_credit' : 'model' };
       const o = out as { status: string; reason?: string; card?: unknown; conflicts?: string[]; name?: string; part?: string };
       const fin = await call<Json>('hub_teach_finish', {
@@ -125,12 +128,13 @@ export async function runReplyJobs(call: Call, model: ModelFn, opts: RunOpts): P
       const pre = textRefusal(String(j.reply ?? ''), 'staff_reply', false);
       const r: ModelResult = pre ? { ok: true, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 0 }
         : await model({ layer: 'compose', model: modelId, system: learnSystem(),
-          user: learnUser({ mode: 'staff_reply', scope: j.branch, today: String(c.today), question: j.question, reply: String(j.reply ?? ''), topics, cards, links: LINKS }) });
+          user: learnUser({ mode: 'staff_reply', scope: j.branch, today: String(c.today), question: j.question, reply: String(j.reply ?? ''), topics, cards: [...POLICY_CARDS, ...cards], links: LINKS }) });
       let p: Json;
       if (pre) p = { status: 'decision', decision: { kind: 'price', conflicts: [] }, facts: [], staff_name: j.staff_first_name };
       else if (!r.ok) p = { status: 'failed', reason: r.error === 'credit' ? 'api_credit' : 'model' };
       else {
-        const chk = checkFacts(r.text, { mode: 'staff_reply', topics: topics.map((t) => t.key), cards: cards.map((k) => k.key), forbidden: c.forbidden ?? [], prices: false, links: Object.values(LINKS), today: String(c.today) }, c.known_phones ?? undefined);
+        const chk = checkFacts(r.text, { mode: 'staff_reply', topics: topics.map((t) => t.key), cards: cards.map((k) => k.key), forbidden: c.forbidden ?? [], prices: false, links: Object.values(LINKS), today: String(c.today),
+          official: OFFICIAL, said: String(j.reply ?? '') }, c.known_phones ?? undefined);
         if (!chk.ok) p = { status: 'failed', reason: chk.reason };
         else {
           const o = replyOutcome(chk.facts);

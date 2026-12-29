@@ -521,7 +521,7 @@ const REASONS: Record<string, string> = {
   test_mode: 'الوحدة في «تجربة»', budget_cap: 'بلغت التكلفة الحد', budget_unset: 'الميزانية غير محددة', api_credit: 'رصيد كلود انتهى', rate_limit: 'تجاوز حد الرسائل',
   engine_error: 'خطأ في المحرك', no_source: 'لا مصدر للإجابة', guard: 'لم يجتز الرد القواعد', complaint: 'شكوى', compensation: 'طلب تعويض', human_request: 'طلب موظفًا',
   media: 'رسالة وسائط', third_language: 'لغة أخرى', out_of_scope: 'خارج خدمات أرمادا', failed_understanding: 'لم تُفهم الرسالة', draft_rejected: 'رُفضت المسودة',
-  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', arrive_now: 'يصل الآن بعد منتصف الليل', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
+  booking_change: 'تعديل حجز أو إلغاؤه', multi_room: 'أكثر من غرفة', team_price: 'سعر يخالف ما أرسله الفريق', arrive_now: 'يصل الآن بعد منتصف الليل', day_use: 'يريد الغرفة بالساعات', early_extension: 'وصول مبكر أو تمديد', stay_booking: 'حجز إقامة', hall_request: 'طلب القاعة',
   group_request: 'طلب مجموعة', prices_hidden: 'الأسعار مخفية', always_handoff: 'موضوع للفريق دائمًا', dining_order: 'طلب طعام', cart_order: 'طلب من القائمة',
   order_status: 'حالة طلب', table_booking: 'حجز طاولة', booking_status: 'حالة حجز', assistant: 'المساعد', handoff: 'تحويل للفريق', unit_off: 'الوحدة متوقفة',
   // S3 (26 Nov 2026): S10 — recorded only while the channel is «حسابات التجربة فقط»; back to the assistant once it may reply

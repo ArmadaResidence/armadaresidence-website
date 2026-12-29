@@ -118,10 +118,10 @@ const EXTEND = /^(?:تمديد|التمديد|بمدد|ابي امدد|ابغى 
 const QWORD = /^(?:هل|كم|متي|وين|فين|ليش|كيف|ايش|وش|شو|اي|ماذا|لماذا|متى|what|when|where|how|is|are|do|does|can|could|why|which)\b/i;
 // H11 (Ahmed, 24 Nov 2026 — bd27baf4 19 Nov 10:50): a change to a booking the guest ALREADY has («عندي حجز … أبي أقدّمه»)
 // is the team's (the change_cancel notice) — never room cards
-const HAVE_BOOKING = /(?:عندي|عندنا|لدي|لدينا|معي)\s*(?:حجز|حجوزات)|حجزي|حجزنا|حاجز|حاجزين|حجزت\s*(?:عندكم|لديكم|معكم)|\b(?:i|we)(?: already)? (?:have|had|made|got) (?:a |an |my |our )?(?:booking|reservation)|\bmy (?:booking|reservation)\b/i;
+const HAVE_BOOKING = /(?:عندي|عندنا|لدي|لدينا|معي)\s*(?:حجز|حجوزات)|حجزي|حجزنا|حاجز|حاجزين|حجزت\s*(?:عندكم|لديكم|معكم)|\b(?:i|we)(?: already)? (?:have|had|made|got) (?:a |an |my |our )?(?:booking|reservation)|\b(?:my|our) (?:booking|reservation)\b|\b(?:booking|reservation) above\b|\babove (?:booking|reservation)\b/i;
 const CHANGE_WORDS = /اقدم|نقدم|تقديم|ااخر|اءخر|ناخر|اخره|اخرها|تاخير|ااجل|اجله|ناجل|تاجيل|اغير|نغير|تغيير|اعدل|نعدل|تعديل|ابدل|نبدل|تبديل|\b(?:change|move|postpone|reschedule|modify|amend|bring forward|shift)\b/i;
 // H11: photos or a video asked for (9 conversations) — never a hand-off for that alone
-const PHOTO_WORDS = /(?:ارسل|ارسلي|ارسلو|ارسلوا|ابي|ابغي|ابغا|ممكن|عندكم|فيه|وريني|ورني|اشوف|نشوف|شوف|اريد|اود|بدي|عايز|محتاج|ابغى)\s+(?:لي\s+)?(?:\S+\s+)?(?:صور|صوره|فيديو|فديو|مقطع)|(?:صور|صوره|فيديو|مقطع)\s+(?:لل|ال|ل)?(?:غرف|غرفه|جناح|اجنحه|شقه|شقق|باق|الباق|استديو|مكان|فندق|فرع|مطعم|قاعه|الغرف|الغرفه|الجناح|الشقه|الاستديو)|(?:الصور|الفيديو)\s+(?:غير|مو|ما|مب|مش)\s*(?:كافي|كافيه|واضح|واضحه)|\b(?:photos?|pictures?|pics|videos?)\s+of\b|\b(?:send|share|see|show)\b.{0,20}\b(?:photos?|pictures?|pics|videos?)\b|\bany (?:photos?|pictures?|videos?)\b/i;
+const PHOTO_WORDS = /(?:ارسل|ارسلي|ارسلو|ارسلوا|ابي|ابغي|ابغا|ممكن|عندكم|فيه|وريني|ورني|اشوف|نشوف|شوف|اريد|اود|بدي|عايز|محتاج|ابغى)\s+(?:لي\s+)?(?:\S+\s+)?(?:صور|صوره|فيديو|فديو|مقطع)|(?:صور|صوره|فيديو|مقطع)\s+(?:لل|ال|ل)?(?:غرف|غرفه|جناح|اجنحه|شقه|شقق|باق|الباق|استديو|مكان|فندق|فرع|مطعم|قاعه|الغرف|الغرفه|الجناح|الشقه|الاستديو)|(?:الصور|الفيديو)\s+(?:غير|مو|ما|مب|مش)\s*(?:كافي|كافيه|واضح|واضحه)|\b(?:photos?|pictures?|pics|videos?)\s+of\b|\b(?:send|share|see|show)\b.{0,20}\b(?:photos?|pictures?|pics|videos?)\b|\bany (?:photos?|pictures?|videos?)\b|\b(?:send|share|show)\b.{0,20}\b(?:view|look)\b/i;
 // H11 (4307a28e): a guest who wants only a room («أبغى غرفة بس») is never offered the packages
 // H11 (Ahmed, 24 Nov 2026): a room-phone extension asked. Known (24 Nov 2026, later the same day): reception 0 at BOTH
 // branches, the restaurant 333 at Airport Road and 222 at Shafa Road (cards); any other department's extension is unknown
@@ -241,7 +241,7 @@ export function pickBooking(texts: string[], bookings: Record<string, unknown>[]
 
 // 26 Dec 2026 (Ahmed — 598d0dd8): the guest says nobody answered them, or that they are still waiting for the reply — in any of the
 // guests' languages; waiting for a thing («still waiting for the towels») is a complaint about the stay, not this
-const WAITING_AR = /(?:ما|لم|محد|ليش ما|ليه ما|لحد الان ما|للحين ما)\s*(?:حد\s*)?(?:رديتو?ا?|رديتم|رد علي|تردون|ترد|تردو ا?|تردوا|ردو ا?|ردوا|رد|جاوبتو?ا?|جاوب|جاني رد|وصلني رد|وصلنا رد)(?=\s|$)|(?:انتظر|ننتظر|منتظر|منتظرين|مستني|مستنيه|استني|بانتظار)\s*(?:ال)?(?:رد|ردكم|ردك|الرد|جوابكم|جواب|الجواب|اجابه|اجابتكم|من زمان|من ساعه|من بدري|لسه|لحد الان|للحين)|(?:لسه|لسا|ما زلت|مازلت|لا زلت|لازلت|الي الان|للحين|لين الحين)\s*(?:و?انا\s*)?(?:انتظر|منتظر|ننتظر|مستني|منتظره|بانتظار)|^(?:وينكم|وين الرد|فين الرد|اين الرد|وين ردكم|فينكم|ماحد يرد|محد يرد|مافي رد|ما في رد|لا يوجد رد)(?=\s|$)/u;
+const WAITING_AR = /(?:ما|لم)\s*(?:يتم|تم)\s*(?:ال)?رد(?=\s|$)|(?:ما|لم|محد|ليش ما|ليه ما|لحد الان ما|للحين ما)\s*(?:حد\s*)?(?:رديتو?ا?|رديتم|رد علي|تردون|ترد|تردو ا?|تردوا|ردو ا?|ردوا|رد|جاوبتو?ا?|جاوب|جاني رد|وصلني رد|وصلنا رد)(?=\s|$)|(?:انتظر|ننتظر|منتظر|منتظرين|مستني|مستنيه|استني|بانتظار)\s*(?:ال)?(?:رد|ردكم|ردك|الرد|جوابكم|جواب|الجواب|اجابه|اجابتكم|من زمان|من ساعه|من بدري|لسه|لحد الان|للحين)|(?:لسه|لسا|ما زلت|مازلت|لا زلت|لازلت|الي الان|للحين|لين الحين)\s*(?:و?انا\s*)?(?:انتظر|منتظر|ننتظر|مستني|منتظره|بانتظار)|^(?:وينكم|وين الرد|فين الرد|اين الرد|وين ردكم|فينكم|ماحد يرد|محد يرد|مافي رد|ما في رد|لا يوجد رد)(?=\s|$)/u;
 const WAITING_EN = /\b(?:you|nobody|no ?one|anyone)\s+(?:did ?n[o']?t|have ?n[o']?t|has ?n[o']?t|never|not|do ?n[o']?t|does ?n[o']?t)\s+(?:\w+\s+)?(?:repl(?:y|ied)|respond(?:ed)?|answer(?:ed)?|get back|got back)|\bno (?:reply|response|answer)\b|\b(?:nobody|no ?one) (?:is )?(?:repl(?:ied|ying)|respond(?:ed|ing)|answer(?:ed|ing))|\b(?:still|been) waiting\b(?!\s+(?:for|on)\s+(?!you\b|your\b|a\s+(?:reply|response)|an\s+answer|the\s+(?:reply|response|answer)|reply|response|an?\s+update))|\bwaiting for (?:your|a|the) (?:reply|response|answer)/i;
 const WAITING_MSID = /\b(?:belum|tak|tidak|tiada|tidak ada)\s+(?:di)?(?:balas|jawab|respon|balasan|jawaban|jawapan|respons)|\bmasih\s+(?:menunggu|tunggu|nunggu)\b/i;
 export const waitingWords = (texts: string[]): boolean => texts.some((x) => {
@@ -287,6 +287,87 @@ export function staffNamed(texts: string[], names: string[]): boolean {
   });
 }
 
+// ── 29 Dec 2026 (Ahmed — the review of 26–29 Dec: the model read the guest correctly and the code after it went wrong) ──
+/** a service with its own price source («كم سعر الفطور؟») — never the room's price */
+const SERVICE_PRICE = /فطور|افطار|فطار|غداء|الغدا|عشاء|العشا|وجب|بوفيه|قهوه|مشروب|منيو|قاعه|باقه|باقات|الباق|تنسيق|سرير اضافي|موقف|مواقف|غسيل|مغسله|كوي|توصيل|تمديد|\b(?:breakfast|lunch|dinner|meals?|buffet|menu|coffee|hall|packages?|extra bed|parking|laundry|ironing|delivery|transfer)\b/i;
+const HOW_MUCH = /(?:^|\s)و?(?:بكم|بكام|بقديش|قديش|قداش|كمو)(?=\s|$)|(?:^|\s)و?كم\s+(?:هو\s+|هي\s+|يكون\s+|تكون\s+|بيكون\s+)?(?:ال)?(?:سعر\S*|اسعار\S*|مبلغ|تكلف\S*|يكلف\S*|بيكلف|اجمالي|مجموع|حساب|يطلع|تطلع|بيطلع|يجي|تجي|بيجي)(?=\s|$)|(?:^|\s)(?:ال)?(?:سعر|اسعار)\S*\s+(?:كم|بكم)(?=\s|$)|(?:^|\s)(?:وش|ايش|شنو|شو|ما|ماهو|ماهي|ما هو|ما هي|ايه)\s+(?:هو\s+|هي\s+)?(?:ال)?(?:سعر|اسعار)|(?:عطني|عطنا|اعطني|اعطيني|عطيني|ارسل|ارسلي|زودني|تزويدي|تزويدنا|اعرف|معرفه|نعرف|ابي|ابغي|اريد|ودي|محتاج|ممكن)\s+(?:لي\s+|لنا\s+)?(?:ب|ال|بال)?(?:سعر|اسعار)\S*|\b(?:how much|what(?:'?s| is| are| would be) the (?:price|rate|cost|total)s?|price please)\b/i;
+/** the price asked in so many words, no service named: «كم السعر؟», «كم سعرو», "how much is it?" */
+export const barePrice = (texts: string[]): boolean => texts.some((x) => HOW_MUCH.test(normalize(x))) && !texts.some((x) => SERVICE_PRICE.test(normalize(x)));
+// «يا الغالي» addresses the reader, it is no word about the price
+const DEAR = /يا\s*ا?ل?غالي\S*|(?:حبيبي|اخوي|اخي|استاذي|عزيزي)\s+ا?ل?غالي\S*/g;
+const EXPENSIVE_AR = /(?:^|\s)(?:ال)?(?:سعر|اسعار)\S*\s+(?:\S+\s+){0,2}?(?:مرتفع\S*|عالي\S*|غالي\S*|مبالغ\S*|كثير|كبير)(?=\s|$)|(?:^|\s)(?:غالي|غاليه|غالين|غاليين|مبالغ فيه)(?=\s|$)|فوق\s+(?:ال)?(?:ميزاني\S*|قدر\S*)/;
+const EXPENSIVE_EN = /\b(?:too|very|so|quite|bit|little|really)\s+(?:expensive|high|much|pricey|costly)\b|\b(?:expensive|pricey)\b|\bover (?:my|our) budget\b/i;
+/** the guest says the price is too high */
+export const tooExpensive = (texts: string[]): boolean => texts.some((x) => EXPENSIVE_AR.test(normalize(x).replace(DEAR, ' ')) || EXPENSIVE_EN.test(x));
+const CHECK_VERB = '(?:س|ب|با|ن|بن)?ا?(?:شوف|شاور|ستشير|فكر|راجع|تاكد|تاكيد|سال|درس|رتب|نسق)';
+const LATER_AR = new RegExp(`(?:^|\\s)و?(?:راح |رح |خليني |خلني |لازم |ابي |ابغي |ودي )?${CHECK_VERB}(?=\\s|$).*(?:\\sثم\\s|بعدين|بعدها|لاحقا|(?:^|\\s)و(?:س|ب|با|ن)?ا?(?:رد|رجع|خبر|بلغ|كد|عطي|كلم|قوم|تواصل))|(?:^|\\s)و?(?:س|ب|با|راح |رح )?ا?(?:رد|رجع|خبر|بلغ|كلم|تواصل|عطي)(?:ك|كم)?\\s+(?:\\S+\\s+)?(?:عليك|عليكم|لك|لكم|معك|معكم|خبر|لاحقا|بعدين|قريب\\S*)(?=\\s|$)`);
+const LATER_EN = /\b(?:i'?ll|i will|let me|we'?ll|we will|i need to|i have to)\s+(?:\w+\s+){0,3}(?:check|think|confirm|get back|let you know|decide|come back)\b/i;
+/** the guest will check and come back («أشوف أوضاعي ثم أؤكد») — nothing is asked, nothing is sent again */
+// «قريبًا إن شاء الله» alone: no date yet — nothing is asked again
+const SOON = /^(?:(?:ان شاء الله|انشاء الله|انشالله|ان شالله|باذن الله)\s+)?(?:قريبا?|عن قريب|في القريب)(?:\s+(?:جدا|ان شاء الله|انشاء الله|انشالله|ان شالله|باذن الله))*$|^(?:very )?soon(?:,?\s*(?:in\s?sha\s?a?llah|god willing))?[.!]*$/i;
+export const laterWords = (texts: string[]): boolean => texts.some((x) => LATER_AR.test(normalize(x)) || LATER_EN.test(x) || SOON.test(normalize(x).replace(/[^\p{L}\s,.!]/gu, '').trim()));
+/** the number of nights we took refused («ما راح آخذ 4 ليالٍ») and no other given — the departure is asked, never kept */
+const NOT_NIGHTS = /(?:^|\s)(?:ما|مو|مب|مش|لن|ماهو|مابي|مابغي|ماراح|مانبي|مانبغي)\s+(?:\S+\s+){0,3}?(?:\d{1,2}\s*(?:ليال|ليالي|ليله|ايام|يوم)|ليلتين|يومين)(?=\s|$)|\b(?:not|n't|won't take|don't want)\s+(?:\w+\s+){0,3}?\d{1,2}\s*(?:nights?|days?)\b/i;
+export const deniesNights = (texts: string[]): boolean => texts.some((x) => NOT_NIGHTS.test(normalize(x)));
+/** an approximate price («عطنا الأسعار تقريبًا») */
+export const approxWords = (texts: string[]): boolean => texts.some((x) => /(?:^|\s)(?:تقريبا|تقريبي\S*|تقديري\S*|علي وجه التقريب|بشكل تقريبي)(?=\s|$)/.test(normalize(x)) || /\b(?:approx\w*|roughly|rough (?:idea|price)|estimate\w*|ballpark)\b/i.test(x));
+/** a service's own price asked («بكم بالإفطار؟») */
+export const servicePrice = (texts: string[]): boolean => texts.some((x) => HOW_MUCH.test(normalize(x)) && SERVICE_PRICE.test(normalize(x)));
+/** «محتاج جناح» while one suite only is among the rooms shown → that suite */
+export function suiteShown<U extends { room_type: string | null }>(u: U, texts: string[], shown: string[]): U {
+  if (u.room_type || !/(?:^|\s)(?:ال)?(?:جناح|سويت)(?=\s|$)|\bsuite\b/i.test(normalize(texts.join(' ')))) return u;
+  const s = [...new Set(shown.filter((k) => /suite/.test(k)))];
+  return s.length === 1 ? { ...u, room_type: s[0] } : u;
+}
+const DROP_AR = /(?:^|\s)(?:كنسل|كنسله|كنسلها|كنسلت|كنسلو|كنسلوا|كنسلي|بطلت|هونت|خلاص\s+(?:ما\s*(?:ابي|ابغي|نبي|نبغي|احتاج)|مابي|مابغي|بطلت)|غيرت رايي|صرفت النظر|ما عاد (?:ابي|ابغي|احتاج)|الغي (?:الطلب|الموضوع))(?=\s|$)/;
+const DROP_EN = /\b(?:never ?mind|forget (?:it|about it)|no longer (?:need|interested)|not interested any ?more|changed my mind)\b/i;
+/** the guest drops the enquiry («كنسل») — a booking cancellation only when a booking exists (machine.ts) */
+export const dropWords = (texts: string[]): boolean => texts.some((x) => DROP_AR.test(normalize(x)) || DROP_EN.test(x));
+const MISREAD_AR = /فهمت(?:ني|وني|ي)?\s*(?:غلط|خطا)|(?:ما|لم|مو|مب|مش|منت|ماهو)\s*(?:فهمت|تفهم|فاهم|فهمتني|فهمتوني|تفهمون|تفهمني|فاهمني)|سوء\s*(?:ال)?فهم|(?:ما|لم|مو|مب|مش)\s*(?:قلت|قلنا|اقل|طلبت|سالت|اقصد|قصدي|هذا|هذي|كذا|كده|هيك)|(?:^|\s)(?:قلت|قلنا|اقول|نقول|قايل|قايله|ذكرت|كتبت|وضحت)\s*(?:لك|لكم|لكي|لكن)|(?:^|\s)(?:قصدي|اقصد|غلط|خطا|ركز|ركزي)(?=\s|$)|تضحك|تستهبل|تستهز|ليس\s+(?:هذا|ذلك)/;
+const MISREAD_EN = /\b(?:mis-?underst\w+|not what i\b|i (?:already |just )?(?:said|told you|asked|wrote|meant|mean)\b|wrong\b|that'?s not\b|(?:you|u) (?:are|'?re) not (?:reading|listening|understanding|getting)|did ?n'?t (?:ask|say)|read (?:my|the) message|are you (?:kidding|joking))/i;
+const MISREAD_MSID = /\b(?:salah (?:faham|paham)|bukan (?:itu|begitu)|maksud saya|saya (?:sudah|dah) (?:cakap|kata|bilang|tulis|beritahu))\b/i;
+/** the guest says we misunderstood — the only case of «نعتذر عن سوء الفهم» (Ahmed, 29 Dec 2026) */
+export const misreadWords = (texts: string[]): boolean => texts.some((x) => MISREAD_AR.test(normalize(x)) || MISREAD_EN.test(x.replace(/[’‘]/g, "'")) || MISREAD_MSID.test(x));
+/** «؟؟» alone — a guest waiting for an answer; a single «؟» counts only when the guest's message before it was one too */
+export const nudgeOnly = (texts: string[], before: string[] = []): boolean => {
+  if (!texts.length || !texts.every((x) => /^[\s؟?!.…]+$/.test(x) && /[؟?]/.test(x))) return false;
+  const marks = (x: string) => (x.match(/[؟?]/g) ?? []).length;
+  return texts.reduce((n, x) => n + marks(x), 0) >= 2 || (before.length > 0 && /^[\s؟?!.…]+$/.test(before[before.length - 1]) && /[؟?]/.test(before[before.length - 1]));
+};
+// a stay by the hour, or in and out the same day: never «في ساعتين أوصل», «الساعة 2», «24 ساعة», a late departure or an extension
+const HOUR_OTHER = /(?:بعد|خلال|قبل|باقي|كل|مدار|حوالي\s+بعد)\s+(?:\S+\s+)?ب?(?:ال)?(?:ساعه|ساعتين|ساعات|\d+\s*ساعات?)|الساعه\s*\S*|24\s*ساعه|\b(?:in|within|after|before|every|last|past)\s+(?:\w+\s+){0,2}hours?\b|\b24\s*(?:hours?|h)\b/gi;
+const HOUR_SKIP = /تاخ|متاخر|تمدي|امدد|نمدد|زياد|اضافي|اوصل|نوصل|وصول|الطريق|انتظر|منتظر|استن|\b(?:late|later|early|extend|extra|wait(?:ed|ing)?|arriv\w+|drive|away)\b/i;
+const HOURS_AR = /(?:^|\s)(?:ل|ب|و)?(?:ال)?(?:ساعتين|ساعات|\d+\s*ساعات?|(?:ثلاث|اربع|خمس|ست|سبع|ثمان|كم)\s*ساع(?:ات|ه))(?=\s|$)|بالساعه|بالساعات|(?:^|\s)ساعه\s*(?:وحده|واحده|فقط|بس)(?=\s|$)/;
+const DAYUSE_AR = /(?:خروج|مغادر|دخول|وصول|حضور|طلع|نطلع|اطلع|نمشي|امشي)\S*\s.*نفس اليوم|نفس اليوم\s.*(?:خروج|مغادر|طلع|نمشي|امشي)|(?:استخدام|اقامه|حجز)\s+(?:ال)?نهار|بدون مبيت|(?:من\s+)?(?:ال)?(?:وصول|دخول|حضور)\s+(?:ال)?صباح\S*\s+و(?:ال)?(?:خروج|مغادره)\s+(?:ال)?(?:ليل|مساء|مغرب|عصر)/;
+const DAYUSE_EN = /\bday[- ]?use\b|\bby the hour\b|\bhourly\b|\b(?:for|only|just)\s+(?:a few|a couple of|\d+|two|three|four|five)\s+hours?\b|\bsame[- ]day (?:check[- ]?out|stay|use)\b|\b(?:no|without) overnight\b/i;
+export const dayUse = (texts: string[]): boolean => texts.some((x) => {
+  const t = normalize(x);
+  if (DAYUSE_AR.test(t) || DAYUSE_EN.test(x)) return true;
+  return !HOUR_SKIP.test(t) && HOURS_AR.test(t.replace(HOUR_OTHER, ' '));
+});
+const COUNT_NOUN = '(?:غرف|غرفه|غرفتين|اشخاص|شخص|شخصين|افراد|فرد|نفر|انفار|ضيوف|ضيف|بالغ|بالغين|كبار|اطفال|طفل|ليالي|ليال|ليله|ليلتين|اسره|سرير|سريرين|ايام|يوم|يومين|اجنحه|جناح|جناحين|شقق|شقه|شقتين|وحدات|وحده)';
+const COUNT_BARE = new RegExp(`(?:^|\\s)و?\\s*عدد\\s*:?\\s*(\\d{1,2}|واحد|اثنين|اثنان|ثلاثه|اربعه|خمسه|سته)(?=\\s|$)(?!\\s+${COUNT_NOUN})`);
+const COUNT_WORDS: Record<string, number> = { واحد: 1, اثنين: 2, اثنان: 2, ثلاثه: 3, اربعه: 4, خمسه: 5, سته: 6 };
+/** «… وعدد 2» with no noun: rooms or guests? One short question, never a guess (Ahmed, 29 Dec 2026) */
+export function bareCount(texts: string[]): number | null {
+  for (const x of texts) {
+    const t = normalize(x);
+    const m = COUNT_BARE.exec(t);
+    if (!m || /(?:غرف|شقق|اجنحه|اشخاص|افراد|ضيوف|بالغين|كبار|اطفال|اسره|ليالي)\s*$/.test(t.slice(0, m.index))) continue;
+    const n = COUNT_WORDS[m[1]] ?? Number(m[1]);
+    if (n >= 2 && n <= 12) return n;
+  }
+  return null;
+}
+const PHOTO_MORE = /(?:توجد|يوجد|عندك|لديكم|لديك|متوفر|متوفره|فيها|فيه|شي)\s+(?:\S+\s+)?(?:صور|صوره|فيديو)(?=\s|$)|(?:^|\s)(?:صور|فيديو)\s+(?:اضافيه|اكثر|زياده|ثانيه|اخري|واضحه|حقيقيه|لها|له|لل\S+|ل\S*غرف\S*)|^(?:ال)?(?:صور|الصور|صوره|فيديو)$/;
+// «فيه مدخل خاص للعرسان؟» asks about the building, not about a package
+const PLACE_WORDS = /مدخل|مصعد|موقف|مواقف|بارك|قاعه|مسبح|خصوصي|باب /;
+const DECOR_WORDS = /باق[هات]|الباق|باكج|بكج|باكيج|بكيج|تنسيي*ق|تزيين|ورد|بالون/;
+/** «باقة», «تنسيق», an occasion — the only messages after which «أي باقة تناسبك؟» is asked */
+export const packageWords = (texts: string[]): boolean => texts.some((x) => !(PLACE_WORDS.test(normalize(x)) && !DECOR_WORDS.test(normalize(x))) && (/باق[هات]|الباق|باكج|بكج|باكيج|بكيج|تنسيي*ق|تزيين|تجهيز|عرسان|عريس|عروس|مناسب[هات]|زواج|ذكري|عيد ميلاد|خطوب|شهر\s*(?:ال)?عسل|مفاجا|ورد|بالون/.test(normalize(x)) || /\b(?:packages?|decorat\w+|occasions?|honeymoon\w*|anniversar\w+|birthdays?|surprise|wedding|roses?|balloons?|pakej|paket)\b/i.test(x)));
+const PLAIN_NO = /^(?:لا|لاا+|كلا|لا شكرا|لا مشكور|لا يعطيك العافيه|لا ما ابي|لا ما ابغي|مشكور لا|شكرا لا|no|no,? thanks|no,? thank you|nope|not now|tidak|tak|tidak,? terima kasih|tak,? terima kasih)$/i;
+export const plainNo = (texts: string[]): boolean => texts.length === 1 && PLAIN_NO.test(normalize(texts[0]).replace(/[^\p{L}\s,]/gu, '').trim());
+
 /** what code reads in the guest's own words this turn */
 export function turnFlags(texts: string[]): TurnFlags {
   const raw = texts.join('\n');
@@ -305,7 +386,7 @@ export function turnFlags(texts: string[]): TurnFlags {
     departure_word: short && LEAVE.test(tl) ? 'leave' : short && EXTEND.test(tl) ? 'extend' : null,
     question: /[?؟]/.test(raw) || texts.some((x) => QWORD.test(normalize(x))),
     change_existing: HAVE_BOOKING.test(t) && CHANGE_WORDS.test(t),
-    photos: PHOTO_WORDS.test(t),
+    photos: PHOTO_WORDS.test(t) || texts.some((x) => PHOTO_MORE.test(normalize(x))),
     room_only: ROOM_ONLY.test(t),
     room_phone: ROOM_PHONE.test(t),
     other_extension: ROOM_PHONE.test(t) && OTHER_DEPT.test(t),
@@ -320,10 +401,48 @@ export function turnFlags(texts: string[]): TurnFlags {
     group_words: groupWords(texts) || partnerWords(texts),
     family: familyWords(texts),
     room_feature: roomFeature(texts),
+    suites: /(?:^|\s)(?:و|ب|ف|لل|ل)?(?:ال)?(?:جناح|اجنحه|سويت|سويتات)(?=\s|$)|\bsuites?\b/i.test(t),
     waiting_complaint: waitingWords(texts),
     couple: coupleWords(texts),
+    bare_price: barePrice(texts),
+    too_expensive: tooExpensive(texts),
+    later: laterWords(texts),
+    drop: dropWords(texts),
+    misread: misreadWords(texts),
+    nudge: nudgeOnly(texts),
+    day_use: dayUse(texts),
+    count: bareCount(texts),
+    no: plainNo(texts),
+    denies_nights: deniesNights(texts),
+    bare_number: texts.length === 1 && /^\s*[\d٠-٩]{1,2}\s*$/.test(texts[0]) ? Number(texts[0].trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) : null,
+    approx: approxWords(texts),
+    service_price: servicePrice(texts),
+    open_ended: /يوم\s*ب\s*ي?وم|كل يوم بيوم|(?:مو|مش|غير|ما هو|ماهو) (?:واضح|محدد|معروف|اكيد)|\b(?:day by day|not sure (?:yet|when|how long)|no fixed date)\b/i.test(t),
+    names_booking: /حجز|\b(?:booking|reservation|tempahan|reservasi)\b/i.test(t),
   };
 }
+
+/** 29 Dec 2026 (Ahmed — one reply per turn): the question a composed answer ends with, taken out when our own question follows it in
+ *  the same reply («أي باقة تفضّل؟» right before «أي باقة تناسبك؟»). `about`: only the sentences on that subject */
+const ASKS = /[؟?]\s*$|(?:^|\s)(?:و|ف)?(?:اخبرنا|حدد لنا|حدد|اكتب لنا|زودنا|اختر|شاركنا)(?=\s|$)|\b(?:tell us|let us know|please (?:share|choose|pick|tell)|which .*\?)/i;
+export function dropTrailingAsk(text: string, about: RegExp | null = null): string {
+  const parts = String(text ?? '').split(/(?<=[.؟?!])[ \t]+|\n/);
+  const seps = [...String(text ?? '').matchAll(/(?<=[.؟?!])[ \t]+|\n/g)].map((m) => m[0]);
+  const drop = parts.map((p) => ASKS.test(normalizeKeep(p)) && !/https?:/.test(p) && (!about || about.test(normalize(p))));
+  // a question goes wherever it stands; «أخبرنا…» only at the end
+  if (!about) for (let i = parts.length - 2; i >= 0; i--) if (!drop[i + 1] && !/[؟?]\s*$/.test(parts[i])) drop[i] = false;
+  let out = '';
+  parts.forEach((p, i) => { if (!drop[i]) out += (out ? (seps[i - 1] ?? ' ') : '') + p; });
+  return out.trim();
+}
+const normalizeKeep = (s: string): string => s.replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').trim();
+/** «299 ريال» → «299 ريالًا»: the noun follows its number («3 ريالات»، «11 ريالًا»، «100 ريال») — `word` is the site's own rule (sarText) */
+export const riyalWord = (text: string, sar: (n: number) => string): string => String(text ?? '')
+  .replace(/(\d[\d,]*)([ \u00a0])(?:ريالات|ريالًا|ريالا|ريال)(?![\p{L}\u064B-\u0652])/gu, (all, n: string, sp: string) => {
+    const v = Number(n.replace(/,/g, ''));
+    const w = Number.isInteger(v) && v > 2 ? /[\p{L}\u064B-\u0652]+$/u.exec(sar(v))?.[0] : null;
+    return w ? `${n}${sp}${w}` : all;
+  });
 
 /** two replies that say the same thing: the same words once normalised, or 85 % of the words in common */
 export function nearSame(a: string, b: string): boolean {
@@ -332,6 +451,9 @@ export function nearSame(a: string, b: string): boolean {
   const y = n(b);
   if (!x || !y) return false;
   if (x === y) return true;
+  // 29 Dec 2026 (f47f72db — the gold package after the silver one): other numbers, another message
+  const digits = (s: string) => (s.match(/\d+/g) ?? []).join(' ');
+  if (digits(x) !== digits(y)) return false;
   const A = new Set(x.split(' '));
   const B = new Set(y.split(' '));
   if (Math.min(A.size, B.size) < 4) return false;

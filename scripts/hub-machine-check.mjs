@@ -248,8 +248,11 @@ check(d.actions[0].type === 'ask' && d.actions[0].slots.join() === 'departure', 
   check(acts(d).includes('quote') && sums.length === 1 && sums[0].version === 4 && d.draft_patch.fields.check_in === '2026-11-19' && d.draft_patch.fields.check_out === '2026-11-20', 'fix 3: a correction patches the dates at once, re-quotes and sends ONE new summary (version 4)', JSON.stringify(d.actions));
 }
 // frustration is not a complaint (Ahmed, 17 Nov 2026: «لا تضحك علي…» was handed off as a complaint)
-d = run('collecting', guest(U({ intents: ['stay_booking', 'complaint'], kind: 'booking', complaint: true, frustrated: true, check_in: '2026-11-19', check_out: '2026-11-20', adults: 4, dates_read: { status: 'exact' } })), { skills: H8 });
+d = run('collecting', guest(U({ intents: ['stay_booking', 'complaint'], kind: 'booking', complaint: true, frustrated: true, check_in: '2026-11-19', check_out: '2026-11-20', adults: 4, dates_read: { status: 'exact' } }), { flags: { misread: true } }), { skills: H8 });
 check(d.next !== 'human' && !ho(d) && d.apology === true && d.draft_patch.fields.check_in === '2026-11-19', 'fix 3: frustration with the conversation → no hand-off, an apology, the stay fixed', JSON.stringify(d));
+// 29 Dec 2026 (Ahmed): «سوء الفهم» only for a guest who says we misunderstood — never for annoyance alone or a plain price question
+d = run('collecting', guest(U({ intents: ['price_question'], kind: 'booking', frustrated: true, topics: ['price'] }), { flags: { bare_price: true } }), { skills: H8 });
+check(!d.apology, '29 Dec: a plain price question gets no apology, whatever the model called it', JSON.stringify(d.apology));
 d = run('inquiry', guest(U({ intents: ['complaint'], complaint: true, topics: ['complaint'] })));
 check(d.next === 'human' && ho(d)?.notice === 'complaint' && !d.apology, 'fix 3: a real complaint (the stay or the service) still goes to the team, high priority');
 d = run('collecting', guest(U({ intents: ['human_request'], kind: 'sensitive', sensitive: 'abuse', frustrated: true })), { skills: H8 });
@@ -552,6 +555,51 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   check(has(w, 'T66') && acts(w).includes('fixed') && !acts(w).includes('handoff') && w.next === 'quoted', `T66: «بدون إفطار» typed after our own question → acknowledged with the next step (${w.transitions} ${acts(w)})`);
   const p = run('quoted', guest(U({ kind: 'booking', intents: ['package_order'], topics: ['offers'], package: 'gold' })), { skills: H8, first_reply: false }, { ...Q, fields: { ...Q.fields, breakfast: 'without' } });
   check(has(p, 'T67') && acts(p).includes('package_noted') && !acts(p).includes('handoff') && p.next !== 'human', `T67: a package named while a stay is open joins it, no hand-off (${p.transitions} ${acts(p)})`);
+}
+
+// ── 29 Dec 2026 (Ahmed — the repair session): what the guest means, before any booking rule; the whole conversations are in
+// scripts/hub-review29-check.mjs ──
+{
+  const O = { skills: H8, first_reply: false, today: '2026-11-20', enquiry_open: true, price_first: true };
+  const F = (f) => ({ flags: f });
+  const base = { branch: 'airport-road', check_in: '2026-12-01', check_out: '2026-12-03', nights: 2, adults: 2 };
+  const Q = { ...DRAFT, fields: base, quote: { key: quoteKey(base), cards: [{ room: 'twin-room', total: 610 }] } };
+  const S = (o = {}) => U({ kind: 'booking', intents: ['stay_booking'], ...o });
+  let w = run('new', guest(null, { kind: 'unsupported' }), { ...O, first_reply: true, enquiry_open: false });
+  check(has(w, 'T68') && acts(w).join() === 'unopened_first' && w.next === 'inquiry', `T68: the first message cannot be opened → the approved text with the dates (${acts(w)})`);
+  w = run('collecting', guest(null, { kind: 'unsupported' }), { ...O, beside_readable: true }, Q);
+  check(acts(w).join() === 'noop' && w.next === 'collecting', 'T68: … beside a readable message: recorded only');
+  w = run('inquiry', guest(null, { kind: 'unsupported' }), { ...O, prev_unsupported: true });
+  check(w.next === 'human', 'T68: … two in a row → the team');
+  w = run('collecting', guest(S({ intents: ['booking_cancel'] }), F({ drop: true })), O, { ...DRAFT, kind: 'package', fields: { package: 'silver' } });
+  check(has(w, 'T69') && w.next === 'inquiry' && w.draft_close === 'abandoned', `T69: «كنسل» with no booking drops the enquiry (${w.next})`);
+  w = run('collecting', guest(S({ intents: ['booking_cancel'] }), F({ drop: true })), { ...O, bookings: [{ ref: 'AR-20991231-TEST', status: 'confirmed', branch: 'airport-road', check_in: '2026-12-01', check_out: '2026-12-03' }] }, Q);
+  check(!has(w, 'T69'), 'T69: … never while a booking stands on the number');
+  w = run('quoted', guest(S({ breakfast: 'without' }), F({ no: true })), { ...O, prev_followup: true }, Q);
+  check(has(w, 'T69') && w.next === 'quoted' && w.reason === 'not_now', 'T69: «لا» after our follow-up rests the enquiry');
+  w = run('quoted', guest(S(), F({ later: true })), O, Q);
+  check(has(w, 'T70') && acts(w).join() === 'fixed' && w.next === 'quoted', 'T70: later → a thank-you, nothing sent again');
+  w = run('quoted', guest(S({ intents: ['price_question'], topics: ['price'], room_type: 'one-bedroom-suite', rooms_count: 2 }), F({ count: 2, bare_price: true, room_price: true })), O, Q);
+  check(has(w, 'T71') && acts(w).join() === 'stay_prices,count_question' && w.next === 'collecting', `T71: «وعدد 2» → the price, one question (${acts(w)})`);
+  w = run('quoted', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ bare_price: true })), O, Q);
+  check(has(w, 'T72') && acts(w)[0] === 'price_repeat' && w.next === 'quoted', `T72: the price asked after the cards → the totals (${acts(w)})`);
+  w = run('quoted', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ too_expensive: true })), O, Q);
+  check(has(w, 'T73') && acts(w).join() === 'answer' && w.next === 'quoted', `T73: too expensive → never the next booking question (${acts(w)})`);
+  w = run('inquiry', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ day_use: true, bare_price: true })), O);
+  check(has(w, 'T74') && acts(w)[0] === 'night_only' && w.next === 'collecting' && w.draft_patch.fields._night_told === true, `T74: by the hour → by the night only, once (${acts(w)})`);
+  w = run('collecting', guest(S(), F({ day_use: true })), O, { ...DRAFT, fields: { ...base, _night_told: true } });
+  check(has(w, 'T75') && w.next === 'human' && w.reason === 'day_use', 'T75: … asked again → the team');
+  w = run('quoted', guest(S({ branch: 'shafa-road' })), O, Q);
+  check(has(w, 'T76') && w.draft_patch.fields.branch === 'shafa-road' && acts(w).includes('quote'), `T76: the other branch, the same dates quoted there (${acts(w)})`);
+  w = run('quoted', guest(S({ rooms_count: 2 })), { ...O, skills: ['shared_knowledge', 'stay_services', 'room_booking'] }, Q);
+  check(has(w, 'T77') && acts(w)[0] === 'stay_prices' && acts(w).includes('handoff') && w.next === 'human', `T77: several rooms → one room's price, then the hand-off (${acts(w)})`);
+  w = run('collecting', guest(U({ kind: 'staff_request', intents: ['booking_change'], topics: ['booking_change'] })), O, Q);
+  check(has(w, 'T78') && w.next === 'collecting' && acts(w).join() === 'ask', `T78: a change of an enquiry never booked → an edit (${w.next} ${acts(w)})`);
+{
+  // T79 is the engine's (what this turn would say is in front of the guest already) — its replies are run by hub-review29-check
+  const eng = (await import('node:fs')).readFileSync(new URL('../supabase/functions/_shared/hub/engine.ts', import.meta.url), 'utf8');
+  check(eng.includes("'T79'") && eng.includes("'again', undefined, step"), 'T79: a repeat never leaves the message without its own sentence');
+}
 }
 
 // every transition of the spec has a case above

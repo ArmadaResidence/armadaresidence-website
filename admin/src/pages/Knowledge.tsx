@@ -355,7 +355,7 @@ export default function Knowledge() {
                 )}
                 {qStatus === 'open' && r.decision && (
                   <div className="kn-draft grid gap-1 p-2 rounded-lg" data-decision={r.decision.kind}>
-                    <p className="text-xs font-semibold">يحتاج قرارك — {K.DECISION_LABEL[r.decision.kind]}</p>
+                    <p className="text-xs font-semibold">يحتاج قرارك — {K.DECISION_LABEL[r.decision.kind]}{K.decisionNote(r.decision)}</p>
                     {r.decision.reply ? <p className="text-sm kn-text" data-decision-reply>رد الفريق: «{r.decision.reply}»</p>
                       : <p className="text-xs text-ink-muted">رد الفريق متاح لفريق الوحدة فقط.</p>}
                     {r.decision.conflicts.length > 0 && <p className="text-xs">يتعارض مع: {r.decision.conflicts.map((x) => `«${x.title_ar}»`).join('، ')}</p>}
@@ -389,7 +389,7 @@ export default function Knowledge() {
             {(dec ?? []).map((d) => (
               <li key={d.id} className="card p-3 grid gap-2" data-decision-row={d.id}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="chip is-bronze">{K.DECISION_KIND[d.kind] ?? d.kind}</span>
+                  <span className="chip is-bronze">{K.DECISION_KIND[d.kind] ?? d.kind}{K.decisionNote(d)}</span>
                   <span className="chip">{d.unit}</span>
                   <span className="text-xs text-ink-muted">{d.staff} · <span className="num">{longDate(K.riyadhDay(d.at))}</span></span>
                 </div>

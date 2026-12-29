@@ -71,7 +71,7 @@ export interface DraftQuote {
  *  quoted again from the live rate calendar (quote_stay) — never an old figure */
 export const QUOTE_FRESH_MS = 10 * 60_000;
 export const quoteFresh = (q: Pick<DraftQuote, 'at' | 'key'> | null | undefined, key: string, now: number = Date.now()): boolean =>
-  !!q && q.key === key && Number.isFinite(Date.parse(q.at)) && now - Date.parse(q.at) >= 0 && now - Date.parse(q.at) < QUOTE_FRESH_MS;
+  !!q && sameQuoteKey(q.key, key) && Number.isFinite(Date.parse(q.at)) && now - Date.parse(q.at) >= 0 && now - Date.parse(q.at) < QUOTE_FRESH_MS;
 
 /** 30 Nov 2026 (Ahmed — Abdulmalik, Airport Road: the team sent 1,810, the assistant then drafted 1,740 for the same stay):
  *  the amounts the team wrote in this conversation (the inbox or the branch phone) — a number with its currency («1,810
@@ -121,6 +121,21 @@ export const quoteKey = (f: Record<string, unknown>): string => {
   // S14 (24 Dec 2026): the types of a named feature only («غرفة بجاكوزي») — its own key; every other key as before
   const key = roomsOf(f) > 1 ? [...base, roomsOf(f)] : base;
   return JSON.stringify(typeof f._match === 'string' && f._match ? [...key, f._match] : key);
+};
+/** 29 Dec 2026: two keys of one stay — «بدون أطفال» after the cards changes no price, so the cards are not sent again (the keys
+ *  stored on open drafts stay as they are) */
+export const sameQuoteKey = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  if (a === b) return true;
+  const norm = (k: string | null | undefined): string => {
+    try {
+      const v = JSON.parse(String(k));
+      if (Array.isArray(v) && v[4] === 0) v[4] = null;
+      return JSON.stringify(v);
+    } catch {
+      return String(k);
+    }
+  };
+  return !!a && !!b && norm(a) === norm(b);
 };
 /** S14: a room type shown for the stay — any, or the types carrying the feature the guest named */
 export const matchesFeature = (key: string, f: Record<string, unknown>): boolean => !(typeof f._match === 'string' && f._match) || key.includes(f._match);

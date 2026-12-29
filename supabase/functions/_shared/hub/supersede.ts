@@ -17,9 +17,11 @@ type FinishLike = {
 
 const ASK_ACTIONS = new Set(['ask', 'dates_question']);
 
-/** the turn only asks (no answer, no hand-off, no booking, no quote) */
+/** the turn only asks (no answer, no hand-off, no booking, no quote) — or (29 Dec 2026, Ahmed) only says that a message could not be
+ *  opened: a message we can read that came before it went out is answered alone */
 export function askOnly(f: FinishLike): boolean {
   const acts = f.decision?.actions ?? [];
+  if (acts.length && f.decision?.reason === 'unsupported' && f.state !== 'human') return true;
   return acts.length > 0 && acts.every((a) => ASK_ACTIONS.has(a)) && f.state !== 'human' && !f.booking && !f.partner;
 }
 

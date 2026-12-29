@@ -44,7 +44,12 @@ export const understandDeparture = () => P.understand_departure;
 
 export interface ComposeInput {
   /** handoff_ack (H6c): «بانتظار موظف» — a short acknowledgement that a further request joined the team's hand-off */
-  action: 'answer' | 'ask' | 'chat' | 'clarify' | 'redirect' | 'handoff_ack' | 'problem_ack';
+  action: 'answer' | 'ask' | 'chat' | 'clarify' | 'redirect' | 'handoff_ack' | 'problem_ack' | 'again';
+  /** 29 Dec 2026: the messages of this same reply that go before this one; the next step of the booking (again) */
+  sent_now?: string[];
+  next_step?: string | null;
+  /** what our own messages of this same reply say after this one */
+  comes_next?: string[];
   ask_for?: string[];
   branch: string;
   turn: string[];
@@ -71,6 +76,9 @@ export function composeUser(i: ComposeInput): string {
     ...(i.now ? [i.now] : []),
     `OPENING_ADDED_BY_SYSTEM: ${i.opening ? JSON.stringify(i.opening) : 'none'}`,
     `GUEST_TURN: ${i.turn.map(scrub).join('\n')}`,
+    ...(i.sent_now?.length ? [`ALREADY_SENT_NOW: ${i.sent_now.map((x) => scrub(x).slice(0, 700)).join('\n')}`] : []),
+    ...(i.next_step ? [`NEXT_STEP: ${i.next_step}`] : []),
+    ...(i.comes_next?.length ? [`COMES_NEXT: ${i.comes_next.join('; ')}`] : []),
     `LAST_MESSAGES: ${i.history.map((h) => `${h.author}: ${scrub(h.body).slice(0, 500)}`).join('\n') || '(none)'}`,
     // H10: only when there is something (no change to other turns)
     ...(i.sent?.length ? [`SENT_TO_GUEST: ${i.sent.map((x) => scrub(x).slice(0, 400)).join('\n')}`] : []),

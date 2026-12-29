@@ -278,6 +278,18 @@ H10 engine steps (not machine transitions): **T45** — no single type takes the
 | T66 | `quoted`, `collecting` [مقرر — 26 Dec 2026] | «بدون إفطار» / «بدون وجبات» typed after our own question | the stay is quoted | one short acknowledgement and the next step — never the cards again | unchanged |
 | — | `new` … `quoted` [مقرر — 26 Dec 2026] | the stay's details + a question about a type that has nothing free on those dates (or is switched off here) | — | that question is left to the line about the dates — never «نعم، يتوفر…» before «لا يتوفر…»; the other questions keep their answer | as T9 / T50 |
 | T67 | `collecting`, `quoted`, `awaiting_confirmation` [مقرر — 26 Dec 2026] | a package named while a stay is open | — | noted with its price on the arrival day; the room flow goes on; reception gets it with the booking | unchanged |
+| T68 | `new` [مقرر — 29 Dec 2026] | the guest's FIRST message cannot be opened (131060), nothing readable beside it | — | the welcome line, the approved text and the four date buttons; a readable message before it goes out is answered instead; beside a readable message or a tap → recorded only; two in a row → the team | `inquiry` |
+| T69 | any assistant state [مقرر — 29 Dec 2026] | «كنسل» with no booking on the number; a plain «لا» right after our follow-up | — | the enquiry dropped politely (`result_not_now`); never a booking cancellation, never «بدون إفطار» | `inquiry` / unchanged |
+| T70 | any assistant state [مقرر — 29 Dec 2026] | the guest will check and confirm later («أشوف أوضاعي ثم أؤكد»، «قريبًا إن شاء الله») | nothing else in the message | a short thank-you (`later_ok`); nothing sent again | unchanged |
+| T71 | `inquiry`, `collecting`, `quoted` [مقرر — 29 Dec 2026] | a bare count that could be rooms or guests («وعدد 2») | — | the named type's price when it was asked, then ONE short question with two buttons | `collecting` |
+| T72 | `collecting`, `quoted`, `awaiting_confirmation` [مقرر — 29 Dec 2026] | the price asked once the stay is quoted | the same stay | the totals of the chosen room, else of the rooms shown; never a summary that was not sent | unchanged |
+| T73 | `collecting`, `quoted`, `awaiting_confirmation` [مقرر — 29 Dec 2026] | the price is too high for the guest | — | the offers that apply, or the price's own line; never the name question | unchanged |
+| T74 | any assistant state [مقرر — 29 Dec 2026] | a stay by the hour, or in and out the same day | not said yet | «نحجز الغرف بالليلة فقط…» once, then one night (its price when the day and the guests are known) | `collecting` / `quoted` |
+| T75 | any [مقرر — 29 Dec 2026] | the same again | said already | the team, reason `day_use` | `human` |
+| T76 | any assistant state [مقرر — 29 Dec 2026] | the guest asks for the other branch | — | the stay moves there; the same dates quoted there | as the stay |
+| T77 | any [مقرر — 29 Dec 2026] | several rooms go to reception | the dates known | one room's price for the guest's dates first, then the hand-off; never the full name before a price | `human` |
+| T78 | `collecting`, `quoted` [مقرر — 29 Dec 2026] | a change asked, no booking on the number, an enquiry open | — | an edit of that enquiry: what to change is asked | `collecting` |
+| T79 | any assistant state [مقرر — 29 Dec 2026] | a message written after our reply, and everything this turn would say is in front of the guest already | not «مع الفريق» | one short sentence written for THIS message (its question answered from the sources and the totals quoted, or its detail taken in) with the next step; nothing new to say → the team (T46), except within 2 minutes of our reply (H11) | unchanged |
 
 #### 2.3.4 Timers — every value is a Setting
 
