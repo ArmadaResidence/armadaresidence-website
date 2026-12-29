@@ -133,6 +133,12 @@ await part('1', () => {
   check(hit('نسمح بتأخير المغادرة حتى الساعة 2:00 ظهرًا.') === 'check_out', '1 … a late check-out promised without its terms is');
   check(LEARN.oneCase('خلاص نخليك لين الساعة 2 هالمرة') === true && LEARN.oneCase('نعطيك خصم خاص عشانك') === true, '1 one guest\'s courtesy or discount is one case');
   check(LEARN.oneCase('يوجد ميكروويف في اللوبي') === false, '1 … a general fact is not');
+  // the review of 29 Dec 2026: a colleague's own wordings — an hour with no word beside it, a spoken hour, what was done «لك»
+  const waits = (s) => !!hit(s) || LEARN.oneCase(s);
+  for (const s of ['تشيك اوت 2', 'الشيك اوت الساعة وحدة', 'تم السماح لك للساعة 2', 'سوينا لك خصم', 'الفطور من 7 إلى 11', 'الخروج ثنتين الظهر', 'المغادرة لين الساعة ثنتين', 'checkout is 2', 'الفطور من 6 ونص لين 10', 'الدخول 2',
+    'عطيناك تمديد للساعة 3', 'خصمنا لك', 'هنعملك خصم', 'تم التمديد', 'مسموح لك تتأخر']) check(waits(s), `1 the review: «${s}» waits for Ahmed`);
+  for (const s of ['تشيك اوت 12', 'الخروج الساعة اثنعش الظهر', 'الدخول 4', 'الدخول الساعة أربع العصر', 'الفطور من 7 إلى 10 ونص', 'المغادرة 12 والدخول 4', 'الفطور لشخصين', 'دخول 2 أشخاص', 'الوصول 1 يناير', 'الإفطار في الدور 2', 'عندنا لكم مواقف خلف الفندق', 'نوفر لك مواقف مجانية',
+    'المغادرة الساعة 12:00 ظهرًا، والتأخير حتى الساعة 2:00 ظهرًا برسم 100 ريال', 'قسم الإفطار في قائمة المقهى من 6:00 صباحًا إلى 1:00 ظهرًا', 'الله يكرمك']) check(!waits(s), `1 the review: «${s}» does not (${hit(s)} ${LEARN.oneCase(s)})`);
   const facts = (text_ar, text_en, said) => LEARN.replyOutcome(LEARN.checkFacts(JSON.stringify({ facts: [{ verdict: 'card', reason: null, service_price: false, title_ar: 'معلومة', title_en: 'Info', text_ar, text_en, short_ar: 'معلومة', topic_keys: ['checkin_checkout'], contradicts: [] }] }),
     { mode: 'staff_reply', prices: false, topics: ['checkin_checkout', 'facilities'], cards: [], links: [], forbidden: [], today: TODAY, official: o, said }).facts);
   const a = facts('موعد المغادرة الساعة 2:00 ظهرًا.', 'Check-out is at 2:00 PM.', 'المغادرة الساعة 2');
@@ -141,6 +147,8 @@ await part('1', () => {
   check(!b.learn.length && b.decision?.kind === 'one_off', `1 … one guest's case too (${JSON.stringify(b.decision)})`);
   const c = facts('يوجد مصلى في الدور الأرضي.', 'There is a prayer room on the ground floor.', 'المصلى في الدور الأرضي');
   check(c.learn.length === 1 && !c.decision, '1 … a general fact goes live as before');
+  const own = facts('يمكن المغادرة بعد الظهر.', 'You can leave in the afternoon.', 'تشيك اوت 2');
+  check(own.decision?.kind === 'policy' && own.decision.note === 'check_out' && !own.learn.length, `1 the review: the colleague's own words are held against the policies too (${JSON.stringify(own.decision)})`);
   check(/THE PROPERTY'S POLICIES|policy:/.test(read('supabase/functions/_shared/hub/learn-run.ts') + read('supabase/functions/_shared/hub/learn.ts')) && /one_off/.test(read('docs/guest-hub/prompts.md')), '1 the model sees the policies beside the cards');
 });
 
@@ -288,6 +296,16 @@ await part('4 the resolver', () => {
   check(r.status === 'confirm' && r.why === 'long_stay' && r.check_in === '2027-04-01' && r.check_out === '2027-05-01', `4 0ac83021 1-4-2027 to 1-5-2027 is a month, no wrong order (${at(r)})`);
   r = stay({ dates_text: '31.12' });
   check(r.check_in === '2026-12-31' && !r.check_out, `4 adf7a21d «31.12» is 31 December (${at(r)})`);
+  // the review of 29 Dec 2026: when one side can only be month then day, the other was written the same way — and neither is asked back
+  for (const [from, to, ci, co, n] of [['12/31', '1/2', '2026-12-31', '2027-01-02', 2], ['1/2', '1/15', '2027-01-02', '2027-01-15', 13], ['Thursday 12/31', 'Saturday 1/2', '2026-12-31', '2027-01-02', 2], ['12/31/2026', '1/2/2027', '2026-12-31', '2027-01-02', 2],
+    ['31/12', '2/1', '2026-12-31', '2027-01-02', 2], ['5/1', '7/1', '2027-01-05', '2027-01-07', 2]]) for (const x of [{ arrival_text: from, departure_text: to }, { dates_text: `${from} to ${to}` }]) {
+    r = resolveStay({ arrival_text: null, departure_text: null, dates_text: null, nights: null, ...x }, TODAY);
+    check(r.status === 'exact' && r.check_in === ci && r.check_out === co && r.nights === n, `4 the review: ${from} to ${to} is ${ci} → ${co} (${at(r)})`);
+  }
+  r = resolveStay({ arrival_text: null, departure_text: null, dates_text: '12/31', nights: null }, TODAY);
+  check(r.status === 'confirm' && r.why === 'month_day' && r.check_in === '2026-12-31', `4 the review: «12/31» alone is still asked back (${at(r)})`);
+  r = resolveStay({ arrival_text: null, departure_text: null, dates_text: '2/4 to 20/4', nights: null }, TODAY);
+  check(r.status === 'confirm' && r.why === 'long_stay' && r.check_in === '2027-04-02' && r.check_out === '2027-04-20', `4 the review: 18 nights in day/month are confirmed too (${at(r)})`);
   r = stay({ dates_text: '3/1/027' });
   check(r.check_in === '2027-01-03' && !r.check_out, `4 d1c1a323 «3/1/027» (${at(r)})`);
   r = stay({ dates_text: '5 janvery' });
@@ -466,6 +484,19 @@ await part('8', async () => {
   const c2 = conversation({ lang: 'en', unit: 'shafa-road' });
   const r2 = await c2.step('Is parking free?', U({ language: 'en', kind: 'hotel_question', intents: ['facility_question'], topics: ['parking'] }), { reply: 'The payload says parking is free.' });
   check(!/payload/i.test(r2.text) && r2.text.length > 10, `8 … then a safe fixed line (${r2.text.slice(0, 80)})`);
+  // the review of 29 Dec 2026: a word the hotel uses too passes; the same word passes no leak
+  for (const s of ['Your check-in instructions will arrive on WhatsApp', 'تجد كل المعلومات المتاحة عن الغرفة في هذه الصفحة', 'Our team will share the available information with you', 'The rose fields are beautiful in spring.', 'تشتهر الشفا بحقول الورد الطائفي.',
+    'As a token of our appreciation, breakfast is included.', 'Thank you for your prompt reply.', 'The kitchen has basic tools and a kettle.', 'Alat pemadam api tersedia di setiap lantai.', 'يمكنك الاطلاع على التفاصيل المتاحة في الصفحة.', 'Semua informasi yang tersedia tentang kamar ada di halaman ini.'])
+    check(!GUARD.internalWord(s, ''), `8 the review: a normal sentence passes (${s} — ${GUARD.internalWord(s, '')})`);
+  for (const s of ['The provided information does not mention a gym.', 'Based on the information provided, parking is free.', 'My instructions say so.', 'The tool returned no price.', 'The price field is empty.', 'لا توجد لدينا مقاطع في المعلومات المتوفرة هنا.', 'المعلومات المتاحة لا تذكر ذلك.', 'لا يوجد في السياق سعر.',
+    'وفقًا للمعلومات المتوفرة، الإفطار متاح.', 'Maklumat yang diberikan tidak menyebut harga.', 'Dalam informasi yang tersedia tidak ada harga.', 'check_in is missing', 'The API gave an error.']) check(!!GUARD.internalWord(s, ''), `8 the review: still a leak (${s})`);
+  // … and no correct word is ever written apart: these, and every approved text of ours
+  for (const w of ['لكننا', 'لكنها', 'ولكنكم', 'لكنهما', 'يتوفران', 'تتوفران', 'لكنني', 'لكنه', 'لكنتم', 'لكنبة', 'يتوفرون', 'لديكم', 'لديكما', 'لديكن', 'يمكنكم', 'يمكنكما', 'وصولكم', 'وصولكما', 'مغادرتكما', 'هذان']) check(GUARD.unjoin(`نعم، ${w} هنا.`) === `نعم، ${w} هنا.`, `8 the review: «${w}» stays whole (${GUARD.unjoin(w)})`);
+  for (const [a, b] of [['لديناهنا،', 'لدينا هنا،'], ['هذهالغرفة', 'هذه الغرفة'], ['يتوفرالإفطار', 'يتوفر الإفطار'], ['لكنالغرفة', 'لكن الغرفة'], ['الغرفةمتاحة', 'الغرفة متاحة'], ['أهلًابك', 'أهلًا بك']]) check(GUARD.unjoin(a) === b, `8 the review: «${a}» written apart (${GUARD.unjoin(a)})`);
+  const strings = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : []);
+  const ours = ['supabase/functions/_shared/hub/text.generated.json', 'docs/guest-hub/knowledge-seed.json', 'content/ui.json', 'content/policies.json', 'content/faq.json', 'content/rooms.json', 'content/site-texts.json'].flatMap((f) => strings(JSON.parse(read(f))));
+  const split = ours.filter((s) => GUARD.unjoin(s) !== s);
+  check(ours.length > 1500 && !split.length, `8 the review: ${ours.length} approved texts unchanged by unjoin (${split.slice(0, 3).map((s) => s.slice(0, 60))})`);
   check(GUARD.unjoin('أهلًا بك، لديناكل ما تحتاجه.') === 'أهلًا بك، لدينا كل ما تحتاجه.' && GUARD.unjoin('لدينا كل شيء، ولديكم خياران.') === 'لدينا كل شيء، ولديكم خياران.', '8 b7b96fcb «لديناكل» written apart');
 });
 

@@ -151,6 +151,8 @@ const fees = (() => {
 
 const live = anthropicModel(KEY);
 let spent = 0;
+// 29 Dec 2026: the same calls as hub_usage_daily books them (every input token at the full price) — what a session's cap is counted in
+let booked = 0;
 // H9 fix 3: the guest engine's own cost (understand, compose, the alert line, images) apart from the grader's and the
 // learning calls — «the measured cost per guest message»; the cache reads priced as billed
 let guestSpent = 0;
@@ -160,11 +162,12 @@ const GUEST_LAYERS = new Set(['understand', 'tag', 'compose', 'summary', 'vision
 // failed call, the item fails) and the run reports «capped»
 const CAP = arg('--max-usd') ? Number(arg('--max-usd')) : null;
 let capped = false;
-const counted = (call) => (CAP !== null && spent >= CAP
+const counted = (call) => (CAP !== null && booked >= CAP
   ? ((capped = true), Promise.resolve({ ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 0, error: 'other' }))
   : live(call)).then((r) => {
   const c = costOf(PRICES, call.model, r.input_tokens, r.output_tokens, r.cache_read_tokens ?? 0, r.cache_write_tokens ?? 0);
   spent += c;
+  booked += costOf(PRICES, call.model, r.input_tokens, r.output_tokens);
   if (GUEST_LAYERS.has(call.layer) && !call.grader) guestSpent += c;
   return r;
 });
@@ -606,6 +609,7 @@ const sum = (bk, u) => {
 };
 console.log(`questions: airport-road ${sum('questions', 'airport-road')}, shafa-road ${sum('questions', 'shafa-road')} · conversations: airport-road ${sum('conversations', 'airport-road')}, shafa-road ${sum('conversations', 'shafa-road')}, social ${sum('conversations', 'social')} · learning ${sum('learning')} · comments ${sum('comments')} · $${spent.toFixed(3)}`);
 console.log(`models: understand ${MODELS.understand}, compose ${MODELS.compose}, staff ${MODELS.staff ?? '—'} · guest engine $${guestSpent.toFixed(4)} for ${guestMessages} guest messages = $${(guestMessages ? guestSpent / guestMessages : 0).toFixed(5)} a guest message (cache reads as billed)`);
+console.log(`cost: $${spent.toFixed(3)} as billed · $${booked.toFixed(3)} as our counter books it`);
 if (capped) console.log(`capped: the cost cap USD ${CAP} was reached — the calls after it were refused`);
 const out = arg('--out');
 if (out) writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), spent_usd: Number(spent.toFixed(4)), models: MODELS, guest_spent_usd: Number(guestSpent.toFixed(5)), guest_messages: guestMessages, results }, null, 2));

@@ -620,6 +620,25 @@ const bareNumber = (s: string): string => {
   return /^\d{1,2}$/.test(n) && Number(n) >= 1 && Number(n) <= 31 ? `يوم ${n}` : s;
 };
 
+/** the review of 29 Dec 2026 («12/31 to 1/2» read as 31 December to 1 February): two dates in numbers, one of which can only be the
+ *  month then the day — the other was written the same way. Both are named by their month, so nothing reads them the other way round
+ *  again; and since neither can be anything else, they are not asked back (a single «12/28» still is) */
+const NUMERIC_DATE = /(?<![\d/.-])(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2,3}))?(?![\d/.-])/g;
+function sameOrder(arr: string, dep: string): [string, string] {
+  const read = [arr, dep].map((x) => {
+    const s = wordsToDigits(normalize(x));
+    const m = [...s.matchAll(NUMERIC_DATE)];
+    return m.length === 1 && !findName(s, G_MONTHS) && !findName(s, H_MONTHS, false) ? { s, m: m[0], a: Number(m[0][1]), b: Number(m[0][2]) } : null;
+  });
+  const monthFirst = (x: { a: number; b: number }) => x.a >= 1 && x.a <= 12 && x.b > 12 && x.b <= 31;
+  const [p, q] = read;
+  if (!p || !q || !(monthFirst(p) || monthFirst(q)) || ![p, q].every((x) => x.a >= 1 && x.a <= 12 && x.b >= 1 && x.b <= 31)) return [arr, dep];
+  return [p, q].map((x) => {
+    const y = x.m[3] ? ` ${x.m[3].length === 4 ? x.m[3] : 2000 + (Number(x.m[3]) % 100)}` : '';
+    return `${x.s.slice(0, x.m.index)}${x.b} ${AR_MONTH_NAMES[x.a - 1]}${y}${x.s.slice(x.m.index! + x.m[0].length)}`;
+  }) as [string, string];
+}
+
 export interface DateInput {
   arrival_text?: string | null;
   departure_text?: string | null;
@@ -689,6 +708,7 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
       if (/^\d{1,2}$/.test(dep)) dep = `يوم ${dep}`;
     } else arr = all;
   }
+  [arr, dep] = sameOrder(arr, dep);
   // 29 Dec 2026 (c222240f «٣١ حضور، مغادرة ١ شهر»): the departure's «١ شهر» is the first of the month, never a month's length
   const dm = /^(\d{1,2})\s*(?:ال)?شهر$/.exec(wordsToDigits(normalize(dep)));
   if (dm && arr) dep = `يوم ${dm[1]}`;
@@ -742,7 +762,9 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   if (a?.confirm === 'dm_order' && a.alt?.[0] && dep) {
     const d2 = readOne(dep, today, a.alt[0]);
     if (d2?.iso && d2.iso > a.alt[0] && nightsOf(a.alt[0], d2.iso) <= 60 && (!co || co <= ci! || nightsOf(ci!, co) > 60)) {
-      return { ...read, status: 'exact', check_in: a.alt[0], check_out: d2.iso, nights: nightsOf(a.alt[0], d2.iso) };
+      const n = nightsOf(a.alt[0], d2.iso);
+      // (the review of 29 Dec 2026 — «2/4 to 20/4»: a long stay is confirmed on this path too)
+      return { ...read, ...(n > LONG_STAY_NIGHTS ? { status: 'confirm' as const, candidates: [a.alt[0], d2.iso], why: 'long_stay' as const } : { status: 'exact' as const }), check_in: a.alt[0], check_out: d2.iso, nights: n };
     }
   }
   if (!co && a?.until && !nightsStated) co = a.until;

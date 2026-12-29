@@ -168,8 +168,20 @@ const NOTE_OF: Record<string, PolicyNote> = { 'policy:check_out': 'check_out', '
 const HOURS_AR: Record<string, number> = { الواحده: 1, الثانيه: 2, الثالثه: 3, الرابعه: 4, الخامسه: 5, السادسه: 6, السابعه: 7, الثامنه: 8, التاسعه: 9, العاشره: 10, 'الحاديه عشر': 11, 'الحاديه عشره': 11, 'الثانيه عشر': 12, 'الثانيه عشره': 12 };
 const PM = /^(?:ظهر|الظهر|عصر|العصر|مساء|المساء|المغرب|مغرب|العشاء|ليل|الليل|م|pm|noon|afternoon|evening)/;
 const AM = /^(?:صباح|الصباح|الصبح|صبح|فجر|الفجر|ص|am|morning)/;
-/** every clock time of a text with where it stands: «2:00 ظهرًا», «الساعة 2», «14:00», "2 PM", «الثانية ظهرًا» */
-function clockTimes(t: string): { at: number; time: string }[] {
+/** «ونص», «وربع», «وثلث» after an hour */
+const PART = /^\s*و\s*(?:نصف|نص|ربع|ثلث)(?![ء-ي])/;
+/** what a bare number counts, when it is no hour */
+const COUNTED = /^\s*(?:(?:ل|لل|من|في)?\s*(?:ال)?(?:شخص|اشخاص|ضيف|ضيوف|نفر|بالغ|طفل|اطفال|غرف|جناح|اجنح|سرير|اسر|ليل|ليال|يوم|ايام|شهر|اشهر|سن[هوي]|عمر|ريال|ر\.?س|حب|كيلو|دقي|دقايق|متر|مر[هات]|بطاق|مفتاح|مفاتيح|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|رجب|شعبان|رمضان)|[%٪]|(?:guests?|adults?|persons?|people|child|children|kids|rooms?|nights?|days?|beds?|sar|riyals?|years?|minutes?|min|km|m|metres?|meters?|january|february|march|april|may|june|july|august|september|october|november|december)\b)/i;
+const NUMBER_OF = /(?:رقم|الدور|الطابق|طابق|يوم|تاريخ|تحويله|خصم|غرفه|عدد|floor|number|no\.?|room|day)\s*$/i;
+/** the hours as colleagues say them after «الساعة» or right after what they are the time of («الشيك اوت الساعة وحدة», «الخروج ثنتين») */
+const SPOKEN: [RegExp, number][] = [[/وحده|واحده/, 1], [/ثنتين|اثنين|ثنين|اتنين/, 2], [/ثلاثه?|تلاته?/, 3], [/اربعه?/, 4], [/خمسه?/, 5], [/سته?/, 6], [/سبعه?/, 7], [/ثمانيه?|ثمانه?|تمانيه?/, 8], [/تسعه?/, 9],
+  [/احدعشر?|حدعشر?|احد عشر|حداشر/, 11], [/اثنعشر?|ثنعشر?|اثنا عشر|اثني عشر|اتناشر|اطنعش/, 12], [/عشره?/, 10]];
+const TOPIC_WORDS = /(?:مغادر[هة]|خروج|شي?ك ?[-]?ا?وت|check[- ]?out|وصول|دخول|شيك ?[-]?ان|check[- ]?in|افطار|فطور|breakfast|غاء)/;
+const spokenHours = (t: string): string => SPOKEN.reduce((s, [w, h]) => s
+  .replace(new RegExp(`((?:الساعه|لساعه|ساعه|الي|لين|لحد|حتي)\\s+)(?:${w.source})(?![ء-ي])`, 'g'), `$1${h}`)
+  .replace(new RegExp(`(${TOPIC_WORDS.source}\\s+(?:(?:عندنا|يكون|هو|هي|علي|عند|من|وقته|وقتها)\\s+)*)(?:${w.source})(?![ء-ي])`, 'g'), `$1${h}`), t);
+/** every clock time of a text with where it stands: «2:00 ظهرًا», «الساعة 2», «14:00», "2 PM", «الثانية ظهرًا», «تشيك اوت 2» */
+function clockTimes(t: string, marks: { at: number; end: number }[]): { at: number; time: string }[] {
   const out: { at: number; time: string }[] = [];
   const add = (at: number, h: number, m: number, after: string) => {
     if (h > 23 || m > 59) return;
@@ -181,10 +193,20 @@ function clockTimes(t: string): { at: number; time: string }[] {
     else if (!AM.test(w) && !PM.test(w) && h >= 1 && h <= 6) hh = h + 12;
     out.push({ at, time: HM(hh, m) });
   };
+  let last: { end: number; time: boolean } | null = null;
   for (const x of t.matchAll(/(?<![\d/:.])(\d{1,2})(?:\s*[:.]\s*(\d{2}))?(?![\d/])/g)) {
-    const after = t.slice(x.index! + x[0].length, x.index! + x[0].length + 12);
+    const end = x.index! + x[0].length;
+    const part = PART.exec(t.slice(end));
+    const after = t.slice(end + (part?.[0].length ?? 0)).slice(0, 14);
     const before = t.slice(Math.max(0, x.index! - 9), x.index!);
-    if (x[2] !== undefined || PM.test(after.trim()) || AM.test(after.trim()) || /(?:الساعه|ساعه|at|until|till)\s*$/i.test(before)) add(x.index!, Number(x[1]), Number(x[2] ?? 0), after);
+    const said = x[2] !== undefined || PM.test(after.trim()) || AM.test(after.trim()) || /(?:الساعه|ساعه|at|until|till)\s*$/i.test(before);
+    // the review of 29 Dec 2026 («تشيك اوت 2», «الفطور من 7 إلى 11»): an hour with no word beside it — right after what it is the time
+    // of, or closing a range an hour opened; never a count, a price, an age, a date or a number of something
+    const hour = Number(x[1]) >= 1 && Number(x[1]) <= 12 && !COUNTED.test(after) && !NUMBER_OF.test(before);
+    const range = last?.time && /^\s*(?:[-–—]|(?:و)?(?:الي|لين|لحد|لغايه|حتي|ل|to|till|until))\s*(?:الساعه\s*)?$/.test(t.slice(last.end, x.index!));
+    const time = said || (hour && (!!range || marks.some((m) => m.end <= x.index! && x.index! - m.end <= 22 && !/\d/.test(t.slice(m.end, x.index!)))));
+    if (time) add(x.index!, Number(x[1]), x[2] !== undefined ? Number(x[2]) : part ? (/نص/.test(part[0]) ? 30 : /ربع/.test(part[0]) ? 15 : 20) : 0, after);
+    last = { end: end + (part?.[0].length ?? 0), time };
   }
   for (const [w, h] of Object.entries(HOURS_AR)) for (const x of t.matchAll(new RegExp(`(?<![ء-ي])${w}(?![ء-ي])`, 'g'))) {
     const after = t.slice(x.index! + w.length, x.index! + w.length + 12);
@@ -193,20 +215,22 @@ function clockTimes(t: string): { at: number; time: string }[] {
   return out;
 }
 const TIME_TOPICS: { note: PolicyNote; re: RegExp }[] = [
-  { note: 'check_out', re: /مغادر[هة]|المغادر|تسجيل الخروج|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?خروج|تشيك ?[-]?اوت|check[- ]?out|\bleave\b|departure/gi },
-  { note: 'check_in', re: /(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?وصول|تسجيل الدخول|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?دخول|استلام الغرف|تشيك ?[-]?ان(?![ء-ي])|check[- ]?in|arrival/gi },
+  { note: 'check_out', re: /مغادر[هة]|المغادر|(?<![ء-ي])(?:ن|ت|ي)غادر(?:ون|وا)?(?![ء-ي])|(?:تسليم|اخلاء) (?:ال)?(?:غرف|وحد|شق|جناح|مفتاح)[ء-ي]*|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?خروج(?:ك|كم)?|ت?شي?ك ?[-]?ا?وت|check[- ]?out|\bleave\b|departure/gi },
+  { note: 'check_in', re: /(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?وصول|تسجيل الدخول|(?<![ء-ي])(?:و|ف|ب|ل)?(?:ال)?دخول|استلام الغرف|ت?شيك ?[-]?ان(?![ء-ي])|check[- ]?in|arrival/gi },
   { note: 'cancellation', re: /ال?غاء|cancel/gi },
   { note: 'breakfast_hours', re: /(?<![ء-ي])(?:ال)?(?:افطار|فطور)|breakfast/gi },
 ];
 /** what a card says otherwise than the approved policies, or null */
 export function policyConflict(textIn: string, o: Official): PolicyNote | null {
-  const t = normalize(textIn);
-  const marks = TIME_TOPICS.flatMap((x) => [...t.matchAll(x.re)].map((m) => ({ at: m.index!, note: x.note }))).sort((a, b) => a.at - b.at);
+  const t = spokenHours(normalize(textIn));
+  const marks = TIME_TOPICS.flatMap((x) => [...t.matchAll(x.re)].map((m) => ({ at: m.index!, end: m.index! + m[0].length, note: x.note }))).sort((a, b) => a.at - b.at);
   const right: Record<PolicyNote, string[]> = { check_out: [o.check_out], check_in: [o.check_in], cancellation: [o.cancellation], breakfast_hours: o.breakfast, child_ages: [] };
-  for (const c of clockTimes(t)) {
+  for (const c of clockTimes(t, marks)) {
     // the topic named before the time, else the first after it
     const near = [...marks].reverse().find((m) => m.at < c.at) ?? marks.find((m) => m.at > c.at);
     const ok = near ? right[near.note].filter(Boolean) : [];
+    // the hours of the café menu's breakfast section are not the hotel's breakfast
+    if (near?.note === 'breakfast_hours' && /قايمه|قائمه|منيو|المقهي|\bmenu\b|caf[eé]/i.test(t)) continue;
     // the published late check-out — its time WITH its fee — is no other check-out time
     if (near?.note === 'check_out' && /تاخير|متاخر|تاخر|\blate\b/i.test(t) && (o.late ?? []).some((x) => x.until === c.time && new RegExp(`(?<!\\d)${x.fee}(?!\\d)`).test(t))) continue;
     if (near && ok.length && !ok.includes(c.time)) return near.note;
@@ -218,8 +242,19 @@ export function policyConflict(textIn: string, o: Official): PolicyNote | null {
   return null;
 }
 /** a reply that settles one guest's case: an exception, a courtesy, a promise or a discount for them */
-const ONE_CASE = /استثناء|استثنائي|هال?مره|هذه المره|هذي المره|المره هذي|لك انت|عشانك|علشانك|لاجلك|خصيصا|كرما?ل?ك|مجامله|اكرام|بما انك|بما انكم|طالما (?:انك|وصلت)|لانك (?:وصلت|ضيف|عميل)|وصلت(?:م|وا)? متاخر|راح نخليك|بنخليك|نخليك|بنمدد لك|نمدد لك|نسمح لك|بنسمح لك|سمحنا لك|خليناه?ا? لك|راح نعطيك|بنعطيك|نعطيك|اعطيناك|بنسوي لك|نسوي لك|نرتب لك|بنرتب لك|خصم لك|this time|just for you|for you only|as an exception|exception for|courtesy|since you|because you|we(?:'ll| will| can) (?:let|give|allow) you/i;
-export const oneCase = (s: string): boolean => ONE_CASE.test(normalize(s));
+const ONE_CASE: RegExp[] = [
+  /استثناء|استثنائي|هال?مره|هذه المره|هذي المره|المره هذي|لك انت|عشانك|علشانك|لاجلك|خصيصا|(?<![ء-ي])كرمالك|مجامله|اكرام|بما انك|بما انكم|طالما (?:انك|وصلت)|لانك (?:وصلت|ضيف|عميل)|وصلت(?:م|وا)? متاخر/,
+  /this time|just for you|for you only|as an exception|exception for|courtesy|since you|because you|we(?:'ll| will| can) (?:let|give|allow) you|we(?:'ve| have)? (?:gave|given|made|arranged|extended|allowed|let|added) (?:you|it for you|for you)|you(?:'re| are) allowed|(?:discount|extension) for you/,
+  // what was or will be done for the one who asks («سوينا لك خصم», «خصمنا لك», «عطيناك», «بنمدد لك», «راح نخليك», «هنعمل لك»)
+  /(?<![ء-ي])(?!عندنا|لدينا|معنا|يسعدنا|يمكننا|يشرفنا|موقعنا|فريقنا)[ء-ي]{2,}نا\s?(?:لك|لكم|لج)(?![ء-ي])/,
+  /(?<![ء-ي])(?:و|ف)?(?:ا?عطينا|خلينا|مددنا|زدنا|منحنا|سمحنا|وعدنا|رقينا|اعفينا)(?:ك|كم|ج)(?![ء-ي])/,
+  /(?<![ء-ي])(?:و|ف)?(?:ب|ح|ه|راح |رح )?ن(?:خلي|عطي|سوي|مدد|سمح|رتب|عمل|خصم|حسب|زيد|سيب|مشي|عفي|رقي)(?:ها|ه)?\s?(?:ك|كم|لك|لكم|لج)(?![ء-ي])/,
+  /(?<![ء-ي])تم(?:ت)?\s+(?:ال)?(?:سماح|تمديد|خصم|تخفيض|اعفاء|استثناء|موافقه|ترقيه|ترتيب|تنسيق|حجز)(?:ه|ها)?(?![ء-ي])/,
+  /(?<![ء-ي])(?:مسموح|سمحت|وافقت الاداره|موافقين|وافقنا)(?:\s+(?:لك|لكم))?(?![ء-ي])[^\n]*(?:لك|لكم|تتاخر|تجلس|تبقي|التاخير|التمديد)/,
+  // a price or a time off for «لك»
+  /(?<![ء-ي])(?:لك|لكم)(?![ء-ي])[^\n]{0,40}(?:خصم|تخفيض|مجانا هال)|(?:خصم|تخفيض|تمديد)(?![ء-ي])[^\n]{0,30}(?<![ء-ي])(?:لك|لكم|عشان)/,
+];
+export const oneCase = (s: string): boolean => { const t = normalize(s); return ONE_CASE.some((re) => re.test(t)); };
 
 const MODEL_REASONS: RefuseReason[] = ['room_price', 'availability', 'offer', 'guest_detail', 'one_off', 'opinion', 'not_a_fact', 'rule_conflict'];
 const AMOUNT = /([0-9][0-9,.]*\s*(ريال|ريالًا|ريالا|ر\.\s?س|sar|riyals?|﷼|رس\b)|(sar|﷼)\s*[0-9])/i;
@@ -318,7 +353,9 @@ export function checkFacts(raw: string, c: CheckContext, known: string[] = ['966
     }
     // 29 Dec 2026 (Ahmed): never live when it says otherwise than the policies or the Settings, or settles one guest's case
     const against = (Array.isArray(f.contradicts) ? f.contradicts : []).map((k: unknown) => NOTE_OF[String(k)]).find(Boolean) as PolicyNote | undefined;
-    const note = c.official ? policyConflict(card.text_ar, c.official) ?? policyConflict(card.text_en, c.official) ?? against ?? null : null;
+    // (the review of 29 Dec 2026: the colleague's own words too — the model may have written the time out of its card)
+    const note = c.official ? policyConflict(card.text_ar, c.official) ?? policyConflict(card.text_en, c.official) ?? against
+      ?? (c.mode === 'staff_reply' && c.said ? policyConflict(c.said, c.official) : null) ?? null : null;
     const reason = note ? 'policy' as const : c.mode === 'staff_reply' && c.said && oneCase(c.said) ? 'one_off' as const : cardRefusal(card, c, known);
     if (reason) {
       facts.push({ verdict: 'refuse', reason, ...(note ? { note } : {}) });

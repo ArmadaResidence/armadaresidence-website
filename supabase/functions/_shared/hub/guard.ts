@@ -79,15 +79,36 @@ export const stripSourceLines = (text: string): string =>
  * any language — the names of what the model is given (payload, context, field, null, JSON, tool, prompt, a snake_case key, an unfilled
  * {placeholder}, the knowledge base) and "the information provided". Returns the word found; one the hotel's own card uses passes
  */
+/* What only ever names our own data is refused as it stands; a word a hotel also uses («check-in instructions», "the available information",
+ * "kitchen tools", "rose fields", "a prompt reply", «حقول الورد») only where the sentence speaks of what the model was given (the review of 29 Dec 2026) */
+const NOT_TOLD = "(?:do(?:es)?n[’']?t|do(?:es)? not|did(?:n[’']?t| not)|gives?|says?|states?|mentions?|has no|have no|is empty|contains? no|lacks?|only)";
 const INTERNAL_RE: RegExp[] = [
-  /\b(?:payload|json|null|undefined|nan|prompts?|metadata|schema|placeholder|database|api|token|parameters?|variables?|dataset)\b/i,
-  /\b(?:tools?|contexts?|fields?|input|output|instructions?|knowledge (?:base|cards?)|source (?:cards?|ids?|text)|system message)\b/i,
-  /\b(?:provided|given|available|supplied) (?:information|data|details|text|cards?|facts?)\b|\b(?:information|data|details|facts) (?:i was given|i have been given|(?:we|i) (?:were|was) given|provided(?: to (?:me|us))?|given to (?:me|us))\b/i,
-  /\b(?:konteks|basis data|pangkalan data|kad pengetahuan|kartu pengetahuan|(?:maklumat|informasi|data) yang (?:diberikan|disediakan|tersedia))\b/i,
+  /\b(?:payload|json|undefined|metadata|schema|placeholder|database|parameters|dataset)\b/i,
+  /\bnull\b(?! and void)/i,
+  /\b(?:NaN|APIs?)\b/,
+  /\btokens?\b(?! of\b)/i,
+  /\b(?:variables|(?:the|this|a) variable)\b(?! (?:rates?|prices?|weather))/i,
+  /\bprompts?\b(?!(?:,| and)? ?(?:reply|replies|response|responses|payment|arrival|departure|service|attention|assistance|help|support|confirmation|check|friendly|professional|courteous)\b)/i,
+  /(?<!\b(?:kitchen|cooking|cleaning|barbecue|bbq|grilling|basic|serving|hair|shaving|grooming|repair|maintenance) )\btools?\b/i,
+  /\bcontexts?\b/i,
+  /(?<!\b(?:rose|flower|lavender|strawberry|football|soccer|sports?|playing|play|green|open|farm|grape) )\bfields?\b(?=\s+(?:is|are|was|were|has|have|says?|gives?|shows?|holds?|named|called|name|value|null|empty|missing)\b)|\b(?:empty|missing|required|date|price|text|data|input) fields?\b/i,
+  /\b(?:the|this|user|model|tool|my) (?:input|output)\b/i,
+  /\b(?:my|system|given|these internal|internal) instructions?\b|\binstructions? (?:i|we) (?:was|were|have been|am|are) given\b|\b(?:per|according to|following|follow) (?:my|our) instructions?\b|(?<!\b(?:check-in|check-out|arrival|parking|access|entry|safety|care|cancellation|payment) )\binstructions? (?:do(?:es)?n[’']?t|do(?:es)? not|says?|tells? (?:me|us)|forbids?|allows?)\b/i,
+  /\b(?:knowledge (?:base|cards?)|source (?:cards?|ids?|text)|system message)\b/i,
+  /\b(?:provided|given|supplied) (?:cards?|facts?|text)\b|\bfacts (?:provided|given|supplied)\b/i,
+  new RegExp(`\\b(?:in|from|on|per|to|within|under) (?:the |our |my |this )?(?:provided|given|available|supplied) (?:information|data|details)\\b|\\b(?:provided|given|available|supplied) (?:information|data|details) (?:here |we have )?${NOT_TOLD}\\b`, 'i'),
+  new RegExp(`\\b(?:in|from|on|per|to) (?:the )?(?:information|data|details) (?:provided|given|available|supplied)\\b|\\b(?:information|data|details) (?:provided|given|available|supplied) (?:here |to (?:me|us) )?${NOT_TOLD}\\b`, 'i'),
+  /\b(?:information|data|details) (?:(?:i|we) (?:was|were|have been) given|(?:provided|given|supplied) to (?:me|us)|available to me)\b/i,
+  /\b(?:konteks|basis data|pangkalan data|kad pengetahuan|kartu pengetahuan)\b/i,
+  /\b(?:dalam|di|dari|daripada|pada|berdasarkan|menurut|mengikut) (?:maklumat|informasi|data) yang (?:diberikan|disediakan|tersedia)\b|\b(?:maklumat|informasi|data) yang (?:diberikan|disediakan|tersedia)(?: (?:di sini|kepada (?:saya|kami)))? (?:tidak|tiada|tak|belum|hanya)\b/i,
   /(?<![\p{L}\d/@.])[a-z]{2,}(?:_[a-z]+)+(?![\p{L}\d@])/u,
   /\{\w+\}|\[(?:TODO|MISSING|object)[^\]]*\]/,
-  /(?<![ء-ي])(?:و|ف|ب|ل|ك)?(?:ال)?(?:بايلود|برومبت|جيسون|سياق|حقل|حقول|مدخلات|مخرجات|قاعدة البيانات|قاعدة المعرفة|بطاقة المعرفة|بطاقات المعرفة)(?![ء-ي])/u,
-  /(?<![ء-ي])(?:المعلومات|البيانات|التفاصيل|المعطيات) (?:المعطاة|المقدمة|المتاحة|المتوفرة|المزوّدة|المزودة)(?: لي| لنا| لدي| لدينا)?(?![ء-ي])/u,
+  /(?<![ء-ي])(?:و|ف|ب|ل|ك)?(?:ال)?(?:بايلود|برومبت|جيسون|مدخلات|مخرجات|قاعدة البيانات|قاعدة المعرفة|بطاقة المعرفة|بطاقات المعرفة|المعطيات)(?![ء-ي])/u,
+  /(?<![ء-ي])(?:في|من|حسب|وفق|بحسب|ضمن) السياق(?![ء-ي])|(?<![ء-ي])(?:ال)?سياق (?:المحادثة|المعطى|المتاح|المتوفر|المقدم)(?![ء-ي])|(?<![ء-ي])(?:و|ف)?السياق (?:لا|لم|غير|فارغ)(?![ء-ي])/u,
+  /(?<![ء-ي])(?:هذا )?(?:ال)?حقل (?:السعر|التاريخ|الاسم|البيانات|النص|فارغ|غير|لا|[a-z])|(?<![ء-ي])الحقول (?:فارغة|الفارغة|المطلوبة|غير|لا|[a-z])/u,
+  /(?<![ء-ي])(?:المعلومات|البيانات|التفاصيل) المعطاة(?![ء-ي])/u,
+  /(?<![ء-ي])(?:و|ف)?(?:في|من|ضمن|حسب|بحسب|وفق|وفقًا ل|وفقا ل|بناءً على|بناء على|لل|بال)\s*(?:ال)?(?:معلومات|بيانات|تفاصيل) (?:المقدمة|المتاحة|المتوفرة|المزوّدة|المزودة)(?! (?:على|في|ب|عبر) ?(?:ال)?(?:موقع|صفح|رابط|تطبيق))(?![ء-ي])/u,
+  /(?<![ء-ي])(?:المعلومات|البيانات|التفاصيل) (?:المقدمة|المتاحة|المتوفرة|المزوّدة|المزودة)(?: (?:هنا|لي|لنا|لدي|لدينا))? (?:لا|لم|ليس|ليست|غير)(?![ء-ي])/u,
 ];
 export function internalWord(text: string, pay = ''): string | null {
   const s = String(text ?? '');
@@ -98,12 +119,16 @@ export function internalWord(text: string, pay = ''): string | null {
   return null;
 }
 /**
- * 29 Dec 2026 (Ahmed — b7b96fcb: «لديناكل»): two Arabic words the model wrote without the space between them. «ة», «ى» and «ًا» only ever
- * end a word, and «لدينا», «يمكنك» … take nothing after them — the space is put back, so a good reply never waits on it
+ * 29 Dec 2026 (Ahmed — b7b96fcb: «لديناكل»): two Arabic words the model wrote without the space between them. The space is put back, so a
+ * good reply never waits on it — and only where no correct word can stand (the review of 29 Dec 2026 — «لكننا», «لكنها», «يتوفران» were
+ * split): «ة», «ى» and «ًا» only ever end a word; «لدينا», «يمكننا», «يسعدنا», «هذه», «هذا» take no ending; «لديك», «يمكنك», «وصولك»,
+ * «مغادرتك» take the plural and the dual alone; every other word («لكن», «يتوفر», «نحن» …) only before «ال…»
  */
-const ENDS_WORD = /(?<=[ء-ي])(?:[ىة]|ًا|اً)(?=[ء-ي])/gu;
-const WHOLE_WORDS = /(?<![ء-ي])((?:و|ف)?(?:لدينا|لديك|يمكنك|يمكننا|يسعدنا|نحن|هذه|هذا|لكن|وصولك|مغادرتك|تاريخ الوصول|تاريخ المغادرة|شكرًا|أهلًا|مرحبًا|تتوفر|يتوفر))(?=(?!ما(?![ء-ي]))[ء-ي]{2,})/gu;
-export const unjoin = (text: string): string => String(text ?? '').replace(ENDS_WORD, '$& ').replace(WHOLE_WORDS, '$1 ');
+const ENDS_WORD = /(?<=[ء-غف-ي])(?:[ىة]|ًا|اً)(?=[ء-غف-ي])/gu;
+const WHOLE_WORDS = /(?<![ء-ي])((?:و|ف)?(?:لدينا|يمكننا|يسعدنا|هذه|هذا))(?=(?!ما(?![ء-ي]))[ء-غف-ي]{2,})/gu;
+const WITH_PLURAL = /(?<![ء-ي])((?:و|ف)?(?:لديك|يمكنك|وصولك|مغادرتك))(?=(?!(?:ما|من|م|ن)(?![ء-ي]))[ء-غف-ي]{2,})/gu;
+const BEFORE_AL = /(?<![ء-ي])((?:و|ف)?(?:لكن|نحن|يتوفر|تتوفر))(?=ال[ء-غف-ي]{2,})/gu;
+export const unjoin = (text: string): string => String(text ?? '').replace(ENDS_WORD, '$& ').replace(WHOLE_WORDS, '$1 ').replace(WITH_PLURAL, '$1 ').replace(BEFORE_AL, '$1 ');
 
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>()«»"“”]+|\b[a-z0-9.-]+\.(?:com|sa|net|org|gl|page)(?:\/[^\s<>()«»"“”]*)?/gi;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
