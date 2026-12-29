@@ -7952,9 +7952,14 @@ gets a reply itself.
 
 **The proof.** The 356 conversations of the three days, 1,752 guest messages, without a model call: as they were — 1,146 answered, 527 while a colleague was handling, 32 late messages (the team's, 27 Dec),
 18 of social accounts that are recorded only, 19 reactions, 10 bare «تمام / طيب / 👍»; forced into "waiting for the team" — 1,441 answered, 246 reactions, 14 bare acknowledgements, 32 late, 18 recorded only, 1
-automated reply. Outside the exceptions: 0 in both, also with the model down and with every reply of the model refused. Twenty conversations in the waiting state with the real models, every reply read: USD 2.53 on
+automated reply. Outside the exceptions: 0 in both, also with the model down and with every reply of the model refused. Twenty conversations in the waiting state with the real models (108 replies, all read; two bare «تمام» without one): USD 2.53 on
 our counter. `hub-last-word-check` (FAST): every state × every kind of message × a model that answers, repeats itself, is refused or is down, three times in a row.
 
 **The database.** `20261230060000_guest_hub_repair_again` puts back the seven functions and the reply rule of the repair, word for word. **The way back:** `node scripts/fn-release.mjs --rollback 0022f34 hub-agent hub-admin`,
 then `docs/guest-hub/undo-repair29.sql` as a new migration — tested against this migration too; the check-out card stays at 12:00 noon. **The watch after the release** counts guest messages left with nothing
 sent for 5 minutes, in every state, against the same count before it; the first one outside the exceptions → rolled back.
+
+**The count before the release** (read only, production, per message, every state): 27–29 Dec, 1,264 guest messages in 283 conversations — 96 with nothing sent within 5 minutes, of them 21 outside the exceptions (the
+17 of the entry above counted turns and left out the ones that had decided to say nothing). Replayed on the new code, each of the 21 gets a reply.
+
+**Seen while reading, left for after 2 Jan:** a company's name sent for an invoice is read as a group request («كم غرفة تحتاجها؟»).
