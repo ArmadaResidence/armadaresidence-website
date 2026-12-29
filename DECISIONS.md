@@ -7909,3 +7909,22 @@ answered at 00:51:13. Every webhook call since 23:00 had been answered 200, and 
 - the `hub_multi_room` test (mr-01 to mr-08 with the current engine, then one smoke on production with a QA conversation);
 - the real cost beside the counter (two columns in `hub_usage_daily`);
 - the comparison of claude-sonnet-5-5, claude-sonnet-5-6 and claude-opus-5-6 on the understanding layer: the cost first, then his yes.
+
+## 2026-12-30 — Guest Hub: the repair release rolled back after 34 minutes
+
+**Released and rolled back the same night (Riyadh).** 01:01 the two migrations; 01:02 hub-agent v90 and hub-admin v84; 01:20 the site and the dashboard. 01:36 the functions went back to the
+code of `0022f34` (hub-agent v91, hub-admin v85) by Ahmed's order of the same day ("If anything is worse than before, roll back at once and tell me"); then the undo as the migration
+`20261229223800_guest_hub_repair_undo`. The check-out card stays at 12:00 noon.
+
+**Why.** The first real conversation of the new version (450fcd86, Shafa Road): the guest had asked for a member of the team, nobody had answered yet, and the assistant went on helping. At 01:27
+the guest asked for the price a second time, "on weekdays". The new step T72 repeated the same list of totals, the rule against repeated messages dropped it, and the step that never leaves a guest
+in silence (T79) does not run while a conversation waits for the team: nothing was sent. The same conversation replayed offline on both versions: the old one asks for the dates, the new one is
+silent, at 2, 5 and 25 minutes alike.
+
+**What the proof missed.** "No silent turn" was counted in the conversations the assistant owns; those that wait for the team were left out of the count. In the three days before the release the
+old version left 17 messages without any reply within 5 minutes (991 reply turns, 251 conversations), most of them in that same state.
+
+**The figures of the 34 minutes:** 9 reply turns in one conversation, 1 without a reply; errors 0, stuck turns 0, guard refusals 0; reply time 9.7 s in the median and 12.2 s at p90 (10.5 and 13.6 in the 24 hours
+before).
+
+**The code of the repair stays on main; it is not what is live.** hub-agent and hub-admin are not released from main before the fix below and Ahmed's yes. No release until 2 Jan 2027 01:00 unless he says so.
