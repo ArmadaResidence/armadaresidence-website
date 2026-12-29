@@ -6,7 +6,7 @@
 //   3. a price question gets a price; 4. dates; 5. meaning; 6. the apology; 7. by the hour; 8. internal words; 9. one reply per turn.
 //   node scripts/hub-review29-check.mjs
 import { existsSync, readFileSync } from 'node:fs';
-import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
+import { runTurn, undatedBreakfast } from '../supabase/functions/_shared/hub/engine.ts';
 import { claimOf, freshState, nextState } from '../supabase/functions/_shared/hub/eval.ts';
 import { readNights, resolveStay } from '../supabase/functions/_shared/hub/dates.ts';
 import { applyDates } from '../supabase/functions/_shared/hub/understand.ts';
@@ -98,6 +98,7 @@ function conversation(o = {}) {
         if (q.layer === 'understand' || q.layer === 'tag') return { ok: true, text: JSON.stringify(u ?? U({ kind: 'unclear', intents: ['other'] })), input_tokens: 10, output_tokens: 5, latency_ms: 1 };
         if (q.layer === 'compose') {
           calls.push(q.user);
+          if (s.down) return { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' };
           const rep = typeof s.reply === 'function' ? s.reply(calls.length, q) : s.reply ?? (o.lang === 'en' ? 'A short answer from the sources.' : 'إجابة قصيرة من المصادر.');
           return { ok: true, text: JSON.stringify({ reply: rep, used_card_ids: [], unanswered: s.unanswered ?? [] }), input_tokens: 10, output_tokens: 5, latency_ms: 1 };
         }
@@ -706,6 +707,63 @@ await part('15 the real-model bank of the session', async () => {
   await h.step('أنا ألغيت الحجز أمس بالاتصال', U({ kind: 'staff_request', intents: ['booking_cancel'], topics: ['booking_change'] }));
   const m = await h.step('إيوه بلّغوني أن المدير يرد اليوم', U({ kind: 'staff_request', intents: ['booking_cancel'], topics: ['booking_change'] }));
   check(!m.text.includes('متى أردت المتابعة'), `15 with the team about a cancellation: no enquiry is dropped (${m.text.slice(0, 90)})`);
+});
+
+// ═══ 16. 30 Dec 2026, the final replay read: the model down or refused by the guard — what is known is never asked again, never silence ═══
+await part('16', async () => {
+  for (const [name, s] of [['the model down', { down: true }], ['the guard refusing twice', { reply: 'The payload is null.' }]]) {
+    const p = conversation({ ad: true });
+    await p.step(AD.replace('طريق الشفا', 'طريق المطار'), adPrice('airport-road'));
+    const r = await p.step('شخصين ليلة وحدة', U({ intents: ['stay_booking'], adults: 2, nights: 1 }), s);
+    check(has(r, 'ما تاريخ وصولك؟') && !/عدد الليالي|عدد البالغين|كم عدد/.test(r.text), `16 ${name}: the nights and the guests known — the arrival alone is asked (${r.text})`);
+    const g = conversation({ ad: true });
+    await g.step(AD.replace('طريق الشفا', 'طريق المطار'), adPrice('airport-road'));
+    const q = await g.step('ليلة وحدة', U({ intents: ['stay_booking'], nights: 1 }), s);
+    check(has(q, 'ما تاريخ وصولك؟', 'كم عدد البالغين') && !q.text.includes('عدد الليالي'), `16 ${name}: the nights known — the arrival and the guests (${q.text})`);
+    const e = conversation({ unit: 'shafa-road', lang: 'en' });
+    await e.step('Hello', U({ language: 'en', kind: 'small_talk', intents: ['greeting'] }));
+    const x = await e.step('One night for two', U({ language: 'en', intents: ['stay_booking'], adults: 2, nights: 1 }), s);
+    check(has(x, 'What is your arrival date?') && !/number of nights|how many guests/i.test(x.text), `16 ${name}: the same in English (${x.text})`);
+    // the last question repeated by the fallback is dropped — the message still gets a reply, or the team
+    const w = conversation();
+    await w.step('السلام عليكم', U({ kind: 'small_talk', intents: ['greeting'] }));
+    await w.step('الوصول 4 يناير', U({ arrival_text: '4 يناير', dates_text: '4 يناير' }), s);
+    const k = await w.step('معي طفلين', U({ children: 2 }), s);
+    check(!!k.text, `16 ${name}: never silence after a repeated fallback (${k.next}: ${k.text.slice(0, 90)})`);
+  }
+  // the «يبدأ من» list in the guest's language: sent in Arabic, then the guest goes on in English — sent again, once
+  const l = conversation({ unit: 'shafa-road', ad: true });
+  await l.step(AD, adPrice());
+  const ar = await l.step('كم السعر؟', ASK());
+  const en = await l.step('Yes, room price please', ASK({ language: 'en' }));
+  const no = await l.step('Room price?', ASK({ language: 'en' }));
+  check(ar.types.includes('price_from') && en.types.includes('price_from') && /From SAR/.test(en.text) && !no.types.includes('price_from'), `16 285b393b the list again in the guest's new language, once (${en.text.slice(0, 80)})`);
+  // a9575c86 again: «لدينا» at the end of the sentence
+  check(GUARD.unsourcedNo('لا توجد جلسة خارجية لدينا؛ البلكونة في نوع واحد فقط.', 'البلكونة في غرفة مع بلكونة') === 'جلسه', '16 a9575c86 «لا توجد جلسة خارجية لدينا» needs a source');
+  for (const ok of ['لا يوجد مدخل خاص لدينا.', 'لا يتوفر استديو بجاكوزي لدينا في هذه التواريخ.', 'لا يوجد حجز قادم لدينا على هذا الرقم.']) check(GUARD.unsourcedNo(ok, 'لا يوجد لدينا مدخل خاص') === null, `16 … a sourced or a booking line passes (${ok})`);
+  // e6d6f756: «spa pool» is the jacuzzi, never «we have no swimming pool»
+  const v = conversation({ unit: 'shafa-road', lang: 'en' });
+  await v.step('Hello', U({ language: 'en', kind: 'small_talk', intents: ['greeting'] }));
+  const spa = await v.step('Please make ready the spa pool for use', U({ language: 'en', kind: 'staff_request', intents: ['stay_service_request'], topics: ['facilities'] }), { reply: 'A jacuzzi is available at Shafa Road in the Studio with Jacuzzi.' });
+  check(spa.compose.every((c) => !/no swimming pool|not have a swimming pool/i.test(c)) && spa.next === 'human', `16 e6d6f756 «spa pool» reads the jacuzzi's source, and the request goes to the team (${spa.next}: ${spa.text.slice(0, 80)})`);
+  const pool = await v.step('Do you have a swimming pool?', U({ language: 'en', kind: 'hotel_question', intents: ['facility_question'], topics: ['facilities'] }), { reply: 'We do not have a swimming pool.' });
+  check(pool.compose.length === 0 || pool.compose.some((c) => /swimming pool/i.test(c)), '16 … a swimming pool is still answered from its own source');
+  check(GUARD.pluralWord('سجّلنا أنكم زوجان مع 3 أطفال.') === 'أنكم' && GUARD.pluralWord('سجّلنا أنكما زوجان.') === null, '16 b728d7b8 «أنكم» is a plural address, the dual is not');
+  // 952c0531: a January stay — the FAQ's price of today never stands beside the price of the guest's dates
+  const faq = (t, key = 'breakfast') => undatedBreakfast({ cards: [], faq: [{ key, q: 'x', a: t }] }).faq.map((x) => x.a).join('|');
+  check(faq('الإفطار اختياري تختاره عند الحجز، ورسومه 20 ريالًا للشخص في اليوم شاملة الضريبة؛ والأطفال حتى 6 سنوات مجانًا، ومن هم حتى 12 سنة رسومهم 10 ريالات، وفوق 12 سنة بسعر البالغ. يُقدَّم بوفيه الإفطار يوميًا في مطعم كل فرع من 7:00 إلى 10:30 صباحًا.')
+    === 'الإفطار اختياري تختاره عند الحجز. يُقدَّم بوفيه الإفطار يوميًا في مطعم كل فرع من 7:00 إلى 10:30 صباحًا.', '16 952c0531 the FAQ keeps its facts and loses today\'s price');
+  check(faq("Breakfast is optional and chosen when you book, at SAR 20 per person per day, VAT included; children up to 6 eat free, children up to 12 pay SAR 10, and over 12 the adult price. The breakfast buffet is served daily in each property's restaurant from 7:00 to 10:30 am.")
+    === "Breakfast is optional and chosen when you book. The breakfast buffet is served daily in each property's restaurant from 7:00 to 10:30 am.", '16 … in English');
+  check(faq('السرير الإضافي 50 ريالًا لليلة.', 'extra_bed') === 'السرير الإضافي 50 ريالًا لليلة.', '16 … another FAQ is untouched');
+  const j = conversation({ unit: 'airport-road' });
+  await j.step('السلام عليكم', U({ kind: 'small_talk', intents: ['greeting'] }));
+  const bq = await j.step('الإفطار بكم في 3 يناير؟', U({ kind: 'hotel_question', intents: ['facility_question', 'price_question'], topics: ['breakfast'], arrival_text: '3 يناير', dates_text: '3 يناير' }), { reply: 'سعر الإفطار 25 ريالًا للبالغ.' });
+  check(bq.compose.length > 0 && bq.compose.every((c) => /fee-breakfast/.test(c) && !/رسومه \d/.test(c)), '16 … the reply is written with the dated price only');
+  // the guest's own dialect word is not ours
+  const d = conversation();
+  const z = await d.step('الفطار بكم؟', U({ kind: 'hotel_question', intents: ['facility_question'], topics: ['breakfast'] }), { reply: (n) => (n === 1 ? 'سعر الفطار 20 ريالًا.' : 'سعر الإفطار 20 ريالًا للبالغ.') });
+  check(!z.text.includes('الفطار'), `16 a815a0cf «الفطار» is written «الإفطار» (${z.text.slice(0, 80)})`);
 });
 void applyDates;
 

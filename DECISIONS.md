@@ -7783,3 +7783,98 @@ wa-automation v62 and social-inbound v22 (before: v61 and v21); then main (`2256
   pages each).
 - The YCloud Support request is safe to send from this release on (Ahmed sends it): what comes back late is stored, never answered by the assistant.
   It asks for the staff's echoes too; without them a conversation a colleague answered during the stall would show as waiting.
+
+## 2026-12-29 — Guest Hub: the repair session (Ahmed's brief of 29 Dec 2026 — PREPARED, not released)
+
+**Ahmed's decisions (29 Dec 2026, in the brief).**
+- The official check-out is **12:00 noon at both branches**, the only time the assistant states. Shafa Road reception sometimes lets a guest who
+  arrived late stay until 2:00 PM: a courtesy, case by case. The assistant never mentions, offers or promises it.
+- A guest who asks to leave later gets the published answer (subject to availability, with the published fees), and the request goes to reception.
+- The first reply to an ad stays the dates question (16 Dec). When the guest asks for the price again without dates, they get the «يبدأ من» list. This
+  replaces the rule card k-d4b0ca0df7 of 18 Nov.
+- The text for a first message that cannot be opened (copy.md §4.18, the first row) — his, word for word.
+
+**Where the faults were.** The live conversations of 26 Dec 23:04 to 29 Dec 18:27 (Riyadh). In most of the faulty ones the model had read the guest
+correctly and the code after it took the wrong step, so the understanding prompt (prompts.md §1) is unchanged; the changes are in `dates.ts`,
+`machine.ts`, `engine.ts`, `context.ts`, `guard.ts`, `facts.ts` (new), `learn.ts`, and the composing prompt (prompts.md §2).
+
+**What changed, by the brief's order.**
+1. *Check-out and learned cards.* Card k-ca5dd7d940 (learned from a staff reply on 8 Dec) said 2:00 PM; corrected by migration `20261229110000` — the
+   library's own publish button needs a dashboard login, which a session does not have. A learned card that contradicts policies.json, Settings or a
+   published card, or that settles one guest's case, is never published: it waits in «يحتاج قرارك» with its reason (`policyConflict`, `oneCase`,
+   the decision kinds `policy` and `one_off`). Of the 29 published learned cards only this one contradicts a policy.
+2. *The first message that cannot be opened* (T68). A finding of the brief was partly wrong: 131060 is always the guest's first message (35 events). The
+   events «right beside» a readable message are a message the guest **deleted or edited** (`revoke`, `edit`), one `system` event and four 131051. All of
+   them are now recorded and nothing is sent.
+3. *A price question gets a price.* The cause was the code, not only the rule card: `priceFirst` counted the ad's own dates question as an answer. T72 (the
+   total repeated at the name step and after the cards), T73 (too expensive → no name asked), T77 (several rooms, an extra bed: one room's price for the dates,
+   then reception), the jacuzzi's price, a price list for the suites when «الجناح» is asked for, room and package totals together.
+4. *Dates.* Our website's request read whole in Arabic, English, Malay and Indonesian (`siteRequest`); «شهر» as a length; 1-4-2027 to 1-5-2027; «31.12»,
+   «3/1/027», «2712», "5 janvery", «اليلة», «الربوع», «نص الأسبوع», «الأسبوع الجاي نفس اليوم»; ages are not dates; a long stay is confirmed before any price, and the
+   same dates written again after «لا» are that confirmation; the nights known → only the arrival is asked; the examples come from today's date.
+5. *Meaning.* T69 («كنسل» on an enquiry, «لا» after the follow-up), T70 (will confirm later), T71 (rooms or guests?), T76 (the other branch), T78 (a change to an
+   enquiry never booked).
+6. *Apology.* «سوء الفهم» only when the guest says we misunderstood; not answered, or «؟؟» → «نعتذر عن الانتظار.»; a plain price question gets none.
+7. *By the hour* (T74, T75): by the night only, said once, one night offered; the second time the team. **The fact itself awaits Ahmed's confirmation**: it is in no
+   content file and no card.
+8. *Internal words* refused in every language (`internalWord`), one retry, then a fixed line. «لديناكل» came from the model joining two words;
+   `unjoin` parts such pairs before the guard. New: «ليس لدينا…» about something no source mentions is refused too (`unsourcedNo`).
+9. *One reply per turn.* Compose is told what this same reply already said and what follows it (ALREADY_SENT_NOW, COMES_NEXT); a composed question goes when
+   our own question follows; the package question only after a message about packages, never once a package is chosen; the hand-off line once. And the
+   other side of it: a message written after our reply is never left without one (T79).
+
+**The independent review of the branch (relayed by Ahmed, 29 Dec 2026 in chat)** — every finding confirmed on the code, then fixed:
+- `unjoin` wrote correct words apart («لكننا», «لكنها», «يتوفران» …). It parts only where no correct word can stand: after «ة», «ى», «ًا»; after the words that take no ending; the
+  plural and the dual kept; every other word only before «ال…». Run over all 12,736 stored assistant replies: two change, both really joined («لديناكل», «لديناهنا»).
+- "12/31 to 1/2" was 31 December to 1 February. When one side can only be month then day, the other is read the same way: 31 December to 2 January, not asked back (nothing
+  else is possible). A long stay is confirmed on the day/month path too («2/4 to 20/4»).
+- Staff wordings that passed («تشيك اوت 2», «الشيك اوت الساعة وحدة», «تم السماح لك للساعة 2», «سوينا لك خصم», «الفطور من 7 إلى 11») wait for review, and the colleague's own
+  words are held against the policies beside the card the model wrote. On 4,377 real staff replies the two rules stop 36 and 24.
+- `internalWord` refused "Your check-in instructions…", «كل المعلومات المتاحة عن الغرفة», "the available information". A word a hotel also uses is refused only where the sentence
+  speaks of what the model was given. On the stored replies it now stops four, all real leaks (two "payload", two «في المعلومات المتوفرة هنا»).
+
+**Texts.** copy.md §4.18: the first row approved by Ahmed, 29 Dec 2026 in the brief; every other row, the changed examples of `dates_unclear` and `ask_again_dates`, the
+staff line `policy` of §9.1 and the Malay / Indonesian rows: **awaiting approval**.
+
+**Proof.** every code of the brief (44) has a case that failed before and passes now (`hub-review29-check`, 300 cases). All existing hub checks, the
+fast checks, build and qa, and the dashboard's offline checks pass. Two replays, on this machine only, nothing sent:
+- *without a model* (the engine's own decisions and fixed texts): 356 conversations, 1,122 turns, no error; repeated with a model that never answers and with a guard that refuses
+  every sentence — no guest message without a reply (before the last fixes: 26 and 27).
+- *with the real model*, production's cards and rates: 104 conversations (the 44 of the brief and 60 others: both branches, Arabic and English, ads, packages, bookings, hand-offs),
+  732 turns, 971 messages, every one read. The understanding is production's recorded one wherever the guest's message is the same (its prompt did not change). Answers already
+  paid for were used again for the same message, action and facts; twenty conversations were run a second time after the last fixes.
+- *What the reading still found, fixed on 30 Dec:* (1) a January stay answered with the breakfast price of today: the FAQ states the price in effect today beside the dated one —
+  its price clauses are left out once the arrival is known (`undatedBreakfast`); (2) the model down or refused twice: the nights the guest had given were asked again, and a repeated
+  question was dropped without any reply — now the arrival alone, or the team; (3) «لا توجد جلسة خارجية لدينا» without a source («لدينا» at the end); (4) the «يبدأ من» list once in each
+  language the guest writes in; (5) «الفطار» and «أنكم» in our own replies; (6) "spa pool" is the jacuzzi, not the swimming pool.
+- *Result against the gate:* no wrong fact, price or date, no internal word, no question about something already given, in the final version of the 104.
+- *Not run:* the whole conversation bank with the real model (about USD 10.7), and photos (their reading is not replayed).
+
+**Cost of the session's runs** (as our counter books it): about USD 13.9 of the 15; the real bill is about 0.4 of that. The final replay cost 3.6 against the 2.5 to 2.9 announced (the estimate counted too
+few model turns).
+
+**Report only — no change made.**
+- *Hand-offs without a written reply:* 78 hand-offs in 73 conversations; 40 of them have none. For all 40 the WhatsApp alert was sent at once and read, always by the
+  one «مدير الاستقبال» number of the branch; the escalation of 16 Dec ran for 38 (10 to 22 minutes later) and reached the system admin, because no other staff is
+  on the team list; the other two were opened in the inbox within minutes. Delivery works; the list has one name per branch, and 23:45 to 24:00 is uncovered.
+- *Breakfast across 1 January 2027:* the total is right by the price list — 20 for the night of 31 December and 25 for the night of 1 January (90 for two adults, two
+  nights) —, but the line under the cards names the arrival day's price alone (20). To decide: the line should name both; and the breakfast of the night of 31
+  December is served on 1 January, at December's price (the website does the same).
+- *Guard refusals:* 43 of 1,168 turns; 19 for `number`, 9 `non_answer`, 8 `too_long`, 3 `appointment`, 3 `dialect`, 2 `digits`, 1 `language`. 31 were put right by the retry; in 12
+  the reply was lost. Most of the `number` ones were right: the quoted total, a room and package total, a room number or a time the guest wrote. They were refused
+  because the figure was not in the payload; the totals and the guest's own counts are now (`quotedFacts`), the rule itself unchanged. An hour the guest wrote ("around 9 pm") is still
+  refused: two correct replies were lost to it in the final replay — proposal: let a reply repeat the guest's own hour. The two `stuck` turns had no model call at all: one at 23:06 on
+  26 Dec (the guest was answered 13 minutes later), one at 13:15 on 27 Dec, two minutes after the database stall, on an image sent before it.
+- *`hub_multi_room`:* both migrations are on production and the switch is OFF. On 29 Dec at 16:32 January 2027 was raised in the dashboard: Airport Road from 1 to 5 rooms per
+  type a night, Shafa Road from 1 to 2; from 1 February it is 1 a night at both. So two to four rooms of one type could be asked for at Airport Road in January and two at Shafa
+  Road; from February the assistant could only say that one room is free. Left before the switch: (1) the cases mr-01 to mr-08 with the current engine; (2) one smoke on
+  production with a QA conversation (never run: no group exists there); (3) reception told that these are requests which hold no room until they confirm — with two rooms a
+  night at Shafa Road an instant booking on the website can take one of them first, and the confirm is then refused for the whole group; (4) for February on, a higher number
+  in «المخزون»; (5) Ahmed's switch. December had 21 such hand-offs (13 at Airport Road, 8 at Shafa Road).
+- *The real cost:* every call already returns its cache reads and cache writes (`model.ts`), and `costOf` can price them; `hub_turn_finish` receives only the input total, so the
+  counter prices all of it as new input. Proposal: two columns in `hub_usage_daily` (cache_read_tokens, cache_write_tokens), the cost computed with them, «الميزانية»
+  showing both. In this session's runs the real cost was about 0.35 to 0.45 of the counter's.
+
+**Release** — only on Ahmed's approval, 01:00 to 17:00 Riyadh; none from 30 Dec 17:00 to 2 Jan 01:00. Order: the dry run (two files) → `db push` (rule «ج») →
+read-only confirmation → `fn-release.mjs --deploy hub-agent hub-admin` (the other two only share texts and stay as they are) → main and the dashboard. Before this session: main `0022f34`, hub-agent v89, hub-admin v83,
+wa-automation v62, social-inbound v22.

@@ -321,6 +321,8 @@ export interface Context {
   first_reply: boolean;
   /** H6 pass 5: the episode's last message is ours (a bare acknowledgement after it needs no reply) */
   last_from_us?: boolean;
+  /** 30 Dec 2026: the language this reply is written in — a price list sent in another one is no answer to this guest */
+  reply_language?: string;
   /** state before «مع الفريق» (T24) */
   state_before_human?: State | null;
   /** H6c: the half of «مع الفريق» — 'waiting' («بانتظار موظف»: handed, no staff reply yet — the assistant keeps answering
@@ -1877,7 +1879,7 @@ export function adDatesFirst(prev: Record<string, unknown>, fields: Record<strin
 function priceFirst(opts: StayOpts, prev: Record<string, unknown>, fields: Record<string, unknown>, missing: string[], ctx: Context): Action | null {
   // 29 Dec 2026 (Ahmed — replaces the rule card of 18 Nov): the price asked without dates, at any point of the draft, gets the list
   // once — the ad's own dates question and an earlier date question do not count as an answer; a type named → its line alone
-  if (!opts.price || !ctx.price_first || prev._from_sent === true) return null;
+  if (!opts.price || !ctx.price_first || listSent(prev, ctx)) return null;
   if (!missing.includes('dates')) return null;
   const b = fields.branch;
   const only = fields.room_type && fields.room_type !== 'any' ? String(fields.room_type) : null;
@@ -1885,8 +1887,10 @@ function priceFirst(opts: StayOpts, prev: Record<string, unknown>, fields: Recor
   return (b === 'airport-road' || b === 'shafa-road') && pricesShown(ctx, b) ? { type: 'price_from', branch: b, ...(only ? { only } : {}) } : null;
 }
 
-/** the whole list sent once; one type's line remembered by its type */
-const fromSent = (a: Action): Record<string, unknown> => (a.type === 'price_from' && a.only ? { _from_room: a.only } : { _from_sent: true });
+/** the whole list sent once — in the guest's language (30 Dec 2026, 285b393b: the list went in Arabic, then «English», «Yes room price»);
+ *  one type's line remembered by its type */
+const listSent = (prev: Record<string, unknown>, ctx: Context): boolean => prev._from_sent === true && (!prev._from_lang || !ctx.reply_language || prev._from_lang === ctx.reply_language);
+const fromSent = (a: Action, ctx: Context): Record<string, unknown> => (a.type === 'price_from' && a.only ? { _from_room: a.only } : { _from_sent: true, ...(ctx.reply_language ? { _from_lang: ctx.reply_language } : {}) });
 
 /** the four date quick replies of «السعر أولًا» (hubt:tonight · tomorrow · weekend · other) → the stay's dates in Riyadh;
  *  the weekend = Thursday → Saturday (as dates.ts: on a Thursday from today, on a Friday one night); «other» → null */
@@ -1917,7 +1921,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   // dates («الأسعار تقريبًا، بعد أول أسبوع») — the «يبدأ من» list with its date question answers it, once
   let vague = false;
   if (u && flags?.denies_nights && u.dates_read && u.dates_read.status !== 'exact' && !u.nights) u = { ...u, dates_read: null };
-  if (u && opts.price && ctx.price_first && prev._from_sent !== true && !(ctx.ad && !ctx.unopened_told && !prev._ad_dates_asked) && pricesShown(ctx, prev.branch ?? oneBranch(u.branch) ?? ctx.unit_branch)) {
+  if (u && opts.price && ctx.price_first && !listSent(prev, ctx) && !(ctx.ad && !ctx.unopened_told && !prev._ad_dates_asked) && pricesShown(ctx, prev.branch ?? oneBranch(u.branch) ?? ctx.unit_branch)) {
     const s = u.dates_read?.status;
     vague = !!flags?.approx && s !== 'exact' && u.dates_read?.why !== 'too_long' && u.dates_read?.why !== 'long_stay';
     if (vague || (s === 'ambiguous' && u.dates_read?.why !== 'too_long' && !prev.check_in)) u = { ...u, dates_read: null, ...(vague ? { nights: null } : {}) };
@@ -2072,7 +2076,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     const pf = priceFirst(opts, prev, fields, missing, ctx);
     if (pf) {
       t.push('T51');
-      return out({ next: 'collecting', actions: [...first, pf], draft_patch: { kind: 'stay', fields: { ...fields, ...fromSent(pf) } }, draft_replace: replace, failed: 'reset' });
+      return out({ next: 'collecting', actions: [...first, pf], draft_patch: { kind: 'stay', fields: { ...fields, ...fromSent(pf, ctx) } }, draft_replace: replace, failed: 'reset' });
     }
     if (opts.price && !prev._pnd && (Number(prev._price_asks ?? 0) >= 1 || prev._from_sent || prev._from_room) && missing.includes('dates')
         && !(waiting && !taken && prev._dq && !prev._dq_again && !flags?.denies_nights)) {
@@ -2258,7 +2262,7 @@ function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Un
     if (pf) {
       t.push('T51');
       const lead: Action[] = asks ? [{ type: 'answer', topics, intents: u!.intents, branch: u!.branch, mixed: true, nogap: true }] : [];
-      return out({ next: 'collecting', actions: [...lead, pf], draft_patch: { kind: 'stay', fields: { ...fields, ...fromSent(pf) } }, draft_replace: replace, failed: 'reset' });
+      return out({ next: 'collecting', actions: [...lead, pf], draft_patch: { kind: 'stay', fields: { ...fields, ...fromSent(pf, ctx) } }, draft_replace: replace, failed: 'reset' });
     }
     if (opts.price && Number(prev._price_asks ?? 0) >= 1 && (missing.includes('dates') || missing.includes('departure'))) {
       return out({ next: 'collecting', actions: [{ type: 'fixed', key: 'price_needs_dates' }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });

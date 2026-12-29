@@ -138,6 +138,8 @@ export const PLURAL_ADDRESS = ['يمكنكم', 'بإمكانكم', 'تستطيع
   'إقامتكم', 'حجزكم', 'نرحب بكم', 'تفضلوا',
   // H9 fix 3 (c115, the simulator 17 Nov 2026): the group and booking forms the model reached for
   'تحتاجون', 'تحتاجونها', 'تريدون', 'ترغبون', 'تودون', 'وصولكم', 'مغادرتكم', 'اسمكم', 'أسماءكم', 'غرفتكم', 'حجزتم', 'وصلتم', 'تصلون', 'ستصلون', 'أنتم',
+  // 30 Dec 2026 (the final replay — «سجّلنا أنكم زوجان»)
+  'أنكم', 'إنكم', 'أنّكم', 'إنّكم',
   'لكم', 'بكم', 'إليكم', 'عندكم', 'منكم', 'لخدمتكم', 'تخبرونا', 'أخبرونا', 'زودونا', 'اكتبوا', 'أرسلوا لنا'];
 /** H9 fix 3 (Ahmed, 17 Nov 2026): a room price is the total of the guest's dates only — never «يبدأ من» / a lowest price */
 export const FROM_PRICE_RE: RegExp[] = [
@@ -218,13 +220,13 @@ export const NON_ANSWER_EN = ["we don't have a price", 'we do not have a price',
   'the reception will let you know', 'the team will let you know'];
 /** dialect words (Modern Standard Arabic only — 13 Nov 2026; H6 pass 5: the model now writes small talk), as whole words;
  *  a word the payload itself holds passes (the «إياب» slogan «حيّاك دايم») */
-export const DIALECT_AR = ['تمام', 'وش', 'ايش', 'إيش', 'أبغى', 'ابغى', 'تبغى', 'تبي', 'أبي', 'زين', 'الحين', 'دحين', 'عشان', 'علشان', 'ليش', 'شلون', 'وايد', 'بس',
+export const DIALECT_AR = ['تمام', 'فطار', 'الفطار', 'بالفطار', 'وش', 'ايش', 'إيش', 'أبغى', 'ابغى', 'تبغى', 'تبي', 'أبي', 'زين', 'الحين', 'دحين', 'عشان', 'علشان', 'ليش', 'شلون', 'وايد', 'بس',
   'هلا', 'هلا والله', 'مو', 'يعطيك العافية', 'يعطيكم العافية', 'أبشر', 'ابشر', 'تامر', 'تأمر', 'طال عمرك', 'ازيك', 'إزيك', 'كده', 'دلوقتي',
   // S2e (26 Nov 2026, the lab's h11-19): the guest's own dialect echoed back («بكرة», «اليوم الجاي»)
   'بكرة', 'بكره', 'الجاي', 'اللي جاي'];
 /** S2e: the Modern Standard Arabic the retry asks for in place of a dialect word (the ones a reply is likeliest to echo) */
 export const DIALECT_MSA: Record<string, string> = {
-  'تمام': 'حسنًا', 'بكرة': 'غدًا', 'بكره': 'غدًا', 'الجاي': 'القادم', 'اللي جاي': 'القادم', 'عشان': 'لأن / لكي', 'علشان': 'لأن / لكي', 'بس': 'فقط / لكن',
+  'تمام': 'حسنًا', 'فطار': 'إفطار', 'الفطار': 'الإفطار', 'بالفطار': 'مع الإفطار', 'بكرة': 'غدًا', 'بكره': 'غدًا', 'الجاي': 'القادم', 'اللي جاي': 'القادم', 'عشان': 'لأن / لكي', 'علشان': 'لأن / لكي', 'بس': 'فقط / لكن',
   'الحين': 'الآن', 'دحين': 'الآن', 'ليش': 'لماذا', 'وش': 'ماذا', 'ايش': 'ماذا', 'إيش': 'ماذا', 'زين': 'جيد', 'مو': 'ليس', 'أبغى': 'أرغب', 'ابغى': 'أرغب',
   'تبغى': 'ترغب', 'تبي': 'ترغب', 'أبي': 'أرغب', 'وايد': 'كثيرًا', 'شلون': 'كيف', 'كده': 'هكذا', 'دلوقتي': 'الآن', 'هلا': 'أهلًا بك', 'هلا والله': 'أهلًا بك',
   'أبشر': 'بكل سرور', 'ابشر': 'بكل سرور', 'يعطيك العافية': 'شكرًا لك', 'يعطيكم العافية': 'شكرًا لك', 'تامر': 'بكل سرور', 'تأمر': 'بكل سرور',
@@ -373,6 +375,13 @@ export function unsourcedNo(text: string, payload: string): string | null {
   for (const m of unify(text).matchAll(/(?:ليس|ليست|لا يوجد|لا توجد|لا يتوفر|لا تتوفر)\s+(?:لدينا|عندنا)\s+[«"]?(\p{L}+)/gu)) {
     const stem = m[1].replace(/^(?:وال|بال|ال)/u, '').replace(/(?:ات|ين|ون|ه)$/u, '');
     if (stem.length >= 3 && !/^(?:معلوم|تفاصيل|بيان|سعر|اسعار|اي|عرض|عروض|غرف|حجز|توافر)/u.test(stem) && !pay.includes(stem)) return m[1];
+  }
+  // 30 Dec 2026 (the final replay — «لا توجد جلسة خارجية لدينا»): the same with «لدينا» at the end; the noun «يوجد / يتوفر» itself
+  // follows «لا» («الجلسة الخارجية لا تتوفر لدينا» is caught above only when a noun follows)
+  for (const m of unify(text).matchAll(/(?:لا يوجد|لا توجد|لا يتوفر|لا تتوفر)\s+[«"]?(\p{L}+)[»"]?(?:\s+\p{L}+){0,2}\s+(?:لدينا|عندنا)(?!\p{L})/gu)) {
+    if (/^(?:لدينا|عندنا|في|علي|الي|من|هنا|حاليا)$/u.test(m[1])) continue;
+    const stem = m[1].replace(/^(?:وال|بال|ال)/u, '').replace(/(?:ات|ين|ون|ه)$/u, '');
+    if (stem.length >= 3 && !/^(?:معلوم|تفاصيل|بيان|سعر|اسعار|اي|عرض|عروض|غرف|حجز|توافر|استديو|جناح)/u.test(stem) && !pay.includes(stem)) return m[1];
   }
   for (const m of text.toLowerCase().replace(/’/g, "'").matchAll(/\b(?:we (?:do not|don't) have|there (?:is|are) no)\s+(?:a |an |any )?([a-z]{4,})/g)) {
     const stem = m[1].replace(/(?:ies|es|s)$/, '');
