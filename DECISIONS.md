@@ -7784,7 +7784,7 @@ wa-automation v62 and social-inbound v22 (before: v61 and v21); then main (`2256
 - The YCloud Support request is safe to send from this release on (Ahmed sends it): what comes back late is stored, never answered by the assistant.
   It asks for the staff's echoes too; without them a conversation a colleague answered during the stall would show as waiting.
 
-## 2026-12-29 — Guest Hub: the repair session (Ahmed's brief of 29 Dec 2026 — PREPARED, not released)
+## 2026-12-29 — Guest Hub: the repair session (Ahmed's brief of 29 Dec 2026; approved and released 30 Dec 2026 — the entry of that day)
 
 **Ahmed's decisions (29 Dec 2026, in the brief).**
 - The official check-out is **12:00 noon at both branches**, the only time the assistant states. Shafa Road reception sometimes lets a guest who
@@ -7834,7 +7834,7 @@ correctly and the code after it took the wrong step, so the understanding prompt
   speaks of what the model was given. On the stored replies it now stops four, all real leaks (two "payload", two «في المعلومات المتوفرة هنا»).
 
 **Texts.** copy.md §4.18: the first row approved by Ahmed, 29 Dec 2026 in the brief; every other row, the changed examples of `dates_unclear` and `ask_again_dates`, the
-staff line `policy` of §9.1 and the Malay / Indonesian rows: **awaiting approval**.
+staff line `policy` of §9.1 and the Malay / Indonesian rows: approved by Ahmed, 30 Dec 2026 in chat.
 
 **Proof.** every code of the brief (44) has a case that failed before and passes now (`hub-review29-check`, 300 cases). All existing hub checks, the
 fast checks, build and qa, and the dashboard's offline checks pass. Two replays, on this machine only, nothing sent:
@@ -7878,3 +7878,30 @@ few model turns).
 **Release** — only on Ahmed's approval, 01:00 to 17:00 Riyadh; none from 30 Dec 17:00 to 2 Jan 01:00. Order: the dry run (two files) → `db push` (rule «ج») →
 read-only confirmation → `fn-release.mjs --deploy hub-agent hub-admin` (the other two only share texts and stay as they are) → main and the dashboard. Before this session: main `0022f34`, hub-agent v89, hub-admin v83,
 wa-automation v62, social-inbound v22.
+
+## 2026-12-30 — Guest Hub: the repair session approved; the release and its way back
+
+**Approved by Ahmed, 30 Dec 2026 in chat:** the release of everything in the 30 Dec window (from 01:00 Riyadh); every guest text of copy.md §4.18 in Arabic, English, Malay and
+Indonesian; the staff line `policy`; the price rule (card k-d4b0ca0df7) and the check-out card (k-ca5dd7d940).
+
+**Confirmed by Ahmed, 30 Dec 2026 in chat (he is the source):** rooms are booked by the night only at both branches; there are no hourly stays.
+
+**The way back** (his order: the functions first, then the database).
+1. `node scripts/fn-release.mjs --rollback 0022f34 hub-agent hub-admin`. As it stood, this command would have failed: the worktree it builds from has no
+   `content.generated.json` (gitignored). It now writes the file itself (`build.py --content-only`), and `--check` does everything but the deploy: it downloads the live code and
+   compares. Checked before the release: 0022f34 rebuilds all 46 live files of hub-agent v89 and all 42 of hub-admin v83; the differences are notes in the generated content and
+   one email template hub-admin does not send.
+2. `docs/guest-hub/undo-repair29.sql`, copied into a new migration: the seven replaced functions as production held them on 30 Dec at 00:36 Riyadh, and the two cards as they were.
+   Tested on a local database in server-checks (`guest_hub_repair29_undo.sql`: the functions' md5 is production's, the cards are equal in every field, a second run changes nothing, a
+   card edited later is left alone; then the earlier SQL tests on the undone database). Its card part puts back «المغادرة الساعة 2:00 ظهرًا», which is not the official time.
+
+**No other release until 2 Jan 2027 01:00** (Ahmed), and no model comparison before then.
+
+**After 2 Jan 2027 — listed, no change now (Ahmed, 30 Dec 2026):**
+- the breakfast line of a stay that crosses 1 January names both prices (20 and 25), not the arrival day's alone;
+- the guard accepts the arrival time the guest wrote ("around 9 pm");
+- a room type we do not have (a suite with three bedrooms, a suite with a balcony) is said plainly;
+- the full conversation bank with the real models (about USD 10.7);
+- the `hub_multi_room` test (mr-01 to mr-08 with the current engine, then one smoke on production with a QA conversation);
+- the real cost beside the counter (two columns in `hub_usage_daily`);
+- the comparison of claude-sonnet-5-5, claude-sonnet-5-6 and claude-opus-5-6 on the understanding layer: the cost first, then his yes.

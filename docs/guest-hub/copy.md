@@ -541,7 +541,7 @@ A package named while a room is being booked stays with that booking (the occasi
 | The next step after the room cards | «لإكمال الحجز، اضغط زر الحجز تحت الغرفة التي تناسبك، أو اكتب اسمها.» | “To continue your booking, tap the book button under the room you like, or type its name.” |
 | The guest says nobody answered them (then the «still with the team» line) | «نعتذر عن الانتظار.» | “We’re sorry for the wait.” |
 
-**4.18 The review of 26–29 Dec 2026** [Ahmed's brief of 29 Dec 2026 — DECISIONS.md 2026-12-29 «Guest Hub: the repair session». The first line is **approved by Ahmed, 29 Dec 2026 in the brief** (in chat), word for word; every other line is the session's: **awaiting approval**.]
+**4.18 The review of 26–29 Dec 2026** [Ahmed's brief of 29 Dec 2026 — DECISIONS.md 2026-12-29 «Guest Hub: the repair session». The first line is **approved by Ahmed, 29 Dec 2026 in the brief** (in chat), word for word; every other line (the session's) in Arabic and English, with its Malay and Indonesian rows, **approved by Ahmed, 30 Dec 2026 in chat**. That rooms are booked by the night only at both branches, with no hourly stays: **confirmed by Ahmed, 30 Dec 2026 in chat** (he is the source).]
 
 The first message that cannot be opened: the welcome line, the first row, and the date quick replies of §4.8 («الليلة» · «بكرة» · «نهاية الأسبوع» · «تاريخ آخر»). `{room}: {total}` lines (the names of «الغرف», the totals from the rate calendar) follow the price heads, written by the code. A stay by the hour or in and out the same day hears once that rooms are booked by the night only, then one night is offered: with its dates when the day is known, else with the question and the date quick replies.
 
@@ -737,7 +737,7 @@ Who may teach: Ahmed (his number in «التقارير», linked to his dashboar
 | service_price | a service price from a manager | «أسعار الخدمات بيعلّمها أحمد بس 🙏 ابعتها له.» |
 | guest_detail | a guest's name, room, phone, email, booking or dates | «دي تفاصيل ضيف بعينه، ومش هحفظها للكل 🙏 ابعت المعلومة العامة من غير اسم أو رقم أو غرفة أو تاريخ.» |
 | one_off | an exception or a promise for one guest | «دي حاجة لمرة واحدة أو لضيف معيّن، فمش هحفظها كمعلومة عامة 🙏» |
-| policy | 29 Dec 2026 (awaiting approval): it says otherwise than content/policies.json or the Settings (check-in, check-out, cancellation, breakfast hours, the children's ages) — nothing stored | «دي بتخالف السياسة المعتمدة عندنا في المواعيد أو الإلغاء أو أعمار الأطفال، فمش هسجّلها 🙏 لو السياسة نفسها اتغيرت بلّغ أحمد.» |
+| policy | 29 Dec 2026 (approved by Ahmed, 30 Dec 2026 in chat): it says otherwise than content/policies.json or the Settings (check-in, check-out, cancellation, breakfast hours, the children's ages) — nothing stored | «دي بتخالف السياسة المعتمدة عندنا في المواعيد أو الإلغاء أو أعمار الأطفال، فمش هسجّلها 🙏 لو السياسة نفسها اتغيرت بلّغ أحمد.» |
 | not_a_fact | an opinion, a greeting, nothing general (H9 fix 1: never asks to resend in a format) | «مش لاقي فيها معلومة عامة أقولها للضيوف 🤔 قولّي إيه اللي عايزني أرد بيه على الضيف.» |
 | empty | «تعلّم:» with nothing after it | «اكتب المعلومة بعد «تعلّم:» 🙂 مثال: تعلّم: فيه ميكروويف في لوبي الفرع.» |
 | teach_off | «التعليم بـ تعلّم:» switched off in «الفريق والتقارير» | «التعليم بـ «تعلّم:» متوقف دلوقتي من اللوحة.» |

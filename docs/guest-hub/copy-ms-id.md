@@ -5,8 +5,8 @@ answers Malay and Indonesian guests in their own language, on every number and c
 approved by Ahmed, 24 Dec 2026, in the planning chat** — the drafts of the session of 24 Dec 2026 with his changes. While
 «اللغات الإضافية (ماليزي وإندونيسي)» is OFF none of these lines reaches a guest; turning it on is Ahmed's, after the lab run passed.
 
-**291 approved lines** (283 of 24 Dec 2026, eight of 26 Dec 2026 — copy.md §4.17 and `summary_pending_instant` of §4.5, approved that day in the planning chat with his ms / id
-edits); **eleven more of 29 Dec 2026 (copy.md §4.18: `unopened_first` … `ask_again_arrival`) await his review** — and `third_language_extra` (Arabic and English only: the third-language line while the switch is on). This file is
+**302 approved lines** (283 of 24 Dec 2026, eight of 26 Dec 2026 — copy.md §4.17 and `summary_pending_instant` of §4.5, approved that day in the planning chat with his ms / id
+edits; eleven of 29 Dec 2026 — copy.md §4.18, `unopened_first` … `ask_again_arrival` —, approved by Ahmed, 30 Dec 2026 in chat) — and `third_language_extra` (Arabic and English only: the third-language line while the switch is on). This file is
 the source: `node scripts/hub-text-build.mjs` reads its tables into
 `supabase/functions/_shared/hub/text.generated.json → msid`; `hub-msid-check` (FAST_CHECKS) fails when a line is missing, when
 the Arabic or English column no longer equals its own source (copy.md, content/, the approved public comment replies), when a

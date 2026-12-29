@@ -16,9 +16,13 @@
 //                                                               refuses a dirty tree for them; records docs/guest-hub/releases.jsonl
 //   node scripts/fn-release.mjs --rollback <commit> hub-agent  redeploy that commit's code of the named functions (a git
 //                                                               worktree of <commit>), then checks the bundle hash recorded for it
+//   node scripts/fn-release.mjs --rollback <commit> <fn…> --check   deploys NOTHING: builds that commit's code as the rollback would,
+//                                                               downloads the live code and says whether the two are the same
+// 30 Dec 2026: a worktree has no gitignored file, so the rollback writes supabase/functions/booking-request/content.generated.json
+// there first (build.py --content-only) — without it every function that sends a text or an email could not be bundled.
 // Production project only by name; the CLI version is pinned. No key is read, printed or written by this script.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,6 +42,31 @@ function list() {
   return new Map(rows.map((r) => [r.slug, { version: r.version, bundle: bundleVersion(r.entrypoint_path), sha: r.ezbr_sha256, updated: r.updated_at }]));
 }
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+const GENERATED = 'supabase/functions/booking-request/content.generated.json';
+/** the worktree of a rollback, with the generated content the functions import */
+function prepare(dir) {
+  if (existsSync(join(dir, GENERATED))) return;
+  execFileSync('python', ['build.py', '--content-only'], { cwd: dir, env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  if (!existsSync(join(dir, GENERATED))) throw new Error(`${GENERATED} was not written — nothing deployed`);
+}
+const walk = (d) => readdirSync(d).flatMap((x) => (statSync(join(d, x)).isDirectory() ? walk(join(d, x)) : [join(d, x)]));
+const text = (f) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n').trim();
+/** the live code of a function beside the prepared worktree: the files that differ or are missing (the live code is only downloaded) */
+function compareLive(fn, dir) {
+  const tmp = mkdtempSync(join(tmpdir(), 'fn-live-'));
+  try {
+    mkdirSync(join(tmp, 'supabase'));
+    for (const x of ['config.toml', 'templates']) cpSync(join('supabase', x), join(tmp, 'supabase', x), { recursive: true });
+    execFileSync(npx, [...CLI, 'functions', 'download', fn, '--project-ref', PROJECT, '--use-api'], { cwd: tmp, shell: process.platform === 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
+    const root = join(tmp, 'supabase', 'functions');
+    const files = walk(root).map((f) => f.slice(root.length + 1).replaceAll('\\', '/'));
+    if (!files.includes(`${fn}/index.ts`)) throw new Error(`${fn}: the live code could not be read`);
+    const at = (f) => join(dir, 'supabase', 'functions', f);
+    return { files: files.length, missing: files.filter((f) => !existsSync(at(f))), different: files.filter((f) => existsSync(at(f)) && text(at(f)) !== text(join(root, f))) };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
 function deployOne(fn, workdir) {
   const a = [...CLI, 'functions', 'deploy', fn, '--project-ref', PROJECT, '--yes'];
   if (workdir) a.push('--workdir', workdir);
@@ -60,7 +89,7 @@ function record(kind, commit, fns, before, after) {
   return entry;
 }
 
-if (process.argv[1]?.endsWith('fn-release.mjs')) {
+function main() {
   try {
     if (args[0] === '--list') {
       for (const [k, v] of [...list()].sort()) console.log(`${k.padEnd(20)} v${v.version}  bundle v${v.bundle}  ${v.sha.slice(0, 12)}`);
@@ -86,6 +115,16 @@ if (process.argv[1]?.endsWith('fn-release.mjs')) {
       rmSync(dir, { recursive: true, force: true });
       git('worktree', 'add', '--detach', dir, full);
       try {
+        prepare(dir);
+        if (args.includes('--check')) {
+          for (const f of fns) {
+            const c = compareLive(f, dir);
+            console.log(`${c.missing.length ? '✗' : '✓'} ${f}: ${commit} has ${c.files - c.missing.length} of the ${c.files} live files; different from live: ${c.different.join(', ') || 'none'}${c.missing.length ? `; missing: ${c.missing.join(', ')}` : ''}`);
+            if (c.missing.length) process.exitCode = 1;
+          }
+          console.log('check only — nothing deployed');
+          return;
+        }
         const before = list();
         for (const f of fns) if (!deployOne(f, dir)) throw new Error(`${f} failed`);
         const after = list();
@@ -106,3 +145,4 @@ if (process.argv[1]?.endsWith('fn-release.mjs')) {
     process.exit(1);
   }
 }
+if (process.argv[1]?.endsWith('fn-release.mjs')) main();
