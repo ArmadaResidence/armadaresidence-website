@@ -193,7 +193,7 @@ function clockTimes(t: string, marks: { at: number; end: number }[]): { at: numb
     else if (!AM.test(w) && !PM.test(w) && h >= 1 && h <= 6) hh = h + 12;
     out.push({ at, time: HM(hh, m) });
   };
-  let last: { end: number; time: boolean } | null = null;
+  let last = null as { end: number; time: boolean } | null;
   for (const x of t.matchAll(/(?<![\d/:.])(\d{1,2})(?:\s*[:.]\s*(\d{2}))?(?![\d/])/g)) {
     const end = x.index! + x[0].length;
     const part = PART.exec(t.slice(end));
@@ -203,8 +203,8 @@ function clockTimes(t: string, marks: { at: number; end: number }[]): { at: numb
     // the review of 29 Dec 2026 («تشيك اوت 2», «الفطور من 7 إلى 11»): an hour with no word beside it — right after what it is the time
     // of, or closing a range an hour opened; never a count, a price, an age, a date or a number of something
     const hour = Number(x[1]) >= 1 && Number(x[1]) <= 12 && !COUNTED.test(after) && !NUMBER_OF.test(before);
-    const range = last?.time && /^\s*(?:[-–—]|(?:و)?(?:الي|لين|لحد|لغايه|حتي|ل|to|till|until))\s*(?:الساعه\s*)?$/.test(t.slice(last.end, x.index!));
-    const time = said || (hour && (!!range || marks.some((m) => m.end <= x.index! && x.index! - m.end <= 22 && !/\d/.test(t.slice(m.end, x.index!)))));
+    const range: boolean = !!last?.time && /^\s*(?:[-–—]|(?:و)?(?:الي|لين|لحد|لغايه|حتي|ل|to|till|until))\s*(?:الساعه\s*)?$/.test(t.slice(last.end, x.index!));
+    const time: boolean = said || (hour && (range || marks.some((m) => m.end <= x.index! && x.index! - m.end <= 22 && !/\d/.test(t.slice(m.end, x.index!)))));
     if (time) add(x.index!, Number(x[1]), x[2] !== undefined ? Number(x[2]) : part ? (/نص/.test(part[0]) ? 30 : /ربع/.test(part[0]) ? 15 : 20) : 0, after);
     last = { end: end + (part?.[0].length ?? 0), time };
   }
