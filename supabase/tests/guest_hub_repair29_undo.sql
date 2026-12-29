@@ -1,5 +1,6 @@
 -- The undo of the repair session (docs/guest-hub/undo-repair29.sql): after it, the seven functions are exactly production's of 30 Dec 2026
--- 00:36 Riyadh (md5 of pg_get_functiondef) and the two cards are as they were. Local database only; one transaction, rolled back.
+-- 00:36 Riyadh (md5 of pg_get_functiondef) the reply rule is as it was,
+-- and the check-out card stays corrected (Ahmed, 30 Dec 2026). Local database only; one transaction, rolled back.
 begin;
 create temp table _r (n int, test text, ok boolean, detail text);
 create temp table _card (row jsonb);
@@ -18,8 +19,12 @@ insert into _r select 2, 'the correction changes both cards, the published text 
 insert into _r select 3, 'check-out 12:00 noon in both languages', text_ar like '%12:00 ظهرًا%' and text_en like '%12:00 noon%', text_ar from public.hub_knowledge_cards where key = 'k-ca5dd7d940';
 
 \ir ../../docs/guest-hub/undo-repair29.sql
-insert into _r select 4, 'the undo puts both cards back, every field', count(*) = 2, count(*)::text
-  from public.hub_knowledge_cards c join _before b using (key) where to_jsonb(c) - 'updated_at' = b.row;
+insert into _r select 4, 'the undo puts the reply rule back, every field', count(*) = 1, count(*)::text
+  from public.hub_knowledge_cards c join _before b using (key) where key = 'k-d4b0ca0df7' and to_jsonb(c) - 'updated_at' = b.row;
+insert into _r select 5, 'the check-out card stays at 12:00 noon: its text and what is published, in both languages', count(*) = 1, count(*)::text
+  from public.hub_knowledge_cards where key = 'k-ca5dd7d940' and status = 'published'
+   and text_ar = 'موعد الدخول لدينا الساعة 4:00 عصرًا، وموعد المغادرة الساعة 12:00 ظهرًا.' and live ->> 'text_ar' = text_ar
+   and text_en = 'Our check-in time is 4:00 PM, and check-out is at 12:00 noon.' and live ->> 'text_en' = text_en;
 insert into _r select 10 + row_number() over (order by w.fn), 'the function ' || w.fn || ' is production''s again', md5(pg_get_functiondef(w.fn::regprocedure)) = w.md5, md5(pg_get_functiondef(w.fn::regprocedure))
   from (values ('internal.hub_late_ask(public.hub_messages)', '21568a5c94e176319e5baa8292dd041e'),
                ('internal.hub_open_items(uuid)', '7b2bd98fa368a732530275cc6dfe8c28'),
@@ -34,7 +39,8 @@ insert into _r select 20, 'the rights did not change: nothing for anon; the dash
 
 -- a second run changes nothing, and a card edited after the release is left alone
 \ir ../../docs/guest-hub/undo-repair29.sql
-insert into _r select 21, 'run twice: still as they were', count(*) = 2, count(*)::text from public.hub_knowledge_cards c join _before b using (key) where to_jsonb(c) - 'updated_at' = b.row;
+insert into _r select 21, 'run twice: the rule as it was, the check-out card still at 12:00', count(*) = 2, count(*)::text from public.hub_knowledge_cards c join _before b using (key)
+ where (key = 'k-d4b0ca0df7' and to_jsonb(c) - 'updated_at' = b.row) or (key = 'k-ca5dd7d940' and c.text_ar like '%12:00 ظهرًا.' and c.live ->> 'text_ar' = c.text_ar);
 update public.hub_knowledge_cards set text_ar = 'نص عدّله أحمد', source = 'تعديل لاحق' where key in ('k-ca5dd7d940', 'k-d4b0ca0df7');
 \ir ../../docs/guest-hub/undo-repair29.sql
 insert into _r select 22, 'a card edited after the release is left alone', count(*) = 2, count(*)::text from public.hub_knowledge_cards where key in ('k-ca5dd7d940', 'k-d4b0ca0df7') and text_ar = 'نص عدّله أحمد';

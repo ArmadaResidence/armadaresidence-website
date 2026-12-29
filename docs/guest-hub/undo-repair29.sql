@@ -1,13 +1,14 @@
 -- Undo of the two migrations of 30 Dec 2026: 20261229100000_guest_hub_repair and 20261229110000_guest_hub_card_corrections.
 -- NOT a migration. Written on 30 Dec 2026 at 00:36 Riyadh from what production held before the release: pg_get_functiondef of the seven
--- replaced functions and the two cards as they were. Tested by supabase/tests/guest_hub_repair29_undo.sql and by the step «The undo of the
+-- replaced functions and the reply rule k-d4b0ca0df7 as it was. The check-out card k-ca5dd7d940 is NOT put back (Ahmed, 30 Dec 2026 in chat):
+-- it stays at 12:00 noon, the official time, in its text and in what is published. Tested by supabase/tests/guest_hub_repair29_undo.sql and by the step «The undo of the
 -- repair session» of server-checks.yml (a local database; the earlier SQL tests pass after it).
 -- To undo, in this order:
 --   1. the functions first: node scripts/fn-release.mjs --rollback 0022f34 hub-agent hub-admin
 --      (what it would deploy, without deploying: the same command with --check);
 --   2. then this file: copy it into a NEW migration (never edit or delete the applied two), dry run, `supabase db push`.
 -- internal.hub_control_event is new and stays, unused. The rights of the seven functions do not change (create or replace keeps them).
--- Part 2 is safe to run twice, and leaves a card alone that was edited after the release.
+-- Part 2 is safe to run twice, and leaves the rule alone when it was edited after the release.
 
 -- ───────────── 1. the seven functions as they were ─────────────
 -- internal.hub_late_ask(g hub_messages) — md5 21568a5c94e176319e5baa8292dd041e
@@ -341,21 +342,7 @@ begin
 end;
 $function$;
 
--- ───────────── 2. the two cards as they were ─────────────
--- k-ca5dd7d940: this puts back «المغادرة الساعة 2:00 ظهرًا», which is not the official time (12:00 noon — Ahmed, 29 Dec 2026)
-update public.hub_knowledge_cards
-   set title_ar = 'موعدا الدخول والمغادرة',
-       title_en = 'Check-in and check-out times',
-       text_ar = 'موعد الدخول لدينا الساعة 4:00 عصرًا، وموعد المغادرة الساعة 2:00 ظهرًا.',
-       text_en = 'Our check-in time is 4:00 PM, and check-out is at 2:00 PM.',
-       source = 'رد الفريق — الفريق — 8 ديسمبر 2026',
-       source_date = date '2026-12-08',
-       learn_short = 'الدخول 4:00 عصرًا والمغادرة 2:00 ظهرًا',
-       live = '{"expires_on":null,"key":"k-ca5dd7d940","sort":922,"source":"رد الفريق — الفريق — 8 ديسمبر 2026","source_date":"2026-12-08","text_ar":"موعد الدخول لدينا الساعة 4:00 عصرًا، وموعد المغادرة الساعة 2:00 ظهرًا.","text_en":"Our check-in time is 4:00 PM, and check-out is at 2:00 PM.","title_ar":"موعدا الدخول والمغادرة","title_en":"Check-in and check-out times","topic_keys":["checkin_checkout"],"unit_keys":["shafa-road"]}'::jsonb,
-       updated_at = now()
- where key = 'k-ca5dd7d940' and id = '78265a4b-4640-4398-a72d-8b889bff8589' and status = 'published'
-   and text_ar = 'موعد الدخول لدينا الساعة 4:00 عصرًا، وموعد المغادرة الساعة 12:00 ظهرًا.';
-
+-- ───────────── 2. the reply rule as it was ─────────────
 -- k-d4b0ca0df7: the price rule of 18 Nov
 update public.hub_knowledge_cards
    set title_ar = 'الرد على السؤال عن سعر الغرفة',

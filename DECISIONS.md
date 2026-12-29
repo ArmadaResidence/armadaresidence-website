@@ -7891,9 +7891,13 @@ Indonesian; the staff line `policy`; the price rule (card k-d4b0ca0df7) and the 
    `content.generated.json` (gitignored). It now writes the file itself (`build.py --content-only`), and `--check` does everything but the deploy: it downloads the live code and
    compares. Checked before the release: 0022f34 rebuilds all 46 live files of hub-agent v89 and all 42 of hub-admin v83; the differences are notes in the generated content and
    one email template hub-admin does not send.
-2. `docs/guest-hub/undo-repair29.sql`, copied into a new migration: the seven replaced functions as production held them on 30 Dec at 00:36 Riyadh, and the two cards as they were.
-   Tested on a local database in server-checks (`guest_hub_repair29_undo.sql`: the functions' md5 is production's, the cards are equal in every field, a second run changes nothing, a
-   card edited later is left alone; then the earlier SQL tests on the undone database). Its card part puts back «المغادرة الساعة 2:00 ظهرًا», which is not the official time.
+2. `docs/guest-hub/undo-repair29.sql`, copied into a new migration: the seven replaced functions as production held them on 30 Dec at 00:36 Riyadh, and the reply rule k-d4b0ca0df7
+   as it was. The check-out card k-ca5dd7d940 stays at 12:00 noon, text and published text (Ahmed, 30 Dec 2026 in chat).
+   Tested on a local database in server-checks (`guest_hub_repair29_undo.sql`: the functions' md5 is production's, the rule is equal in every field, the check-out card stays
+   corrected, a second run changes nothing, a card edited later is left alone; then the earlier SQL tests on the undone database).
+
+**Before the release (Ahmed):** no release until one guest message is stored and answered after 00:00. No guest had written between 23:50 and 00:51; one did at 00:51:07 and was
+answered at 00:51:13. Every webhook call since 23:00 had been answered 200, and quiet stretches of 40 to 90 minutes are usual at night.
 
 **No other release until 2 Jan 2027 01:00** (Ahmed), and no model comparison before then.
 
