@@ -134,7 +134,7 @@ declare
 {
  "scales": [
   ["agree.1", "لا أوافق إطلاقًا", "Strongly disagree"], ["agree.2", "لا أوافق", "Disagree"], ["agree.3", "محايد", "Not sure"], ["agree.4", "أوافق", "Agree"], ["agree.5", "أوافق تمامًا", "Strongly agree"],
-  ["quality.1", "ضعيف جدًا", "Very poor"], ["quality.2", "ضعيف", "Poor"], ["quality.3", "مقبول", "Fair"], ["quality.4", "جيد", "Good"], ["quality.5", "ممتاز", "Excellent"],
+  ["quality.1", "ضعيف جدًا", "Very poor"], ["quality.2", "ضعيف", "Poor"], ["quality.3", "مقبول", "Fair"], ["quality.4", "جيد", "Good"], ["quality.5", "ممتاز", "Very good"],
   ["freq.never", "لم يحدث", "Never"], ["freq.few", "مرة أو مرتين", "Once or twice"], ["freq.weekly", "كل أسبوع", "Every week"], ["freq.daily", "كل يوم تقريبًا", "Almost every day"]
  ],
  "sections": [
@@ -950,7 +950,7 @@ language sql immutable set search_path = '' as $$
   select coalesce(jsonb_typeof(p) = 'object' and (select count(*) = 5 and bool_and(k in ('v', 'iter', 'salt', 'iv', 'ct')) from jsonb_object_keys(p) k)
     and p -> 'v' = '1'::jsonb and jsonb_typeof(p -> 'iter') = 'number' and p ->> 'iter' ~ '^\d{6,7}$' and (p ->> 'iter')::integer between 600000 and 5000000
     and p ->> 'salt' ~ '^[A-Za-z0-9+/]{22}==$' and p ->> 'iv' ~ '^[A-Za-z0-9+/]{16}$'
-    and p ->> 'ct' ~ '^[A-Za-z0-9+/]{180,320}={0,2}$', false)
+    and length(p ->> 'ct') between 180 and 320 and p ->> 'ct' ~ '^[A-Za-z0-9+/]+={0,2}$', false)
 $$;
 
 create function public.voice_key_create(p_public_key text, p_wrapped_pass jsonb, p_wrapped_recovery jsonb) returns jsonb

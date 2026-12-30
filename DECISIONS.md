@@ -7992,3 +7992,23 @@ after the other were there before and are outside the release: counted and told 
 12.5 (10.4 and 14.0 in the two hours before). The same count before the release: 47 messages, 2 left silent. Every price sent was compared with the calendar and every date read. One failed send, not the
 assistant's: a colleague's template to a number whose country Meta does not let our account message (130497, the same number on 29 Dec). No rollback. No guest asked for a cancellation of a website booking
 in that hour, so the delivered confirmation is proved by the checks, not yet by a real guest.
+
+## 2026-12-30 — «صوتك» / "Your Voice": an anonymous monthly staff evaluation
+
+**The concept.** The General Manager approved the concept (Ahmed, 29 Dec 2026). The brief is Ahmed's of 29 Dec 2026; the whole design is `docs/your-voice/SPEC.md`, its anonymity rules (§2) bind every later change.
+One round a month for both branches, a printed card drawn at random with a QR and a one-time code, supervisors rated by position, colleagues only thanked, scores after the round closes and only from 5 answers up,
+comments encrypted in the employee's browser for the comment readers alone.
+
+**One day (Ahmed, 30 Dec 2026 in chat).** Every round is open for ONE day: one date, 00:00 to 23:59 Riyadh time, by itself. The first is Friday 1 Jan 2027, «جولة يناير 2027». No automatic day of the month: he chooses each date.
+A card used early or late gets its own sentence. For an outage only, the system admin can extend the stop time while the round is open (a confirmation and an audit entry); a round that has stopped never reopens. The used cards
+per branch appear only after the stop — no daily refresh, no scheduled job. The first round stops before the closing and results screens exist (after 2 Jan 2027): its answers wait unreadable. «الفندق هذا الشهر» is «الفندق في آخر 30 يومًا».
+
+**The release (Ahmed, 30 Dec 2026).** «No release until 2 Jan 2027 01:00» is lifted for this one release: the migration only adds new objects plus the `voice` section row, nothing existing changes, no Guest Hub or booking function is
+released; the window is 31 Dec 01:00 to 06:00 Riyadh, only after his «انشر»; not healthy by 06:00 → undone (`docs/your-voice/undo.sql`).
+
+**Decided in the build session, for his review:** the reader's page is `/voice-key` (a reader needs no permission for it); the system admins' own permission rows for `voice` are added beside the section row; each submission rewrites all the
+rows of its round in a random order, so the database keeps no trace of which answers came together (SPEC §4.3); 25 + 25 cards by default; making cards again cancels the earlier ones; an extension of 1 to 24 hours, at most 48 hours after the day.
+
+**Awaiting approval:** every English text, the Arabic connecting lines of the page that are not in the brief, the dashboard's wording (SPEC §13).
+
+**To decide next session:** the thanks — per colleague they will usually be fewer than 5, so the limit of 5 would show none.

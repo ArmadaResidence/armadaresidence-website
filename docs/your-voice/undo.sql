@@ -2,7 +2,7 @@
 -- It deletes the rounds, cards, answers and comments for good. On production: copy it into a NEW migration (an applied
 -- migration is never edited), dry run, push. The entries of «السجل» about the set-up stay: they are the record of who did what
 -- and hold no answer, code or colleague's name.
--- Tested on the local database after the SQL tests: supabase/tests/your_voice_undo.sh (server-checks.yml).
+-- Tested on the local database after the SQL tests: scripts/your-voice-undo-check.sh (server-checks.yml).
 begin;
 set local lock_timeout = '10s';
 do $$

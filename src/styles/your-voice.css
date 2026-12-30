@@ -43,12 +43,12 @@ header > div { max-width: 640px; margin: 0 auto; display: flex; align-items: cen
 header img { display: block; width: 140px; height: auto; }
 [data-switch] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--bronze-bright); border-radius: 999px; color: var(--porcelain); text-decoration: none; font-weight: 600; font-size: 15px; }
 header :focus-visible { outline-color: var(--bronze-bright); }
-[data-test] { background: var(--bronze-deep); color: var(--white); text-align: center; padding: 6px 16px; font-weight: 600; font-size: 15px; }
+[data-test] { max-width: 640px; margin: 10px auto 0; border-radius: 8px; background: var(--bronze-deep); color: var(--white); text-align: center; padding: 4px 16px; font-weight: 600; font-size: 15px; }
 main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; }
 main[data-enter='a'] { animation: v-in-a var(--motion-base) var(--ease-out); }
 main[data-enter='b'] { animation: v-in-b var(--motion-base) var(--ease-out); }
-@keyframes v-in-a { from { opacity: 0.4; transform: translateY(var(--motion-shift-sm)); } }
-@keyframes v-in-b { from { opacity: 0.4; transform: translateY(var(--motion-shift-sm)); } }
+@keyframes v-in-a { from { transform: translateY(var(--motion-shift-sm)); } }
+@keyframes v-in-b { from { transform: translateY(var(--motion-shift-sm)); } }
 footer { padding: 16px; text-align: center; font-size: 13px; color: var(--ink-muted); }
 
 .v-eyebrow { color: var(--bronze-text); font-weight: 600; font-size: 15px; }

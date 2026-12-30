@@ -20,7 +20,7 @@ snap() {
 case "$1" in
   before) snap before; wc -l "$OUT/before.schema.sql" ;;
   after)
-    grep -c 'voice_' "$OUT/before.schema.sql" && { echo '✗ the starting point already holds a voice object'; exit 1; } || true
+    grep -qE '(internal|public)\.voice_' "$OUT/before.schema.sql" && { echo '✗ the starting point already holds a voice object'; exit 1; } || true
     snap with
     cmp -s "$OUT/before.schema.sql" "$OUT/with.schema.sql" && { echo '✗ the migration changed nothing: the comparison proves nothing'; exit 1; }
     # what the migration ADDED: no line of the schema before it may be gone
