@@ -1657,6 +1657,11 @@ def check_offers(rep: "Report") -> None:
                 rep.f(G, f"{rel}: the runtime offer price template must keep its {{offer}} and {{base}} slots")
         if rel.startswith("/menu/") or rel.startswith("/en/menu/"):
             continue
+        # «صوتك» (30 Dec 2026): its own document for the staff — never an offer, a bar or the pop-up on it
+        if re.match(r"^/(en/)?your-voice/", rel):
+            if re.search(r"data-offer|data-offer-bar|data-offer-popup", html):
+                rep.f(G, f"{rel}: an offer, the announcement bar or the pop-up on the staff evaluation")
+            continue
         is_page = "<header" in html
         if is_page and ("data-offer-bar=" in html) != want_bar:
             rep.f(G, f"{rel}: the announcement bar {'is missing' if want_bar else 'appears without a bar offer'}")
