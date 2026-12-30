@@ -140,7 +140,7 @@ async function sane(page, tag) {
   check(v.length === 0, `${tag}: axe zero serious / critical`, v.join(' ; '));
 }
 const kept = (page) => page.evaluate(() => JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }));
-const shoot = (page, name) => page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+const shoot = async (page, name) => { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
 
 /** issue the cards of a round and hand back the sheet as Chrome prints it */
 async function issue(s, w, counts) {

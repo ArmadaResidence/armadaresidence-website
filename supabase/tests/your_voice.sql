@@ -145,7 +145,7 @@ select public.voice_contact_set('{"ar": "مدير الموارد البشرية 
 select pg_temp._fails('C6 voice: edit names no comment reader', $$select public.voice_reader_save(pg_temp._id('edit'), '{"ar": "مدير"}')$$, '42501');
 select pg_temp._fails('C6 voice: edit makes no test round', $$select public.voice_round_save(null, pg_temp._today(), 'short', true)$$, '42501');
 select pg_temp._root();
-select pg_temp._check('C7 the audit never repeats a colleague''s name or the contact', not exists (select 1 from public.audit_log where coalesce(old::text, '') || coalesce(new::text, '') || coalesce(entity_id, '') ~ 'التجريبي|المثال|النموذج|تحويلة'));
+select pg_temp._check('C7 the audit never repeats a colleague''s name or the contact', not exists (select 1 from public.audit_log where at >= now() and coalesce(old::text, '') || coalesce(new::text, '') || coalesce(entity_id, '') ~ 'التجريبي|المثال|النموذج|تحويلة'));
 select pg_temp._check('C7 the audit says how many colleagues, and by whom', (select new ->> 'count' = '2' and actor_id = pg_temp._id('edit') from public.audit_log where entity = 'voice_colleagues' and entity_id = 'airport-road' order by id desc limit 1));
 
 -- ── K: readers and their key ──

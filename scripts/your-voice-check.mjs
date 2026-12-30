@@ -79,7 +79,7 @@ async function sane(s, tag, axe = true) {
     .filter((e) => e.offsetParent && !e.hidden).map((e) => ({ r: e.getBoundingClientRect(), n: `${e.tagName}.${e.className} ${e.textContent.slice(0, 20)}` })).filter((x) => x.r.height < 43.5 || x.r.width < 43.5).map((x) => `${x.n} ${Math.round(x.r.width)}×${Math.round(x.r.height)}`));
   check(small.length === 0, `${at}: touch targets under 44 px`, small.slice(0, 4).join(' | '));
   // a label's words must stay inside their box (the five answers of a scale at 360 px)
-  const cut = await page.evaluate(() => [...document.querySelectorAll('.v-opt span, .v-chip span, .v-primary, legend, h1')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.slice(0, 30)));
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.v-opt span, .v-chip span, .v-primary, legend, h1')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width > e.clientWidth - (e.matches('.v-scale span') ? 3 : -1); }).map((e) => e.textContent.slice(0, 30)));
   check(cut.length === 0, `${at}: text wider than its box`, cut.join(' | '));
   if (axe) {
     await page.evaluate(AXE);

@@ -111,7 +111,7 @@ function RoundCard({ r, data, onDo }: { r: V.Round; data: V.Rounds; onDo: (k: 'e
             <dd className="font-semibold">{V.cardsWord(r.cards[b.key] ?? 0)}{r.used && <span data-used> · استُخدم منها {r.used[b.key] ?? 0}</span>}</dd>
           </div>
         ))}
-        {r.armed && <div><dt className="text-ink-muted">التعليقات</dt><dd className="font-semibold">{r.comments ? 'مفتوحة' : 'بلا تعليقات'}</dd></div>}
+        {r.armed && <div><dt className="text-ink-muted">التعليقات</dt><dd className="font-semibold">{r.comments ? 'ضمن الجولة، مشفّرة' : 'بلا تعليقات'}</dd></div>}
       </dl>
       {can && (
         <div className="flex flex-wrap gap-2">
