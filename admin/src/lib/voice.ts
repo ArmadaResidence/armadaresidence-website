@@ -42,7 +42,11 @@ export interface Round {
   comments: boolean | null;
   /** used cards per branch: only after the round has stopped (Ahmed, 30 Dec 2026) */
   used: Record<string, number> | null;
+  /** who opens this round's comments: the title the staff page shows and the account behind it (an armed round) */
+  readers: RoundReader[] | null;
 }
+export interface RoundReader { title: Names; name: string | null }
+export const readersText = (list: RoundReader[]): string => list.map((r) => `${r.title.ar} (حساب ${r.name ?? 'محذوف'})`).join(' و');
 export interface Rounds {
   can_edit: boolean;
   system_admin: boolean;
@@ -50,7 +54,10 @@ export interface Rounds {
   branches: VoiceBranch[];
   rounds: Round[];
   missing: { supervisors: string[]; colleagues: string[]; contact: boolean; reader_key: boolean; readers_without_key: number };
-  wrong_codes_24h: number;
+  /** the readers who have a key now: they are frozen into the next armed round */
+  readers: RoundReader[];
+  /** null while a round is open */
+  wrong_codes_24h: number | null;
 }
 export interface IssuedCards { branch: string; codes: string[] }
 export interface MyKey { reader: boolean; title?: Names; has_key?: boolean; created_at?: string | null; public_key?: string | null; wrapped_pass?: WrappedKey | null; wrapped_recovery?: WrappedKey | null }

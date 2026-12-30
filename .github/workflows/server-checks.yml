@@ -208,14 +208,14 @@ jobs:
           node admin/tests/voice-ui-check.mjs --sheet "$RUNNER_TEMP/sheet"
           python scripts/your-voice-sheet-check.py "$RUNNER_TEMP/sheet"
 
-  # ── TEMPORARY (branch your-voice, removed before the merge): the checks of deploy.yml on this branch. The endpoint is a
-  # name that never resolves, so the build and every check use the repository's own files; production is not read.
+  # ── TEMPORARY (branch your-voice, removed before the merge): the checks of deploy.yml on this branch. The endpoint is no
+  # project's, so the build uses the repository's own files and the pages' questions the made-up answers of the checks.
   suite-build:
     name: suite · build
     if: ${{ inputs.suite }}
     runs-on: ubuntu-24.04
     env: &nowhere
-      PUBLIC_BOOKING_ENDPOINT: https://qa-stub.supabase.invalid/functions/v1/booking-request
+      PUBLIC_BOOKING_ENDPOINT: https://qastubnoprojecthere.supabase.co/functions/v1/booking-request
       PUBLIC_SUPABASE_ANON_KEY: sb_publishable_qa_stub
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
@@ -311,7 +311,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      PUBLIC_BOOKING_ENDPOINT: https://qa-stub.supabase.invalid/functions/v1/booking-request
+      PUBLIC_BOOKING_ENDPOINT: https://qastubnoprojecthere.supabase.co/functions/v1/booking-request
       PUBLIC_SUPABASE_ANON_KEY: sb_publishable_qa_stub
       PIXEL_SHOTS: ${{ github.workspace }}/pixel-shots
     steps:

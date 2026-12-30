@@ -8009,6 +8009,9 @@ released; the window is 31 Dec 01:00 to 06:00 Riyadh, only after his «انشر�
 **Decided in the build session, for his review:** the reader's page is `/voice-key` (a reader needs no permission for it); the system admins' own permission rows for `voice` are added beside the section row; each submission rewrites all the
 rows of its round in a random order, so the database keeps no trace of which answers came together (SPEC §4.3); 25 + 25 cards by default; making cards again cancels the earlier ones; an extension of 1 to 24 hours, at most 48 hours after the day.
 
+**After an independent review (30 Dec 2026):** a used card is told so at sending, never at opening (whoever kept the codes could have watched who takes part); every card of the round is locked with the one used; the two card functions read
+their raw body themselves, so nothing unreadable is quoted in a log; the arm dialog and the round show the account behind each comment reader's title; what stays outside our control is written in full in SPEC §4.5.
+
 **Awaiting approval:** every English text, the Arabic connecting lines of the page that are not in the brief, the dashboard's wording (SPEC §13).
 
 **To decide next session:** the thanks — per colleague they will usually be fewer than 5, so the limit of 5 would show none.

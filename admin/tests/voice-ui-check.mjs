@@ -55,7 +55,8 @@ const fakeCode = (n) => { let x = (n * 2654435761 + 7) >>> 0; return `QA${Array.
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 const DATE = '2027-01-01' >= today ? '2027-01-01' : `${Number(today.slice(0, 4)) + 1}-01-01`;
 const midnight = (d, plus = 0) => new Date(Date.parse(`${d}T00:00:00+03:00`) + plus * 86400000).toISOString();
-const ROUND = (over = {}) => ({ id: id(100), test: false, date: DATE, type: 'full', state: 'draft', armed: false, opens_at: midnight(DATE), closes_at: midnight(DATE, 1), cards: {}, comments: null, used: null, ...over });
+const ROUND = (over = {}) => ({ id: id(100), test: false, date: DATE, type: 'full', state: 'draft', armed: false, opens_at: midnight(DATE), closes_at: midnight(DATE, 1), cards: {}, comments: null, used: null, readers: null, ...over });
+const OWNER = [{ title: { ar: 'مالك المنشأة', en: 'Property owner' }, name: 'حساب المالك التجريبي' }];
 
 /** the stub's memory of one visit */
 function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, reader = null } = {}) {
@@ -77,7 +78,7 @@ function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, read
     const r = w.rounds.find((x) => x.id === b?.p_round);
     switch (fn) {
       case 'my_staff': return me(role, level);
-      case 'voice_rounds': return { can_edit: edit, system_admin: admin && edit, now: new Date().toISOString(), branches: BRANCHES, rounds: w.rounds, missing: w.missing, wrong_codes_24h: 2 };
+      case 'voice_rounds': return { can_edit: edit, system_admin: admin && edit, now: new Date().toISOString(), branches: BRANCHES, rounds: w.rounds, missing: w.missing, readers: w.missing.reader_key ? [] : OWNER, wrong_codes_24h: 2 };
       case 'voice_round_save': w.rounds.unshift(ROUND({ id: id(100 + w.rounds.length), date: b.p_date, type: b.p_type, test: b.p_test })); return { ok: true, round: w.rounds[0] };
       case 'voice_cards_issue': {
         r.cards = b.p_counts;
@@ -242,12 +243,12 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
     }
     // ── every state ──
     {
-      const w = world({ rounds: [ROUND({ id: id(101), state: 'running', armed: true, comments: true, cards: { 'airport-road': 30, 'shafa-road': 20 } }), ROUND({ id: id(102), date: '2026-12-10', type: 'short', state: 'stopped', armed: true, comments: true, cards: { 'airport-road': 30, 'shafa-road': 20 }, used: { 'airport-road': 17, 'shafa-road': 9 } }), ROUND({ id: id(103), test: true, state: 'running', armed: true, comments: true, cards: { 'airport-road': 2, 'shafa-road': 1 } })] });
+      const w = world({ rounds: [ROUND({ id: id(101), state: 'running', armed: true, comments: true, readers: OWNER, cards: { 'airport-road': 30, 'shafa-road': 20 } }), ROUND({ id: id(102), date: '2026-12-10', type: 'short', state: 'stopped', armed: true, comments: true, readers: OWNER, cards: { 'airport-road': 30, 'shafa-road': 20 }, used: { 'airport-road': 17, 'shafa-road': 9 } }), ROUND({ id: id(103), test: true, state: 'running', armed: true, comments: true, readers: OWNER, cards: { 'airport-road': 2, 'shafa-road': 1 } })] });
       const s = await visit(w, '/voice', size);
       const { page } = s;
       const run = page.locator(`[data-round="${id(101)}"]`);
       await run.waitFor({ timeout: 30000 });
-      check(!(await run.locator('[data-used]').count()) && (await run.innerText()).includes('لا يظهر أي عدد') && !(await run.locator('[data-action="round-delete"], [data-action="round-cards"], [data-action="round-disarm"]').count()), `${tag}: a running round shows no number and offers nothing but the extension`);
+      check(!(await run.locator('[data-used]').count()) && (await run.innerText()).includes('لا تعرض اللوحة أي عدد') && (await run.innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await run.locator('[data-action="round-delete"], [data-action="round-cards"], [data-action="round-disarm"]').count()), `${tag}: a running round shows no number and offers nothing but the extension`);
       check((await page.locator(`[data-round="${id(102)}"]`).innerText()).includes('استُخدم منها 17') && !(await page.locator(`[data-round="${id(102)}"] button`).count()), `${tag}: a stopped round: the used cards, no button`);
       check(await page.locator(`[data-round="${id(103)}"] [data-action="round-delete"]`).count() === 1 && (await page.locator(`[data-round="${id(103)}"] h2`).innerText()).startsWith('جولة تجريبية'), `${tag}: a test round is marked and can be deleted while it runs`);
       await sane(page, `${tag} states`);
@@ -257,6 +258,8 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       await page.fill('#voice-hours', '2');
       await page.locator('[data-action="confirm-go"]').click();
       await page.locator('#voice-hours').waitFor({ state: 'detached' });
+      // the list is read again after the dialog has closed
+      await page.waitForFunction((x) => document.querySelector(`[data-round="${x}"]`)?.innerText.includes('1:59 صباحًا'), id(101), { timeout: 10000 }).catch(() => {});
       check(JSON.stringify(s.last('voice_round_extend')) === JSON.stringify({ p_round: id(101), p_hours: 2 }) && (await run.innerText()).includes('1:59 صباحًا'), `${tag}: the extension, after a confirmation`, await run.innerText());
       await s.ctx.close();
       if (width === 1440 && scheme === 'light') {
@@ -264,6 +267,10 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
         await e.page.locator('[data-round]').first().waitFor();
         check(!(await e.page.locator('[data-action="round-extend"], [data-action="round-delete"]').count()), `${tag}: voice: edit neither extends a round nor deletes a test round`);
         await e.ctx.close();
+        const a = await visit(world({ missing: { reader_key: false }, rounds: [ROUND({ cards: { 'airport-road': 5, 'shafa-road': 5 } })] }), '/voice', size);
+        await a.page.locator('[data-action="round-arm"]').click();
+        check((await a.page.locator('[data-arm-readers]').innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await a.page.locator('[data-field="without-comments"]').count()), `${tag}: arming names the account behind the reader's title`);
+        await a.ctx.close();
       }
     }
     // ── the set-up ──
@@ -322,6 +329,7 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       await page.locator('[data-stage="new"]').waitFor({ timeout: 30000 });
       check(new URL(page.url()).pathname.endsWith('/voice-key'), `${tag}: a reader with no permission lands on the key screen`);
       const PASS = 'عبارة طويلة للفحص 7';
+      check(await page.locator('#voice-pass').getAttribute('autocomplete') === 'off', `${tag}: the browser is asked not to keep the passphrase`);
       await page.fill('#voice-pass', 'قصيرة');
       check(await page.locator('[data-action="key-create"]').isDisabled(), `${tag}: a passphrase under 10 characters is refused`);
       await page.fill('#voice-pass', PASS);

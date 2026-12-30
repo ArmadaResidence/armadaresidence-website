@@ -1040,7 +1040,7 @@ section `voice`, the system admin only by default), the comment reader's key `/v
 3. The code travels after `#`, leaves the address bar at once, goes in a POST body only; the database keeps its keyed HMAC only.
 4. No answer refers to a card, a submission or another answer; no time, order, user or audit trigger on cards, answers or comments. Every submission rewrites all rows of its round (SPEC §4.3) — never replace it with a plain insert.
 5. The branch is stored as the thing rated, never as a fact about the rater. Supervisors by position only; colleagues are thanked, never rated.
-6. Until a round is closed nobody — any role, a reader, the system admin — reads a count, an average, an answer or a comment; the used cards per branch only after it stopped.
+6. Until a round is closed nobody — any role, a reader, the system admin — reads a count, an average, an answer or a comment; the used cards per branch only after it stopped. Opening a card never says that it was used; only a complete submission does.
 7. Closing is irreversible: counts only, from 5 answers up; a comment on a target with fewer than 5 raters goes to «عام»; incoming rows and card hashes deleted. No cross-tabulation, no row-level export, no pooling of small rounds.
-8. Comments are encrypted in the browser for the round's frozen readers. No session, script or export reads `internal.voice_*` answers or comments on production.
+8. Comments are encrypted in the browser for the round's frozen readers. No session, script or export reads `internal.voice_*` answers or comments on production, nor Supabase's request log on the day of a round.
 9. Errors and logs never hold a code, an answer or a comment. The page's texts claim only what is true.

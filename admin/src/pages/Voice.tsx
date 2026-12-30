@@ -25,7 +25,7 @@ export default function Voice() {
       <div className="max-w-3xl">
         <h1 className="text-2xl font-bold">صوت الموظفين</h1>
         <p className="text-sm text-ink-muted mt-1">
-          تقييم شهري بلا أسماء: يسحب الموظف بطاقة عشوائية من صندوق مغلق ويقيّم من جواله. الجولة يوم واحد، تفتح وتتوقف وحدها، ولا تظهر أي نتيجة أو عدد أثناءها لأي أحد.
+          تقييم شهري بلا أسماء: يسحب الموظف بطاقة عشوائية من صندوق مغلق ويقيّم من جواله. الجولة يوم واحد، تفتح وتتوقف وحدها، ولا تعرض اللوحة أي نتيجة أو عدد أثناءها.
         </p>
       </div>
       <div className="inbox-tabs" role="tablist" aria-label="أقسام صوت الموظفين">
@@ -69,7 +69,7 @@ function RoundsTab() {
       {data.can_edit && <div><button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: 'edit', round: null })} data-action="round-new">+ جولة جديدة</button></div>}
       {!data.rounds.length && <Empty text="لا جولات بعد." />}
       {data.rounds.map((r) => <RoundCard key={r.id} r={r} data={data} onDo={(kind) => setDialog({ kind, round: r } as Dialog)} />)}
-      {data.wrong_codes_24h > 0 && <p className="text-xs text-ink-muted" data-wrong-codes>محاولات برمز غير صحيح في آخر 24 ساعة: {data.wrong_codes_24h}</p>}
+      {(data.wrong_codes_24h ?? 0) > 0 && <p className="text-xs text-ink-muted" data-wrong-codes>محاولات برمز غير صحيح في آخر 24 ساعة: {data.wrong_codes_24h}</p>}
       {dialog?.kind === 'edit' && <RoundDialog round={round} admin={data.system_admin} onClose={close} onDone={done} />}
       {dialog?.kind === 'cards' && round && <CardsDialog round={round} branches={data.branches} onClose={close} reload={load} />}
       {dialog?.kind === 'arm' && round && <ArmDialog round={round} data={data} onClose={close} onDone={done} />}
@@ -92,8 +92,8 @@ function RoundCard({ r, data, onDo }: { r: V.Round; data: V.Rounds; onDo: (k: 'e
   const says: Record<V.Round['state'], string> = {
     draft: issued ? 'البطاقات صادرة، والجولة لم تُجهَّز بعد. لن تفتح قبل «تجهيز الجولة».' : 'الخطوة التالية: إصدار البطاقات وطباعتها.',
     scheduled: `تفتح وحدها أول يوم ${longDate(r.date)} وتتوقف ${V.endText(r)}.`,
-    running: `مفتوحة حتى ${V.endText(r)}. لا يظهر أي عدد قبل أن تنتهي.`,
-    stopped: 'انتهت الجولة. النتائج محفوظة ولا يستطيع أحد فتحها قبل شاشة الإغلاق القادمة.',
+    running: `مفتوحة حتى ${V.endText(r)}. لا تعرض اللوحة أي عدد قبل أن تنتهي.`,
+    stopped: 'انتهت الجولة. الإجابات محفوظة، ولا تعرضها اللوحة قبل شاشة الإغلاق القادمة.',
     closed: 'أُغلقت الجولة.',
   };
   return (
@@ -111,7 +111,7 @@ function RoundCard({ r, data, onDo }: { r: V.Round; data: V.Rounds; onDo: (k: 'e
             <dd className="font-semibold">{V.cardsWord(r.cards[b.key] ?? 0)}{r.used && <span data-used> · استُخدم منها {r.used[b.key] ?? 0}</span>}</dd>
           </div>
         ))}
-        {r.armed && <div><dt className="text-ink-muted">التعليقات</dt><dd className="font-semibold">{r.comments ? 'ضمن الجولة، مشفّرة' : 'بلا تعليقات'}</dd></div>}
+        {r.armed && <div><dt className="text-ink-muted">التعليقات</dt><dd className="font-semibold">{r.comments ? `مشفّرة، يفتحها ${V.readersText(r.readers ?? [])}` : 'بلا تعليقات'}</dd></div>}
       </dl>
       {can && (
         <div className="flex flex-wrap gap-2">
@@ -298,6 +298,7 @@ function ArmDialog({ round, data, onClose, onDone }: { round: V.Round; data: V.R
             <p className="mt-3"><Link className="link-bronze" to="/voice?tab=setup">استكمال الإعداد</Link></p>
           </div>
         ) : <p className="rounded border border-line p-3" data-missing="none">الإعداد مكتمل: وظائف المسؤولين والزملاء وجهة التواصل ومفتاح القارئ.</p>}
+        {!noComments && <p data-arm-readers>يفتح تعليقات هذه الجولة <b>{V.readersText(data.readers)}</b> فقط، ويرى الموظف هذا اللقب قبل أن يكتب.</p>}
         <p className="text-ink-muted">تُحفظ نسخة من الأسئلة والأقسام والأسماء والقرّاء لهذه الجولة؛ أي تعديل لاحق في الإعداد يخص الجولات التالية.</p>
         {noComments && (
           <label className="flex items-start gap-2 cursor-pointer">
@@ -547,7 +548,7 @@ function Readers({ data, reload }: { data: V.Setup; reload: () => Promise<void> 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="max-w-2xl">
           <h2 className="font-bold">قارئو التعليقات</h2>
-          <p className="text-sm text-ink-muted">التعليقات مشفّرة في جوال الموظف، ولا يفتحها إلا من هنا بعبارة مرور لا يعرفها أحد غيره. يظهر لقبه للموظف قبل أن يكتب. لا يفتحها مدير النظام ولا من له صلاحية هذا القسم.</p>
+          <p className="text-sm text-ink-muted">التعليقات مشفّرة في جوال الموظف، ولا يفتحها إلا من هنا بعبارة مرور لا يعرفها أحد غيره. يظهر لقبه للموظف قبل أن يكتب. لا يفتحها مدير النظام ولا من له صلاحية هذا القسم، إلا إذا كان قارئًا مذكورًا هنا.</p>
         </div>
         {data.system_admin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setError(null); setAdd({ user: '', ar: 'مالك المنشأة', en: 'Property owner' }); }} data-action="reader-add">+ قارئ</button>}
       </div>
@@ -573,7 +574,7 @@ function Readers({ data, reload }: { data: V.Setup; reload: () => Promise<void> 
                 {(data.staff ?? []).map((s) => <option key={s.user_id} value={s.user_id}>{s.name} — {s.email}</option>)}
               </select>
             </Field>
-            <Field label="اللقب الذي يراه الموظف" id="reader-ar"><input id="reader-ar" className="field" value={add.ar} maxLength={60} onChange={(e) => setAdd({ ...add, ar: e.target.value })} /></Field>
+            <Field label="اللقب الذي يراه الموظف" id="reader-ar" hint="اكتب صفة صاحب هذا الحساب فعلًا، فالموظف يقرر ما يكتبه بناءً عليها."><input id="reader-ar" className="field" value={add.ar} maxLength={60} onChange={(e) => setAdd({ ...add, ar: e.target.value })} /></Field>
             <Field label="اللقب بالإنجليزية" id="reader-en"><input id="reader-en" className="field latin" dir="ltr" value={add.en} maxLength={60} onChange={(e) => setAdd({ ...add, en: e.target.value })} /></Field>
             <ErrorBox error={error} />
             <div className="flex gap-2 justify-end">

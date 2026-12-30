@@ -81,7 +81,8 @@ async function worker() {
       });
       await page.waitForTimeout(250);
       await page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch {} }));
-      await page.addScriptTag({ content: AXE });
+      // evaluated, not a script tag: /your-voice/ has a content policy that refuses one (30 Dec 2026)
+      await page.evaluate(AXE);
       const res = await page.evaluate(async () => {
         const r = await window.axe.run(document, { resultTypes: ['violations'] });
         return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => ({ target: n.target.join(' '), summary: n.failureSummary?.split('\n').slice(1, 2).join(' ').trim() })) }));

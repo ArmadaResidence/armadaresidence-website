@@ -89,11 +89,11 @@ export default function VoiceKey() {
     <>
       <div>
         <label className="label" htmlFor="voice-pass">{me.has_key ? 'عبارة المرور الجديدة' : 'عبارة المرور'}</label>
-        <PasswordField id="voice-pass" value={next} onChange={setNext} autoComplete="new-password" resetKey={hide} aria-describedby="voice-rules" />
+        <PasswordField id="voice-pass" value={next} onChange={setNext} autoComplete="off" data-1p-ignore data-lpignore="true" resetKey={hide} aria-describedby="voice-rules" />
       </div>
       <div>
         <label className="label" htmlFor="voice-pass-2">اكتبها مرة أخرى</label>
-        <PasswordField id="voice-pass-2" value={again} onChange={setAgain} autoComplete="new-password" resetKey={hide} />
+        <PasswordField id="voice-pass-2" value={again} onChange={setAgain} autoComplete="off" data-1p-ignore data-lpignore="true" resetKey={hide} />
       </div>
       <PasswordChecklist id="voice-rules" items={list} />
       <ErrorBox error={error} />
@@ -128,7 +128,7 @@ export default function VoiceKey() {
           <h2 className="font-bold">تغيير عبارة المرور</h2>
           <div>
             <label className="label" htmlFor="voice-current">عبارة المرور الحالية أو رمز الاسترداد</label>
-            <PasswordField id="voice-current" value={current} onChange={setCurrent} autoComplete="current-password" resetKey={hide} />
+            <PasswordField id="voice-current" value={current} onChange={setCurrent} autoComplete="off" data-1p-ignore data-lpignore="true" resetKey={hide} />
           </div>
           {fields}
           <div><button type="submit" className="btn btn-primary" disabled={!ok || !current || busy} data-action="key-change">{busy && <Spinner />} تغيير عبارة المرور</button></div>

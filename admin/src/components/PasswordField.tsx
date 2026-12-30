@@ -11,7 +11,8 @@ type Props = {
   id: string;
   value: string;
   onChange: (v: string) => void;
-  autoComplete: 'current-password' | 'new-password';
+  /** 'off': a passphrase the browser should not offer to keep («مفتاح التعليقات») */
+  autoComplete: 'current-password' | 'new-password' | 'off';
   /** bump to hide the password again (after a successful submit) */
   resetKey?: number;
   className?: string;

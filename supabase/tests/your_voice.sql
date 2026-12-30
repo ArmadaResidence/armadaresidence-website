@@ -57,6 +57,10 @@ create function pg_temp._body(p_readers jsonb) returns jsonb language sql as $$
   select jsonb_build_object('v', 1, 'iv', repeat('A', 16), 'ct', repeat('B', 2752), 'keys',
     (select coalesce(jsonb_agg(jsonb_build_object('r', r.v ->> 'id', 'epk', repeat('C', 87) || '=', 'iv', repeat('D', 16), 'k', repeat('E', 64)) order by r.n), '[]') from jsonb_array_elements(p_readers) with ordinality r(v, n)))
 $$;
+-- the two card functions as the page calls them: one text, the request's body
+create function pg_temp._open(p_code text) returns jsonb language sql volatile as $$ select public.voice_open(jsonb_build_object('p_code', p_code)::text) $$;
+create function pg_temp._submit(p_code text, p_answers jsonb, p_comments jsonb default '[]') returns jsonb language sql volatile as $$
+  select public.voice_submit(jsonb_build_object('p_code', p_code, 'p_answers', p_answers, 'p_comments', p_comments)::text) $$;
 create function pg_temp._wrap() returns jsonb language sql as $$ select jsonb_build_object('v', 1, 'iter', 600000, 'salt', repeat('A', 22) || '==', 'iv', repeat('B', 16), 'ct', repeat('C', 206) || '==') $$;
 grant execute on all functions in schema pg_temp to authenticated, anon, service_role;
 
@@ -186,8 +190,8 @@ select pg_temp._fails('D9 an armed round is not edited', $$select public.voice_r
 select public.voice_round_disarm((pg_temp._j('a') -> 'round' ->> 'id')::uuid);
 select pg_temp._check('D9 back to a draft before its day, with its cards', (select x ->> 'state' = 'draft' and x -> 'cards' ->> 'airport-road' = '30' from jsonb_array_elements(public.voice_rounds() -> 'rounds') x where x ->> 'id' = pg_temp._j('a') -> 'round' ->> 'id'));
 select pg_temp._anon();
-select pg_temp._check('E1 a card of a draft: not started, with the date', (select o ->> 'state' = 'not_started' and (o ->> 'date')::date = pg_temp._today() + 70 and (select count(*) = 3 from jsonb_object_keys(o)) from public.voice_open(pg_temp._j('a_cards') -> 'cards' -> 0 -> 'codes' ->> 0) o));
-select pg_temp._check('E1 … and its submission stores nothing', public.voice_submit(pg_temp._j('a_cards') -> 'cards' -> 0 -> 'codes' ->> 0, '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'not_started');
+select pg_temp._check('E1 a card of a draft: not started, with the date', (select o ->> 'state' = 'not_started' and (o ->> 'date')::date = pg_temp._today() + 70 and (select count(*) = 3 from jsonb_object_keys(o)) from pg_temp._open(pg_temp._j('a_cards') -> 'cards' -> 0 -> 'codes' ->> 0) o));
+select pg_temp._check('E1 … and its submission stores nothing', pg_temp._submit(pg_temp._j('a_cards') -> 'cards' -> 0 -> 'codes' ->> 0, '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'not_started');
 
 -- the reader makes the key
 select pg_temp._as('reader');
@@ -215,24 +219,24 @@ select public.voice_colleagues_set('airport-road', array['موظف لاحق']);
 
 -- ── E: open ──
 select pg_temp._anon();
-select pg_temp._save('open', public.voice_open(pg_temp._code(0, 0)));
+select pg_temp._save('open', pg_temp._open(pg_temp._code(0, 0)));
 select pg_temp._check('E2 an open card: its branch, 11 sections, the targets and colleagues of its branch only', (select o ->> 'state' = 'ok' and o -> 'branch' ->> 'key' = 'airport-road' and jsonb_array_length(o -> 'sections') = 11
    and (select count(*) = 9 from jsonb_array_elements(o -> 'targets')) and jsonb_array_length(o -> 'colleagues') = 2 and jsonb_array_length(o -> 'readers') = 1 and (o ->> 'one_day')::boolean and not (o ->> 'test')::boolean from (select pg_temp._j('open') as o) x),
   (select string_agg(t ->> 'key', ' ') from jsonb_array_elements(pg_temp._j('open') -> 'targets') t));
 select pg_temp._check('E2 … as they were when it was armed', pg_temp._j('open')::text like '%مشرف الاستقبال%' and pg_temp._j('open')::text not like '%اسم جديد%' and pg_temp._j('open')::text not like '%موظف لاحق%');
 select pg_temp._check('E2 … and nothing about the round''s numbers', not (pg_temp._j('open') ?| array['used', 'cards', 'count', 'closes_at']), (select string_agg(k, ' ') from jsonb_object_keys(pg_temp._j('open')) k));
-select pg_temp._check('E3 the code as printed or typed in small letters', public.voice_open(lower(substr(pg_temp._code(0, 0), 1, 4) || '-' || substr(pg_temp._code(0, 0), 5, 4) || '-' || substr(pg_temp._code(0, 0), 9))) ->> 'state' = 'ok');
-select pg_temp._check('E4 a wrong code, an empty one, a long one: one answer', (select bool_and(public.voice_open(c) = '{"state": "wrong"}'::jsonb) from (values ('AAAA-BBBB-CCCC'), (''), (null), (repeat('A', 5000)), ('كود')) x(c)));
-select pg_temp._check('E4 the same answer from a submission', public.voice_submit('AAAABBBBCCCC', '[]') = '{"state": "wrong"}'::jsonb);
+select pg_temp._check('E3 the code as printed or typed in small letters', pg_temp._open(lower(substr(pg_temp._code(0, 0), 1, 4) || '-' || substr(pg_temp._code(0, 0), 5, 4) || '-' || substr(pg_temp._code(0, 0), 9))) ->> 'state' = 'ok');
+select pg_temp._check('E4 a wrong code, an empty one, a long one: one answer', (select bool_and(pg_temp._open(c) = '{"state": "wrong"}'::jsonb) from (values ('AAAA-BBBB-CCCC'), (''), (null), (repeat('A', 5000)), ('كود')) x(c)));
+select pg_temp._check('E4 the same answer from a submission', pg_temp._submit('AAAABBBBCCCC', '[]') = '{"state": "wrong"}'::jsonb);
 select set_config('request.method', 'GET', true);
-select pg_temp._check('E5 never over GET', public.voice_open(pg_temp._code(0, 0)) = '{"state": "error"}'::jsonb and public.voice_submit(pg_temp._code(0, 0), '[]') = '{"state": "error"}'::jsonb);
+select pg_temp._check('E5 never over GET', pg_temp._open(pg_temp._code(0, 0)) = '{"state": "error"}'::jsonb and pg_temp._submit(pg_temp._code(0, 0), '[]') = '{"state": "error"}'::jsonb);
 select set_config('request.method', 'POST', true);
 
 -- ── F: submit ──
 create function pg_temp._sends(p_test text, p_answers text, p_want text, p_comments jsonb default '[]') returns void language plpgsql as $$
 declare v text;
 begin
-  v := public.voice_submit(pg_temp._code(0, 0), p_answers::jsonb, p_comments) ->> 'state';
+  v := pg_temp._submit(pg_temp._code(0, 0), p_answers::jsonb, p_comments) ->> 'state';
   perform pg_temp._check(p_test, v = p_want, v);
 end $$;
 grant execute on function pg_temp._sends(text, text, text, jsonb) to anon;
@@ -258,8 +262,11 @@ select pg_temp._sends('F7 a real submission', '[{"t": "workplace:airport-road", 
   || (select t ->> 'key' from jsonb_array_elements(pg_temp._j('open') -> 'targets') t where t ->> 'kind' = 'supervisor' limit 1) || '", "q": "sup_clear", "v": "5"}, {"t": "' || (pg_temp._j('open') -> 'colleagues' -> 0 ->> 'key') || '", "q": "thanks", "v": "1"}]', 'ok',
   jsonb_build_array(jsonb_build_object('t', 'general', 'q', 'say_change', 'c', pg_temp._body(pg_temp._j('open') -> 'readers')), jsonb_build_object('t', 'management', 'q', 'mgmt_comment', 'c', pg_temp._body(pg_temp._j('open') -> 'readers'))));
 select pg_temp._sends('F8 the same card again', '[{"t": "workplace:airport-road", "q": "work_load", "v": "1"}]', 'used');
-select pg_temp._check('F8 … and it does not open again', public.voice_open(pg_temp._code(0, 0)) ->> 'state' = 'used');
-select public.voice_submit(pg_temp._code(1, 0), '[{"t": "workplace:shafa-road", "q": "work_load", "v": "3"}]');
+select pg_temp._check('F8 … opening it says nothing about that: a used and an unused card get the same answer', pg_temp._open(pg_temp._code(0, 0)) = pg_temp._open(pg_temp._code(0, 1)) and pg_temp._open(pg_temp._code(0, 0)) ->> 'state' = 'ok');
+select pg_temp._sends('F8 … nor does an empty submission', '[]', 'empty');
+select pg_temp._sends('F8 … nor one that is not whole', '[{"t": "workplace:airport-road", "q": "work_load", "v": "9"}]', 'invalid');
+select pg_temp._check('F8 … nor anything the function cannot read', (select bool_and(public.voice_submit(x) = '{"state": "error"}'::jsonb and public.voice_open(x) = '{"state": "error"}'::jsonb) from (values ('{"p_code": "'), (''), ('{"p_code": "\u0000"}')) v(x)));
+select pg_temp._submit(pg_temp._code(1, 0), '[{"t": "workplace:shafa-road", "q": "work_load", "v": "3"}]');
 select pg_temp._root();
 select pg_temp._check('F9 stored: the answers and comments of both, one card used in each branch', (select count(*) = 7 from internal.voice_answers) and (select count(*) = 2 from internal.voice_inbox) and (select string_agg(branch, ',' order by branch) = 'airport-road,shafa-road' from internal.voice_cards where used));
 
@@ -292,7 +299,7 @@ select pg_temp._fails('H4 a round that has not started is not extended', $$selec
 select pg_temp._root();
 select pg_temp._check('H5 the extension is in the audit, by name', (select actor_id = pg_temp._id('admin') and old ? 'closes_at' and new ? 'closes_at' from public.audit_log where entity = 'voice_rounds' and entity_id = pg_temp._j('b') -> 'round' ->> 'id' order by id desc limit 1));
 select pg_temp._anon();
-select pg_temp._check('H6 extended into the next day, the page no longer says «one day only»', (public.voice_open(pg_temp._code(0, 1)) ->> 'one_day') = 'false');
+select pg_temp._check('H6 extended into the next day, the page no longer says «one day only»', (pg_temp._open(pg_temp._code(0, 1)) ->> 'one_day') = 'false');
 select pg_temp._root();
 select pg_temp._fails('H7 the table itself keeps a started round as it is', $$update internal.voice_rounds set type = 'short' where id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid$$, 'voice_started');
 select pg_temp._fails('H7 … and its end never moves back', $$update internal.voice_rounds set closes_at = closes_at - interval '1 hour' where id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid$$, 'voice_stopped');
@@ -302,8 +309,9 @@ alter table internal.voice_rounds disable trigger voice_rounds_guard;
 update internal.voice_rounds set opens_at = now() - interval '25 hours', closes_at = now() - interval '1 hour' where id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid;
 alter table internal.voice_rounds enable trigger voice_rounds_guard;
 select pg_temp._anon();
-select pg_temp._check('H8 after the stop a card gets «ended», used or not', public.voice_open(pg_temp._code(0, 0)) ->> 'state' = 'ended' and public.voice_open(pg_temp._code(0, 1)) ->> 'state' = 'ended' and public.voice_submit(pg_temp._code(0, 1), '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'ended');
+select pg_temp._check('H8 after the stop a card gets «ended», used or not', pg_temp._open(pg_temp._code(0, 0)) ->> 'state' = 'ended' and pg_temp._open(pg_temp._code(0, 1)) ->> 'state' = 'ended' and pg_temp._submit(pg_temp._code(0, 1), '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'ended');
 select pg_temp._as('view');
+select pg_temp._check('H9 the wrong codes are counted again once no round is open', public.voice_rounds() ->> 'wrong_codes_24h' ~ '^\d+$');
 select pg_temp._check('H9 the used cards per branch only now', (select x -> 'used' = '{"airport-road": 1, "shafa-road": 1}'::jsonb and x ->> 'state' = 'stopped' from jsonb_array_elements(public.voice_rounds() -> 'rounds') x where x ->> 'id' = pg_temp._j('b') -> 'round' ->> 'id'));
 select pg_temp._as('admin');
 select pg_temp._fails('H10 a stopped round is never opened again', $$select public.voice_round_extend((pg_temp._j('b') -> 'round' ->> 'id')::uuid, 1)$$, 'voice_stopped');
@@ -340,8 +348,8 @@ select pg_temp._save('t', public.voice_round_save(null, pg_temp._today(), 'short
 select pg_temp._save('t_cards', public.voice_cards_issue((pg_temp._j('t') -> 'round' ->> 'id')::uuid, '{"airport-road": 2, "shafa-road": 1}'));
 select public.voice_round_arm((pg_temp._j('t') -> 'round' ->> 'id')::uuid);
 select pg_temp._anon();
-select pg_temp._check('J1 a test round says so', (public.voice_open(pg_temp._j('t_cards') -> 'cards' -> 0 -> 'codes' ->> 0) ->> 'test')::boolean);
-select public.voice_submit(pg_temp._j('t_cards') -> 'cards' -> 0 -> 'codes' ->> 0, '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]');
+select pg_temp._check('J1 a test round says so', (pg_temp._open(pg_temp._j('t_cards') -> 'cards' -> 0 -> 'codes' ->> 0) ->> 'test')::boolean);
+select pg_temp._submit(pg_temp._j('t_cards') -> 'cards' -> 0 -> 'codes' ->> 0, '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]');
 select pg_temp._root();
 select pg_temp._check('D11 from the second round on it asks what got better', (select internal.voice_freeze(r, true)::text like '%work_better%' from internal.voice_rounds r where r.id = (pg_temp._j('a') -> 'round' ->> 'id')::uuid));
 select pg_temp._save('before', jsonb_build_object('cards', (select count(*) from internal.voice_cards where round_id <> (pg_temp._j('t') -> 'round' ->> 'id')::uuid), 'answers', (select count(*) from internal.voice_answers where round_id <> (pg_temp._j('t') -> 'round' ->> 'id')::uuid)));

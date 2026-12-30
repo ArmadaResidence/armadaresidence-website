@@ -161,7 +161,7 @@ async function behaviours(browser, engine) {
   const T = COPY.ar;
   const msg = (page) => page.locator('#v-message').innerText().then(plain);
   // every answer to a card
-  for (const [state, want] of [['wrong', T.wrong], ['used', T.used], ['ended', 'انتهت الجولة. شكرًا لاهتمامك.'], ['not_started', 'لم تبدأ الجولة بعد. يمكنك المشاركة يوم الجمعة 1 يناير 2027.'], ['error', T.failed]]) {
+  for (const [state, want] of [['wrong', T.wrong], ['ended', 'انتهت الجولة. شكرًا لاهتمامك.'], ['not_started', 'لم تبدأ الجولة بعد. يمكنك المشاركة يوم الجمعة 1 يناير 2027.'], ['error', T.failed]]) {
     const s = await start(browser, { open: { state, date: '2027-01-01', test: false } });
     await s.page.click('main .v-primary');
     await s.page.waitForFunction(() => document.querySelector('#v-message')?.textContent);
@@ -201,6 +201,18 @@ async function behaviours(browser, engine) {
     await page.close({ runBeforeUnload: true }).catch(() => {});
     await page.waitForTimeout(400);
     check(asked, `${engine}: leaving with answers does not ask`);
+    await s.ctx.close();
+  }
+  {
+    // a card used before says so only when an evaluation is sent
+    const s = await start(browser, { answers: [{ state: 'used' }] });
+    await begin(s);
+    await s.page.locator('[data-q=work_load] .v-opt').nth(2).click();
+    for (let i = 0; i < 3; i++) await s.page.click('main .v-primary');
+    await s.page.waitForSelector('main[data-screen=last]');
+    await s.page.click('main .v-primary');
+    await s.page.waitForFunction(() => document.querySelector('#v-message')?.textContent);
+    check((await msg(s.page)) === T.used, `${engine}: a used card, told at sending`, await msg(s.page));
     await s.ctx.close();
   }
   {

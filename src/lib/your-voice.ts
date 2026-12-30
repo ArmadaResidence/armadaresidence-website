@@ -83,7 +83,8 @@ async function call(fn: string, body: unknown): Promise<Reply> {
   const timer = setTimeout(() => stop.abort(), 25_000);
   try {
     const r = await fetch(`${origin}/rest/v1/rpc/${fn}`, {
-      method: 'POST', headers: { apikey, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      // text/plain: the function reads the body itself, so nothing on the way quotes it in a log
+      method: 'POST', headers: { apikey, 'Content-Type': 'text/plain' }, body: JSON.stringify(body),
       credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: stop.signal,
     });
     if (!r.ok) return { state: 'error' };
@@ -111,7 +112,7 @@ async function open(): Promise<void> {
   const r = await call('voice_open', { p_code: clean(code) });
   busy = false;
   if (r.state !== 'ok') {
-    message = r.state === 'not_started' && r.date ? t('not_started', { date: dateText(r.date) }) : t(r.state in { wrong: 1, used: 1, ended: 1 } ? r.state : 'failed');
+    message = r.state === 'not_started' && r.date ? t('not_started', { date: dateText(r.date) }) : t(r.state in { wrong: 1, ended: 1 } ? r.state : 'failed');
     return render('message');
   }
   round = r as Round;

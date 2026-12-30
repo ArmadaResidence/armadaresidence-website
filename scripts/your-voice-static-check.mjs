@@ -96,6 +96,10 @@ check([...new Set(created)].sort().join() === 'public.audit_log,public.sections,
 check(!/create or replace/i.test(sql), 'it replaces nothing');
 for (const m of sql.matchAll(/^\s*(?:with old as \()?(update|delete from) (internal|public)\.[^;]*?;/gm)) check(/where/.test(m[0]), 'an UPDATE or DELETE without a WHERE', m[0].slice(0, 80));
 check((sql.match(/raise (warning|notice|log)[^;]*/g) ?? []).every((x) => /sqlstate$/.test(x.trim())), 'what it logs is the SQLSTATE alone');
+const open = sql.match(/create function public\.voice_open\(text\)[\s\S]*?\n\$\$;/)?.[0] ?? '';
+const submit = sql.match(/create function public\.voice_submit\(text\)[\s\S]*?\n\$\$;/)?.[0] ?? '';
+check(open && !/used/.test(open) && submit.indexOf("'state', 'invalid'") < submit.indexOf('c.used') && submit.lastIndexOf("'state', 'invalid'") < submit.indexOf('c.used'), 'opening a card never says it was used; a submission says so only after its whole body was judged');
+check(/voice_cards x where x\.round_id = r\.id order by x\.hash for update/.test(submit) && (submit.match(/for update/g) ?? []).length === 1, 'a submission locks every card of its round, never one alone');
 const undo = read('docs/your-voice/undo.sql');
 for (const m of sql.matchAll(/create table internal\.(\w+)/g)) check(undo.includes(`internal.${m[1]}`), `the undo drops ${m[1]}`);
 

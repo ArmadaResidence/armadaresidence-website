@@ -351,7 +351,7 @@ comment on table internal.voice_cards is '«صوتك»: only the HMAC of a card'
 create trigger voice_targets_audit after insert or update or delete on internal.voice_targets
   for each row execute function internal.audit('kind', 'branch', 'names', 'active');
 create trigger voice_readers_audit after insert or update or delete on internal.voice_readers
-  for each row execute function internal.audit('user_id', 'title', 'active', 'key_created_at');
+  for each row execute function internal.audit('user_id', 'title', 'active', 'key_created_at', 'public_key');
 create trigger voice_rounds_audit after insert or update or delete on internal.voice_rounds
   for each row execute function internal.audit('is_test', 'date', 'type', 'status', 'closes_at', 'cards');
 
@@ -439,7 +439,8 @@ $$;
 
 -- ───────────────────────────────────────────── 6. the staff page: two functions, POST only, anon only ─────────────────────────────────────────────
 -- A failure answers a state, never an error: an error would reach the database's log with its context. What is logged is the
--- SQLSTATE alone.
+-- SQLSTATE alone. For the same reason each takes the request's raw body as ONE unnamed text (Content-Type: text/plain) and
+-- reads the JSON itself: a body PostgREST or Postgres stumbles over before the function runs would be quoted in the log.
 
 create function internal.voice_wrong() returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -458,13 +459,15 @@ language sql stable security definer set search_path = '' as $$
     from (select upper(regexp_replace(left(coalesce(p_code, ''), 40), '[^A-Za-z0-9]', '', 'g')) as code) c
 $$;
 
--- what a card may do now: ok | used | not_started | ended
-create function internal.voice_gate(r internal.voice_rounds, p_used boolean) returns text
+-- what the round lets a card do now: ok | not_started | ended
+create function internal.voice_gate(r internal.voice_rounds) returns text
 language sql stable set search_path = '' as $$
-  select case internal.voice_state(r) when 'closed' then 'ended' when 'stopped' then 'ended' when 'running' then case when p_used then 'used' else 'ok' end else 'not_started' end
+  select case internal.voice_state(r) when 'closed' then 'ended' when 'stopped' then 'ended' when 'running' then 'ok' else 'not_started' end
 $$;
 
-create function public.voice_open(p_code text) returns jsonb
+-- body {"p_code": …}. It never says that a card is USED: whoever kept a copy of the codes could otherwise watch, card by card and
+-- minute by minute, who has taken part. That answer comes only from voice_submit, and only to a complete evaluation
+create function public.voice_open(text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_hash bytea;
@@ -474,11 +477,12 @@ declare
   f jsonb;
 begin
   if coalesce(current_setting('request.method', true), 'POST') <> 'POST' then return jsonb_build_object('state', 'error'); end if;
-  v_hash := internal.voice_card(p_code);
+  if octet_length($1) > 20000 then return internal.voice_wrong(); end if;
+  v_hash := internal.voice_card($1::jsonb ->> 'p_code');
   if v_hash is not null then select * into c from internal.voice_cards x where x.hash = v_hash; end if;
   if c.hash is null then return internal.voice_wrong(); end if;
   select * into r from internal.voice_rounds x where x.id = c.round_id;
-  v_gate := internal.voice_gate(r, c.used);
+  v_gate := internal.voice_gate(r);
   if v_gate <> 'ok' then return jsonb_build_object('state', v_gate, 'date', r.date, 'test', r.is_test); end if;
   f := r.frozen;
   return jsonb_build_object(
@@ -515,10 +519,13 @@ language sql immutable set search_path = '' as $$
                              from jsonb_array_elements(p -> 'keys') with ordinality k(v, n) where k.n = r.n), false)), false)
 $$;
 
--- p_answers [{"t": target, "q": question, "v": value}], p_comments [{"t", "q", "c": the encrypted comment}]
-create function public.voice_submit(p_code text, p_answers jsonb, p_comments jsonb default '[]'::jsonb) returns jsonb
+-- body {"p_code", "p_answers": [{"t": target, "q": question, "v": value}], "p_comments": [{"t", "q", "c": the encrypted comment}]}
+create function public.voice_submit(text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
+  p_body jsonb;
+  p_answers jsonb;
+  p_comments jsonb;
   v_hash bytea;
   c internal.voice_cards;
   r internal.voice_rounds;
@@ -528,23 +535,24 @@ declare
   v_ok integer;
 begin
   if coalesce(current_setting('request.method', true), 'POST') <> 'POST' then return jsonb_build_object('state', 'error'); end if;
-  v_hash := internal.voice_card(p_code);
+  -- 400 short answers and 60 comments of a fixed length are far under this
+  if octet_length($1) > 1000000 then return jsonb_build_object('state', 'invalid'); end if;
+  p_body := $1::jsonb;
+  p_answers := p_body -> 'p_answers';
+  p_comments := coalesce(p_body -> 'p_comments', '[]'::jsonb);
+  v_hash := internal.voice_card(p_body ->> 'p_code');
   if v_hash is not null then select * into c from internal.voice_cards x where x.hash = v_hash; end if;
   if c.hash is null then return internal.voice_wrong(); end if;
-
-  if jsonb_typeof(p_answers) is distinct from 'array' or jsonb_typeof(coalesce(p_comments, '[]'::jsonb)) is distinct from 'array' then return jsonb_build_object('state', 'invalid'); end if;
-  p_comments := coalesce(p_comments, '[]'::jsonb);
-  if jsonb_array_length(p_answers) > 400 or jsonb_array_length(p_comments) > 60 then return jsonb_build_object('state', 'invalid'); end if;
-  if jsonb_array_length(p_answers) + jsonb_array_length(p_comments) = 0 then return jsonb_build_object('state', 'empty'); end if;
-
-  -- one submission of a round at a time (every row of the round is written again below), then the card itself, read again
-  perform pg_advisory_xact_lock(hashtextextended('voice:' || c.round_id::text, 0));
-  select * into c from internal.voice_cards x where x.hash = v_hash for update;
-  if c.hash is null then return internal.voice_wrong(); end if;
   select * into r from internal.voice_rounds x where x.id = c.round_id;
-  v_gate := internal.voice_gate(r, c.used);
+  v_gate := internal.voice_gate(r);
   if v_gate <> 'ok' then return jsonb_build_object('state', v_gate, 'date', r.date, 'test', r.is_test); end if;
   f := r.frozen;
+
+  -- the whole body is judged BEFORE the card's `used` is looked at: a used and an unused card get the same answer to anything
+  -- but a complete evaluation, so nobody can ask about a card without spending it
+  if jsonb_typeof(p_answers) is distinct from 'array' or jsonb_typeof(p_comments) is distinct from 'array' then return jsonb_build_object('state', 'invalid'); end if;
+  if jsonb_array_length(p_answers) > 400 or jsonb_array_length(p_comments) > 60 then return jsonb_build_object('state', 'invalid'); end if;
+  if jsonb_array_length(p_answers) + jsonb_array_length(p_comments) = 0 then return jsonb_build_object('state', 'empty'); end if;
 
   -- every answer names a question of this round, something this branch can rate, and a value of its scale; none twice
   with qs as (
@@ -571,6 +579,17 @@ begin
      or (select count(*) from jsonb_array_elements(p_answers) a(v) where a.v ->> 't' like 'colleague:%') > 1 then
     return jsonb_build_object('state', 'invalid');
   end if;
+
+  -- one submission of a round at a time (every row of the round is written again below). ALL its cards are locked, not only this
+  -- one: a lock leaves a mark on a row (the hidden xmax), and the last card used would keep it. Then everything is read again
+  perform pg_advisory_xact_lock(hashtextextended('voice:' || c.round_id::text, 0));
+  perform 1 from internal.voice_cards x where x.round_id = r.id order by x.hash for update;
+  select * into c from internal.voice_cards x where x.hash = v_hash;
+  if c.hash is null then return internal.voice_wrong(); end if;
+  select * into r from internal.voice_rounds x where x.id = c.round_id;
+  v_gate := internal.voice_gate(r);
+  if v_gate <> 'ok' then return jsonb_build_object('state', v_gate, 'date', r.date, 'test', r.is_test); end if;
+  if c.used then return jsonb_build_object('state', 'used'); end if;
 
   -- the answers: the round's rows and the new ones, all written now, in a random order, under new ids
   with old as (delete from internal.voice_answers a where a.round_id = r.id returning a.target, a.question, a.value)
@@ -750,6 +769,9 @@ create function internal.voice_round_json(r internal.voice_rounds) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', r.id, 'test', r.is_test, 'date', r.date, 'type', r.type, 'state', internal.voice_state(r), 'armed', r.status <> 'draft', 'opens_at', r.opens_at, 'closes_at', r.closes_at,
     'cards', r.cards, 'comments', (r.frozen ->> 'comments')::boolean,
+    -- whose account stands behind each title the staff page shows
+    'readers', case when r.status <> 'draft' then (select coalesce(jsonb_agg(jsonb_build_object('title', x.v -> 'title', 'name', s.full_name) order by x.n), '[]'::jsonb)
+      from jsonb_array_elements(r.frozen -> 'readers') with ordinality x(v, n) left join internal.voice_readers k on k.id::text = x.v ->> 'id' left join public.staff s on s.user_id = k.user_id) end,
     'used', case when internal.voice_state(r) in ('stopped', 'closed') and r.status <> 'draft' then
       (select coalesce(jsonb_object_agg(x.branch, x.n), '{}'::jsonb) from (select c.branch, count(*) filter (where c.used) as n from internal.voice_cards c where c.round_id = r.id group by c.branch) x) end)
 $$;
@@ -769,7 +791,11 @@ begin
       'contact', (select s.contact is null from internal.voice_settings s),
       'reader_key', not exists (select 1 from internal.voice_readers r where r.active and r.public_key is not null),
       'readers_without_key', (select count(*) from internal.voice_readers r where r.active and r.public_key is null)),
-    'wrong_codes_24h', (select coalesce(sum(w.n), 0) from internal.voice_wrong_codes w where w.hour > now() - interval '24 hours'));
+    'readers', (select coalesce(jsonb_agg(jsonb_build_object('title', r.title, 'name', s.full_name) order by r.key_created_at, r.id), '[]'::jsonb)
+                  from internal.voice_readers r left join public.staff s on s.user_id = r.user_id where r.active and r.public_key is not null),
+    -- not while a round is open: it would move with the people taking part
+    'wrong_codes_24h', case when not exists (select 1 from internal.voice_rounds r where internal.voice_state(r) = 'running') then
+      (select coalesce(sum(w.n), 0) from internal.voice_wrong_codes w where w.hour > now() - interval '24 hours') end);
 end;
 $$;
 

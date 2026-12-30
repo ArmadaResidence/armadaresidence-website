@@ -103,7 +103,8 @@ button:disabled { opacity: 0.75; cursor: progress; }
 .v-chip span { min-height: 46px; padding: 6px 16px; border-radius: 999px; font-size: 16px; }
 .v-opt input:checked + span, .v-chip input:checked + span { background: var(--midnight); border-color: var(--midnight); color: var(--white); }
 .v-choice .v-opt input:checked + span { font-weight: 600; }
-.v-opt input:focus-visible + span, .v-chip input:focus-visible + span, .v-na input:focus-visible + span { outline: 3px solid var(--bronze-deep); outline-offset: 2px; }
+.v-opt input:focus + span, .v-chip input:focus + span, .v-na input:focus + span { outline: 3px solid var(--bronze-deep); outline-offset: 2px; }
+/* :focus, not :focus-visible: Safari does not count an arrow key inside a group of answers as a visible focus */
 .v-na { width: fit-content; }
 .v-na span { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 400; color: var(--ink-muted); border-radius: 8px; }
 .v-na span::before { content: ''; width: 18px; height: 18px; border: 1.5px solid var(--control); border-radius: 50%; background: var(--white); }

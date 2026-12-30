@@ -40,7 +40,7 @@ const sql = (q) => {
   return r.stdout.trim();
 };
 const rpc = async (fn, body, token = ANON, extra = {}) => {
-  const r = await fetch(`${API}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json', ...(token === ANON ? {} : { Authorization: `Bearer ${token}` }), ...extra }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const r = await fetch(`${API}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': /^voice_(open|submit)$/.test(fn) ? 'text/plain' : 'application/json', ...(token === ANON ? {} : { Authorization: `Bearer ${token}` }), ...extra }, body: typeof body === 'string' ? body : JSON.stringify(body) });
   const text = await r.text();
   let j = null;
   try { j = JSON.parse(text); } catch { /* not JSON */ }
@@ -129,6 +129,14 @@ const all = await Promise.all(rest.map((s) => rpc('voice_submit', s.body)));
 check(all.every((r) => r.j?.state === 'ok'), 'thirty cards at the same moment: all stored', all.map((r) => r.j?.state ?? r.status).join(' '));
 check(sql(`select count(*) from internal.voice_answers where round_id = '${real.id}'`) === '124' && sql(`select count(*) from internal.voice_inbox where round_id = '${real.id}'`) === '31' && sql(`select count(*) from internal.voice_cards where round_id = '${real.id}' and used`) === '31', 'and nothing lost or doubled: 124 answers, 31 comments, 31 cards used');
 
+// nobody can ask whether a card has been used without spending it (24 and 32 are cards of the same branch, the second unused)
+{
+  const [a, b] = await Promise.all([24, 32].map((i) => rpc('voice_open', { p_code: real.cards[i].code })));
+  check(a.j?.state === 'ok' && a.text === b.text, 'opening a used card and an unused one: the same answer, letter for letter');
+  const [c, d] = await Promise.all([24, 32].map((i) => rpc('voice_submit', { p_code: real.cards[i].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '9' }], p_comments: [] })));
+  check(c.text === d.text && c.j?.state === 'invalid', 'and the same to a submission that is not whole', `${c.text} ${d.text}`);
+}
+
 // ── 4. what the database remembers by itself ──
 for (const t of ['voice_answers', 'voice_inbox', 'voice_cards']) check(sql(`select count(distinct xmin::text) from internal.${t} where round_id = '${real.id}'`) === '1', `${t}: every row of the round was written by the same transaction (xmin)`);
 {
@@ -137,6 +145,11 @@ for (const t of ['voice_answers', 'voice_inbox', 'voice_cards']) check(sql(`sele
   const last = [['work_opinion', 1], ['work_tools', 2], ['work_respect', 3], ['work_clear', 4], ['work_told', 5], ['work_rota', 1], ['work_break', 2], ['work_valued', 3]].map(([q, v]) => ({ t: `workplace:${c.branch}`, q, v: String(v) }));
   check((await rpc('voice_submit', { p_code: c.code, p_answers: last, p_comments: [] })).j?.state === 'ok', 'a card with answers of its own');
   marks.push(c.code);
+  // the lock of the last card used, or of a card tried again, must not stay on its row
+  const xmax = () => sql(`select count(distinct xmax::text) from internal.voice_cards where round_id = '${real.id}'`);
+  const after = xmax();
+  check((await rpc('voice_submit', { p_code: c.code, p_answers: last, p_comments: [] })).j?.state === 'used', 'the same card again: «used»');
+  check(after === '1' && xmax() === '1', 'no card carries a mark of its own (xmax), after a submission and after a refused one', `${after} ${xmax()}`);
   const pos = sql(`select string_agg(p::text, ',') from (select row_number() over (order by ctid) as p, question from internal.voice_answers where round_id = '${real.id}') x where question in ('work_opinion','work_tools','work_respect','work_clear','work_told','work_rota','work_break','work_valued')`).split(',').map(Number);
   // 8 of 132 rows: a run of neighbours would be this submission; at random the chance of all 8 within 16 places is < 1e-6
   check(pos.length === 8 && Math.max(...pos) - Math.min(...pos) > 16, 'the rows of one submission do not lie together', pos.join(' '));
@@ -171,6 +184,8 @@ await rpc('voice_submit', { p_code: real.cards[33].code, p_answers: [{ t: 'manag
 await rpc('voice_submit', `{"p_code": "${real.cards[33].code}", "p_answers": [${odd}`);
 await rpc('voice_submit', { p_code: real.cards[33].code, p_answers: [], p_extra: odd });
 await rpc('voice_open', { p_code: `${odd}${'x'.repeat(3000)}` });
+await rpc('voice_open', { p_code: `${real.cards[33].code}\u0000` });
+await rpc('voice_submit', { p_code: real.cards[33].code, p_answers: [{ t: odd, q: odd, v: `${odd}\u0000` }] }, ANON, { 'Content-Type': 'application/json' });
 // a failure in the middle, and a call that runs out of time while another holds the round
 sql(`alter table internal.voice_answers add constraint qa_break check (value <> '5') not valid`);
 const broken = await rpc('voice_submit', { p_code: real.cards[34].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '5' }], p_comments: [] });
