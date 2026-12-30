@@ -155,7 +155,7 @@ select pg_temp._check('C7 the audit says how many colleagues, and by whom', (sel
 -- ── K: readers and their key ──
 select pg_temp._as('admin');
 select pg_temp._check('K1 the system admin sees the staff to choose from', jsonb_array_length(public.voice_setup() -> 'staff') >= 6);
-select pg_temp._save('r1', public.voice_reader_save(pg_temp._id('reader'), '{"ar": "مالك المنشأة", "en": "Property owner"}'));
+select pg_temp._save('r1', public.voice_reader_save(pg_temp._id('reader'), '{"ar": "مالك المنشأة", "en": "the hotel owner"}'));
 select pg_temp._as('none');
 select pg_temp._check('K2 not a reader: voice_me says so, nothing else', public.voice_me() = '{"reader": false}'::jsonb);
 select pg_temp._fails('K2 not a reader: no key', $$select public.voice_key_create(repeat('A', 87) || '=', pg_temp._wrap(), pg_temp._wrap())$$, '42501');

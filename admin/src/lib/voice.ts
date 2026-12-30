@@ -95,6 +95,12 @@ export const typeOf = (date: string): RoundType => ([1, 4, 7, 10].includes(Numbe
 export const roundName = (r: { date: string; test?: boolean }): string => `${r.test ? 'جولة تجريبية — ' : 'جولة '}${monthTitle(r.date)}`;
 /** «الجمعة 1 يناير 2027», its parts never parted by a line break */
 export const solidDate = (iso: string): string => longDate(iso).replace(/ /g, '\u00a0');
+/** «Friday, 1 January 2027» as the staff page writes it; day, month and year never parted by a line break */
+export function solidDateEn(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...o, timeZone: 'UTC' }).format(d);
+  return `${part({ weekday: 'long' })}, ${d.getUTCDate()}\u00a0${part({ month: 'long' })}\u00a0${d.getUTCFullYear()}`;
+}
 export const branchName = (list: VoiceBranch[], key: string): string => list.find((b) => b.key === key)?.names.ar ?? key;
 export const total = (c: Record<string, number>): number => Object.values(c).reduce((a, b) => a + b, 0);
 /** the end as staff read it: «11:59 مساءً» of the last day it is open */

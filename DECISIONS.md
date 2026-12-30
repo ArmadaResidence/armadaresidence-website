@@ -8015,3 +8015,12 @@ their raw body themselves, so nothing unreadable is quoted in a log; the arm dia
 **Awaiting approval:** every English text, the Arabic connecting lines of the page that are not in the brief, the dashboard's wording (SPEC §13).
 
 **To decide next session:** the thanks — per colleague they will usually be fewer than 5, so the limit of 5 would show none.
+
+**Ahmed's review of the branch (30 Dec 2026 in chat): the build accepted, with these decisions.** They settle the two paragraphs above («Awaiting approval», «To decide next session»).
+
+- **The thanks:** the number of thanks per colleague is shown from 1 up; the limit of 5 does not apply to it — the one exception to rule 8 of SPEC §2. Only the number is ever kept, never who gave it, and the page says so under the
+  field («يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.»). The notice line speaks of a question: «ولا تظهر نتيجة أي سؤال إلا إذا أجاب عنه خمسة أشخاص على الأقل.»
+- **Texts approved (Ahmed, 30 Dec 2026 in chat):** the English texts with his changes, the Arabic connecting lines of the page and the dashboard's wording as written (SPEC §13). A reader's default English title is "the hotel owner".
+- **The card** has one small English line, "Your Voice: take part on {weekday, date} only"; its size, the QR's size and the clear fold are unchanged. The mark of a test round stands under the code.
+- **SPEC §4.5** names no person: "the holder of the Supabase account".
+- The dashboard's check (`voice-ui-check`) waits for the list that is read again after a dialog closes; its stub answers every list late on purpose, so a missing wait fails on every run and not now and then.

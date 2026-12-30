@@ -27,6 +27,7 @@ const BASE = (argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--shot
 console.log(`your-voice-check: ${BASE}`);
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const COPY = JSON.parse(readFileSync('content/your-voice.json', 'utf8'));
+const LEGAL = JSON.parse(readFileSync('content/legal.json', 'utf8'));
 if (shots) mkdirSync(shots, { recursive: true });
 
 const fails = [];
@@ -39,7 +40,7 @@ const plain = (s) => s.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 
 const key = await createReaderKey('a passphrase of the check');
 const priv = await openReaderKey(key.wrapped_pass, 'a passphrase of the check');
-const READERS = [{ id: '00000000-0000-4000-8000-000000000090', public_key: key.public_key, title: { ar: 'مالك المنشأة', en: 'Property owner' } }];
+const READERS = [{ id: '00000000-0000-4000-8000-000000000090', public_key: key.public_key, title: { ar: 'مالك المنشأة', en: 'the hotel owner' } }];
 
 /** a page on the stubbed API; `answers` = what voice_submit says, in turn */
 async function start(browser, { lang = 'ar', width = 360, height = 740, round = {}, open = null, answers = [{ state: 'ok' }], hash = CODE, reduced = false, touch = true } = {}) {
@@ -121,7 +122,10 @@ async function walk(browser, engine, lang, width, type, deep) {
     const chips = page.locator('.v-chip');
     if (await chips.count()) { await chips.nth(0).click(); await chips.nth(2).click(); check((await page.locator('.v-group').count()) === 2, `${tag} · ${at}: two departments, two groups`); }
     if (at === 'supervisor') { check((await page.locator('.v-group').count()) === 0, `${tag}: a supervisor's questions before one is chosen`); await page.locator('.v-choice .v-opt').nth(0).click(); check((await page.locator('.v-group [data-q]').count()) === 5, `${tag}: the supervisor's four questions and the comment`); }
-    if (at === 'last') await page.selectOption('#v-colleague', { index: 1 });
+    if (at === 'last') {
+      await page.selectOption('#v-colleague', { index: 1 });
+      check((await page.locator(`#${await page.getAttribute('#v-colleague', 'aria-describedby')}`).innerText()) === t.thanks_hint, `${tag}: the line under the thanks`);
+    }
     const first = page.locator('[data-q] .v-scale, [data-q] .v-choice');
     for (let q = 0; q < Math.min(await first.count(), deep ? 99 : 2); q++) await first.nth(q).locator('.v-opt').nth(q % 3).click();
     const box = page.locator('textarea');
@@ -194,7 +198,8 @@ async function behaviours(browser, engine) {
     check(await page.locator('[data-q=work_load] input').nth(4).isChecked(), `${engine}: the phone's Back keeps the answers`);
     await page.click('[data-switch]');
     check((await page.getAttribute('html', 'lang')) === 'en' && (await page.getAttribute('html', 'dir')) === 'ltr' && (await page.locator('[data-q=work_load] input').nth(4).isChecked()) && (await screen(page)) === 'workplace', `${engine}: the language changes in place and keeps the answers`);
-    check((await page.locator('legend').first().innerText()) === 'The amount of work and the shifts are right', `${engine}: the questions in English`);
+    check((await page.locator('legend').first().innerText()) === 'My workload and shifts are reasonable', `${engine}: the questions in English`);
+    check((await page.locator('footer').innerText()) === `${LEGAL.entity_en} (${LEGAL.entity_ar})`, `${engine}: the footer follows the language, as on the rest of the English site`, await page.locator('footer').innerText());
     await page.click('[data-switch]');
     let asked = false;
     page.once('dialog', (d) => { asked = d.type() === 'beforeunload'; void d.dismiss(); });

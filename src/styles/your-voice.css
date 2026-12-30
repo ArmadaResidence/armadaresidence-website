@@ -112,6 +112,12 @@ button:disabled { opacity: 0.75; cursor: progress; }
 .v-na input:checked + span::before { border: 6px solid var(--midnight); }
 .v-group { margin-top: 20px; padding: 16px 12px; background: transparent; border-color: var(--bronze); }
 .v-group h2 { font-size: 20px; padding: 0 4px; }
+/* a scale inside a group: two frames deep, its fifths still hold «Excellent» on a 360 px phone */
+@media (max-width: 420px) {
+  .v-group { padding-inline: 6px; }
+  .v-group .v-q, .v-group .v-comment { padding-inline: 8px; }
+  [lang='en'] .v-group .v-scale .v-opt span { font-size: 12px; }
+}
 .v-tick { width: 72px; height: 72px; margin: 24px auto 16px; border-radius: 50%; background: var(--midnight); position: relative; }
 .v-tick::after { content: ''; position: absolute; left: 27px; top: 17px; width: 16px; height: 30px; border: solid var(--bronze-bright); border-width: 0 5px 5px 0; transform: rotate(45deg); }
 main[data-screen='done'] { text-align: center; }

@@ -486,14 +486,15 @@ body {
   .voice-card::before { top: 0; }
   .voice-card::after { bottom: 0; }
   .voice-card p { margin: 0; }
-  .voice-card-text { padding: 4.5mm 4.5mm 4mm 3mm; display: flex; flex-direction: column; }
+  .voice-card-text { padding: 4mm 4.5mm 4mm 3mm; display: flex; flex-direction: column; }
   .voice-card-text img { width: 25mm; height: auto; align-self: flex-start; }
-  .voice-card-name { margin-top: 2.5mm !important; font-size: 21pt; font-weight: 700; line-height: 1.25; }
+  .voice-card-name { margin-top: 1.5mm !important; font-size: 21pt; font-weight: 700; line-height: 1.2; }
   .voice-card-where { font-size: 9pt; font-weight: 600; }
-  .voice-card-test { align-self: flex-start; margin-top: 1mm !important; padding: 0 2mm; border: 0.3mm solid #000; font-size: 8pt; font-weight: 700; }
+  .voice-card-test { position: absolute; bottom: 4mm; padding: 0 2mm; border: 0.3mm solid #000; font-size: 7pt; line-height: 1.5; font-weight: 700; }
   .voice-card-day { margin-top: auto !important; font-size: 7.5pt; font-weight: 600; line-height: 1.45; }
+  .voice-card-en { margin-top: 0.8mm !important; font-family: 'Manrope Variable', 'Manrope', 'Segoe UI', Arial, sans-serif; font-size: 6.5pt; font-weight: 600; line-height: 1.35; text-align: right; }
   .voice-card-promise { margin-top: 1mm !important; font-size: 7.5pt; line-height: 1.45; }
-  .voice-card-code { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5mm; }
+  .voice-card-code { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5mm; }
   .voice-qr { width: 27mm; height: 27mm; display: block; }
   .voice-card-code b { font-family: 'Manrope Variable', 'Manrope', 'Segoe UI', Arial, sans-serif; font-size: 10.5pt; font-weight: 700; letter-spacing: 0.2mm; white-space: nowrap; }
   /* the reader's recovery code: that block alone, as the backup codes above */

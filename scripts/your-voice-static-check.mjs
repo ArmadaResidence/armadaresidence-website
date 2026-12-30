@@ -58,19 +58,30 @@ const copy = JSON.parse(read('content/your-voice.json'));
 const FIXED = {
   name: 'صوتك', card_intro: 'قيّم الفندق والإدارة والأقسام بصراحة. لا نطلب اسمك أو رقمك أو قسمك، ولا تُحفظ إجاباتك مع رمز البطاقة.', code: 'رمز البطاقة', start: 'ابدأ التقييم',
   notice_title: 'قبل أن تبدأ', one_day: 'المشاركة يوم {date} فقط، من أي مكان.', notice_phone: 'استخدم جوالك وبيانات الجوال، لا جهاز الفندق أو شبكته.', notice_identity: 'لا تكتب ما يكشف هويتك.',
-  notice_results: 'تظهر النتائج مجمّعة لكل فرع، ولا تظهر أي نتيجة إلا إذا شارك فيها خمسة أشخاص على الأقل.', notice_readers: 'لا يفتح التعليقات إلا: {readers}.',
+  notice_results: 'تظهر النتائج مجمّعة لكل فرع، ولا تظهر نتيجة أي سؤال إلا إذا أجاب عنه خمسة أشخاص على الأقل.', thanks_hint: 'يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.', notice_readers: 'لا يفتح التعليقات إلا: {readers}.',
   notice_contact: 'للتحرش أو الخطر، لا تكتب هنا. تواصل مباشرة مع {report_contact}.', continue: 'متابعة', skip: 'تخطّي هذا القسم', na: 'لا ينطبق',
   comment_hint: 'اكتب عن الموقف، ولا تكتب ما يكشف هويتك.', done_title: 'وصل تقييمك', done_text: 'شكرًا لصراحتك. يمكنك التخلص من البطاقة الآن.',
   done_action: 'تعلن الإدارة إجراء هذا الشهر خلال خمسة أيام من إغلاق الجولة.', retry: 'إعادة المحاولة', used_retry: 'هذه البطاقة استُخدمت، وغالبًا وصل تقييمك في المحاولة السابقة.',
   not_started: 'لم تبدأ الجولة بعد. يمكنك المشاركة يوم {date}.', ended: 'انتهت الجولة. شكرًا لاهتمامك.',
 };
 for (const [k, v] of Object.entries(FIXED)) check(copy.ar[k] === v, `the text «${k}» is Ahmed's, word for word`, copy.ar[k]);
+// Ahmed's English, 30 Dec 2026 in chat
+for (const [k, v] of Object.entries({
+  thanks_hint: 'Only the number of thanks is shown, never who gave it.', notice_readers: 'Only {readers} can open the comments.',
+  notice_results: 'Results are shown together for each branch. The result of a question is shown only when at least five people answered it.',
+})) check(copy.en[k] === v, `the English text «${k}» is Ahmed's, word for word`, copy.en[k]);
 check(Object.keys(copy.ar).sort().join() === Object.keys(copy.en).sort().join(), 'Arabic and English have the same texts');
 for (const k of Object.keys(copy.ar)) check(String(copy.ar[k]).match(/\{\w+\}/g)?.sort().join() === String(copy.en[k]).match(/\{\w+\}/g)?.sort().join(), `«${k}»: the same placeholders in both languages`);
 const s = seed();
 const words = [...s.scales, ...s.sections].flatMap((r) => [r[1], r[2]]).concat(s.questions.flatMap((q) => [q[6], q[7], ...(q[8] ?? []).flatMap((o) => [o[1], o[2]])]), Object.values(copy.ar).flat(), Object.values(copy.en).flat());
 check(!words.some((w) => /[٠-٩]/.test(w)), 'Western digits only');
 check(!words.some((w) => /شقق مخدومة|serviced apartment|اياب|مكواة/i.test(w)), 'no forbidden word');
+const en = Object.fromEntries([...s.scales.map((x) => [x[0], x[2]]), ...s.questions.map((q) => [q[0], q[7]]), ['platforms', s.questions.find((q) => q[0] === 'price_about')[8].find((o) => o[0] === 'platforms')[2]]]);
+for (const [k, v] of Object.entries({
+  'agree.3': 'Neutral', 'quality.5': 'Excellent', work_load: 'My workload and shifts are reasonable', hotel_value: 'Value for money for the guest',
+  price_room: 'Room price: value for money for the guest', platforms: 'Different prices on other booking sites',
+})) check(en[k] === v, `the English of «${k}» is Ahmed's, word for word`, en[k]);
+check(!/\bAhmed|أحمد/.test(read('docs/your-voice/SPEC.md').split('### 4.5')[1].split('\n## ')[0]), 'SPEC §4.5 names no person');
 check(s.sections.find((x) => x[0] === 'hotel')[1] === 'الفندق في آخر 30 يومًا', 'the hotel section speaks of the last 30 days (Ahmed, 30 Dec 2026)');
 const asked = (at) => s.questions.filter((q) => q[at]).length;
 check(asked(3) === 17 && asked(4) === 64, 'the questions of the short and the full round', `${asked(3)} ${asked(4)}`);

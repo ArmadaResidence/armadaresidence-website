@@ -27,6 +27,8 @@ const path = '/your-voice/';
 const s = pageSeo(locale, 'your-voice');
 const { ar, en } = copyFile;
 const t = copyFile[locale];
+// the footer names the company as the rest of the site does: the English line carries the Arabic legal name in brackets
+const entity = { ar: legal.entity_ar, en: `${legal.entity_en} (${legal.entity_ar})` };
 const endpoint: string = import.meta.env.PUBLIC_BOOKING_ENDPOINT ?? '';
 const origin = endpoint ? endpoint.split('/functions/')[0] : '';
 const key: string = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -84,9 +86,9 @@ const image = absoluteUrl(seo.default_og_image);
         <p class="v-lead">{t.card_intro}</p>
         <noscript><p class="v-lead">{t.noscript}</p></noscript>
       </main>
-      <footer>{legal.entity_ar}</footer>
+      <footer>{entity[locale]}</footer>
     </div>
-    <script is:inline type="application/json" id="voice-copy" set:html={JSON.stringify({ ar, en }).replace(/</g, '\\u003c')} />
+    <script is:inline type="application/json" id="voice-copy" set:html={JSON.stringify({ ar: { ...ar, entity: entity.ar }, en: { ...en, entity: entity.en } }).replace(/</g, '\\u003c')} />
     <script>
       import '../../lib/your-voice';
     </script>

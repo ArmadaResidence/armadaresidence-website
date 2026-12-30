@@ -6,7 +6,7 @@
 import { createPortal } from 'react-dom';
 import { monthTitle } from '../lib/format';
 import { qr, qrPath } from '../lib/qr';
-import { branchName, cardUrl, shownCode, solidDate, type IssuedCards, type Round, type VoiceBranch } from '../lib/voice';
+import { branchName, cardUrl, shownCode, solidDate, solidDateEn, type IssuedCards, type Round, type VoiceBranch } from '../lib/voice';
 
 const PER_SHEET = 10;
 
@@ -32,13 +32,14 @@ export default function VoiceCards({ round, cards, branches }: { round: Round; c
                   <img src={`${import.meta.env.BASE_URL}logo-bronze.svg`} alt="" />
                   <p className="voice-card-name">صوتك</p>
                   <p className="voice-card-where">{monthTitle(round.date)} · {branchName(branches, s.branch)}</p>
-                  {round.test && <p className="voice-card-test">جولة تجريبية</p>}
                   <p className="voice-card-day">المشاركة يوم {solidDate(round.date)} فقط، من أي مكان.</p>
+                  <p className="voice-card-en" lang="en" dir="ltr">Your Voice: take part on {solidDateEn(round.date)} only</p>
                   <p className="voice-card-promise">شارك برأيك بحرية، ولا نطلب اسمك</p>
                 </div>
                 <div className="voice-card-code">
                   <Qr text={cardUrl(c)} />
                   <b dir="ltr">{shownCode(c)}</b>
+                  {round.test && <p className="voice-card-test">جولة تجريبية</p>}
                 </div>
               </article>
             ))}

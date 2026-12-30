@@ -54,9 +54,10 @@ const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const fakeCode = (n) => { let x = (n * 2654435761 + 7) >>> 0; return `QA${Array.from({ length: 10 }, () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return ABC[(x >> 8) % 31]; }).join('')}`; };
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 const DATE = '2027-01-01' >= today ? '2027-01-01' : `${Number(today.slice(0, 4)) + 1}-01-01`;
+const EN_DATE = `${new Date(`${DATE}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}, 1 January ${DATE.slice(0, 4)}`;
 const midnight = (d, plus = 0) => new Date(Date.parse(`${d}T00:00:00+03:00`) + plus * 86400000).toISOString();
 const ROUND = (over = {}) => ({ id: id(100), test: false, date: DATE, type: 'full', state: 'draft', armed: false, opens_at: midnight(DATE), closes_at: midnight(DATE, 1), cards: {}, comments: null, used: null, readers: null, ...over });
-const OWNER = [{ title: { ar: 'مالك المنشأة', en: 'Property owner' }, name: 'حساب المالك التجريبي' }];
+const OWNER = [{ title: { ar: 'مالك المنشأة', en: 'the hotel owner' }, name: 'حساب المالك التجريبي' }];
 
 /** the stub's memory of one visit */
 function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, reader = null } = {}) {
@@ -69,7 +70,7 @@ function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, read
         { id: id(12), kind: 'department', branch: null, names: { ar: 'المبيعات والتسويق', en: 'Sales and marketing' }, sort: 11 }, { id: id(13), kind: 'management', branch: null, names: { ar: 'الإدارة العامة', en: 'General management' }, sort: 0 },
       ],
       colleagues: { 'airport-road': ['سالم التجريبي'], 'shafa-road': [] }, contact: null,
-      readers: [{ id: id(20), title: { ar: 'مالك المنشأة', en: 'Property owner' }, name: 'مستخدم تجريبي', active: true, has_key: false, me: false }],
+      readers: [{ id: id(20), title: { ar: 'مالك المنشأة', en: 'the hotel owner' }, name: 'مستخدم تجريبي', active: true, has_key: false, me: false }],
     },
   };
   const admin = role === 'admin';
@@ -110,6 +111,8 @@ function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, read
   return w;
 }
 const browser = await chromium.launch({ channel: 'chrome' });
+const LISTS = new Set(['voice_rounds', 'voice_setup', 'voice_me']);
+const LATE = Number(process.env.VOICE_LATE_MS || 400);
 async function visit(w, path, { width = 1440, height = 900, scheme = 'light' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: 'ar-SA', colorScheme: scheme });
   await ctx.route(`${STUB}/**`, async (r) => {
@@ -119,7 +122,13 @@ async function visit(w, path, { width = 1440, height = 900, scheme = 'light' } =
     const fn = (r.request().url().match(/\/rest\/v1\/rpc\/([a-z_]+)/) ?? [])[1];
     let body = null;
     try { body = r.request().postDataJSON(); } catch { /* none */ }
-    if (fn) { w.calls.push({ fn, body, raw: r.request().postData() ?? '' }); return ok(w.answer(fn, body)); }
+    if (fn) {
+      w.calls.push({ fn, body, raw: r.request().postData() ?? '' });
+      const answer = w.answer(fn, body);
+      // a list is read again after a save: it answers late here, so a check that does not wait for it fails every time
+      if (LISTS.has(fn)) await new Promise((x) => setTimeout(x, LATE));
+      return ok(answer).catch(() => {}); // the page may be closed by then
+    }
     if (/\/auth\/v1\/user/.test(r.request().url())) return ok(USER);
     return ok([]);
   });
@@ -160,6 +169,28 @@ async function issue(s, w, counts) {
   return { pdf, codes: w.issued };
 }
 
+/** the printed cards, measured in the print layout: every line of the text half inside it, clear of the fold and the edges */
+async function fits(page) {
+  await page.emulateMedia({ media: 'print' });
+  const out = await page.evaluate(() => {
+    const mm = 96 / 25.4;
+    return [...document.querySelectorAll('.voice-card')].flatMap((card, i) => {
+      const c = card.getBoundingClientRect();
+      const range = document.createRange();
+      return [...card.querySelectorAll('.voice-card-text > *, .voice-card-test')].flatMap((el) => {
+        if (el.firstChild) range.selectNodeContents(el);
+        const r = el.firstChild ? range.getBoundingClientRect() : el.getBoundingClientRect();
+        const code = el.className === 'voice-card-test'; // under the code, in the other half
+        const gap = { fold: (code ? c.left + c.width / 2 - r.right : r.left - (c.left + c.width / 2)) / mm, edge: (code ? r.left - c.left : c.right - r.right) / mm, top: (r.top - c.top) / mm, bottom: (c.bottom - r.bottom) / mm };
+        return gap.fold >= 3 && gap.edge >= 2.5 && gap.top >= 3 && gap.bottom >= 3 ? [] : [`card ${i + 1} ${el.className || el.tagName}: ${Object.entries(gap).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')} mm`];
+      }).concat([...card.querySelectorAll('.voice-card-text > * + *')].some((el) => el.getBoundingClientRect().top < el.previousElementSibling.getBoundingClientRect().bottom - 0.5) ? [`card ${i + 1}: two lines over each other`] : [])
+        .concat(card.querySelector('.voice-card-test')?.getBoundingClientRect().top < card.querySelector('.voice-card-code b').getBoundingClientRect().bottom ? [`card ${i + 1}: the test mark over the code`] : []);
+    });
+  });
+  await page.emulateMedia({ media: null });
+  return out;
+}
+
 if (sheetDir) {
   mkdirSync(sheetDir, { recursive: true });
   const w = world({ rounds: [ROUND()] }); // the real layout, invented codes
@@ -191,8 +222,8 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       check(await dlg.locator('[data-action="round-save"]').isDisabled(), `${tag}: no round without a day`);
       const dp = await openPicker(page, dlg);
       await tapDay(dp, DATE);
-      await page.waitForTimeout(300);
-      if (await page.locator('dialog.dp[open]').count()) await page.keyboard.press('Escape');
+      await page.locator('dialog.dp[open]').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => page.keyboard.press('Escape'));
+      await dlg.locator('[role="radio"][aria-checked="true"]', { hasText: 'كاملة' }).waitFor();
       check((await dlg.locator('[role="radio"][aria-checked="true"]').innerText()).includes('كاملة'), `${tag}: January is a full round by itself`);
       await sane(page, `${tag} new round`);
       await shoot(page, `round-new-${width}-${scheme}`);
@@ -215,6 +246,9 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       const ready = page.locator('dialog[data-modal][open]');
       check((await page.locator('.voice-card').count()) === 23 && (await page.locator('.voice-sheet').count()) === 4 && !(await page.locator('[data-voice-print]').isVisible()), `${tag}: 23 cards on 4 sheets, in print only`);
       check(!(await ready.innerText()).includes(w.issued[0].codes[0].slice(0, 4)), `${tag}: no code on the screen itself`);
+      check((await page.locator('.voice-card-en').first().textContent()).replace(/\u00a0/g, ' ') === `Your Voice: take part on ${EN_DATE} only`, `${tag}: the card's English line`, await page.locator('.voice-card-en').first().textContent());
+      const out = await fits(page);
+      check(out.length === 0, `${tag}: every line of a card stands in its half, clear of the fold`, out.slice(0, 3).join(' | '));
       check(await ready.locator('[data-action="dialog-close"]').isDisabled() && await ready.locator('[data-action="dialog-cancel"]').isDisabled(), `${tag}: the dialog does not close before the cards are printed`);
       await page.keyboard.press('Escape');
       check(await page.locator('[data-cards-ready]').isVisible(), `${tag}: nor through Esc`);
@@ -276,6 +310,15 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
         await a.page.locator('[data-action="round-arm"]').click();
         check((await a.page.locator('[data-arm-readers]').innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await a.page.locator('[data-field="without-comments"]').count()), `${tag}: arming names the account behind the reader's title`);
         await a.ctx.close();
+        // the fullest card: a test round on a Wednesday in September
+        const t = await visit(world({ rounds: [ROUND({ test: true, date: '2026-09-30' })] }), '/voice', size);
+        await t.page.locator('[data-action="round-cards"]').click();
+        await t.page.locator('[data-action="cards-issue"]').click();
+        await t.page.locator('[data-cards-ready]').waitFor();
+        const over = await fits(t.page);
+        if (process.env.VOICE_TEST_CARD) writeFileSync(process.env.VOICE_TEST_CARD, await t.page.pdf({ preferCSSPageSize: true }));
+        check(over.length === 0, `${tag}: the longest date on a test round's card still fits`, over.slice(0, 3).join(' | '));
+        await t.ctx.close();
       }
     }
     // ── the set-up ──
@@ -301,14 +344,17 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       await page.locator('[data-card="colleagues-shafa-road"] [data-action="colleagues-save"]').click();
       await until(() => s.last('voice_colleagues_set'));
       check(JSON.stringify(s.last('voice_colleagues_set')) === JSON.stringify({ p_branch: 'shafa-road', p_names: ['هادي النموذج', 'ليلى المثال'] }), `${tag}: the list is sent whole`);
+      await page.getByText('حُفظت قائمة طريق الشفا: اسمان.').first().waitFor();
       await page.fill('#contact-ar', 'جهة تجريبية');
       await page.locator('[data-action="contact-save"]').click();
       check((await until(() => s.last('voice_contact_set')))?.p_contact.ar === 'جهة تجريبية', `${tag}: the contact`);
+      await page.getByText('حُفظت جهة التواصل.').first().waitFor();
       await page.locator('[data-action="reader-add"]').click();
       check((await page.inputValue('#reader-ar')) === 'مالك المنشأة', `${tag}: a reader's title is «مالك المنشأة» by default`);
       await page.selectOption('#reader-user', { index: 1 });
       await page.locator('[data-action="reader-save"]').click();
       await page.locator('#reader-user').waitFor({ state: 'detached' });
+      await page.locator('[data-reader]').nth(1).waitFor(); // the dialog closes first, then the list is read again
       check(s.last('voice_reader_save').p_user === id(2) && (await page.locator('[data-reader]').count()) === 2, `${tag}: the system admin names a reader`);
       await sane(page, `${tag} set-up`);
       await shoot(page, `setup-${width}-${scheme}`);

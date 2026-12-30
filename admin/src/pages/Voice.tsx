@@ -550,7 +550,7 @@ function Readers({ data, reload }: { data: V.Setup; reload: () => Promise<void> 
           <h2 className="font-bold">قارئو التعليقات</h2>
           <p className="text-sm text-ink-muted">التعليقات مشفّرة في جوال الموظف، ولا يفتحها إلا من هنا بعبارة مرور لا يعرفها أحد غيره. يظهر لقبه للموظف قبل أن يكتب. لا يفتحها مدير النظام ولا من له صلاحية هذا القسم، إلا إذا كان قارئًا مذكورًا هنا.</p>
         </div>
-        {data.system_admin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setError(null); setAdd({ user: '', ar: 'مالك المنشأة', en: 'Property owner' }); }} data-action="reader-add">+ قارئ</button>}
+        {data.system_admin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setError(null); setAdd({ user: '', ar: 'مالك المنشأة', en: 'the hotel owner' }); }} data-action="reader-add">+ قارئ</button>}
       </div>
       {!data.readers.length && <p className="text-sm">لا قارئ بعد؛ الجولة تكون بلا تعليقات.</p>}
       <ul>

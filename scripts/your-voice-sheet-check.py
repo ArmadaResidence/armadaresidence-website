@@ -39,6 +39,18 @@ for n, (branch, sheet) in enumerate(want[:len(pdf)]):
     printed = re.findall(r"[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}", text)
     shown = [f"{c[:4]}-{c[4:8]}-{c[8:]}" for c in sheet]
     check(sorted(printed) == sorted(shown), f"page {n + 1} ({branch}): the codes in letters are its sheet's {len(sheet)}")
+    # Ahmed's English line (30 Dec 2026) on every card, in the half without the code, clear of the fold
+    flat = re.sub(r"\s+", " ", text)
+    lines = re.findall(r"Your Voice: take part on [A-Z][a-z]+, \d{1,2} [A-Z][a-z]+ \d{4} only", flat)
+    check(len(lines) == len(sheet) and len(set(lines)) == 1, f"page {n + 1}: the English line on {len(lines)} cards of {len(sheet)} ({lines[:1]})")
+    tp = page.get_textpage()
+    seek = tp.search("Your Voice: take part")
+    spots = []
+    while (hit := seek.get_next()) is not None:
+        boxes = [b for b in (tp.get_charbox(hit[0] + k) for k in range(hit[1])) if b[2] > b[0]]
+        spots.append((min(b[0] for b in boxes) / MM, max(b[2] for b in boxes) / MM))
+    halves = [(x0 - (105 if x0 > 105 else 20), x1 - (105 if x0 > 105 else 20)) for x0, x1 in spots]
+    check(len(halves) == len(sheet) and all(a > 42.5 + 2.5 and b < 85 - 2 for a, b in halves), f"page {n + 1}: the English line in the text half ({halves[:2]})")
     for dpi in (150, 300):
         img = page.render(scale=dpi / 72).to_pil().convert("L").point(lambda v: 255 if v > 128 else 0)
         found = zxingcpp.read_barcodes(img)

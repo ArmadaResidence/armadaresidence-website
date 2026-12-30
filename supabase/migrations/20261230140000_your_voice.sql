@@ -133,8 +133,8 @@ declare
   s jsonb := $json$
 {
  "scales": [
-  ["agree.1", "لا أوافق إطلاقًا", "Strongly disagree"], ["agree.2", "لا أوافق", "Disagree"], ["agree.3", "محايد", "Not sure"], ["agree.4", "أوافق", "Agree"], ["agree.5", "أوافق تمامًا", "Strongly agree"],
-  ["quality.1", "ضعيف جدًا", "Very poor"], ["quality.2", "ضعيف", "Poor"], ["quality.3", "مقبول", "Fair"], ["quality.4", "جيد", "Good"], ["quality.5", "ممتاز", "Very good"],
+  ["agree.1", "لا أوافق إطلاقًا", "Strongly disagree"], ["agree.2", "لا أوافق", "Disagree"], ["agree.3", "محايد", "Neutral"], ["agree.4", "أوافق", "Agree"], ["agree.5", "أوافق تمامًا", "Strongly agree"],
+  ["quality.1", "ضعيف جدًا", "Very poor"], ["quality.2", "ضعيف", "Poor"], ["quality.3", "مقبول", "Fair"], ["quality.4", "جيد", "Good"], ["quality.5", "ممتاز", "Excellent"],
   ["freq.never", "لم يحدث", "Never"], ["freq.few", "مرة أو مرتين", "Once or twice"], ["freq.weekly", "كل أسبوع", "Every week"], ["freq.daily", "كل يوم تقريبًا", "Almost every day"]
  ],
  "sections": [
@@ -152,7 +152,7 @@ declare
   ["last", "كلمة أخيرة", "One last word"]
  ],
  "questions": [
-  ["work_load", "workplace", "agree", "workplace", "workplace", false, "حجم العمل والورديات مناسبان", "The amount of work and the shifts are right"],
+  ["work_load", "workplace", "agree", "workplace", "workplace", false, "حجم العمل والورديات مناسبان", "My workload and shifts are reasonable"],
   ["work_opinion", "workplace", "agree", "workplace", "workplace", false, "أستطيع إبداء رأيي في طريقة أداء عملي", "I can give my opinion on how I do my work"],
   ["work_tools", "workplace", "agree", "workplace", "workplace", false, "أحصل على الأدوات والمساندة التي أحتاجها", "I get the tools and help I need"],
   ["work_respect", "workplace", "agree", "workplace", "workplace", false, "يسود الاحترام بين العاملين", "Staff treat each other with respect"],
@@ -170,7 +170,7 @@ declare
   ["hotel_service", "hotel", "quality", "hotel", "hotel", false, "خدمة الضيف من الوصول إلى المغادرة", "Guest service from arrival to departure"],
   ["hotel_dining", "hotel", "quality", "hotel", "hotel", false, "جودة المطعم والمقهى", "Quality of the restaurant and café"],
   ["hotel_staff", "hotel", "quality", "hotel", "hotel", false, "مظهر الموظفين وتعاملهم مع الضيف", "How staff look and how they treat guests"],
-  ["hotel_value", "hotel", "quality", "hotel", "hotel", false, "السعر مقابل ما يحصل عليه الضيف", "The price for what the guest gets"],
+  ["hotel_value", "hotel", "quality", "hotel", "hotel", false, "السعر مقابل ما يحصل عليه الضيف", "Value for money for the guest"],
 
   ["clean_room", "hotel", "quality", null, "cleaning", false, "نظافة الغرفة عند تسليمها للضيف", "How clean the room is when the guest gets it"],
   ["clean_bathroom", "hotel", "quality", null, "cleaning", false, "نظافة دورات المياه", "How clean the bathrooms are"],
@@ -186,13 +186,13 @@ declare
   ["fix_emergency", "hotel", "choice", null, "upkeep", false, "أعرف ما أفعله عند الحريق أو الطوارئ", "I know what to do in a fire or an emergency",
    [["yes", "نعم", "Yes"], ["unsure", "لست متأكدًا", "I am not sure"], ["no", "لا", "No"]]],
 
-  ["price_room", "hotel", "quality", null, "prices", false, "سعر الغرفة مقابل ما يحصل عليه الضيف", "The room price for what the guest gets"],
+  ["price_room", "hotel", "quality", null, "prices", false, "سعر الغرفة مقابل ما يحصل عليه الضيف", "Room price: value for money for the guest"],
   ["price_dining", "hotel", "quality", null, "prices", false, "أسعار المطعم والمقهى", "Restaurant and café prices"],
   ["price_known", "hotel", "choice", null, "prices", false, "أعرف سعر اليوم والعروض قبل أن يسألني الضيف", "I know today's price and offers before the guest asks",
    [["always", "دائمًا", "Always"], ["sometimes", "أحيانًا", "Sometimes"], ["rarely", "نادرًا", "Rarely"]]],
   ["price_objection", "hotel", "freq", null, "prices", false, "كم مرة سمعت اعتراضًا على السعر؟", "How often did you hear a guest object to the price?"],
   ["price_about", "hotel", "choice", null, "prices", false, "على ماذا يعترض الضيف أكثر؟", "What do guests object to most?",
-   [["night", "سعر الليلة", "Price per night"], ["breakfast", "الإفطار", "Breakfast"], ["extra_bed", "السرير الإضافي", "Extra bed"], ["platforms", "فرق السعر بين المنصات", "Different prices on different sites"]]],
+   [["night", "سعر الليلة", "Price per night"], ["breakfast", "الإفطار", "Breakfast"], ["extra_bed", "السرير الإضافي", "Extra bed"], ["platforms", "فرق السعر بين المنصات", "Different prices on other booking sites"]]],
 
   ["guest_checkin", "hotel", "quality", null, "service", false, "سرعة تسجيل الوصول والمغادرة", "Speed of check-in and check-out"],
   ["guest_complaint", "hotel", "quality", null, "service", false, "متابعة شكوى الضيف حتى تُحل", "Following a guest's complaint until it is solved"],

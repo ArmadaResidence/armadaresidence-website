@@ -65,6 +65,10 @@ cards cannot be replaced and — unless it is a test round — it cannot be dele
    only from 5 answers up. Comments move in random order under new random ids; a comment on a target with fewer than 5 raters
    moves to «عام». The incoming rows and the card hashes are deleted. With fewer than 5 submissions in the round, only the
    participation numbers are kept.
+   **The one exception (Ahmed, 30 Dec 2026 in chat): the thanks.** The number of thanks per colleague is shown from 1 up; the
+   limit of 5 does not apply to it. Only the number is ever kept, never who gave it, and the staff page says so under the field:
+   «يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.» (Read here as holding in a round of fewer than 5 submissions too; to be confirmed
+   with the closing.)
 9. A figure for both branches together is shown only when each branch has its own figure for that question. Small rounds are
    never pooled.
 10. No cross-tabulation and no row-level export, ever. A closed round never reopens.
@@ -167,8 +171,8 @@ about 4,000 rows; the end-to-end check times a submission into a round of that s
 
 ### 4.5 What is outside these rules, said plainly
 
-- **Whoever can open the database** — its password, the Supabase account (the SQL editor), an access token or a connector of a
-  Claude session; today Ahmed's — can read the answers' rows of a round before it closes. They hold no person, no time and no
+- **Whoever can open the database** — the holder of the Supabase account (the SQL editor), or anyone with its password, an access
+  token or a connector of a Claude session — can read the answers' rows of a round before it closes. They hold no person, no time and no
   grouping; comments are ciphertext. When the last submission was made can be estimated. The rules above are kept by the functions, not by hiding the
   database from its owner. Somebody who holds it AND deliberately copies the table again and again while the round is open
   could see which rows arrived together and when; the rewriting of §4.3 protects against a look afterwards, not against that.
@@ -196,6 +200,8 @@ about 4,000 rows; the end-to-end check times a submission into a round of that s
 - **A comment's own words** can identify its writer; the page says so above every comment field.
 - **Few raters.** With 5 raters or fewer in a department, somebody who knows how the others answered can work out the last
   one. The limit of 5 reduces this; it does not remove it.
+- **A single thanks.** The number of thanks is shown from 1 up (rule 8). It names nobody, but in a small team somebody may guess
+  who gave it.
 - **iPhones** (Safari) do not show the warning before leaving the page; Android and computers do.
 
 ---
@@ -204,8 +210,8 @@ about 4,000 rows; the end-to-end check times a submission into a round of that s
 
 The bank and every text are in the migration (`$json$`); the staff page's fixed texts in `content/your-voice.json`. The Arabic
 questions, scales, card, notice and last-screen texts are Ahmed's, word for word (brief, 29–30 Dec 2026;
-`your-voice-static-check` holds them). **Awaiting approval:** every English text, and the connecting Arabic lines written in
-the build session (§13).
+`your-voice-static-check` holds them). The English texts, the connecting Arabic lines of the build session and the dashboard's
+wording are approved by Ahmed, 30 Dec 2026 in chat (§13).
 
 - Scales: `agree` and `quality` 1–5, `freq` never / few / weekly / daily, `choice` with its own options. «لا ينطبق» stores
   nothing. Every answer is optional; at least one is needed to send.
@@ -230,6 +236,8 @@ the build session (§13).
 - A card used before is told at sending: «هذه البطاقة استُخدمت من قبل.»
 - A failed send keeps the answers with «إعادة المحاولة»; if the retry finds the card used: «هذه البطاقة استُخدمت، وغالبًا وصل
   تقييمك في المحاولة السابقة.»
+- Under the thanks field: «يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.»
+- The footer names the company as the rest of the site does, and follows the language switch.
 - An empty supervisor list, colleague list or contact leaves its part out; no reader's key leaves the comments and the reader
   line out.
 - Designed for 360 px first; targets of 44 px or more; WCAG AA; keyboard and screen reader; reduced motion.
@@ -247,7 +255,8 @@ system admin. It never opens a comment.
   contact, the comment readers with their title («مالك المنشأة» by default; the system admin only). The system admin may name any
   account, his own included: the arm dialog and the round therefore show the account behind each title.
 - **The cards** (`components/VoiceCards.tsx`): A4 portrait, 10 cards of 85 × 55 mm (2 × 5) with cutting lines, each branch on a new
-  sheet, black and white. The codes come from the server once and live only in the open dialog; closing it loses them. Making
+  sheet, black and white. One small English line in the text half: "Your Voice: take part on Friday, 1 January 2027 only"; a test
+  round is marked under the code. The codes come from the server once and live only in the open dialog; closing it loses them. Making
   cards again cancels the earlier ones, and is possible only before the round's day. The QR is drawn in the browser by
   `lib/qr.ts` (no library in the dashboard, checked against the `qrcode` package).
 - The reader's key: `/voice-key` (`pages/VoiceKey.tsx`), from the account menu on every device; a reader without any other
@@ -261,7 +270,7 @@ Closing (rule 8), scores and trends (rules 9, 10), the comment reading screen, t
 the 12-month deletion of comments, copying last month's round, editing questions in the dashboard, a guided tour. Today's
 database is ready for all of it: `voice_comments`, the status `closed`, the frozen copy of each round, texts per language.
 
-To decide then: thanks per colleague will usually be fewer than 5, so rule 8 as written would show none of them.
+The thanks: per colleague from 1 up (rule 8's one exception).
 
 ---
 
@@ -305,7 +314,10 @@ answers stay for the closing.
 
 ## 13. Status
 
-30 Dec 2026: built on the branch `your-voice`, not released, waiting for Ahmed's «انشر». Awaiting approval: every English text;
-the Arabic lines of the page that are not in the brief (the prompts for choosing departments and the supervisor, «التقييم
-العام», the labels of the comments per department / supervisor / management, the error lines, «التالي» / «السابق», the progress
-line, the number of answers); the dashboard's wording.
+30 Dec 2026: built on the branch `your-voice`, not released, waiting for Ahmed's «انشر».
+
+**Texts, approved by Ahmed, 30 Dec 2026 in chat:** the English texts with his changes («محايد» "Neutral", «ممتاز» "Excellent", "My
+workload and shifts are reasonable", "Value for money for the guest", "Room price: value for money for the guest", "Different
+prices on other booking sites", "Only {readers} can open the comments.", a reader's default English title "the hotel owner"); the
+two sentences about the thanks and the limit of 5 in both languages (his wording); the card's English line; the Arabic
+connecting lines of the page and the dashboard's wording as written.

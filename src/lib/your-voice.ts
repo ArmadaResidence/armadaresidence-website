@@ -346,8 +346,9 @@ function sectionScreen(i: number): Child[] {
   }
   for (const q of of('colleague')) {
     body.unshift(h('div', { class: 'v-comment', 'data-q': q.key }, h('label', { for: 'v-colleague' }, name(q.names)),
-      h('select', { id: 'v-colleague', onchange: (e: Event) => { colleague = (e.target as HTMLSelectElement).value; refresh(); } },
-        h('option', { value: '' }, t('colleague_none')), ...r.colleagues.map((c) => h('option', { value: c.key, selected: c.key === colleague }, c.name)))));
+      h('select', { id: 'v-colleague', 'aria-describedby': 'v-thanks', onchange: (e: Event) => { colleague = (e.target as HTMLSelectElement).value; refresh(); } },
+        h('option', { value: '' }, t('colleague_none')), ...r.colleagues.map((c) => h('option', { value: c.key, selected: c.key === colleague }, c.name))),
+      h('p', { class: 'v-hint', id: 'v-thanks' }, t('thanks_hint'))));
   }
 
   const done = (i + 1) / steps.length;
@@ -402,6 +403,7 @@ function render(focus?: 'heading' | 'message'): void {
   const test = root.querySelector('[data-test]') as HTMLElement;
   test.hidden = !round?.test;
   test.textContent = copy[lang].test;
+  (root.querySelector('footer') as HTMLElement).textContent = copy[lang].entity;
   document.title = `${copy[lang].name} | ${copy[lang].logo_alt}`;
   if (focus === 'heading') {
     scrollTo(0, 0);

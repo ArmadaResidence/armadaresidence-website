@@ -66,7 +66,7 @@ const [admin, edit, reader, other] = ['admin', 'edit', 'reader', 'other'].map(as
 
 check((await admin('voice_setup')).j?.system_admin === true, 'the system admin reaches the set-up through the API');
 check((await reader('voice_rounds')).status === 403, 'without `voice` the rounds are refused (403)');
-await admin('voice_reader_save', { p_user: people.reader.id, p_title: { ar: 'مالك المنشأة', en: 'Property owner' } });
+await admin('voice_reader_save', { p_user: people.reader.id, p_title: { ar: 'مالك المنشأة', en: 'the hotel owner' } });
 await admin('voice_reader_save', { p_user: people.other.id, p_title: { ar: 'قارئ ثانٍ', en: 'Second reader' } });
 const PASS = 'عبارة مرور للتجربة 2027';
 const key = await createReaderKey(PASS);
