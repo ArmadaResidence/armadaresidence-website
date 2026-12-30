@@ -278,5 +278,15 @@ check(fingerprint() === before, 'the real round is byte for byte as it was');
 check((await rpc('voice_open', { p_code: test.cards[1].code })).j?.state === 'wrong', 'its cards are unknown now');
 check((await admin('voice_round_delete', { p_round: real.id })).status >= 400, 'a real round that has started is not deleted');
 
+// ── 9. the last submission of a big round writes every row of it again: 4,000 answers and 200 comments stand for 50 full evaluations ──
+sql(`insert into internal.voice_answers (round_id, target, question, value) select '${real.id}', 'management', 'mgmt_fair', '3' from generate_series(1, 4000);
+     insert into internal.voice_inbox (round_id, target, question, body) select '${real.id}', target, question, body from internal.voice_inbox, generate_series(1, 7) where round_id = '${real.id}' limit 200`);
+{
+  const t0 = performance.now();
+  const r = await rpc('voice_submit', { p_code: real.cards[33].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '4' }], p_comments: [] });
+  const ms = Math.round(performance.now() - t0);
+  check(r.j?.state === 'ok' && ms < 1500, `the last submission of a full round takes ${ms} ms (under 1,500)`, r.text);
+}
+
 console.log(fails.length ? `\n✗ your-voice-local: ${fails.length} of ${n} failed` : `\n✓ your-voice-local: ${n} checks passed`);
 process.exit(fails.length ? 1 : 0);

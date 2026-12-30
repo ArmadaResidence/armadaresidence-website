@@ -155,7 +155,7 @@ With plain inserts, whoever can open the database could group the rows of one su
 submission takes one lock per round, then deletes and re-inserts **every** answer, comment and card of that round in random
 order with new ids, in its one transaction: after it all rows carry the same mark. The lock before it is taken on **all**
 cards of the round, because a lock leaves its own mark (`xmax`) and the last card used would keep it. A round is about 50 cards and at most
-about 4,000 rows; the test measures the last submission of a full round. Autovacuum is set to clear the old versions at once.
+about 4,000 rows; the end-to-end check times a submission into a round of that size (under 1.5 seconds). Autovacuum is set to clear the old versions at once.
 
 ### 4.4 Who can see what, and when
 
