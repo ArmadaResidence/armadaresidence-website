@@ -199,6 +199,14 @@ sql(`select count(pg_terminate_backend(pid)) from pg_stat_activity where query l
 check(slow.status >= 500 || slow.j?.state === 'error' || slow.j?.state === 'ok', 'a call that waits too long ends', `${slow.status}`);
 check(['ok', 'used'].includes((await rpc('voice_submit', { p_code: real.cards[34].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '4' }], p_comments: [] })).j?.state), 'and the card works on the retry');
 {
+  // a header that would undo a submission after its answer must not exist: asking about a card would be free
+  const used = () => Number(sql(`select count(*) from internal.voice_cards where round_id = '${real.id}' and used`));
+  const was = used();
+  const r = await rpc('voice_submit', { p_code: real.cards[32].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '4' }], p_comments: [] }, ANON, { Prefer: 'tx=rollback' });
+  check(r.j?.state !== 'ok' || used() === was + 1, 'a submission that was answered «ok» is stored, whatever its headers ask', `${r.text} ${was} ${used()}`);
+  marks.push(real.cards[32].code);
+}
+{
   const names = spawnSync('docker', ['ps', '--format', '{{.Names}}'], { encoding: 'utf8' }).stdout.split('\n').filter((x) => x.startsWith('supabase_'));
   let bytes = 0;
   const found = [];

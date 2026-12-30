@@ -143,6 +143,11 @@ async function sane(page, tag) {
 const kept = (page) => page.evaluate(() => JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }));
 const shoot = async (page, name) => { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
 
+/** a button is disabled the moment it is pressed: the call itself is what a check waits for */
+async function until(f) {
+  for (let i = 0; i < 200; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); }
+  return null;
+}
 /** issue the cards of a round and hand back the sheet as Chrome prints it */
 async function issue(s, w, counts) {
   const { page } = s;
@@ -294,12 +299,11 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       await page.waitForTimeout(700);
       check(!/النموذج|المثال/.test(await kept(page)), `${tag}: the names are not kept as a draft in the browser`);
       await page.locator('[data-card="colleagues-shafa-road"] [data-action="colleagues-save"]').click();
-      await page.waitForFunction(() => document.querySelector('[data-card="colleagues-shafa-road"] [data-action="colleagues-save"]')?.disabled);
+      await until(() => s.last('voice_colleagues_set'));
       check(JSON.stringify(s.last('voice_colleagues_set')) === JSON.stringify({ p_branch: 'shafa-road', p_names: ['هادي النموذج', 'ليلى المثال'] }), `${tag}: the list is sent whole`);
       await page.fill('#contact-ar', 'جهة تجريبية');
       await page.locator('[data-action="contact-save"]').click();
-      await page.waitForFunction(() => document.querySelector('[data-action="contact-save"]')?.disabled);
-      check(s.last('voice_contact_set').p_contact.ar === 'جهة تجريبية', `${tag}: the contact`);
+      check((await until(() => s.last('voice_contact_set')))?.p_contact.ar === 'جهة تجريبية', `${tag}: the contact`);
       await page.locator('[data-action="reader-add"]').click();
       check((await page.inputValue('#reader-ar')) === 'مالك المنشأة', `${tag}: a reader's title is «مالك المنشأة» by default`);
       await page.selectOption('#reader-user', { index: 1 });
@@ -323,11 +327,12 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
     }
     // ── the reader's key: no permission at all ──
     {
-      const w = world({ role: 'reception', level: 'none', reader: { reader: true, title: { ar: 'مالك المنشأة' }, has_key: false, created_at: null, public_key: null, wrapped_pass: null, wrapped_recovery: null } });
+      const w = world({ role: 'reception', level: 'none', reader: { reader: true, title: { ar: 'مالك المنشأة' }, has_key: false, created_at: null, public_key: null, wrapped_pass: null, wrapped_recovery: null, readers: [{ ...OWNER[0], has_key: false }] } });
       const s = await visit(w, '/', size);
       const { page } = s;
       await page.locator('[data-stage="new"]').waitFor({ timeout: 30000 });
       check(new URL(page.url()).pathname.endsWith('/voice-key'), `${tag}: a reader with no permission lands on the key screen`);
+      check((await page.locator('[data-all-readers]').innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)'), `${tag}: a reader sees every account that may open the comments`);
       const PASS = 'عبارة طويلة للفحص 7';
       check(await page.locator('#voice-pass').getAttribute('autocomplete') === 'off', `${tag}: the browser is asked not to keep the passphrase`);
       await page.fill('#voice-pass', 'قصيرة');

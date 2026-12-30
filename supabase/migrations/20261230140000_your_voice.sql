@@ -862,6 +862,8 @@ declare
   v_total integer := 0;
 begin
   perform internal.voice_need('edit');
+  -- the round's own lock first, as every other writer of its cards takes it
+  perform pg_advisory_xact_lock(hashtextextended('voice:' || p_round::text, 0));
   select * into r from internal.voice_rounds where id = p_round for update;
   if r.id is null then raise exception 'voice_gone' using errcode = '22023'; end if;
   if r.is_test then perform internal.voice_need_admin(); end if;
@@ -966,7 +968,10 @@ $$;
 create function public.voice_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce((select jsonb_build_object('reader', true, 'title', r.title, 'has_key', r.public_key is not null, 'created_at', r.key_created_at, 'public_key', r.public_key,
-                                             'wrapped_pass', r.wrapped_pass, 'wrapped_recovery', r.wrapped_recovery)
+                                             'wrapped_pass', r.wrapped_pass, 'wrapped_recovery', r.wrapped_recovery,
+                                             -- every reader sees who else may open the comments: nobody is added behind their back
+                                             'readers', (select jsonb_agg(jsonb_build_object('title', o.title, 'name', s.full_name, 'has_key', o.public_key is not null) order by o.title ->> 'ar', s.full_name)
+                                                           from internal.voice_readers o left join public.staff s on s.user_id = o.user_id where o.active))
                      from internal.voice_readers r join internal.me() m on m.user_id = r.user_id where r.active), '{"reader": false}'::jsonb)
 $$;
 

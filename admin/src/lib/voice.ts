@@ -60,7 +60,7 @@ export interface Rounds {
   wrong_codes_24h: number | null;
 }
 export interface IssuedCards { branch: string; codes: string[] }
-export interface MyKey { reader: boolean; title?: Names; has_key?: boolean; created_at?: string | null; public_key?: string | null; wrapped_pass?: WrappedKey | null; wrapped_recovery?: WrappedKey | null }
+export interface MyKey { reader: boolean; title?: Names; has_key?: boolean; created_at?: string | null; public_key?: string | null; wrapped_pass?: WrappedKey | null; wrapped_recovery?: WrappedKey | null; readers?: (RoundReader & { has_key: boolean })[] | null }
 
 export const setup = () => call<Setup>('voice_setup');
 export const targetSave = (t: { id: string | null; kind: Target['kind']; branch: string | null; names: Names; active?: boolean }) =>

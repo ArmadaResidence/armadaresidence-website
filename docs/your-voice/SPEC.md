@@ -134,8 +134,9 @@ Anonymous (POST through PostgREST; both `volatile`, so a GET is refused). Each t
   branch. A wrong code always gets the same answer. **A used and an unused card get the same answer, letter for letter.**
 - `voice_submit` { p_code, p_answers, p_comments } → ok | used | not_started | ended | wrong | invalid | empty | error. One entry
   the round does not ask (another branch, an unknown question or option, a value twice) refuses the whole submission. The
-  whole body is judged before the card's `used` is looked at, so only a complete evaluation ever learns «used» — nobody can
-  ask about a card without spending it. The price: somebody who draws a card that was used reads so only after answering.
+  whole body is judged before the card's `used` is looked at, so only a valid evaluation (one answer is enough) ever learns
+  «used». Whoever kept the codes can still find out about ONE card by voting with it: an unused card is spent by that, so
+  nobody can watch a round this way. The price: somebody who draws a card that was used reads so only after answering.
 
 There is no lockout on wrong codes: 12 characters of 31 are about 59 bits, and only an hourly number is kept.
 
@@ -174,7 +175,7 @@ about 4,000 rows; the test measures the last submission of a full round. Autovac
   The owner's restraint is part of the promise: no session and no script reads these tables on production.
 - **The database's own journal** (the write-ahead log) holds every change until it is recycled. The hosting company's operators
   can read it, and so can a holder of the database who asks Postgres for a copy of it before the round (a replication slot):
-  each submission with its time. Before a round is armed, `pg_replication_slots` is looked at: only Supabase's own.
+  each submission with its time. The release looks at `pg_replication_slots`: only Supabase's own may be there.
 - **Backups.** Supabase takes one physical backup a day (about 05:56 Riyadh) and keeps 7 days; point-in-time recovery is off
   (`docs/backup-restore.md`). A row deleted at closing therefore stays in backups for up to 7 days. Several daily backups are
   several pictures of the same table: with one day per round, at most one backup is taken while a round is open (about six
@@ -188,7 +189,8 @@ about 4,000 rows; the test measures the last submission of a full round. Autovac
 - **Whoever issues the cards** can keep the codes and vote with them. Only the box in the branch and the number of cards guard
   against that.
 - **Whoever controls the database or the site's code** could serve another public key or another page and read later comments.
-  The readers' names stand in the arm dialog and on the round, and a new or changed key is in «السجل». The wrapped key is only
+  The readers' names stand in the arm dialog, on the round and on every reader's own `/voice-key`, and a new or changed key is
+  in «السجل». The wrapped key is only
   as strong as the passphrase.
 - **The phone** may keep the whole link in the QR scanner's own history.
 - **A comment's own words** can identify its writer; the page says so above every comment field.

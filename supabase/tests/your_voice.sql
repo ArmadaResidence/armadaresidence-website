@@ -200,6 +200,7 @@ select pg_temp._fails('K4 fewer than 600,000 rounds', $$select public.voice_key_
 select public.voice_key_create(repeat('A', 87) || '=', pg_temp._wrap(), pg_temp._wrap());
 select pg_temp._fails('K5 the key is made once', $$select public.voice_key_create(repeat('B', 87) || '=', pg_temp._wrap(), pg_temp._wrap())$$, 'voice_key_exists');
 select public.voice_key_rewrap(pg_temp._wrap() || jsonb_build_object('iv', repeat('Z', 16)));
+select pg_temp._check('K5 a reader sees every reader, title and account', (select public.voice_me() -> 'readers' @> '[{"name": "QA reader", "has_key": true}]'));
 select pg_temp._check('K5 a new passphrase changes its wrap only', (select m -> 'wrapped_pass' ->> 'iv' = repeat('Z', 16) and m -> 'wrapped_recovery' ->> 'iv' = repeat('B', 16) and m ->> 'public_key' = repeat('A', 87) || '=' from public.voice_me() m));
 select pg_temp._root();
 select pg_temp._check('K6 the audit shows a new or changed PUBLIC key and never the wrapped private one', exists (select 1 from public.audit_log where at >= now() and entity = 'voice_readers' and new ->> 'public_key' = repeat('A', 87) || '=')

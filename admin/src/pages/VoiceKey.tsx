@@ -140,6 +140,13 @@ export default function VoiceKey() {
           <div><button type="submit" className="btn btn-primary" disabled={!ok || busy} data-action="key-create">{busy && <Spinner />} إنشاء المفتاح</button></div>
         </form>
       )}
+      {!recovery && !!me.readers?.length && (
+        <section className="card p-5 text-sm" data-all-readers>
+          <h2 className="font-bold mb-2">من يستطيع فتح التعليقات</h2>
+          <ul className="grid gap-1">{me.readers.map((r, i) => <li key={i}><b>{r.title.ar}</b> (حساب {r.name ?? 'محذوف'}){r.has_key ? '' : ' — بلا مفتاح بعد'}</li>)}</ul>
+          <p className="text-ink-muted mt-2">إذا رأيت اسمًا لا تعرفه فأخبر مدير النظام قبل تجهيز الجولة.</p>
+        </section>
+      )}
     </div>
   );
 }
