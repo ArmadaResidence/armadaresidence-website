@@ -5,6 +5,7 @@ import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { claimOf, freshState, nextState } from '../supabase/functions/_shared/hub/eval.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
+import { interactivePayload, textPayload } from '../supabase/functions/booking-request/whatsapp-send.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
 
 export const TODAY = '2026-12-29'; // Tuesday
@@ -35,6 +36,11 @@ export const U = (o = {}) => ({ kind: 'booking', sensitive: null, ack_only: fals
 export const ASK = (o = {}) => U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'], ...o });
 export const WHERE = (o = {}) => U({ arrival_text: '13 يناير', departure_text: '15 يناير', dates_text: '13 يناير إلى 15 يناير', ...o });
 
+/** 30 Dec 2026: every reply is also built as the WhatsApp message hub-agent sends — a reply the builder refuses never
+ *  reaches the guest, so it is no reply (throws) */
+export const deliverable = (m) => (m.kind === 'interactive' && Array.isArray(m.payload?.buttons)
+  ? interactivePayload('+966500000001', '+966500000002', m.body, m.payload.buttons, 'm1', m.payload.header_image ?? null, m.payload.list_button ?? null)
+  : textPayload('+966500000001', '+966500000002', m.body, 'm1'));
 /** a conversation: each step is the guest's text (or a tap / an unopened message) with what the model read; the state, the draft and
  *  the history go on from step to step as in production */
 export function conversation(o = {}) {
@@ -80,6 +86,7 @@ export function conversation(o = {}) {
       longDate: (x, L) => longDate(CONTENT, x, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}), now: () => Date.parse(at) + 3000,
     });
     const f = r.finish;
+    for (const m of f.messages) deliverable(m);
     hist.push(...c.messages.filter((m) => m.body || m.kind === 'unsupported').map((m) => ({ author: 'guest', body: m.body ?? '', kind: m.kind, at, ...(m.payload.button_id ? { button_id: m.payload.button_id } : {}) })), ...f.messages.map((m) => ({ author: 'us', body: m.body, kind: m.kind, at })));
     st = { ...nextState(st, String(text), f), history: [] };
     const d = f.decision;

@@ -213,7 +213,8 @@ export function buttonsPayload(from: string, to: string, body: string, buttons: 
   for (const b of buttons) {
     const t = String(b.title ?? '').trim();
     if (!t || [...t].length > BUTTON_TITLE_MAX) throw new Error(`buttons: a title of 1–${BUTTON_TITLE_MAX} characters («${t}»)`);
-    if (!/^[a-z0-9:_-]{1,256}$/.test(b.id) || ids.has(b.id)) throw new Error('buttons: ids are unique, [a-z0-9:_-]');
+    // capitals too (30 Dec 2026): the cancellation's buttons carry the booking's reference (hubcx:yes:AR-…)
+    if (!/^[A-Za-z0-9:_-]{1,256}$/.test(b.id) || ids.has(b.id)) throw new Error('buttons: ids are unique, [A-Za-z0-9:_-]');
     ids.add(b.id);
   }
   return {
@@ -245,7 +246,7 @@ export function listPayload(from: string, to: string, body: string, rows: ReplyB
   for (const r of rows) {
     const t = String(r.title ?? '').trim();
     if (!t || [...t].length > LIST_TITLE_MAX) throw new Error(`list: a row title of 1–${LIST_TITLE_MAX} characters («${t}»)`);
-    if (!/^[a-z0-9:_-]{1,200}$/.test(r.id) || ids.has(r.id)) throw new Error('list: ids are unique, [a-z0-9:_-]');
+    if (!/^[A-Za-z0-9:_-]{1,200}$/.test(r.id) || ids.has(r.id)) throw new Error('list: ids are unique, [A-Za-z0-9:_-]');
     ids.add(r.id);
   }
   return {

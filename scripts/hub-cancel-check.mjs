@@ -23,6 +23,8 @@ import { decide } from '../supabase/functions/_shared/hub/machine.ts';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { claimOf, freshState } from '../supabase/functions/_shared/hub/eval.ts';
 import { isOptOut } from '../supabase/functions/wa-automation/templates.ts';
+import { interactivePayload } from '../supabase/functions/booking-request/whatsapp-send.ts';
+import { sendBodies } from '../supabase/functions/_shared/hub/meta.ts';
 import { longDate, refundAlertMail } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
@@ -54,6 +56,15 @@ const date = (iso, L) => longDate(CONTENT, iso, L);
   for (const L of ['ar', 'en']) {
     const t = cancelConfirmations(cands, L, branchName, date)[0].buttons.map((b) => b.title);
     check(t.every((x) => x.length <= 20 && !isOptOut(x)), `A the titles (${L}) ≤ 20 letters and never an opt-out word (${t})`);
+  }
+  // 30 Dec 2026: the confirmation was never delivered since 6 Dec — the message builder refused the reference's capitals. It
+  // is built here as hub-agent builds it, and the tap that comes back is read again
+  for (const L of ['ar', 'en', 'ms', 'id']) {
+    const x = cancelConfirmations(cands, L, (slug) => slug, (iso) => iso)[0];
+    let ids = [];
+    try { ids = interactivePayload('+966500000001', '+966500000002', x.body, x.buttons, 'm1').interactive.action.buttons.map((b) => b.reply.id); } catch (e) { console.error(String(e)); }
+    check(ids.length === 2 && cancelTap(ids[0])?.choice === 'yes' && cancelTap(ids[1])?.choice === 'no' && ids.every((id) => cancelTap(id)?.ref === x.ref), `A the WhatsApp message is built with both buttons (${L})`);
+    check(sendBodies('1234567890', { body: x.body, buttons: x.buttons, header_image: null }).length >= 1, `A the Instagram / Messenger message is built (${L})`);
   }
   check(cancelTap('hubcx:yes:AR-20991231-CX01')?.choice === 'yes' && cancelTap('hubcx:no:AR-20991231-CX01')?.ref === 'AR-20991231-CX01', 'A a tap round-trips');
   check(cancelTap('hubcx:maybe:AR-20991231-CX01') === null && cancelTap('hubcx:yes:AR-1') === null && cancelTap('hubcw:booking') === null && cancelTap(null) === null, 'A anything else is not a cancellation tap');
