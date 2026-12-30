@@ -7914,6 +7914,8 @@ answered at 00:51:13. Every webhook call since 23:00 had been answered 200, and 
   the guest about the first night (it replaces "a late one says nothing more" of 6 Dec 2026).
 - seen in the watch after the release: a guest with a stay of several nights in the conversation who asks about hourly stays is offered one night (T74 as approved) and the
   enquiry keeps that one night — the stay already given should stay as it was.
+- seen in the watch too: after a question about jacuzzi rooms, «شوف لي في فرع المطار» got the booking link instead of that branch's rooms — the feature filter (`_match`) stays on the draft when the
+  branch changes (T76) and the other branch has no such type; it is dropped then, and the branch's rooms are quoted with one line that it has no jacuzzi.
 
 ## 2026-12-30 — Guest Hub: the repair release rolled back after 34 minutes
 
