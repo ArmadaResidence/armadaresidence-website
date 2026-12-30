@@ -1020,4 +1020,7 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
   beside them: an unopenable event within 10 seconds of a readable message, and another business's automated reply — `robotTurn`). «No silent
   turn» is counted in EVERY state, the conversations waiting for the team included. T80, T81; engine mark e57; check `hub-last-word-check` (FAST);
   migration `20261230060000_guest_hub_repair_again`; the way back `docs/guest-hub/undo-repair29.sql` + `--rollback 0022f34 hub-agent hub-admin`.
+  Live since 30 Dec 2026 12:25 (hub-agent v92, hub-admin v86) with the cancellation question's fix: a button id may carry capitals (`hubcx:yes:AR-…` had
+  been refused by our own builder since 6 Dec, so the confirmation never reached a guest on WhatsApp). A new guest message is proved by BUILDING its
+  WhatsApp payload (`hub-conversation-lib.mjs deliverable`), never by counting replies.
 - **Later (not v1):** Nazeel integration (after their written reply), the lobby café (postponed), the rooftop restaurant (at its opening), payment links (Tap), joining «إياب» from the chat, a manual add of one departing guest, waves and the headroom line in «عروض إياب على واتساب», the arrival reminder for Nazeel guests; [مقترح — بانتظار اعتماد أحمد] a separate Anthropic workspace for development sessions.

@@ -7909,6 +7909,9 @@ answered at 00:51:13. Every webhook call since 23:00 had been answered 200, and 
 - the `hub_multi_room` test (mr-01 to mr-08 with the current engine, then one smoke on production with a QA conversation);
 - the real cost beside the counter (two columns in `hub_usage_daily`);
 - the comparison of claude-sonnet-5-5, claude-sonnet-5-6 and claude-opus-5-6 on the understanding layer: the cost first, then his yes.
+- added by Ahmed, 30 Dec 2026 (the entry «the cancellation question reaches the guest»): the departure check's two buttons pressed one after the other («سأغادر في موعدي», then «أرغب في التمديد») —
+  the second answer counts and reaches reception; a guest whose stay has already started goes to the team, never a cancellation in the chat; a cancellation after 2:00 PM on the arrival day tells
+  the guest about the first night (it replaces "a late one says nothing more" of 6 Dec 2026).
 
 ## 2026-12-30 — Guest Hub: the repair release rolled back after 34 minutes
 
@@ -7963,3 +7966,20 @@ sent for 5 minutes, in every state, against the same count before it; the first 
 17 of the entry above counted turns and left out the ones that had decided to say nothing). Replayed on the new code, each of the 21 gets a reply.
 
 **Seen while reading, left for after 2 Jan:** a company's name sent for an invoice is read as a group request («كم غرفة تحتاجها؟»).
+
+## 2026-12-30 — Guest Hub: the cancellation question reaches the guest; the last word released at 12:25
+
+**Found just before the release.** The night's messages were read again on production: a guest had typed «إلغاء الحجز» and nothing arrived. The confirmation of a cancellation (6 Dec 2026, copy.md §4.10) had
+**never been delivered on WhatsApp**: its buttons carry the booking's reference (`hubcx:yes:AR-…`) and the message builder accepted small letters only, so every one was refused before it left us (the
+11 turns found since 9 Dec, all failed with `payload`). The proof of the night before had counted the replies without building the WhatsApp message itself.
+
+**The fix (`235f2d0`).** `whatsapp-send.ts` accepts capitals in a button or list id. Every reply of the conversation checks is now also built as the message hub-agent sends (`hub-conversation-lib.mjs
+deliverable`), and `hub-cancel-check` builds the confirmation in the four languages and reads the tap back; it fails without the fix. The 356 conversations and the 58 of the night were replayed with the
+message built: nothing else was refused.
+
+**Ahmed (30 Dec 2026 in chat):** include the fix and release now, once the GitHub checks are green, starting by 13:00; the assistant cancels after the guest's own confirming tap (his decision of 6 Dec).
+Roll back for: a guest message left silent that the old version would have answered, a wrong price or date, a cancellation not confirmed by the guest's own tap. The two departure buttons pressed one
+after the other were there before and are outside the release: counted and told to him at once, no rollback for them.
+
+**Released 30 Dec 2026.** Migration `20261230060000_guest_hub_repair_again` 12:24 (its eight functions read back equal to the file, the check-out card at 12:00 noon), hub-agent v92 and hub-admin v86 at 12:25
+(`--rollback 0022f34 hub-agent hub-admin`, then `docs/guest-hub/undo-repair29.sql` as a new migration). wa-automation and social-inbound unchanged. The site and the dashboard were deployed after it.
