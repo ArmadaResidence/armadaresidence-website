@@ -157,7 +157,7 @@ async function issue(s, w, counts) {
 
 if (sheetDir) {
   mkdirSync(sheetDir, { recursive: true });
-  const w = world({ rounds: [ROUND({ test: true })] });
+  const w = world({ rounds: [ROUND()] }); // the real layout, invented codes
   const s = await visit(w, '/voice');
   const { pdf, codes } = await issue(s, w, { 'airport-road': 28, 'shafa-road': 13 });
   writeFileSync(join(sheetDir, 'cards.pdf'), pdf);

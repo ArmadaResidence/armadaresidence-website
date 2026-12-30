@@ -28,7 +28,7 @@ case "$1" in
     echo '✓ the migration only adds: no line of the earlier schema is gone or changed'
     docker exec -i "$DB" psql -U postgres -X -q -v ON_ERROR_STOP=1 < docs/your-voice/undo.sql
     # the QA people of the checks are not part of the comparison
-    docker exec "$DB" psql -U postgres -X -q -c "alter table public.staff disable trigger user; delete from public.staff_permissions where user_id in (select id from auth.users where email like '%@qa.invalid'); delete from public.staff where user_id in (select id from auth.users where email like '%@qa.invalid'); alter table public.staff enable trigger user;"
+    docker exec "$DB" psql -U postgres -X -q -c "alter table public.staff disable trigger user; alter table public.staff_permissions disable trigger user; delete from public.staff_permissions where user_id in (select id from auth.users where email like '%@qa.invalid'); delete from public.staff where user_id in (select id from auth.users where email like '%@qa.invalid'); alter table public.staff enable trigger user; alter table public.staff_permissions enable trigger user;"
     snap after
     diff "$OUT/before.schema.sql" "$OUT/after.schema.sql" && diff "$OUT/before.data.txt" "$OUT/after.data.txt"
     echo '✓ after the undo the schema, the grants, the sections, the permissions, the settings, the vault and the jobs are as before'

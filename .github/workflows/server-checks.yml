@@ -184,7 +184,6 @@ jobs:
         run: |
           mv "$RUNNER_TEMP/held/$VOICE_MIGRATION" supabase/migrations/
           supabase migration up --local
-          node scripts/sql-test-run.mjs your_voice.sql
       - name: The page, built for this stack
         run: |
           supabase status -o env > "$RUNNER_TEMP/stack.env"
@@ -192,6 +191,7 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           python build.py
           PUBLIC_BOOKING_ENDPOINT="$API_URL/functions/v1/booking-request" PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" npx astro build --outDir "$RUNNER_TEMP/site"
+      # its SQL tests run in the job `sql`; here the real API, sign-ins and page
       - name: End to end
         run: |
           set -a; . "$RUNNER_TEMP/stack.env"; set +a
