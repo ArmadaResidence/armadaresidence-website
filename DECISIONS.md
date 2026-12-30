@@ -7912,6 +7912,8 @@ answered at 00:51:13. Every webhook call since 23:00 had been answered 200, and 
 - added by Ahmed, 30 Dec 2026 (the entry «the cancellation question reaches the guest»): the departure check's two buttons pressed one after the other («سأغادر في موعدي», then «أرغب في التمديد») —
   the second answer counts and reaches reception; a guest whose stay has already started goes to the team, never a cancellation in the chat; a cancellation after 2:00 PM on the arrival day tells
   the guest about the first night (it replaces "a late one says nothing more" of 6 Dec 2026).
+- seen in the watch after the release: a guest with a stay of several nights in the conversation who asks about hourly stays is offered one night (T74 as approved) and the
+  enquiry keeps that one night — the stay already given should stay as it was.
 
 ## 2026-12-30 — Guest Hub: the repair release rolled back after 34 minutes
 
@@ -7983,3 +7985,8 @@ after the other were there before and are outside the release: counted and told 
 
 **Released 30 Dec 2026.** Migration `20261230060000_guest_hub_repair_again` 12:24 (its eight functions read back equal to the file, the check-out card at 12:00 noon), hub-agent v92 and hub-admin v86 at 12:25
 (`--rollback 0022f34 hub-agent hub-admin`, then `docs/guest-hub/undo-repair29.sql` as a new migration). wa-automation and social-inbound unchanged. The site and the dashboard were deployed after it.
+
+**The watch, 12:25 to 13:27.** 19 guest messages in 6 conversations: none left without a reply, no error, no stuck turn, no reply refused by the guard; half of the replies within 10.1 seconds and nine in ten within
+12.5 (10.4 and 14.0 in the two hours before). The same count before the release: 47 messages, 2 left silent. Every price sent was compared with the calendar and every date read. One failed send, not the
+assistant's: a colleague's template to a number whose country Meta does not let our account message (130497, the same number on 29 Dec). No rollback. No guest asked for a cancellation of a website booking
+in that hour, so the delivered confirmation is proved by the checks, not yet by a real guest.
