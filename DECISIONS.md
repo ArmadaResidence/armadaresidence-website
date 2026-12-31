@@ -8025,6 +8025,31 @@ their raw body themselves, so nothing unreadable is quoted in a log; the arm dia
 - **SPEC §4.5** names no person: "the holder of the Supabase account".
 - The dashboard's check (`voice-ui-check`) waits for the list that is read again after a dialog closes; its stub answers every list late on purpose, so a missing wait fails on every run and not now and then.
 
+## 2026-12-30 — The café menu: the «Italian Kitchen» sheet, ingredients under the name
+
+**Ahmed (30 Dec 2026 in chat):**
+- The new «Italian Kitchen» sheet replaces the pizza and pasta prices and calories of the Airport Road café menu. Fourteen items: five pastas (Arrabbiata 18, Spaghetti Bolognese 25, Chicken Fettuccine 25,
+  Pesto 30, Truffle 35) and nine pizzas (Margherita 28, Pepperoni 32, Vegetable 30, Chicken 32, Quattro Formaggi 35, Seafood 35, Chicken Pesto 38, Chicken Truffle 42, Seafood Truffle 47), SAR.
+- «Fettuccine» on the sheet is the existing Chicken Fettuccine (`food-009`) at the new price. Tuna Pizza (`food-022`) is removed.
+- An item may carry ingredients (`desc_ar` / `desc_en`), shown as a small line under its name — never in the cart, the WhatsApp order text or an aria-label.
+- The printable PDF behind «تحميل المنيو PDF» is replaced by the new one (same file name, so every link keeps working; SHA-256 `943aa37c…412a0a`).
+
+**The printed QR code (Ahmed, 31 Dec 2026 in chat; read on the live page the same night):** its Linktree (linktr.ee/armadacoffee3) now opens https://armadaresidence.com/menu/ and the PDF at
+https://armadaresidence.com/menu/assets/ARMADA_Cafe_Restaurant_Menu_2026.pdf, no longer the github.io copy.
+
+**Both published copies change together.** The source repository ArmadaResidence/armada-residence-menu (local clone `legacy-sites/menu-published/`) is the source of the site's menu; its own copy stays live at
+https://armadaresidence.github.io/armada-residence-menu/, where old links may still lead, so it gets every update too. **A menu edit goes to the source repository first, then
+`python scripts/menu-publish.py --prefetch`** writes /menu/ and /en/menu/; `public/menu/` and `public/en/menu/` are never edited by hand.
+
+**In the source repository:** `index.html` (`DATA`: the food section 24 items — 3 salads, 5 pastas, 7 sandwiches and burgers, 9 pizzas; the flat list `DATA.items`, which the cart uses, rebuilt from all the
+sections: 94 — `food-001` to `food-003` belong to breakfast), `data/menu_data.json` = `DATA`, version `web-structure-review-2026-12-30-v20`; `data/catalog_source.json` in its own fields
+(`confirmation_source` `direct_user_confirmation_2026-12-30`; the tuna pizza stays there as `removed_by_client`, like the seven breakfast add-ons of 2 Oct). The engine, the frames and `CONFIG` are unchanged.
+
+**Seen, left as it is:** on phones the ingredients pass over the moving pizza picture; they read well, and are weakest for a moment while a pale piece (cheese, dough) is right behind a line.
+
+**Released 31 Dec 2026, before 17:00 Riyadh (Ahmed, 31 Dec 2026 in chat):** «No release until 2 Jan 2027 01:00» is lifted for this one release, the café menu only: no migration, no Edge Function, no
+dashboard release. It went out after «صوتك», which was released first that night.
+
 ## 2026-12-31 — «صوتك» released; a round with fewer than 5 submissions keeps the participation numbers only
 
 **Decision (Ahmed, 30 Dec 2026 in chat, with «انشر»).** A round with fewer than 5 submissions keeps its participation numbers only: the thanks are deleted with everything else. It settles what SPEC §2 rule 8 had left to be confirmed; the thanks from 1 up
