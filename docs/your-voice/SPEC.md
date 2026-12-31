@@ -63,12 +63,11 @@ cards cannot be replaced and — unless it is a test round — it cannot be dele
    kept a copy of the codes could otherwise watch, card by card, who has taken part (§4.2).
 8. Closing (next session) is one irreversible transaction. Answers become counts per round, target, question and option, kept
    only from 5 answers up. Comments move in random order under new random ids; a comment on a target with fewer than 5 raters
-   moves to «عام». The incoming rows and the card hashes are deleted. With fewer than 5 submissions in the round, only the
-   participation numbers are kept.
-   **The one exception (Ahmed, 30 Dec 2026 in chat): the thanks.** The number of thanks per colleague is shown from 1 up; the
-   limit of 5 does not apply to it. Only the number is ever kept, never who gave it, and the staff page says so under the field:
-   «يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.» (Read here as holding in a round of fewer than 5 submissions too; to be confirmed
-   with the closing.)
+   moves to «عام». The incoming rows and the card hashes are deleted. **With fewer than 5 submissions in the round, only the
+   participation numbers are kept: the thanks are deleted with everything else** (Ahmed, 30 Dec 2026 in chat, with «انشر»).
+   **The one exception to the limit of 5 (Ahmed, 30 Dec 2026 in chat): the thanks, in a round of 5 submissions or more.** There
+   the number of thanks per colleague is shown from 1 up. Only the number is ever kept, never who gave it, and the staff page
+   says so under the field: «يظهر عدد مرات الشكر فقط، ولا يظهر من شكر.»
 9. A figure for both branches together is shown only when each branch has its own figure for that question. Small rounds are
    never pooled.
 10. No cross-tabulation and no row-level export, ever. A closed round never reopens.
@@ -200,8 +199,8 @@ about 4,000 rows; the end-to-end check times a submission into a round of that s
 - **A comment's own words** can identify its writer; the page says so above every comment field.
 - **Few raters.** With 5 raters or fewer in a department, somebody who knows how the others answered can work out the last
   one. The limit of 5 reduces this; it does not remove it.
-- **A single thanks.** The number of thanks is shown from 1 up (rule 8). It names nobody, but in a small team somebody may guess
-  who gave it.
+- **A single thanks.** In a round of 5 submissions or more the number of thanks is shown from 1 up (rule 8). It names nobody,
+  but in a small team somebody may guess who gave it.
 - **iPhones** (Safari) do not show the warning before leaving the page; Android and computers do.
 
 ---
@@ -270,7 +269,11 @@ Closing (rule 8), scores and trends (rules 9, 10), the comment reading screen, t
 the 12-month deletion of comments, copying last month's round, editing questions in the dashboard, a guided tour. Today's
 database is ready for all of it: `voice_comments`, the status `closed`, the frozen copy of each round, texts per language.
 
-The thanks: per colleague from 1 up (rule 8's one exception).
+The thanks: per colleague from 1 up in a round of 5 submissions or more; in a smaller round they are deleted (rule 8).
+
+Seen in the live test of 31 Dec 2026, to correct with the next change of the staff page: «تخطّي هذا القسم» leaves the page after
+the first answer of a section and everything below moves up by one line, so a quick second tap can miss its option. No answer is
+lost or changed by it, and the count before sending is right.
 
 ---
 
@@ -314,7 +317,10 @@ answers stay for the closing.
 
 ## 13. Status
 
-30 Dec 2026: built on the branch `your-voice`, not released, waiting for Ahmed's «انشر».
+**Released 31 Dec 2026** (approved by Ahmed, 30 Dec 2026 in chat; DECISIONS.md 2026-12-31): the migration at 03:32 Riyadh, the
+site at 03:46 (merge `5d1638b8`), the dashboard at 03:48, one marked test round opened, used, refused at a second sending and
+deleted by 04:00. Left on production: no round, no card, no comment reader. Next: Ahmed's setup and the first round (§10); the
+closing (§8) in a session of its own after 2 Jan 2027, with its own independent review.
 
 **Texts, approved by Ahmed, 30 Dec 2026 in chat:** the English texts with his changes («محايد» "Neutral", «ممتاز» "Excellent", "My
 workload and shifts are reasonable", "Value for money for the guest", "Room price: value for money for the guest", "Different

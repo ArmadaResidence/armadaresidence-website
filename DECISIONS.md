@@ -8024,3 +8024,16 @@ their raw body themselves, so nothing unreadable is quoted in a log; the arm dia
 - **The card** has one small English line, "Your Voice: take part on {weekday, date} only"; its size, the QR's size and the clear fold are unchanged. The mark of a test round stands under the code.
 - **SPEC §4.5** names no person: "the holder of the Supabase account".
 - The dashboard's check (`voice-ui-check`) waits for the list that is read again after a dialog closes; its stub answers every list late on purpose, so a missing wait fails on every run and not now and then.
+
+## 2026-12-31 — «صوتك» released; a round with fewer than 5 submissions keeps the participation numbers only
+
+**Decision (Ahmed, 30 Dec 2026 in chat, with «انشر»).** A round with fewer than 5 submissions keeps its participation numbers only: the thanks are deleted with everything else. It settles what SPEC §2 rule 8 had left to be confirmed; the thanks from 1 up
+(his decision of the same day) hold in a round of 5 submissions or more. SPEC §2 rule 8, §4.5 and §8 and CLAUDE.md §15 rule 7 corrected. The closing is not built yet, so no code changes.
+
+**The release (approved by Ahmed, 30 Dec 2026 in chat, at commit `1bbb09be`).** 31 Dec 2026, Riyadh time: the start waited from 01:01 to 03:31 for GitHub Actions to be declared normal again (his rule: look every 30 minutes, not after 04:00). Then in order: the migration
+`20261230140000_your_voice.sql` alone (03:32), the merge `5d1638b8` — its tree is the reviewed commit's — with every check of the deploy green and the site live at 03:46, the live checks green, the dashboard at 03:48.
+
+**The live test.** One marked test round for 31 Dec with one card per branch, through the dashboard: the card opened and left the address bar at once, no cookie or storage, no host but the site and the database; the invented answers arrived; the same card was refused at a second
+sending («هذه البطاقة استُخدمت من قبل.»); the dashboard showed no count while the round was open. The round was then deleted completely: no round, no card, no comment reader on production.
+
+**Seen in the test, for the next change of the staff page:** «تخطّي هذا القسم» leaves the page after the first answer of a section and the questions below move up by one line; a quick second tap can miss its option. No answer is lost or changed.
