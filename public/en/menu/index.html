@@ -180,13 +180,13 @@ main{position:relative}
 .dim{position:fixed;inset:0;background:rgba(33,18,23,.6);z-index:50;opacity:0;pointer-events:none;transition:opacity .3s}
 .dim.on{opacity:1;pointer-events:auto}
 .drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(420px,100vw);z-index:51;background:var(--cherry);border-inline-start:1px solid var(--line);
-  transform:translateX(100%);transition:transform .4s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  transform:translateX(100%);transition:transform .4s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 [dir="rtl"] .drawer{transform:translateX(-100%)}
 .drawer.on{transform:none}
 .drawer header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
 .drawer h2{margin:0;font-size:20px;font-weight:500}
 .drawer .x{width:36px;height:36px;border-radius:4px;display:grid;place-items:center;font-size:22px;line-height:1}
-.drawer .list{flex:1;overflow:auto;padding:6px 20px}
+.drawer .list{flex:1;min-height:120px;overflow:auto;padding:6px 20px}
 .drawer .empty{color:var(--ink-dim);padding:32px 0;text-align:center;font-size:14px}
 .cl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .cl .nm{font-size:15px}.cl .nm small{display:block;color:var(--ink-dim);font-size:12px}
@@ -194,6 +194,24 @@ main{position:relative}
 .cl .rm{color:var(--ink-dim);font-size:12px;padding:4px 0}
 .cl .rm:hover{color:var(--porcelain)}
 .drawer footer{padding:14px 20px 18px;border-top:1px solid var(--line)}
+/* where to bring the order (room / table / other) — asked before the order is sent or copied */
+.place{border:0;margin:0 0 12px;padding:0;min-width:0;visibility:hidden;transition:visibility 0s .4s}
+.drawer.on .place{visibility:visible;transition-delay:0s}
+.place[hidden]{display:none}
+.place legend{padding:0;margin:0 0 6px;font-size:14px;font-weight:500}
+.place .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.place .pick{position:relative;display:block;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.place .pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.place .pick span{display:grid;place-items:center;min-height:44px;padding:4px 6px;border:1px solid rgba(243,232,215,.45);border-radius:4px;font-size:15px;line-height:1.3;text-align:center}
+.place .pick input:checked+span{background:var(--porcelain);border-color:var(--porcelain);color:var(--cherry);font-weight:500}
+.place .pick input:focus-visible+span,.place.bad .pick input:focus+span{outline:2px solid var(--mineral);outline-offset:2px}
+.place .no{display:flex;align-items:center;gap:12px;margin-top:8px}
+.place .no[hidden]{display:none}
+.place .no label{font-size:14px;white-space:nowrap}
+.place .no input{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid rgba(243,232,215,.45);border-radius:4px;background:rgba(243,232,215,.08);color:var(--porcelain);font:600 16px/1.4 var(--en),var(--ar);font-variant-numeric:tabular-nums}
+.place .no input:focus{outline:2px solid var(--mineral);outline-offset:2px}
+.place .err{margin:8px 0 0;padding:7px 12px;border-radius:4px;background:var(--burgundy);font-size:13px;line-height:1.45}
+.place .err:empty{display:none}
 .tot{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin-bottom:12px}
 .tot .price{font-size:22px;font-weight:600}
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:13px 16px;border-radius:4px;font-size:15px;font-weight:500;text-decoration:none}
@@ -202,6 +220,13 @@ main{position:relative}
 .btn.ghost{border:1px solid var(--line);margin-top:8px;color:var(--porcelain)}
 .btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
 .hint{margin:10px 0 0;font-size:12px;color:var(--ink-dim);line-height:1.5}
+@media (max-height:700px){ /* short screens: the room goes to the list of items */
+  .drawer header{padding:10px 20px 8px}
+  .drawer footer{padding:10px 20px 12px}
+  .drawer footer .btn{min-height:44px;padding-top:8px;padding-bottom:8px}
+  .drawer .place,.drawer .tot{margin-bottom:8px}
+  .drawer .hint{display:none}
+}
 .toast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translate(-50%,20px);background:var(--porcelain);color:var(--cherry);padding:10px 16px;border-radius:4px;font-size:14px;opacity:0;transition:.3s;z-index:60;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
@@ -285,6 +310,16 @@ footer.site img{width:auto}
   <header><h2 data-i18n="yourOrder">طلبك</h2><button class="x" id="closeCart" aria-label="Close">×</button></header>
   <div class="list" id="cartList"></div>
   <footer>
+    <fieldset class="place" id="place" hidden>
+      <legend data-i18n="placeTitle">أين نقدّم طلبك؟</legend>
+      <div class="picks">
+        <label class="pick"><input type="radio" name="place" value="room" aria-describedby="placeErr"><span data-i18n="placeRoom">غرفة</span></label>
+        <label class="pick"><input type="radio" name="place" value="table" aria-describedby="placeErr"><span data-i18n="placeTable">طاولة</span></label>
+        <label class="pick"><input type="radio" name="place" value="other" aria-describedby="placeErr"><span data-i18n="placeOther">غير ذلك</span></label>
+      </div>
+      <div class="no" id="placeNo" hidden><label for="placeNum" id="placeNumLabel"></label><input id="placeNum" type="text" inputmode="numeric" maxlength="6" autocomplete="off" enterkeyhint="done" aria-describedby="placeErr"></div>
+      <p class="err" id="placeErr" role="alert"></p>
+    </fieldset>
     <div class="tot"><span data-i18n="total">الإجمالي</span><span class="price" id="cartTotal"></span></div>
     <a class="btn primary" id="waBtn" target="_blank" rel="noopener" href="#"></a>
     <button class="btn ghost" id="copyBtn"></button>
@@ -329,6 +364,8 @@ const I18N = {
       hintNoNumber:"رقم واتساب الطلبات لم يُضبط بعد. انسخ تفاصيل الطلب وأرسلها للفريق.",hintNumber:"يفتح واتساب برسالة جاهزة تحوي الأصناف والكميات والإجمالي.",
       pending:"يُؤكَّد مع الفريق",pendNote:"الأصناف الموسومة لا تزال قيد التأكيد؛ اسأل فريقنا عن توفرها وسعرها.",
       view:"توسيع القائمة",hide:"تصغير",orderLine:"الكمية",unit:"سعر الوحدة",vipCta:"اطلب التجربة",orderTitle:"طلب من منيو أرمادا ريزيدنس",addr:"أرمادا ريزيدنس · طريق المطار، الطائف",guest:"نزلاء الفندق: التحويلة 333 من هاتف الغرفة",
+      placeTitle:"أين نقدّم طلبك؟",placeRoom:"غرفة",placeTable:"طاولة",placeOther:"غير ذلك",roomNo:"رقم الغرفة",tableNo:"رقم الطاولة",otherLine:"المكان: سأوضّحه هنا في المحادثة",
+      errPlace:"اختر مكان تقديم الطلب أولًا.",errRoom:"اكتب رقم الغرفة ليصلك الطلب.",errTable:"اكتب رقم الطاولة ليصلك الطلب.",
       chooseOpt:"اختر:",still:"عرض ثابت — تم تفعيل تقليل الحركة",loading:"تحميل المشهد"},
   en:{skip:"Skip to menu",cart:"Cart",yourOrder:"Your order",total:"Total",sar:"SAR",kcal:"kcal",items:"items",add:"Add",remove:"Remove",
       empty:"Your cart is empty. Add anything you like from the menu.",hours:"Served {o}–{c}",clear:"Clear",clearAll:"Clear selection & back to menu",cleared:"Selection cleared",
@@ -336,6 +373,8 @@ const I18N = {
       hintNoNumber:"The ordering WhatsApp number isn't set yet. Copy the order details and send them to our team.",hintNumber:"Opens WhatsApp with a ready message listing items, quantities and the total.",
       pending:"Ask our team",pendNote:"Marked items are still being confirmed; ask our team for availability and price.",
       view:"Expand list",hide:"Collapse",orderLine:"Qty",unit:"Unit price",vipCta:"Order the experience",orderTitle:"Order from the ARMADA RESIDENCE menu",addr:"ARMADA RESIDENCE · Airport Road, Taif",guest:"Hotel guests: dial 333 from your room phone",
+      placeTitle:"Where should we bring your order?",placeRoom:"Room",placeTable:"Table",placeOther:"Other",roomNo:"Room number",tableNo:"Table number",otherLine:"Place: I will tell you here in the chat",
+      errPlace:"Choose where to bring your order first.",errRoom:"Enter your room number so we can bring your order.",errTable:"Enter your table number so we can bring your order.",
       chooseOpt:"Choose:",still:"Still view — reduced motion is on",loading:"Loading scene"}
 };
 
@@ -494,17 +533,66 @@ function renderCart(){
      <div class="line"><div class="qty"><button data-d="-1" aria-label="−">−</button><span>${l.qty}</span><button data-d="1" aria-label="+">+</button></div><button class="rm">${T("remove")}</button></div></div>`).join("")
      : `<p class="empty">${T("empty")}</p>`;
   document.getElementById("cartTotal").innerHTML=fmt(total);
-  const msg=orderMessage(L,total);
   const wa=document.getElementById("waBtn"), cp=document.getElementById("copyBtn"), hint=document.getElementById("cartHint");
   const num=(CONFIG.whatsappNumber||"").replace(/\D/g,"");
-  if(num){ wa.style.display="flex"; wa.href=`https://wa.me/${num}?text=${encodeURIComponent(msg)}`; wa.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.885-9.885 9.885m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg><span>${T("wa")}</span>`; wa.setAttribute("aria-disabled",!L.length); cp.classList.add("ghost"); cp.classList.remove("primary"); hint.textContent=T("hintNumber"); }
+  if(num){ wa.style.display="flex"; wa.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.885-9.885 9.885m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg><span>${T("wa")}</span>`; wa.setAttribute("aria-disabled",!L.length); cp.classList.add("ghost"); cp.classList.remove("primary"); hint.textContent=T("hintNumber"); }
   else { wa.style.display="none"; cp.classList.remove("ghost"); cp.classList.add("primary"); hint.textContent=T("hintNoNumber"); }
-  cp.textContent=T("copy"); cp.disabled=!L.length; cp.setAttribute("aria-disabled",!L.length); cp.onclick=()=>copyText(msg);
+  cp.textContent=T("copy"); cp.disabled=!L.length; cp.setAttribute("aria-disabled",!L.length); cp.onclick=()=>{ if(placeReady()) copyText(orderText()); };
   const cl=document.getElementById("clearBtn"); cl.textContent=T("clearAll"); cl.hidden=!L.length;
   document.getElementById("clearTop").hidden=!L.length;
+  renderPlace(L.length);
 }
+
+/* ---------- where to bring the order ----------
+   Asked in the cart before the order is sent or copied. ?place=room (reserved for the QR code in the rooms) and
+   ?place=table preselect the choice; the guest can change it. Kept in sessionStorage only, so it survives the switch
+   between /menu/ and /en/menu/ and never reaches a later stay. */
+const PLACE_KEY="armada-menu-place", PLACES=["room","table","other"];
+let place={pick:"",room:"",table:"",asked:""}, placeErr="";   // room / table: the number typed under each; asked: the ?place= already applied
+const placeNum = v => String(v||"").replace(/[\u0660-\u0669\u06f0-\u06f9]/g,d=>d.charCodeAt(0)&15).trim().slice(0,6);
+function savePlace(){ try{ sessionStorage.setItem(PLACE_KEY,JSON.stringify(place)); }catch(e){} }
+function loadPlace(){
+  try{ const s=JSON.parse(sessionStorage.getItem(PLACE_KEY)||"{}"); place={pick:PLACES.includes(s.pick)?s.pick:"",room:placeNum(s.room),table:placeNum(s.table),asked:String(s.asked||"")}; }catch(e){}
+  const q=new URLSearchParams(location.search).get("place");
+  if((q==="room"||q==="table") && q!==place.asked){ place.pick=place.asked=q; savePlace(); }
+}
+/* the line under the title, "" while the choice or its number is missing (then nothing is sent or copied) */
+function placeLine(){
+  if(place.pick==="other") return T("otherLine");
+  const n=place.pick&&placeNum(place[place.pick]); return /\d/.test(n)?`${T(place.pick+"No")}: ${n}`:"";
+}
+function orderText(){ const L=lines(); return orderMessage(L,L.reduce((a,l)=>a+l.sum,0)); }
+function syncOrder(){ // the WhatsApp link follows the cart and the place; without a place it carries no order at all
+  const num=(CONFIG.whatsappNumber||"").replace(/\D/g,"");
+  document.getElementById("waBtn").href = num&&lines().length&&placeLine() ? `https://wa.me/${num}?text=${encodeURIComponent(orderText())}` : "#";
+}
+function renderPlace(shown){
+  const box=document.getElementById("place"), num=document.getElementById("placeNum"), numbered=place.pick==="room"||place.pick==="table";
+  box.hidden=!shown; if(!shown||placeLine()) placeErr="";
+  box.querySelectorAll('input[type="radio"]').forEach(r=>{ r.checked=r.value===place.pick; });
+  document.getElementById("placeNo").hidden=!numbered;
+  if(numbered){ document.getElementById("placeNumLabel").textContent=T(place.pick+"No"); if(placeNum(num.value)!==place[place.pick]) num.value=place[place.pick]; }
+  box.classList.toggle("bad",!!placeErr); num.setAttribute("aria-invalid",!!placeErr&&numbered);
+  const err=document.getElementById("placeErr"), m=placeErr?T(placeErr):""; if(err.textContent!==m) err.textContent=m;
+  syncOrder();
+}
+function placeReady(){ // true when the order may leave; otherwise shows, announces and focuses what is missing
+  if(!lines().length) return false; if(placeLine()) return true;
+  placeErr = place.pick==="room"?"errRoom":place.pick==="table"?"errTable":"errPlace";
+  document.getElementById("placeErr").textContent=""; renderPlace(true);
+  const box=document.getElementById("place"); (place.pick?document.getElementById("placeNum"):box.querySelector("input")).focus(); box.scrollIntoView({block:"nearest"});
+  return false;
+}
+document.getElementById("place").addEventListener("change",e=>{ if(e.target.name!=="place") return; place.pick=e.target.value; placeErr=""; savePlace(); renderPlace(true); });
+document.getElementById("placeNum").addEventListener("input",e=>{ // digits typed on an Arabic keyboard become 0-9 in place, the caret stays
+  const el=e.target, v=el.value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g,placeNum); if(v!==el.value){ const c=el.selectionStart; el.value=v; el.setSelectionRange(c,c); }
+  place[place.pick]=placeNum(v); savePlace(); renderPlace(true); });
+document.getElementById("waBtn").addEventListener("click",e=>{ if(!placeReady()) e.preventDefault(); });
+addEventListener("pageshow",e=>{ if(e.persisted){ loadPlace(); renderCart(); } });   // back from the other language
+loadPlace();
+
 function orderMessage(L,total){
-  const s=T("sar"); const b=[T("orderTitle"),""];
+  const s=T("sar"); const b=[T("orderTitle"),placeLine(),""];   // the title stays the first line, word for word: the hotel's Guest Hub recognises a cart order by it
   L.forEach(l=>b.push(`• ${l.label}\n  ${T("orderLine")}: ${l.qty} × ${l.unit} ${s} = ${l.sum} ${s}`));
   b.push("",`${T("total")}: ${total} ${s}`); return b.join("\n");
 }

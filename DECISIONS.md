@@ -8062,3 +8062,25 @@ dashboard release. It went out after «صوتك», which was released first that
 sending («هذه البطاقة استُخدمت من قبل.»); the dashboard showed no count while the round was open. The round was then deleted completely: no round, no card, no comment reader on production.
 
 **Seen in the test, for the next change of the staff page:** «تخطّي هذا القسم» leaves the page after the first answer of a section and the questions below move up by one line; a quick second tap can miss its option. No answer is lost or changed.
+
+## 2026-12-31 — The café menu asks for the room or the table before the order is sent
+
+**Ahmed (31 Dec 2026 in chat).** The QR code printed in the rooms will soon open the new menu instead of the old one. The old menu asks for the room number; the new one did not, so the café would have received orders
+without knowing the room.
+
+- **The question.** In the cart, above the total and only while it holds an item: «أين نقدّم طلبك؟» / "Where should we bring your order?" — «غرفة», «طاولة», «غير ذلك» / "Room", "Table", "Other". A room or a table asks for its number:
+  six characters at most, at least one digit, Arabic-Indic digits turned into 0-9; never checked against a list of rooms. Nothing is chosen in advance on a normal visit.
+- **Without a choice or its number nothing leaves:** WhatsApp does not open and nothing is copied; the error shows beside the field, takes the focus and is announced. The button stays tappable, so the guest sees why.
+- **The message.** One line directly under the title: «رقم الغرفة: …» / «رقم الطاولة: …» / «المكان: سأوضّحه هنا في المحادثة» ("Room number: …" / "Table number: …" / "Place: I will tell you here in the chat"); the rest as before.
+  **The first line (`orderTitle`) must not change in either language:** the Guest Hub recognises a cart order by it (`supabase/functions/_shared/hub/skills/index.ts → CART_TITLES`).
+- **`?place=room` is reserved for the QR code in the rooms** (https://armadaresidence.com/menu/?place=room): it chooses «غرفة» in advance and the guest can change it. `?place=table` does the same for a table; any other value does nothing.
+- **Kept for the visit only:** the choice and the number live in sessionStorage (`armada-menu-place`), so they survive the switch between /menu/ and /en/menu/ and never reach a later stay; never localStorage, the URL or analytics.
+  A room number never becomes a table number. «مسح» empties the cart and keeps the place.
+- **Short screens:** the list of items keeps at least 120 px (the hint line is hidden and the spacing tighter up to 700 px of height); on a screen too short for everything the drawer itself scrolls, so the send button is always reached.
+
+**The check:** `scripts/menu-cart-check.mjs`, in the browser checks of every deploy — the exact messages (sent and copied), the blocked cases, the storage, the sizes, axe, and `isCartMessage` of the hub run on every message; it was proved
+on six copies broken on purpose. `mobile-forms-check` now opens /menu/ too. Items, prices, calories, the PDF, the WhatsApp number, the frame engine and the hub's code are unchanged.
+
+**The release:** Ahmed's order of the same message, on the evening of 31 Dec 2026, inside the freeze that ends on 2 Jan 2027 01:00: the menu page and its check only — no migration, no Edge Function, no dashboard release.
+
+**Seen, left as it is:** once the cart holds an item, the language link of the site bar opens the other address in the language used before (the page remembers its language together with the cart); the AR / EN buttons inside the menu work.

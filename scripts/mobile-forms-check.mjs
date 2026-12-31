@@ -18,7 +18,7 @@ const check = (ok, label, detail = '') => {
   checks++;
   if (!ok) fails.push(`${label}${detail ? ` — ${detail}` : ''}`);
 };
-const PATHS = ['/', '/booking/', '/club/', '/careers/', '/partners/enquiry/', '/faq/', '/discover-taif/', '/contact/'];
+const PATHS = ['/', '/booking/', '/club/', '/careers/', '/partners/enquiry/', '/faq/', '/discover-taif/', '/contact/', '/menu/'];
 const FIELDS = `input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]):not([type=color]), select, textarea, [contenteditable=""], [contenteditable=true]`;
 
 async function visit(engine, device, name) {
