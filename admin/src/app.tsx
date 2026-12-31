@@ -44,6 +44,9 @@ import Content from './pages/Content';
 import Settings from './pages/Settings';
 import Users from './pages/Users';
 import Audit from './pages/Audit';
+import Voice from './pages/Voice';
+import VoiceKey from './pages/VoiceKey';
+import { myKey } from './lib/voice';
 
 const SCREENS: { path: string; section: string }[] = [
   { path: 'overview', section: 'overview' },
@@ -70,6 +73,7 @@ const SCREENS: { path: string; section: string }[] = [
   { path: 'hub-team', section: 'hub_team' },
   { path: 'departures', section: 'departures' },
   { path: 'settings', section: 'settings' },
+  { path: 'voice', section: 'voice' },
   { path: 'users', section: 'users' },
   { path: 'audit', section: 'audit' },
 ];
@@ -136,7 +140,21 @@ function Home() {
   } catch { /* private mode */ }
   if (to) return <Navigate to={to} replace />;
   const first = SCREENS.find((s) => canView(me, s.section));
-  return first ? <Navigate to={`/${first.path}`} replace /> : <NoAccess sectionless />;
+  return first ? <Navigate to={`/${first.path}`} replace /> : <ReaderOnly />;
+}
+
+/** no section at all: a comment reader of «صوتك» still reaches their key screen (30 Dec 2026); anyone else sees «لا صلاحية» */
+function ReaderOnly() {
+  const [reader, setReader] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    myKey().then((k) => live && setReader(k.reader), () => live && setReader(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (reader === null) return <Splash />;
+  return reader ? <Navigate to="/voice-key" replace /> : <NoAccess sectionless />;
 }
 
 /** ?hub_c=<token>: open the alert's conversation when this user may see it (the first opening is recorded), else land */
@@ -247,6 +265,8 @@ export default function App() {
                     <Route path="settings" element={<Allowed section="settings"><Settings /></Allowed>} />
                     <Route path="users" element={<Allowed section="users"><Users /></Allowed>} />
                     <Route path="audit" element={<Allowed section="audit"><Audit /></Allowed>} />
+                    <Route path="voice" element={<Allowed section="voice"><Voice /></Allowed>} />
+                    <Route path="voice-key" element={<VoiceKey />} />
                     <Route path="security" element={<Security />} />
                     <Route path="*" element={<Home />} />
                   </Routes>

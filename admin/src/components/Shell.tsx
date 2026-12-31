@@ -19,6 +19,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom';
 import { useSession } from '../lib/session';
 import { canView } from '../lib/api';
+import { myKey } from '../lib/voice';
 import { BRANCH_NAMES, ROLE_LABELS } from '../lib/format';
 import { docTitle, EXTRA_TITLES, itemOf, readPrefs, visibleGroups, writePrefs, type NavGroup, type NavPrefs } from '../lib/nav';
 import { useBookingBadge, useHubBadge, usePartnersBadge } from '../lib/live';
@@ -137,6 +138,11 @@ function AccountMenu({ collapsed, prefs, setPrefs, onGo }: { collapsed: boolean;
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [open]);
+  // «صوتك» (30 Dec 2026): a comment reader's own screen, asked only when the menu is first opened
+  const [reader, setReader] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (open && reader === null) myKey().then((k) => setReader(k.reader), () => setReader(false));
+  }, [open, reader]);
   const canBookings = canView(me, 'bookings');
   const canInbox = canView(me, 'inbox');
   const askNotify = async (on: boolean, key: 'notify' | 'hubNotify' = 'notify') => {
@@ -165,6 +171,11 @@ function AccountMenu({ collapsed, prefs, setPrefs, onGo }: { collapsed: boolean;
           <NavLink to="/security" className="account-item" data-nav="security" onClick={(e) => { guard.link(e, '/security'); setOpen(false); onGo?.(); }}>
             <Icon name="security" size={18} /> الأمان
           </NavLink>
+          {reader && (
+            <NavLink to="/voice-key" className="account-item" data-nav="voice-key" onClick={(e) => { guard.link(e, '/voice-key'); setOpen(false); onGo?.(); }}>
+              <Icon name="voice" size={18} /> مفتاح التعليقات
+            </NavLink>
+          )}
           <button type="button" className="account-item" onClick={toggle} aria-pressed={theme === 'dark'} data-action="theme">
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /> {theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}
           </button>

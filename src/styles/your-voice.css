@@ -1,0 +1,131 @@
+/* «صوتك» (docs/your-voice/SPEC.md): the staff page has its own small sheet — not global.css. The brand tokens and the motion
+   tokens carry the values of global.css and motion.css (CLAUDE.md §3, §3b); under reduced motion every duration is 0. */
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 400; font-display: swap; src: url('../assets/fonts/ibm-plex-sans-arabic-arabic-400-subset.woff2') format('woff2'); unicode-range: U+0600-0670, U+200C-200F, U+2010-2011, U+FD3E-FD3F; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 400; font-display: swap; src: url('../assets/fonts/ibm-plex-sans-arabic-arabic-400-ext.woff2') format('woff2'); unicode-range: U+0671-06FF; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 600; font-display: swap; src: url('../assets/fonts/ibm-plex-sans-arabic-arabic-600-subset.woff2') format('woff2'); unicode-range: U+0600-0670, U+200C-200F, U+2010-2011, U+FD3E-FD3F; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 600; font-display: swap; src: url('../assets/fonts/ibm-plex-sans-arabic-arabic-600-ext.woff2') format('woff2'); unicode-range: U+0671-06FF; }
+@font-face { font-family: 'Manrope Variable'; font-weight: 200 800; font-display: swap; src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+
+:root {
+  --midnight: #142a3b;
+  --bronze: #a97c50;
+  --porcelain: #f3efe7;
+  --white: #ffffff;
+  --bronze-deep: #976e47;
+  --bronze-text: #8a6239;
+  --bronze-bright: #c9a27a;
+  --ink-muted: #3f5262;
+  --line: #ddd5c8;
+  --control: #7d8790; /* a control's border: 3.6:1 on white */
+  --error: #991b1b;
+  --motion-fast: 200ms;
+  --motion-base: 400ms;
+  --motion-shift-sm: 16px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-shift-sm: 0px; }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--porcelain); color: var(--midnight); font: 400 17px/1.7 'Manrope Variable', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, p, ul, fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+h1, h2, legend, label, button { font-weight: 600; }
+:focus-visible { outline: 3px solid var(--bronze-deep); outline-offset: 2px; }
+h1:focus, .v-message:focus { outline: none; }
+
+#voice { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+header { background: var(--midnight); color: var(--porcelain); padding: 12px 16px; }
+header > div { max-width: 640px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header img { display: block; width: 140px; height: auto; }
+[data-switch] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--bronze-bright); border-radius: 999px; color: var(--porcelain); text-decoration: none; font-weight: 600; font-size: 15px; }
+header :focus-visible { outline-color: var(--bronze-bright); }
+[data-test] { max-width: 640px; margin: 10px auto 0; border-radius: 8px; background: var(--bronze-deep); color: var(--white); text-align: center; padding: 4px 16px; font-weight: 600; font-size: 15px; }
+main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; }
+main[data-enter='a'] { animation: v-in-a var(--motion-base) var(--ease-out); }
+main[data-enter='b'] { animation: v-in-b var(--motion-base) var(--ease-out); }
+@keyframes v-in-a { from { transform: translateY(var(--motion-shift-sm)); } }
+@keyframes v-in-b { from { transform: translateY(var(--motion-shift-sm)); } }
+footer { padding: 16px; text-align: center; font-size: 13px; color: var(--ink-muted); }
+
+.v-eyebrow { color: var(--bronze-text); font-weight: 600; font-size: 15px; }
+h1 { font-size: 28px; line-height: 1.35; }
+.v-lead { margin-top: 12px; }
+.v-hint { margin-top: 8px; color: var(--ink-muted); font-size: 15px; }
+.v-form, .v-q, .v-comment, .v-notice, .v-group { background: var(--white); border: 1px solid var(--line); border-radius: 14px; }
+.v-form { margin-top: 24px; padding: 20px 16px; }
+.v-form label, .v-comment label { display: block; }
+.v-code, textarea, select { width: 100%; margin-top: 8px; background: var(--white); border: 1.5px solid var(--control); border-radius: 10px; padding: 10px 12px; font-size: 17px; }
+.v-code { min-height: 56px; text-align: center; font-size: 21px; font-weight: 600; letter-spacing: 0.06em; }
+.v-code::placeholder { color: var(--ink-muted); opacity: 1; font-weight: 400; }
+select { min-height: 48px; }
+textarea { display: block; min-height: 104px; resize: vertical; line-height: 1.6; }
+.v-count { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-muted); text-align: end; }
+.v-message { margin-top: 16px; padding: 12px 14px; border-radius: 10px; border-inline-start: 4px solid var(--error); background: #fbeeee; color: var(--error); font-weight: 600; }
+.v-primary, .v-secondary { width: 100%; min-height: 52px; padding: 10px 20px; border-radius: 12px; cursor: pointer; transition: background-color var(--motion-fast); }
+.v-primary { margin-top: 20px; border: 0; background: var(--bronze-deep); color: var(--white); font-size: 18px; }
+.v-primary:hover { background: var(--bronze-text); }
+.v-secondary { margin-top: 12px; border: 1.5px solid var(--midnight); background: transparent; color: var(--midnight); }
+button:disabled { opacity: 0.75; cursor: progress; }
+.v-actions { margin-top: 8px; }
+.v-skip { min-height: 44px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--bronze-text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+.v-notice { list-style: none; margin-top: 20px; padding: 4px 16px; }
+.v-notice li { padding: 14px 0; padding-inline-start: 24px; position: relative; }
+.v-notice li + li { border-top: 1px solid var(--line); }
+.v-notice li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 25px; width: 9px; height: 9px; border-radius: 50%; background: var(--bronze); }
+
+.v-progress { margin-bottom: 20px; font-size: 15px; color: var(--ink-muted); }
+.v-progress [role='progressbar'] { margin-top: 6px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.v-progress span { display: block; height: 100%; background: var(--bronze-deep); border-radius: 999px; transform: scaleX(var(--done)); transform-origin: left; }
+[dir='rtl'] .v-progress span { transform-origin: right; }
+
+.v-q, .v-comment { margin-top: 16px; padding: 16px 12px 8px; }
+.v-comment { padding: 16px 12px 12px; }
+.v-q legend { float: inline-start; width: 100%; padding: 0 4px; line-height: 1.5; }
+.v-q legend + * { clear: both; }
+.v-scale { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; padding-top: 12px; }
+.v-choice { display: grid; gap: 8px; padding-top: 12px; }
+.v-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 8px; }
+.v-opt, .v-na, .v-chip { position: relative; display: block; cursor: pointer; }
+.v-opt input, .v-na input, .v-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.v-opt span, .v-chip span { display: flex; align-items: center; justify-content: center; text-align: center; border: 1.5px solid var(--control); border-radius: 10px; background: var(--white); transition: background-color var(--motion-fast), border-color var(--motion-fast); }
+.v-scale .v-opt span { height: 100%; min-height: 64px; padding: 6px 2px; font-size: 13.5px; line-height: 1.35; font-weight: 600; }
+/* the longest English label («disagree») keeps a margin inside its fifth of a 360 px phone */
+@media (max-width: 420px) {
+  [lang='en'] .v-scale { gap: 4px; }
+  [lang='en'] .v-scale .v-opt span { font-size: 12.5px; font-weight: 500; letter-spacing: -0.02em; }
+}
+.v-choice .v-opt span { min-height: 48px; padding: 8px 14px; justify-content: flex-start; text-align: start; font-weight: 400; }
+.v-chip span { min-height: 46px; padding: 6px 16px; border-radius: 999px; font-size: 16px; }
+.v-opt input:checked + span, .v-chip input:checked + span { background: var(--midnight); border-color: var(--midnight); color: var(--white); }
+.v-choice .v-opt input:checked + span { font-weight: 600; }
+.v-opt input:focus + span, .v-chip input:focus + span, .v-na input:focus + span { outline: 3px solid var(--bronze-deep); outline-offset: 2px; }
+/* :focus, not :focus-visible: Safari does not count an arrow key inside a group of answers as a visible focus */
+.v-na { width: fit-content; }
+.v-na span { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 400; color: var(--ink-muted); border-radius: 8px; }
+.v-na span::before { content: ''; width: 18px; height: 18px; border: 1.5px solid var(--control); border-radius: 50%; background: var(--white); }
+.v-na input:checked + span { color: var(--midnight); font-weight: 600; }
+.v-na input:checked + span::before { border: 6px solid var(--midnight); }
+.v-group { margin-top: 20px; padding: 16px 12px; background: transparent; border-color: var(--bronze); }
+.v-group h2 { font-size: 20px; padding: 0 4px; }
+/* a scale inside a group: two frames deep, its fifths still hold «Excellent» on a 360 px phone */
+@media (max-width: 420px) {
+  .v-group { padding-inline: 6px; }
+  .v-group .v-q, .v-group .v-comment { padding-inline: 8px; }
+  [lang='en'] .v-group .v-scale .v-opt span { font-size: 12px; }
+}
+.v-tick { width: 72px; height: 72px; margin: 24px auto 16px; border-radius: 50%; background: var(--midnight); position: relative; }
+.v-tick::after { content: ''; position: absolute; left: 27px; top: 17px; width: 16px; height: 30px; border: solid var(--bronze-bright); border-width: 0 5px 5px 0; transform: rotate(45deg); }
+main[data-screen='done'] { text-align: center; }
+@media (min-width: 640px) {
+  main { padding-top: 40px; }
+  .v-form, .v-q, .v-comment, .v-group { padding-inline: 20px; }
+  .v-scale .v-opt span { font-size: 15px; }
+}
+@media (forced-colors: active) {
+  .v-opt input:checked + span, .v-chip input:checked + span { outline: 3px solid Highlight; }
+}

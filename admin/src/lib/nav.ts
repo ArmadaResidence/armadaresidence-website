@@ -90,6 +90,8 @@ export const NAV_GROUPS: NavGroup[] = [
     key: 'admin',
     title: 'الإدارة',
     items: [
+      // «صوت الموظفين» (30 Dec 2026): the anonymous monthly staff evaluation (voice: none for everyone but the system admin)
+      { to: '/voice', label: 'صوت الموظفين', section: 'voice', icon: 'voice' },
       { to: '/users', label: 'المستخدمون والصلاحيات', section: 'users', icon: 'users' },
       { to: '/settings', label: 'الإعدادات', section: 'settings', icon: 'settings' },
       { to: '/audit', label: 'السجل', section: 'audit', icon: 'audit' },
@@ -110,7 +112,7 @@ export function itemOf(pathname: string): NavItem | undefined {
 }
 
 /** pages outside the sidebar that still have a title */
-export const EXTRA_TITLES: Record<string, string> = { '/security': 'الأمان' };
+export const EXTRA_TITLES: Record<string, string> = { '/security': 'الأمان', '/voice-key': 'مفتاح التعليقات' };
 
 export const docTitle = (page: string) => `${page} | لوحة أرمادا`;
 

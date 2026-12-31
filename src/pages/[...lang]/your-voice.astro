@@ -1,0 +1,96 @@
+---
+/**
+ * «صوتك» / "Your Voice" (Ahmed, 30 Dec 2026 — docs/your-voice/SPEC.md): the anonymous monthly staff evaluation, opened with a
+ * printed card. Its OWN minimal document, not Base.astro, on purpose: no GTM, consent banner, header, chat button, service or
+ * font from anywhere else; no cookie, no storage. Never add an analytics tag, an external request or a link to it here.
+ *   - noindex, out of the sitemap (astro.config.mjs → noindexPaths), linked from nowhere, not named in robots.txt;
+ *   - the Content-Security-Policy lets the browser talk to this site and to the Supabase origin, nothing else;
+ *   - the first script takes the card's code out of the address bar before anything else runs;
+ *   - both languages travel in the page, so the switch never reloads it (the answers live in memory only).
+ */
+import { createHash } from 'node:crypto';
+import '../../styles/your-voice.css';
+import fontAr400 from '../../assets/fonts/ibm-plex-sans-arabic-arabic-400-subset.woff2?url';
+import fontAr600 from '../../assets/fonts/ibm-plex-sans-arabic-arabic-600-subset.woff2?url';
+import fontEn from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
+import copyFile from '../../../content/your-voice.json';
+import { langPaths } from '@lib/paths';
+import { absoluteUrl, dir, legal, localePath, pageSeo, seo, siteName, type Locale } from '@lib/content';
+
+export const getStaticPaths = langPaths;
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const other: Locale = locale === 'ar' ? 'en' : 'ar';
+const path = '/your-voice/';
+const s = pageSeo(locale, 'your-voice');
+const { ar, en } = copyFile;
+const t = copyFile[locale];
+// the footer names the company as the rest of the site does: the English line carries the Arabic legal name in brackets
+const entity = { ar: legal.entity_ar, en: `${legal.entity_en} (${legal.entity_ar})` };
+const endpoint: string = import.meta.env.PUBLIC_BOOKING_ENDPOINT ?? '';
+const origin = endpoint ? endpoint.split('/functions/')[0] : '';
+const key: string = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? '';
+const first = "(function(){var h=location.hash.slice(1);window.__voice=h;if(location.hash)history.replaceState(null,'',location.pathname)})()";
+const hash = createHash('sha256').update(first).digest('base64');
+const csp = [
+  "default-src 'none'", `script-src 'self' 'sha256-${hash}'`, "style-src 'self' 'unsafe-inline'", "img-src 'self'", "font-src 'self'",
+  `connect-src 'self'${origin ? ` ${origin}` : ''}`, "base-uri 'none'", "form-action 'none'",
+].join('; ');
+const self = absoluteUrl(localePath(locale, path));
+const image = absoluteUrl(seo.default_og_image);
+---
+
+<!doctype html>
+<html lang={locale} dir={dir(locale)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={csp} />
+    <meta name="referrer" content="no-referrer" />
+    <script is:inline set:html={first} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="armada-build" content={process.env.ARMADA_BUILD || 'local'} />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#142A3B" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>{s.title}</title>
+    <meta name="description" content={s.description} />
+    <link rel="canonical" href={self} />
+    <link rel="alternate" hreflang="ar" href={absoluteUrl(localePath('ar', path))} />
+    <link rel="alternate" hreflang="en" href={absoluteUrl(localePath('en', path))} />
+    <link rel="alternate" hreflang="x-default" href={absoluteUrl(localePath('ar', path))} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteName(locale)} />
+    <meta property="og:title" content={s.title} />
+    <meta property="og:description" content={s.description} />
+    <meta property="og:url" content={self} />
+    <meta property="og:image" content={image} />
+    <meta name="twitter:card" content={seo.twitter_card} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" as="font" type="font/woff2" href={fontEn} crossorigin />
+    {locale === 'ar' && [fontAr400, fontAr600].map((href) => <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />)}
+  </head>
+  <body>
+    <div id="voice" data-origin={origin} data-key={key}>
+      <header>
+        <div>
+          <img src="/brand/logo-horizontal_Porcelain.svg" width="140" height="31" alt={t.logo_alt} />
+          <a href={localePath(other, path)} data-switch lang={other}>{t.switch}</a>
+        </div>
+        <p data-test hidden></p>
+      </header>
+      <main data-screen="card">
+        <div class="v-head"><h1 id="v-title" tabindex="-1">{t.name}</h1></div>
+        <p class="v-lead">{t.card_intro}</p>
+        <noscript><p class="v-lead">{t.noscript}</p></noscript>
+      </main>
+      <footer>{entity[locale]}</footer>
+    </div>
+    <script is:inline type="application/json" id="voice-copy" set:html={JSON.stringify({ ar: { ...ar, entity: entity.ar }, en: { ...en, entity: entity.en } }).replace(/</g, '\\u003c')} />
+    <script>
+      import '../../lib/your-voice';
+    </script>
+  </body>
+</html>
