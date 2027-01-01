@@ -201,6 +201,14 @@ select pg_temp._conv('b8', '+15550910015', 'no_source', interval '50 hours');
 select pg_temp._msg('b8', 'in', 'guest', 'سؤال قديم', interval '50 hours');
 select pg_temp._is('V18 B8 48 hours without a guest message and the window closed', 'b8', 'stale');
 select pg_temp._check('V19 … 47 hours: it waits', pg_temp._verdict('b8', now() - interval '3 hours') = 'open');
+-- what only a person settles is never released by age (Ahmed, 1 Jan 2027)
+select pg_temp._conv('pold', '+15550910090', 'payment', interval '60 hours');
+select pg_temp._msg('pold', 'in', 'guest', 'حوّلت المبلغ، هل وصل؟', interval '60 hours');
+select pg_temp._is('V19a a payment of 60 hours ago, the window closed: it still waits', 'pold', 'open');
+select pg_temp._conv('pext', '+15550910091', 'booking_change', interval '60 hours');
+select pg_temp._msg('pext', 'in', 'guest', 'أرغب في تعديل حجزي وتمديده', interval '60 hours');
+update public.hub_conversations set tags = array['تمديد'] where id = pg_temp._id('pext');
+select pg_temp._is('V19b … nor by the end of its day', 'pext', 'open');
 select pg_temp._conv('chat', '+15550910016', 'human_request', interval '40 minutes', 'phone');
 select pg_temp._msg('chat', 'out', 'phone', 'أهلًا', interval '50 minutes');
 select pg_temp._msg('chat', 'in', 'guest', 'الجو جميل عندكم اليوم', interval '40 minutes', '{}', '["chat"]');
@@ -261,7 +269,7 @@ select pg_temp._check('C1 before the clean-up nothing settles by itself', not in
 select pg_temp._save('dry', internal.hub_queue_cleanup(false));
 select pg_temp._check('C2 the dry run counts each rule and changes nothing', pg_temp._j('dry') -> 'counts' ->> 'B1_settled' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B2_settled' = '2'
   and pg_temp._j('dry') -> 'counts' ->> 'B3_closed' is null and pg_temp._j('dry') -> 'counts' ->> 'B4_settled' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B5_settled' = '1'
-  and pg_temp._j('dry') -> 'counts' ->> 'B7_kept' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B8_closed' = '1' and pg_temp._j('dry') -> 'counts' ->> 'waiting_kept' = '8'
+  and pg_temp._j('dry') -> 'counts' ->> 'B7_kept' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B8_closed' = '1' and pg_temp._j('dry') -> 'counts' ->> 'waiting_kept' = '10'
   and not exists (select 1 from public.hub_conversations c join _before b on b.id = c.id where c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since), pg_temp._j('dry')::text);
 -- a small page first: it says there is more, and the rules stay off
 select pg_temp._save('c1', internal.hub_queue_cleanup(true, 1));
@@ -269,7 +277,7 @@ select pg_temp._check('C3 by pages: the rules start only after the last one', (p
 select pg_temp._save('c2', internal.hub_queue_cleanup(true, 200, (pg_temp._j('c1') ->> 'batch_id')::uuid));
 select pg_temp._check('C4 the last page switches the rules on', not (pg_temp._j('c2') ->> 'more')::boolean and internal.hub_queue_on(), pg_temp._j('c2')::text);
 select pg_temp._check('C5 who waits stays as it was', not exists (select 1 from public.hub_conversations c join _before b on b.id = c.id join _ids i on i.id = c.id
-  where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'b7') and (c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since or c.handoff_id is distinct from b.handoff_id)));
+  where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'b7', 'pold', 'pext') and (c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since or c.handoff_id is distinct from b.handoff_id)));
 select pg_temp._check('C6 a closed window → closed as «إغلاق المحادثة» does, with its reason, and audited', (select c.state = 'closed' and c.closed_by is null and c.waiting_since is null from public.hub_conversations c where c.id = pg_temp._id('b8'))
   and exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b8') and e.kind = 'close' and e.reason = 'stale_cleanup')
   and exists (select 1 from public.audit_log a where a.entity = 'hub_conversation' and a.entity_id = pg_temp._id('b8')::text and a.batch_id = (pg_temp._j('c1') ->> 'batch_id')::uuid and a.new ->> 'rule' = 'B8'));
@@ -287,7 +295,7 @@ select pg_temp._root();
 select pg_temp._check('T1 a stale one closes with its reason («لم يُرد عليها»)', exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b8') and e.kind = 'close' and e.reason = 'stale')
   and (select state = 'closed' from public.hub_conversations where id = pg_temp._id('b8')), pg_temp._j('tick')::text);
 select pg_temp._check('T2 an extension of yesterday closes «عولج خارج اللوحة»', exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b7') and e.kind = 'close' and e.reason = 'handled_outside'));
-select pg_temp._check('T3 who waits still waits', (select bool_and(c.state = 'human' and c.waiting_since is not null) from public.hub_conversations c join _ids i on i.id = c.id where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q')));
+select pg_temp._check('T3 who waits still waits', (select bool_and(c.state = 'human' and c.waiting_since is not null) from public.hub_conversations c join _ids i on i.id = c.id where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'pold', 'pext')));
 select pg_temp._conv('t4', '+15550910021', 'no_source');
 select pg_temp._msg('t4', 'in', 'guest', 'سؤال', interval '5 minutes');
 select pg_temp._msg('t4', 'out', 'assistant', 'إجابة', interval '4 minutes', '{}', '["answer"]');

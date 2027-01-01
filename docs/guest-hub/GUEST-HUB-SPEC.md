@@ -310,8 +310,8 @@ H10 engine steps (not machine transitions): **T45** — no single type takes the
 | `lead` | a typed booking request not completed | «متابعة»: no alert; out of it when the stay date passes or the reply window closes |
 | `stay_done` | a finished departure or review exchange | out of the queue |
 | `phone_auto` | only an automatic phone message (Nazeel's links, the greeting) since | out of the queue |
-| `in_stay` | an extension or a late check-out, the day after, nothing new from the guest | closed «عولج خارج اللوحة» |
-| `stale` | 48 hours without a guest message and the reply window closed | closed «لم يُرد عليها», counted in the team report |
+| `in_stay` | an extension or a late check-out, the day after, nothing new from the guest — never for the cases named under `assistant_served` | closed «عولج خارج اللوحة» |
+| `stale` | 48 hours without a guest message and the reply window closed — never for the cases named under `assistant_served`: they wait for a colleague | closed «لم يُرد عليها», counted in the team report |
 
 «إعادة فتح المحادثة» (`hub_reopen`) puts a closed conversation back as it was, sends nothing, refuses while a newer one is open. «رقم داخلي» (`hub_internal_number`) keeps a colleague's number out of the queue, the alerts and the assistant.
 

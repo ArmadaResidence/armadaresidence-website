@@ -8111,6 +8111,10 @@ Migration `20270101100000_guest_hub_queue`; SQL `supabase/tests/guest_hub_queue.
 **Seen on the way:** a database built after 31 Dec 2026 stops at two applied data migrations (`20261118700000`, `20261119200000`): they publish an offer that ended on 31 December and refuse its dates. They are on production and never edited; the SQL checks run them on their own day
 (`scripts/local-migrations.mjs`, in the runner's checkout only). A new Supabase preview branch would stop at the same place.
 
+**Kept open whatever their age (Ahmed, 1 Jan 2027, in the planning chat, with the release: «keep the truly waiting ones — and everything your extra rule keeps — open»).** The dry run on production showed that the 48-hour rule and the end-of-day
+rule would also have closed 74 old conversations about a payment, a complaint, a booking change or cancellation, an invoice, an ID or a compensation. They stay in «بانتظار موظف» until a colleague answers or closes them, in the clean-up and in the live
+rules alike (migration `20270101200000_guest_hub_queue_protected`: two conditions in `internal.hub_wait_verdict`, no data changed; SQL V19a, V19b). No old alert is sent again for them.
+
 ## 2027-01-01 — Guest Hub: the five fixes of the 1 January review
 
 Ahmed's brief; the conversations are named there. Engine mark e58, transitions T82–T86 (GUEST-HUB-SPEC §2.3.3), check `hub-review0101-check`.
