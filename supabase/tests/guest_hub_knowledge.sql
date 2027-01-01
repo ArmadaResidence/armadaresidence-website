@@ -167,7 +167,10 @@ select pg_temp._check('L5b the editor''s meta: five units (S1: «السوشيا�
   and exists (select 1 from jsonb_array_elements(public.hub_knowledge_meta() -> 'units') e where e ->> 'key' = 'rooftop' and (e ->> 'knowledge_hidden')::boolean)
   and (public.hub_knowledge_meta() ->> 'card_days')::int = 14);
 select pg_temp._check('L5 reception (knowledge: view) reads; the service prices answer', (select count(*) >= 37 from public.hub_knowledge_cards)
-  and (public.hub_service_prices() -> 'breakfast' ->> 'adult')::numeric = 20 and (public.hub_service_prices() ->> 'extra_bed_per_night') is not null);
+  -- the breakfast price in effect on the day the test runs (20 until 31 Dec 2026, 25 from 1 Jan 2027)
+  and (public.hub_service_prices() -> 'breakfast' ->> 'adult')::numeric
+      = (select price from public.meal_prices where branch = 'airport-road' and meal = 'breakfast' and effective_from <= (now() at time zone 'Asia/Riyadh')::date order by effective_from desc limit 1)
+  and (public.hub_service_prices() ->> 'extra_bed_per_night') is not null);
 
 -- ══ C — the checks on save, publish ══
 select pg_temp._as('mgmt');

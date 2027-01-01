@@ -157,7 +157,11 @@ $$;
 -- the alerts follow the same definition
 create function internal.hub_still_waiting(p_conversation uuid, p_handoff uuid, p_now timestamptz default now()) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select c.state = 'human' and c.waiting_since is not null and (p_handoff is null or c.handoff_id = p_handoff) and internal.hub_wait_verdict(c, p_now) = 'open'
+  -- (an alert of one hand-off asks for that hand-off: its own «no reply yet» is the caller's; a later hand-off of the conversation ends it)
+  select coalesce((select c.state = 'human' and (p_handoff is null or c.handoff_id is null or c.handoff_id = p_handoff)
+                          and (c.waiting_since is not null or p_handoff is not null
+                               or not exists (select 1 from public.hub_messages m where m.conversation_id = c.id and m.direction = 'in' and m.author = 'guest'))
+                          and internal.hub_wait_verdict(c, p_now) = 'open'
                      from public.hub_conversations c where c.id = p_conversation), false)
 $$;
 

@@ -8126,4 +8126,4 @@ A business or investment proposal goes to the partners' answer, never to payment
 
 **Awaiting Ahmed's approval:** the six other lines of copy.md §4.19 (`extend_confirm`, the three comparison labels and their two formats; ar, en, ms, id).
 
-**The lab** (local, synthetic texts, the real models; `hub-bank-run`): the 12 new cases pass; of 24 older cases near these fixes 23 pass — `r29-06` («كم السعر كامل مع الباقة الذهبية؟») goes to the team, as it does with the live engine when the model reads two topics.
+**The lab** (local, synthetic texts, the real models; `hub-bank-run`): $0.87 of the $2.00 Ahmed allowed: the 12 new cases pass; of 32 older cases near these fixes 31 pass — `r29-06` («كم السعر كامل مع الباقة الذهبية؟») goes to the team, as it does with the live engine when the model reads two topics.
