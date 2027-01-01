@@ -266,8 +266,11 @@ const dec = (state, event, ctx = {}, draft = null) => decide({ state, event, dra
 
 // ── 8 · media (0b1021cc): asked once to write it; a voice note stays with the team ──
 {
-  let out = await run('', { kind: 'document' }, U());
-  check(bodies(out) === fixed('media_ask_text', 'ar') && out.finish.state !== 'human', '8 a document → asked once to write the request');
+  let out = await run('', { kind: 'video' }, U());
+  check(bodies(out) === fixed('media_ask_text', 'ar') && out.finish.state !== 'human', '8 a video → asked once to write the request');
+  // 1 Jan 2027 (Ahmed): a file is read, or goes to the team — never «write it as text»
+  out = await run('', { kind: 'document' }, U());
+  check(bodies(out) === fixed('media', 'ar') && out.finish.state === 'human', `8 a file → the team with the media notice (${bodies(out)})`);
   out = await run('', { kind: 'document', history: [{ author: 'us', body: fixed('media_ask_text', 'ar') }] }, U());
   check(out.finish.state === 'human' && out.finish.reason === 'media', '8 a document again → the team');
   out = await run('', { kind: 'audio' }, U());

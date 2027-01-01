@@ -293,11 +293,13 @@ for (const [label, o2, status, reason, calls] of voiceCases) {
 for (const kind of ['video', 'document', 'location', 'contacts']) {
   const first = setup({ messages: [{ id: 'm-x', kind, body: null, payload: {} }] });
   const f0 = await runTurn(first.claim, first.deps);
-  check(f0.finish.state !== 'human' && bodies(f0) === MEDIA_ASK && !f0.finish.media, `7 Dec 2026: a ${kind} → asked once to write the request as text`);
+  // 1 Jan 2027 (Ahmed): a file is read like an image; one that cannot be read goes to the team at once (hub-hotfix0101-check 6)
+  if (kind === 'document') check(f0.finish.state === 'human' && f0.finish.reason === 'media' && bodies(f0) === MEDIA_NOTICE && first.loads.length === 1, `1 Jan 2027: a file that cannot be read → the team (${bodies(f0)})`);
+  else check(f0.finish.state !== 'human' && bodies(f0) === MEDIA_ASK && !f0.finish.media, `7 Dec 2026: a ${kind} → asked once to write the request as text`);
   const s = setup({ messages: [{ id: 'm-x', kind, body: null, payload: {} }] });
   s.claim.history = ASKED;
   const o = await runTurn(s.claim, s.deps);
-  check(o.finish.state === 'human' && o.finish.reason === 'media' && bodies(o) === MEDIA_NOTICE && !o.finish.media && s.loads.length === 0, `a ${kind}: the team with the media notice, as decided`);
+  check(o.finish.state === 'human' && o.finish.reason === 'media' && bodies(o) === MEDIA_NOTICE && (kind === 'document' || (!o.finish.media && s.loads.length === 0)), `a ${kind}: the team with the media notice, as decided`);
 }
 {
   const s = setup({ messages: [voiceMsg()], voice: false });

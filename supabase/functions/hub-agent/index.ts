@@ -602,7 +602,12 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   const typingP = early && claim.channel?.provider !== 'meta' ? typing(lastIn) : Promise.resolve();
   let outcome: Outcome;
   try {
-    outcome = await runTurn(claim, deps(model));
+    // 1 Jan 2027 (Ahmed): past the message limit, the last hour's booking steps are left out of the count (booking.ts typedTap, bookingButton)
+    outcome = await runTurn(claim, { ...deps(model), lastHour: async () => {
+      const since = encodeURIComponent(new Date(Date.now() - 3600_000).toISOString());
+      const rows = await rest<Json[]>(`hub_messages?select=body,button_id:payload->>button_id&conversation_id=eq.${encodeURIComponent(String(claim.conversation?.id ?? ''))}&direction=eq.in&sent_at=gte.${since}&limit=80`);
+      return rows.map((m) => ({ body: m.body ?? null, button_id: m.button_id ?? null }));
+    } });
   } catch (e) {
     // the executor's rule: any error → the team, with the error in the note (never the guest's words)
     console.error('hub-agent: turn failed', String((e as Error)?.message ?? e).slice(0, 120));

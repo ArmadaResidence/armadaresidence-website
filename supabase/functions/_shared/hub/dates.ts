@@ -30,6 +30,11 @@
  * today + 7; two numbers joined by «و» are a range of days only when one of them cannot be a child's age; «سعر اليوم» is the
  * price of a night, never today. A stay longer than LONG_STAY_NIGHTS is confirmed with the guest before any price.
  *
+ * 1 Jan 2027 (Ahmed — «من يوم الاحد 10-01-2027 الى يوم الثلاثاء 12-01-2027» read as 3 → 5 January): a date written with its day and its
+ * month always wins over a weekday in the same message — «today's weekday is today», «its next occurrence» and a weekday read against a
+ * date given earlier hold only for a weekday with no written date. When the two disagree the guest is asked ONCE, both dates offered
+ * (why 'weekday_mismatch', the written one first); the same words again after that question mean the written date.
+ *
  * Never a silent guess: a past date, a departure on or before the arrival, a weekday that does not match the day given,
  * «الأسبوع الجاي» alone, the weekend or a bare day that has passed → a status other than 'exact' and the candidate(s), and
  * the engine asks ONE short question showing them (copy.md §2).
@@ -50,6 +55,8 @@ export interface StayRead {
   hijri: boolean;
   /** 30 Nov 2026: the dates came from relative words (today, tomorrow, a weekday, the weekend…) — confirmed before booking */
   relative?: boolean;
+  /** 1 Jan 2027: a written date and a weekday that disagree — the two stays to choose from, the written one first */
+  pairs?: { check_in: string; check_out: string | null }[];
 }
 
 const DAY_MS = 86400000;
@@ -77,6 +84,8 @@ export function normalize(s: string | null | undefined): string {
     .replace(/\\/g, '/')
     // 29 Dec 2026 (adf7a21d): «31.12», «5.1.2027» — a day and a month joined by a dot
     .replace(/(?<![\d./-])(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?![\d/-]|\.\d)/g, (all, d, mo, y) => (Number(d) >= 1 && Number(d) <= 31 && Number(mo) >= 1 && Number(mo) <= 12 ? `${d}/${mo}${y ? `/${y}` : ''}` : all))
+    // 1 Jan 2027: «10 01 2027» — a day, a month and a year with spaces between them
+    .replace(/(?<![\d./-])(\d{1,2}) (\d{1,2}) (20\d\d)(?![\d/-])/g, (all, d, mo, y) => (Number(d) >= 1 && Number(d) <= 31 && Number(mo) >= 1 && Number(mo) <= 12 ? `${d}/${mo}/${y}` : all))
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .toLowerCase()
     .replace(/[،,.!؟?؛;:"“”«»()]/g, ' ')
@@ -293,6 +302,25 @@ export function namesNoDay(raw: string | null | undefined): boolean {
     && !/(?:اليوم|الليله|بكره|بكرا|غدا|باكر|الاسبوع|اسبوع|ويكند|شهر|يوم|today|tonight|tomorrow|week|month)/u.test(rest);
 }
 
+/** 1 Jan 2027 (Ahmed): the weekday written beside a date, and the day nearest to that date that falls on it. «ليلة الجمعة 14/1» is the
+ *  night before Friday — Thursday the 14th agrees with it */
+const weekdayBeside = (s: string): { v: number; night: boolean } | null => {
+  const w = findName(s, WEEKDAYS);
+  return w ? { v: w.v, night: /(?:ليله|night of)\s*$/u.test(s.slice(0, w.at)) } : null;
+};
+const agrees = (iso: string, w: { v: number; night: boolean }): boolean => weekdayOf(iso) === w.v || (w.night && weekdayOf(iso) === (w.v + 6) % 7);
+const nearestWeekday = (iso: string, wd: number, from: string): string => {
+  const d = addDaysIso(iso, ((wd - weekdayOf(iso) + 10) % 7) - 3);
+  return d >= from ? d : addDaysIso(d, 7);
+};
+/** the written date wins; a weekday that contradicts it → both offered, the written one first */
+function withWeekday(o: One | null, s: string, from: string): One | null {
+  const w = o?.iso ? weekdayBeside(s) : null;
+  if (!o?.iso || !w) return o;
+  if (agrees(o.iso, w)) return { ...o, confirm: null, alt: undefined };
+  return { ...o, alt: [nearestWeekday(o.iso, w.v, from)], confirm: 'weekday_mismatch' };
+}
+
 /** one expression (the arrival's or the departure's words) → its date. `after`: a departure's arrival (a bare day after it) */
 export function readOne(raw: string, today: string, after: string | null = null, hour: number | null = null): One | null {
   // a weekday written without «ال» after «يوم» («يوم اثنين», «يوم خميس») — never «اثنين» alone (two); before the spoken
@@ -312,7 +340,7 @@ export function readOne(raw: string, today: string, after: string | null = null,
     const y = Number(m[1]);
     if (y >= 1400 && y < 1500) return hijriDay(Number(m[3]), Number(m[2]), y, today);
     const iso = isoOf(y, Number(m[2]), Number(m[3]));
-    return iso ? (iso < today ? { iso: null, past: iso } : { iso }) : null;
+    return iso ? (iso < today ? { iso: null, past: iso } : withWeekday({ iso }, s, after ?? today)) : null;
   }
   // day/month/year with a four-digit year last («2/12/2026», «22/6/1448»)
   m = /(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})(?!\d)/.exec(s);
@@ -338,6 +366,15 @@ export function readOne(raw: string, today: string, after: string | null = null,
     // 29 Dec 2026 (d1c1a323 — «3/1/027»): a year of three digits is 2000 + its last two; any other is no year
     const y = m[3] ? (m[3].length === 4 ? Number(m[3]) : m[3].length === 2 || Number(m[3]) < 100 ? 2000 + (Number(m[3]) % 100) : null) : null;
     const g = dayMonth(d, mo, y, today);
+    // 1 Jan 2027: the weekday written beside it says which of the readings is meant (day/month, month/day, the Hijri month)
+    const w = weekdayBeside(s);
+    if (w && g?.iso && !agrees(g.iso, w)) {
+      const sw = d <= 12 && mo <= 12 && d !== mo ? dayMonth(mo, d, y, today) : null;
+      if (sw?.iso && sw.iso >= (after ?? today) && agrees(sw.iso, w) && nightsOf(after ?? today, sw.iso) <= 60) return { iso: sw.iso };
+      const hi = !y ? fromHijri(d, mo, null, today) : null;
+      if (hi && nightsOf(today, hi) <= 75 && nightsOf(today, g.iso) > 75 && agrees(hi, w)) return { iso: hi, hijri: true };
+    }
+    if (w && g?.iso) return withWeekday(g, s, after ?? today);
     // H11 (4307a28e, 21 Nov 2026 — «22/6» read as 22 June 2027 on 21 Nov): a day/month whose month is this or next Hijri
     // month and whose Gregorian reading is months away — the guest may mean the Hijri date: both shown, never a guess
     if (!y && g?.iso && nightsOf(today, g.iso) > 75) {
@@ -387,7 +424,7 @@ export function readOne(raw: string, today: string, after: string | null = null,
       const iso = isoOf(y, mo, Number(dm[1]));
       if (!iso) return { iso: null, confirm: 'unclear' };
       if (iso < (after ?? today)) return { iso: null, past: iso };
-      return { iso };
+      return withWeekday({ iso }, s, after ?? today);
     }
   }
   // a day with a Gregorian month name, or «شهر N»
@@ -399,7 +436,7 @@ export function readOne(raw: string, today: string, after: string | null = null,
     const before = s.slice(0, cut).replace(/(?:يوم|تاريخ|بتاريخ|ال|from|on|the)\s*$/u, '').trim();
     const dm = /(\d{1,2})(?!\d)\s*(?:من|of)?\s*$/.exec(before) ?? /^\s*(\d{1,2})(?!\d)/.exec(s.slice(cut + (gm ? gm.len : mNum![0].length)));
     const ym = /(20\d\d)/.exec(s.slice(cut));
-    if (dm) return dayMonth(Number(dm[1]), mo, ym ? Number(ym[1]) : null, today);
+    if (dm) return withWeekday(dayMonth(Number(dm[1]), mo, ym ? Number(ym[1]) : null, today), s, after ?? today);
     // 29 Dec 2026 (1687a23a — «بعد أول أسبوع في شهر 1»): after the month's first week → its 8th, confirmed
     if (/(?:بعد\s*(?:اول|الاول)?\s*(?:اسبوع|الاسبوع)(?:\s*(?:اول|الاول))?|after the first week)/.test(s)) return { iso: dayMonth(8, mo, ym ? Number(ym[1]) : null, today)?.iso ?? null, confirm: 'month_start' };
     // 1 Jan 2027 (Ahmed — f18083d3): «بداية يناير», "early January" name no day — asked, never the 1st; «أول يناير» is the 1st, confirmed
@@ -477,7 +514,8 @@ export function readOne(raw: string, today: string, after: string | null = null,
       const byDay = bareDay(Number(dayNum[1]), today, after);
       if (byDay.iso && byDay.iso === iso) return { iso };
       if (byDay.iso && weekdayOf(byDay.iso) === wd.v) return { iso: byDay.iso };
-      return { iso, alt: byDay.iso ? [byDay.iso] : [], confirm: 'weekday_mismatch' };
+      // 1 Jan 2027: the day written first, the weekday beside it second
+      return byDay.iso ? { iso: byDay.iso, alt: [iso], confirm: 'weekday_mismatch' } : { iso, alt: [], confirm: 'weekday_mismatch' };
     }
     const placed = saidNext || rx(`${B}(?:هذا|هذي|هالاسبوع|هذا الاسبوع|this|coming)${E}`, 'u').test(s);
     return { iso, relative: true, ...(placed ? {} : { weekday: wd.v }) };
@@ -751,11 +789,13 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
     if (from && d?.iso && d.iso > from && nightsOf(from, d.iso) <= 60) ci = from;
   }
   let co: string | null = null;
+  let depAlt: string | null = null;
   // 29 Dec 2026 (6be43f3c): in and out the same day («والخروج نفس اليوم», the same date twice) — no order to ask about: we book by the night
   if (ci && dep && /(?:^|\s)(?:ب?نفس|في نفس)\s+(?:ال)?(?:يوم|تاريخ)(?=\s|$)|\bsame\s+(?:day|date)\b/i.test(normalize(dep))) return { ...read, check_in: ci, check_out: ci, status: 'order', candidates: [ci, ci], why: 'same_day' };
   if (dep && ci) {
     const d = readOne(dep, today, ci);
     if (d?.relative) read.relative = true;
+    if (d?.confirm === 'weekday_mismatch') depAlt = d.alt?.[0] ?? null;
     if (d?.iso) co = d.iso;
     else if (d?.past) return { ...read, check_in: ci, status: 'order', candidates: [ci, d.past], why: 'order' };
   }
@@ -794,6 +834,14 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   // H11: a Hijri / Gregorian reading of the same day — the two arrival dates to choose from (the departure waits)
   if (a?.confirm === 'dm_order') return { ...out, status: 'confirm', candidates: [ci!, ...(a.alt ?? [])], why: 'dm_order' };
   if (a?.confirm === 'calendar') return { ...out, check_out: null, nights: nightsStated ?? null, status: 'confirm', candidates: [ci!, ...(a.alt ?? [])], why: 'calendar' };
+  // 1 Jan 2027 (Ahmed): a written date and a weekday that contradict each other — asked once, both days offered, the written one first
+  if (ci && ((a?.confirm === 'weekday_mismatch' && a.alt?.[0]) || depAlt)) {
+    const other = a?.confirm === 'weekday_mismatch' ? a.alt?.[0] ?? null : null;
+    const ci2 = other ?? ci;
+    const co2 = depAlt && depAlt > ci2 ? depAlt : other && co ? (dep ? (co > ci2 ? co : null) : addDaysIso(ci2, nightsOf(ci, co))) : co;
+    const days = other ? [ci, ci2] : co && co2 && co2 !== co ? [co, co2] : null;
+    if (days) return { ...out, status: 'confirm', candidates: days, why: 'weekday_mismatch', pairs: [{ check_in: ci, check_out: co }, { check_in: ci2, check_out: co2 }] };
+  }
   if (a?.confirm) return { ...out, status: 'confirm', candidates: [ci!, ...(co ? [co] : []), ...(a.alt ?? [])], why: a.confirm };
   // two days joined by «و» («5 و 6 يناير») — the arrival and the departure, or two nights: asked back
   if (ci && co && two) return { ...out, status: 'confirm', candidates: [ci, co], why: 'two_days' };
@@ -802,6 +850,62 @@ export function resolveStay(inp: DateInput, today: string, prev: { check_in?: st
   // 30 Nov 2026: both dates known and read from relative words — confirmed with the guest before a booking (copy.md §2.1)
   if (ci && co && out.relative) return { ...out, status: 'confirm', candidates: [ci, co], why: 'relative' };
   return { ...out, status: ci ? 'exact' : 'none' };
+}
+
+/** 1 Jan 2027 (Ahmed): the dates the guest WROTE in a message (a day with its month, or a day number right beside a weekday), in order, each
+ *  with the weekday written next to it */
+function writtenDates(text: string, today: string): { words: string; weekday: number | null; at: number }[] {
+  const s = wordsToDigits(normalize(text));
+  const wd = WEEKDAYS.map(([w]) => w).join('|');
+  const date = `(?:\\d{4}\\s*[/-]\\s*\\d{1,2}\\s*[/-]\\s*\\d{1,2}|\\d{1,2}\\s*[/-]\\s*\\d{1,2}\\s*[/-]\\s*\\d{2,4}|\\d{1,2}\\s*/\\s*\\d{1,2}|\\d{1,2}\\s*(?:من\\s+|of\\s+)?(?:شهر\\s*)?(?:${MONTH_WORDS})(?![\\p{L}])(?:\\s*20\\d\\d)?|(?:${MONTH_WORDS})\\s*\\d{1,2}|\\d{1,2}\\s*(?:من\\s+)?شهر\\s*\\d{1,2})`;
+  const near = '\\s*(?:الموافق|الموافقه|بتاريخ|تاريخ|يوم|[-–—]|the)?\\s*';
+  const found: { words: string; weekday: number | null; at: number }[] = [];
+  const re = rx(`(?:(?<![\\p{L}\\d])(?:[وبلف]|لل)?(${wd})(?![\\p{L}])${near})?(?<![\\d/-])(${date})(?![\\d/])(?:\\s*(?:يوم\\s*)?(${wd})(?![\\p{L}]))?`);
+  for (const m of s.matchAll(re)) {
+    // (a weekday after the date belongs to it only when no weekday stands before it)
+    const w = m[1] ?? m[3] ?? null;
+    found.push({ words: `${w ? `${w} ` : ''}${m[2]}`, weekday: w ? findName(w, WEEKDAYS, false)?.v ?? null : null, at: m.index! });
+  }
+  // («الاحد 10 الى الثلاثاء 12 يناير»: the first day without its month)
+  const bare = rx(`(?<![\\p{L}\\d])(?:[وبلف]|لل)?(${wd})(?![\\p{L}])${near}(\\d{1,2})(?!\\d|\\s*(?:[/:-]\\s*\\d|:|اشخاص|شخص|بالغ|ليالي|ليال|ليله|غرف|غرفه|اطفال|طفل|nights?|people|adults?|rooms?|am|pm))`);
+  for (const m of s.matchAll(bare)) if (Number(m[2]) >= 1 && Number(m[2]) <= 31 && !found.some((x) => x.at === m.index)) found.push({ words: `${m[1]} ${m[2]}`, weekday: findName(m[1], WEEKDAYS, false)?.v ?? null, at: m.index! });
+  return found.sort((x, y) => x.at - y.at).filter((x) => !!readOne(x.words, today)?.iso);
+}
+/** «من الاحد الى الثلاثاء 10/1 الى 12/1»: two weekdays, then their two dates → each date beside its own weekday */
+export function pairRange(text: string): string {
+  const s = ` ${wordsToDigits(normalize(text))} `;
+  const wd = WEEKDAYS.map(([w]) => w).join('|');
+  const to = '\\s*(?:و\\s*)?(?:الي|الى|حتى|لين|لغايه|to|until|till|[-–—])\\s*(?:يوم\\s*)?';
+  const day = `\\d{1,2}(?:\\s*[/-]\\s*\\d{1,2}(?:\\s*[/-]\\s*\\d{2,4})?|\\s*(?:من\\s+)?(?:${MONTH_WORDS}))?(?![\\p{L}\\d])`;
+  const m = rx(`(?<![\\p{L}])(?:[وبلف]|لل)?(${wd})${to}(${wd})\\s*(?:الموافق|بتاريخ|تاريخ|يوم|من|from)?\\s*(${day})${to}(${day})`, 'u').exec(s);
+  return m ? `${s.slice(0, m.index)} ${m[1]} ${m[3]} الى ${m[2]} ${m[4]} ${s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim() : text;
+}
+/** 1 Jan 2027 (Ahmed — the number was lost on its way to the model and «يوم الاحد» alone was read): a weekday the understanding returns
+ *  without its number is completed with the date the guest wrote — the date always wins over the weekday */
+export function completeDates<U extends { arrival_text?: string | null; departure_text?: string | null; dates_text?: string | null }>(u: U, texts: string[] | null, today: string): U {
+  const dayOnly = (x: string | null | undefined): boolean => !!x && !/\d/.test(wordsToDigits(normalize(x))) && !!findName(normalize(x), WEEKDAYS);
+  if (![u.arrival_text, u.departure_text, u.dates_text].some(dayOnly)) return u;
+  const text = texts?.length ? texts.join('\n') : String(u.dates_text ?? '');
+  const w = writtenDates(text, today);
+  const day = (x: string | null | undefined) => (x ? findName(normalize(x), WEEKDAYS)?.v ?? null : null);
+  let arr = u.arrival_text;
+  let dep = u.departure_text;
+  if (!w.length) return u;
+  const take = (x: string | null | undefined, list: typeof w) => list.find((k) => k.weekday !== null && k.weekday === day(x)) ?? null;
+  const used = new Set<number>();
+  if (dayOnly(arr)) {
+    const m = take(arr, w) ?? w[0];
+    used.add(m.at);
+    arr = m.weekday !== null ? m.words : `${arr} ${m.words}`;
+  }
+  if (dayOnly(dep)) {
+    const left = w.filter((k) => !used.has(k.at));
+    const m = take(dep, left) ?? left[0] ?? null;
+    if (m) dep = m.weekday !== null ? m.words : `${dep} ${m.words}`;
+  }
+  if (arr !== u.arrival_text || dep !== u.departure_text) return { ...u, arrival_text: arr, departure_text: dep };
+  // the weekday only in the whole phrase: the guest's own message is read instead
+  return !arr && !dep && dayOnly(u.dates_text) ? { ...u, dates_text: text } : u;
 }
 
 /** the words of a date that carry their own month: a name, «شهر N» or a day/month in numbers */

@@ -233,7 +233,7 @@ const live = (ctx, msg, st, draft) => {
   check(o2.finish.messages.length === 1 && o2.finish.messages[0].body === 'حجزك مسجّل برقم AR-20261116-AB12.' && !o2.finish.booking, 'D a second tap → «حجزك مسجّل برقم …» and nothing else (no template, no email)');
   const old = adapter();
   const o3 = await runTurn(live(CTX(), `[button:${btnId.confirm(d.id, 2)}]`, 'awaiting_confirmation', d), deps(old, model([])));
-  check(!old.calls.some((c) => c[0] === 'book') && o3.finish.messages[0]?.body === 'تغيّر هذا الملخص، وهذا هو الملخص الحالي:' && o3.finish.messages.some((x) => (x.payload?.buttons ?? []).some((b) => b.id === btnId.confirm(d.id, 3))), 'D an older version → the current summary again, never a booking');
+  check(!old.calls.some((c) => c[0] === 'book') && o3.finish.messages[0]?.body === 'تغيّر هذا الملخص، وهذا هو الملخص الحالي:' && o3.finish.messages.some((x) => (x.payload?.buttons ?? []).some((b) => b.id === btnId.confirm(d.id, d.version + 1))), 'D an older version (a draft from before 1 Jan 2027: what its summary said is not known) → the current summary again with its own buttons, never a booking');
   const pc = adapter({ raise: 50, book: () => ({ kind: 'price_changed', new_total: 650 }) });
   const o4 = await runTurn(live(CTX(), `[button:${btnId.confirm(d.id, 3)}]`, 'awaiting_confirmation', d), deps(pc, model([])));
   const t4 = o4.finish.messages.map((x) => x.body).join('\n');

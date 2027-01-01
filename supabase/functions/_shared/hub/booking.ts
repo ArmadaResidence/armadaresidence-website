@@ -64,7 +64,26 @@ export interface DraftQuote {
   key: string;
   cards: QuoteCard[];
   chosen?: (QuoteCard & { at: string }) | null;
+  /** 1 Jan 2027 (Ahmed — the press on «تأكيد الحجز» lost after «تعديل»): what each summary sent says, by its version — a press on any of
+   *  them books while it still says what the draft says (machine.ts tap) */
+  sums?: Record<string, SummarySays>;
 }
+/** the details a summary shows, and its total */
+export interface SummarySays { f: Record<string, unknown>; total: number }
+const SUMMARY_FIELDS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'rooms', 'breakfast', 'meal_plan', 'meal_event', 'extra_beds', 'guest_name', 'phone'] as const;
+export function summarySays(f: Record<string, unknown>, total: number): SummarySays {
+  return { f: Object.fromEntries(SUMMARY_FIELDS.filter((k) => f[k] !== undefined && f[k] !== null && f[k] !== '' && !(k === 'children' && Number(f[k]) === 0)).map((k) => [k, f[k]])), total: Number(total) };
+}
+/** does that summary still say what the draft and its chosen room say? */
+export function summaryHolds(s: SummarySays | null | undefined, f: Record<string, unknown>, q: DraftQuote | null): boolean {
+  const c = q?.chosen;
+  if (!s || !c || c.room !== f.room_type || Number(c.total) !== Number(s.total)) return false;
+  const now = summarySays(f, c.total).f;
+  return SUMMARY_FIELDS.every((k) => JSON.stringify(now[k] ?? null) === JSON.stringify(s.f[k] ?? null));
+}
+/** the last six summaries are kept — an older one is answered with a fresh summary */
+export const addSummary = (sums: Record<string, SummarySays> | undefined, version: number, s: SummarySays): Record<string, SummarySays> =>
+  Object.fromEntries(Object.entries({ ...(sums ?? {}), [String(version)]: s }).sort((a, b) => Number(a[0]) - Number(b[0])).slice(-6));
 
 /** 30 Nov 2026 (Ahmed — HAEDR, Shafa Road: room cards of 03:01 were shown again after the calendar changed at 18:43): a
  *  stored quote is used again only while it is this young; older, or of other dates / guests / breakfast, the cards are
@@ -440,8 +459,9 @@ export function summaryMultiBody(c: QuoteCard, f: Record<string, unknown>, L: La
 }
 
 // ── the hub's booking buttons: ids [a-z0-9:_-], routed by id (never the opt-out matcher) ──
-export type TapButton = 'room' | 'confirm' | 'change' | 'not_now' | 'more' | 'request' | 'other_dates' | 'take';
-const VERB: Record<TapButton, string> = { room: 'book', confirm: 'confirm', change: 'change', not_now: 'notnow', more: 'more', request: 'request', other_dates: 'otherdates', take: 'take' };
+/** no_button (1 Jan 2027): no button of ours — «ما ظهر الزر» typed (typedTap) */
+export type TapButton = 'no_button' | 'room' | 'confirm' | 'change' | 'not_now' | 'more' | 'request' | 'other_dates' | 'take';
+const VERB: Record<Exclude<TapButton, 'no_button'>, string> = { room: 'book', confirm: 'confirm', change: 'change', not_now: 'notnow', more: 'more', request: 'request', other_dates: 'otherdates', take: 'take' };
 const BUTTON_OF = Object.fromEntries(Object.entries(VERB).map(([k, v]) => [v, k])) as Record<string, TapButton>;
 export const btnId = {
   book: (draft: string, room: string, v: number) => `hub:book:${draft}:${room}:${v}`,
@@ -502,3 +522,59 @@ export function typedSummaryButton(text: string, extra: Lang | null = null): 'co
   }
   return null;
 }
+
+
+// ── 1 Jan 2027 (Ahmed): the booking goes on without its buttons ──
+const plainWords = (text: string): string => String(text ?? '').toLowerCase()
+  .replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/[«»“”"'’!.،,:;()[\]{}*_~\-–—]/g, ' ').replace(/[^\p{L}\p{N}\s?؟]/gu, ' ').replace(/\s+/g, ' ').trim();
+const CONFIRM_WORDS = [
+  /^(?:(?:نعم|ايوه|ايوا|ايه|اي|اوكي|اوك|تمام|طيب|خلاص|يلا|موافق|لو سمحت|من فضلك|ارجو|ارجوك|فضلا|اريد|ابغي|ابغا|ابي|اود|حابب|ممتاز) )*(?:تاكيد|اكد|اكدي|اكدوا|اكدو|اكده|اكدها|اكدلي|اوكد|ااكد|ثبت|ثبته|ثبتي|ثبتوا|ثبتلي|تثبيت)(?: (?:لي|لنا))?(?: (?:الحجز|حجز|حجزي|حجزنا|الطلب|طلبي|طلب الحجز))?(?: (?:نعم|لو سمحت|من فضلك|فضلا|شكرا|رجاء|الان|الحين|تمام|خلاص))*$/u,
+  /^(?:(?:yes|ok|okay|sure|please|pls|yeah|yep|great) )*(?:i )?confirm(?:ed)?(?: (?:it|the|my|this|our))?(?: (?:booking|reservation|request|order))?(?: (?:please|pls|now|thanks|thank you))*$/u,
+  // Malay and Indonesian (copy-ms-id.md: “Sahkan tempahan”, “Konfirmasi pemesanan”)
+  /^(?:(?:ya|ok|okay|baik|boleh|tolong|saya|silakan|sila|mohon) )*(?:sahkan|pengesahan|konfirmasi|konfirmasikan)(?: (?:tempahan|pemesanan|booking|reservasi|ini|saya|nya))*(?: (?:ya|sekarang|terima kasih|makasih))*$/u,
+];
+/** «تأكيد», «أكد الحجز», «نعم أكد», "confirm", “sahkan”, “konfirmasi” — the whole message, never a question or a refusal */
+export const typedConfirm = (text: string): boolean => {
+  const t = plainWords(text);
+  return !!t && !/[?؟]/.test(t) && CONFIRM_WORDS.some((re) => re.test(t));
+};
+const BUTTON_AR = '(?:ال)?(?:زر|ازرار|زرار|زراير)(?:ا)?';
+const NO_BUTTON = [
+  new RegExp(`(?:^| )(?:لا|ما|مافي|مافيه|مفيش|ماكو|مو|مش|ليس|لم|ولا)(?: \\S+){0,3} ${BUTTON_AR}(?: |$)`, 'u'),
+  new RegExp(`(?:^| )${BUTTON_AR}(?: \\S+){0,2} (?:لا|ما|لم|مو|مش|غير|مختفي|اختفي|ناقص)(?: |$)`, 'u'),
+  new RegExp(`(?:^| )(?:وين|اين|فين|وينه|بدون|من غير) (?:هو |هي )?${BUTTON_AR}(?: |$)`, 'u'),
+  /\b(?:no|without|missing|where(?: is| s| are)?|can ?t|cannot|can not|don ?t|do not|didn ?t|not)\b(?: \S+){0,4} buttons?\b/u,
+  /\bbuttons?\b(?: \S+){0,3} (?:not|isn ?t|doesn ?t|didn ?t|won ?t|missing|disappeared|gone)\b/u,
+  /\b(?:tiada|tak|tidak|takde|ga|gak|nggak|enggak|mana|belum|tanpa)\b(?: \S+){0,3} (?:butang|tombol)(?:nya)?\b/u,
+  /\b(?:butang|tombol)(?:nya)?\b(?: \S+){0,2} (?:tiada|tak|tidak|ga|gak|nggak|enggak|mana|hilang|belum|takde)\b/u,
+];
+/** «لا يوجد زر», «ما ظهر الزر», "no button", “tak ada butang”, “tombolnya tidak muncul” — a short message about the button alone */
+export const noButtonWords = (text: string): boolean => {
+  const t = plainWords(text).replace(/[?؟]/g, ' ').replace(/\s+/g, ' ').trim();
+  return !!t && t.split(' ').length <= 9 && NO_BUTTON.some((re) => re.test(t));
+};
+/** a room's name typed as its card writes it, with or without «أريد» / "I want" */
+export function typedRoom(text: string, cards: Pick<QuoteCard, 'room' | 'name_ar' | 'name_en'>[]): string | null {
+  const bare = (x: string) => plainWords(x).replace(/[?؟]/g, ' ').replace(/^(?:(?:نعم|ايوه|تمام|طيب|خلاص|اريد|ابغي|ابغا|ابي|اود|اختار|اخترت|احجز|احجزلي|احجزوا|لي|ناخذ|اخذ|حجز|yes|ok|okay|i|d|ll|we|want|would|like|to|take|choose|book|me|please|the|a|an|saya|kami|mahu|mau|nak|ingin|pilih|pesan|tempah|ya) )+/u, '').replace(/ (?:لو سمحت|من فضلك|شكرا|please|thanks|tolong)$/u, '').replace(/\s+/g, ' ').trim();
+  if (/[?؟]/.test(String(text))) return null;
+  const t = bare(text);
+  const hit = t ? cards.filter((c) => [c.name_ar, c.name_en].some((x) => !!x && bare(x) === t)) : [];
+  return hit.length === 1 ? hit[0].room : null;
+}
+/** what a guest types where a button would do it: the tap it stands for (null = an ordinary message). `state`: the booking's own step, also
+ *  while the team is awaited */
+export function typedTap(text: string, draft: { id: string; version: number; fields: Record<string, unknown>; quote?: unknown } | null, state: string): Tap | null {
+  if (!draft) return null;
+  const q = (draft.quote ?? null) as DraftQuote | null;
+  const sent = Object.keys(q?.sums ?? {}).map(Number).filter((v) => v > 0);
+  const last = sent.length ? Math.max(...sent) : draft.version;
+  // a summary is on the table: waiting for its press, or sent and then «تعديل» / «ليس الآن»
+  const summary = state === 'awaiting_confirmation' || (['collecting', 'quoted'].includes(state) && (sent.length > 0 || !!q?.chosen));
+  if (summary && typedConfirm(text)) return { button: 'confirm', draft_id: draft.id, version: last };
+  if (noButtonWords(text) && (summary || (state === 'quoted' && !!q?.cards?.length))) return { button: 'no_button', draft_id: draft.id, version: draft.version };
+  const room = state === 'quoted' && q?.cards?.length ? typedRoom(text, q.cards) : null;
+  return room ? { button: 'room', draft_id: draft.id, room, version: draft.version } : null;
+}
+/** 1 Jan 2027: a booking button, or what stands for it — never counted towards the message limit that hands the conversation over */
+export const bookingButton = (id: string | null | undefined): boolean => /^hub(?::|[bdem]:)/.test(String(id ?? ''));

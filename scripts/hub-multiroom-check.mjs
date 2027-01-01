@@ -205,7 +205,8 @@ const trans = (f) => (f?.decision?.transitions ?? []).join(',');
     c.turn.mode = 'live';
     c.conversation.is_test = false;
     c.draft = { id: did, kind: 'stay', version: Number(ver), fields: { ...fields0, room_type: room },
-      quote: { ...quote0, chosen: { ...(quote0?.chosen ?? {}), room, name_ar: r.name_ar, name_en: r.name_en } } };
+      // (the room swapped under the summary by this test: a draft from before 1 Jan 2027, without what its summary said)
+      quote: { ...quote0, sums: undefined, chosen: { ...(quote0?.chosen ?? {}), room, name_ar: r.name_ar, name_en: r.name_en } } };
     const a = adapter({ bookMulti });
     return { a, out: await runTurn(c, deps(a, model([]))) };
   };

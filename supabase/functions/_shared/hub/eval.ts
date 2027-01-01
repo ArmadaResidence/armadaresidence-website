@@ -7,7 +7,7 @@
  * offline replay of scripts/hub-eval-check.mjs.
  */
 import { runTurn, type Deps, type Finish, type MediaDeps } from './engine.ts';
-import { IMAGE_CATEGORIES, SENSITIVE, type ImageCategory, type TranscribeResult, type Vision } from './media.ts';
+import { IMAGE_CATEGORIES, parseDocument, SENSITIVE, type DocumentRead, type ImageCategory, type TranscribeResult, type Vision } from './media.ts';
 import { outcomeKind, type Item, type Outcome, type StepOutcome } from './grade.ts';
 import type { ModelFn } from './model.ts';
 import text from './text.generated.json' with { type: 'json' };
@@ -22,11 +22,13 @@ type Json = any;
 export async function engineVersion(): Promise<string> {
   // the leading code marks a change of the engine's code that the texts do not show: e2 = the H6 gaps (mixed messages,
   // the room-only «يبدأ من», the guard's phones, emails and first person); e3 = H6 pass 3 (replyLicence; the workspace usage limit read as the credit); e4 = H6 pass 5 (the natural-conversation policy: kinds, chat / clarify / redirect, the booking conversation, no drafts in «يرد تلقائيًا»); e5 = no second quote when nothing it depends on changed; the guard graded per turn; e6 = H6c «بانتظار موظف» / «مع موظف» and the alert line; e7 = H7 voice notes and images; e8 = H8 booking in the chat (cards, summary, book); e9 = H9 the departure check's answers; e10 = H9 fix 3 (dates in code with Hijri, prices only by date, corrections, frustration, reply rules, Sonnet understanding with its lists cached); e11 = H10 (chat bookings as requests, the context of what was sent and the bookings, payment to the team, no repetition, the notice once, alternatives); e12 = H10b (the cards filtered by the adults only, the named type first); e13 = the H10 lab's fixes (the guest's own counts, the payment rule narrowed, discount words, «لماذا أُلغي؟» before a complaint); e14 = «باقات بسعر خاص» (the packages offer as a source, the package order collected and handed to reception, the 24-hour notice); e15 = the package order's branch defaults to the number's, another branch's order handed to that branch; e16 = the package lead time is one day (today → reception, «لنفس اليوم»; no 24-hour notice); e17 = H11 (the unsupported message, dates from the guest's own words, the waiting request, the extension's date, a change to an existing booking, «غرفتين وصالة», switched-off types, the 2-minute dedupe, the summary not resent, photos, the invented reference); e18 = the H11 lab's fixes (an extension with its length hands off at once, the packages no discount, the Shafa Road room phones to the team, the reception extension a branch-only card, «لم يتوفر لدينا ما يؤكده»); e19 = H11c (reception 0 from the room phone at both branches; only an unknown department's extension to the team); e20 = S1 / S1c (the brand unit «السوشيال»: the branch question, the mobile number, every branch's offers, its quick replies; the notice of an episode that never had one); e21 = S2 (the comment items of the lab: the code rules, the classifier, the plan; on «السوشيال» a both-branches card naming the guest's word answers for both, its branch «both»); e22 = S2e (the guest's own words rank the cards inside a topic; the comment items' threads and private answers); e23 = S2f (the dialect word named in the retry and recorded; never echo the guest's dialect); e24 = S3 (on «السوشيال» the hand-off and booking-request lines are their social twins — the social team, never reception); e25 = 30 Nov 2026 (today's weekday is today unless «الجاي» / "next"; «الليلة» / "now" between 00:00 and 06:00 asked; relative dates confirmed with the nights; the NOW line to the models); e27 = 3 Dec 2026 («إظهار الأسعار» per branch on «السوشيال»: no branch chosen → the prices show while one branch shows them; the chosen branch's own switch; a comment item's private answer through the engine); e28 = 6 Dec 2026 (the price flow: the room alone first with the breakfast prices from the Settings, the ages asked once, never the same question twice, a price conflict quoted with reception's alert, the price objection to the team, typed booking requests confirmed with the prefilled link, the breakfast fact for visitors); e29 = 6 Dec 2026 (copy.md §4.9 as Ahmed approved it: the breakfast prices as a list, one line per tier); e30 = 6 Dec 2026 (chat bookings instant like the website's — never a request; the extra bed a pending note; no availability → alternatives; the guest's cancellation in the chat); e31 = 6 Dec 2026 (meal plans: the breakfast prices of the stay's arrival day from «الوجبات والخطط»); e32 = 7 Dec 2026 (meal plans in the chat: the room alone first, then the plans the form offers from meal_plans_quote — buttons up to 3, a list above —, a plan typed or tapped, the ages once, the plan stored like the form; lunch / dinner prices for visitors to reception); e33 = 7 Dec 2026 (copy.md §4.11 as Ahmed approved it); e34 = 7 Dec 2026 (the conversation review: groups only by rooms / a company, agency or Umrah office / contract rates, several stays, the party's fit, d/m dates and «الشهر هذا», one rephrased ask, a question not sent when a newer message waits, interactive duplicates, automated replies, «عندي حجز», the ads prefill, media asked once, the reply in the guest's script, one hand-off promise); e35 = 7 Dec 2026 (copy.md §4.12 as Ahmed approved it; the breakfast buttons and their typed labels routed by code; the party's option named once with its count); e36 = 7 Dec 2026 (several upcoming bookings listed and the reply matched to one, else reception; the room names of content/rooms.json without «1 ×»; an own-booking answer never silent); e37 = 9 Dec 2026 (a night without a dated rate: «لم تُفتح أسعار هذه التواريخ بعد.», no price, the team); e38 = 13 Dec 2026 (seasonal meals: a plan added in the dashboard — digits in its code, named by its own Arabic or English name; a plan closed for the stay is never offered); e39 = 13 Dec 2026 (seasonal meals, session 2: an event meal offered once after the meal choice while «عرض وجبات المناسبات في المحادثة» is on — hube:add / hube:no, the children's ages with it, its line in the summary, priced into the total); e40 = 13 Dec 2026 (copy.md §4.13 as Ahmed approved it: the offer in four lines, the description alone on its own line and removed without one); e41 = 16 Dec 2026 (the ads relaunch: an ad conversation's first stay reply is the dates question without «يبدأ من»; a package conversation with a stay range quotes the rooms and hands the package to reception after the booking; every dated card flagged for the follow-up); e42 = 16 Dec 2026 (multi-room booking, same type: N rooms quoted together, one summary, always a request, «احجز المتاح», T60–T62 — behind hub_multi_room); e43 = 16 Dec 2026 (copy.md §4.15 as Ahmed approved it: rooms gone before sending → «احجز المتاح» when some still take the party, else the line and the team); e44 = 24 Dec 2026 (the bank's stay dates computed at run time — bankDates); e45 = 24 Dec 2026 (a comment in another language: the normal answer in English, no hand-off for the language — SOCIAL-SPEC §11 §5.6); e46 = 24 Dec 2026 (the first Instagram test: large guest counts read, a partnership in any dialect answered from the groups' sources, a group by its size to sales, fields kept between a stay and a group, the extra request in every note, never silence after a misunderstood message; S14: a room type of the other branch booked in the same conversation; the packages at their regular prices once the offer ended); e53 = 26 Dec 2026 (the ms / id lines of copy.md §4.17 as Ahmed approved them; the stale lab items: tokens {hdm} {dmy} `hD` `:s`, context.price_first); e54 = 26 Dec 2026 (the line about a waiting summary names the button under it; the name only once a room that can take the stay is chosen); e55 = 26 Dec 2026 (no «نعم، يتوفر…» about a type before the line that says it is not available on the dates; on Instagram / Messenger the options go again with the line that points to them) — bump it with any such change
+  // e59 = the booking-path hotfix of the night of 1 Jan 2027: a press on the summary books while it still holds (T12, T16), typed steps and
+  // «ما ظهر الزر» (T87), a CV (T88) and the other files, a written date over a weekday, a promise of the team = a hand-off (T89)
   // e58 = the review of 1 Jan 2027: a package question is no order (T82, T83), rooms compared (T84), the guest's own booking (T85),
   // «اليوم فقط» = one more night (T86)
   // e57 = the last word of 30 Dec 2026: no guest message without a reply, in every state (T80); other days asked → «يبدأ من» (T81)
   // e56 = the repair session of 29 Dec 2026 (a price for a price question, dates in code, the first unopened message, internal words)
-  const data = new TextEncoder().encode(`e58|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}|${JSON.stringify((text as Json).msid)}`);
+  const data = new TextEncoder().encode(`e59|${JSON.stringify((text as Json).prompts)}|${JSON.stringify((text as Json).copy)}|${JSON.stringify((text as Json).msid)}`);
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return `h6-${[...h.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
@@ -41,6 +43,9 @@ export interface SimState {
   /** H6c: «مع الفريق» — waiting (handed, no staff reply), resume (staff silent long enough), or null (a staff member is on it) */
   human_phase: 'waiting' | 'resume' | null;
   state_before_human: string | null;
+  /** 1 Jan 2027: why the team has it; the button of the first summary sent */
+  human_reason?: string | null;
+  first_confirm?: string | null;
   /** the simulated clock (ms) and the last staff message's time — a «[staff] …» and a «[wait:N]» line of the bank move them */
   clock: number;
   staff_at: number | null;
@@ -88,7 +93,7 @@ const BD_AR_H = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخ
 const BD_EN_H = ['Muharram', 'Safar', 'Rabi al-Awwal', 'Rabi al-Thani', 'Jumada al-Ula', 'Jumada al-Akhirah', 'Rajab', 'Shaban', 'Ramadan', 'Shawwal', 'Dhu al-Qadah', 'Dhu al-Hijjah'];
 /** 26 Dec 2026: + the day `hD` = the next day D of a Hijri month (within 30 days); {hdm:…} its day/month in numbers «22/7»; {dmy:…}
  *  "11 Mar 2027" as an English reply writes a date; `:s` on an English {date:…} the short month ("Mar 11") */
-export const BANK_DATE = /\{(date|day|wd|ymd|hijri|hymd|hmonth|hdm|dmy):([+-]\d{1,3}|m\d{1,2}\/\d{1,2}|h\d{1,2})((?::(?:y|i|s|ar|en))*)\}/g;
+export const BANK_DATE = /\{(date|day|wd|ymd|dash|hijri|hymd|hmonth|hdm|dmy):([+-]\d{1,3}|m\d{1,2}\/\d{1,2}|h\d{1,2})((?::(?:y|i|s|ar|en))*)\}/g;
 /** the next day D (1–29) of a Hijri month after today */
 export function bankHijriDay(today: string, d: number): string {
   for (let i = 1; i <= 31; i++) if (hijriOf(addDaysIso(today, i)).d === d) return addDaysIso(today, i);
@@ -117,6 +122,8 @@ export function bankDates(text: string, today: string, lang: Lang): string {
     else if (isExtra(L) && kind === 'wd') out = extraWeekday(L, d.getUTCDay());
     else if (kind === 'wd') out = (L === 'en' ? BD_EN_WD : BD_AR_WD)[d.getUTCDay()];
     else if (kind === 'ymd') out = `${yr}/${mo + 1}/${day}`;
+    // 1 Jan 2027: «10-01-2027», as a guest types a full date
+    else if (kind === 'dash') out = `${String(day).padStart(2, '0')}-${String(mo + 1).padStart(2, '0')}-${yr}`;
     else if (kind === 'dmy') out = `${day} ${BD_EN_M[mo].slice(0, 3)} ${yr}`;
     else if (kind === 'hdm') out = `${hijriOf(iso).d}/${hijriOf(iso).m}`;
     else if (kind === 'hmonth') out = (L === 'en' ? BD_EN_H : BD_AR_H)[hijriOf(iso).m - 1];
@@ -165,11 +172,13 @@ const DEPARTURE_Q = /(خروج|تمديد|مغادر|تطلع|تغادر|تمد�
 /** H8: a booking button of the bank — «[tap:book:N]» (the Nth room card shown), «[tap:confirm]», «[tap:change]»,
  *  «[tap:notnow]», «[tap:more]», «[tap:request]» — resolved to the hub's own button id from the button the engine last sent */
 // 16 Dec 2026: «[tap:take]» = «احجز المتاح» of a multi-room quote
-export const TAP_LINE = /^\[tap:(book:\d|confirm|change|notnow|more|request|otherdates|take)\]$/;
+export const TAP_LINE = /^\[tap:(book:\d|confirm(?::first)?|change|notnow|more|request|otherdates|take)\]$/;
 export function tapId(message: string, st: SimState, f: Finish | null): string | null {
   const m = TAP_LINE.exec(String(message ?? '').trim());
   if (!m) return null;
   const sent = (f?.messages ?? []).flatMap((x) => ((x.payload?.buttons ?? []) as { id: string }[]).map((b) => b.id));
+  // 1 Jan 2027: «[tap:confirm:first]» — the button under the FIRST summary of the conversation (the guest scrolled up)
+  if (m[1] === 'confirm:first') return st.first_confirm ?? null;
   if (m[1].startsWith('book:')) {
     const room = (st.cards ?? [])[Number(m[1].slice(5)) - 1];
     return sent.find((id) => id.startsWith('hub:book:') && id.split(':')[3] === room) ?? null;
@@ -196,7 +205,8 @@ export const burstParts = (m: string): string[] | null => {
  *   «[voice] <transcript>» — a voice note and its recorded transcript; «[voice:fail]» (the transcription fails), «[voice:empty]»
  *   (nothing said), «[voice:long]» (longer than 5 minutes), «[voice:capped]» (the unit's daily minutes are used up);
  *   «[image:<category>] <reading or the problem's staff line> ‖ <caption>» — an image and its recorded classification;
- *   «[sticker]», «[video]», «[document]», «[location]».
+ *   «[document:<category>] <the one-line summary, or a booking confirmation's JSON> ‖ <caption>» — a file and its recorded reading;
+ *   «[sticker]», «[video]», «[document]» (a file that could not be read), «[location]».
  * The legacy «[voice note]» / «[image]» (no fixture) stay media with nothing recorded: the team, as before H7.
  */
 export interface BankMedia {
@@ -205,12 +215,19 @@ export interface BankMedia {
   transcript?: string | null;
   voice?: 'ok' | 'fail' | 'empty' | 'long' | 'capped';
   vision?: Vision | null;
+  document?: DocumentRead | null;
 }
-const MEDIA_TOKEN = /^\[(voice(?::(fail|empty|long|capped))?|image:([a-z_]+)|sticker|video|document|location)\]\s*([\s\S]*)$/;
+const MEDIA_TOKEN = /^\[(voice(?::(fail|empty|long|capped))?|image:([a-z_]+)|sticker|video|document(?::([a-z_]+))?|location)\]\s*([\s\S]*)$/;
 export function bankMedia(message: string): BankMedia | null {
   const m = MEDIA_TOKEN.exec(String(message ?? '').trim());
   if (!m) return null;
-  const rest = (m[4] ?? '').trim();
+  const rest = (m[5] ?? '').trim();
+  if (m[4]) {
+    const [line, caption] = rest.split('‖').map((x) => x.trim());
+    const document = parseDocument(JSON.stringify({ category: m[4], ...(m[4] === 'booking_confirmation' ? { booking: JSON.parse(line || '{}') } : { summary: line ?? '' }) }));
+    if (!document) throw new Error(`bank: unknown document category ${m[4]}`);
+    return { kind: 'document', caption: caption || null, document };
+  }
   if (m[1].startsWith('voice')) {
     const v = (m[2] ?? 'ok') as BankMedia['voice'];
     return { kind: 'audio', caption: null, voice: v, transcript: v === 'ok' ? rest : null };
@@ -249,6 +266,8 @@ export function fixtureMedia(live?: MediaDeps): MediaDeps {
     },
     // undefined = no recording: the real vision call (an upload); null = the classification failed
     classify: async (m) => (m?.inline?.bytes ? undefined : (m?.fixture as BankMedia | undefined)?.vision ?? null) as Vision | null,
+    // a file's recorded reading; null = it could not be read
+    readDocument: async (m) => (m?.inline?.bytes ? undefined : (m?.fixture as BankMedia | undefined)?.document ?? null) as DocumentRead | null,
   };
 }
 
@@ -269,7 +288,7 @@ export function claimOf(ctx: Json, item: Pick<Item, 'key' | 'language' | 'contex
   return {
     claimed: true,
     turn: { id: `eval-${item.key}-${n}`, kind: 'reply', mode: 'test', attempts: 1, is_test: true },
-    conversation: { id: `eval-${item.key}`, state: st.state, real_state: 'human', human_reason: st.state === 'human' ? 'handoff' : null, language: st.language ?? L, guest_language: st.guest_language ?? null, window_expires_at: '2099-01-01T00:00:00Z',
+    conversation: { id: `eval-${item.key}`, state: st.state, real_state: 'human', human_reason: st.state === 'human' ? st.human_reason ?? 'handoff' : null, language: st.language ?? L, guest_language: st.guest_language ?? null, window_expires_at: '2099-01-01T00:00:00Z',
       failed_understandings: st.failed_understandings, priority: 'normal', topics: [], tags: [], out_of_scope: st.out_of_scope, first_reply: st.first_reply, is_test: true,
       human_phase: st.state === 'human' ? st.human_phase : null, state_before_human: st.state_before_human,
       branch: st.branch ?? null, branch_pending: st.branch_pending ?? null,
@@ -367,6 +386,8 @@ export function nextState(st: SimState, message: string, f: Finish): SimState {
     state: to,
     human_phase: phase,
     state_before_human: to === 'human' ? (st.state !== 'human' ? st.state : f.resume_state ?? st.state_before_human) : st.state_before_human,
+    human_reason: to !== 'human' ? null : st.state === 'human' && !f.resumed ? st.human_reason ?? null : f.reason ?? null,
+    first_confirm: st.first_confirm ?? f.messages.flatMap((m) => ((m.payload?.buttons ?? []) as { id: string }[]).map((b) => b.id)).find((id) => id.startsWith('hub:confirm:')) ?? null,
     clock: st.clock,
     staff_at: to === 'human' ? st.staff_at : null,
     first_reply: st.first_reply && replies.length === 0,

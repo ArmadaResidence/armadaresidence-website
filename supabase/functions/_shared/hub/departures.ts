@@ -170,6 +170,8 @@ export async function unzip(buf: Uint8Array, wanted: (name: string) => boolean):
     const name = td.decode(buf.subarray(p + 46, p + 46 + nlen));
     p += 46 + nlen + xlen + clen;
     if (!wanted(name)) continue;
+    // (an entry that unfolds beyond 40 MB is no list and no letter)
+    if (u32(buf, p - 46 - nlen - xlen - clen + 24) > 40 * 1024 * 1024) throw new Error('not_xlsx');
     if (u32(buf, local) !== 0x04034b50) throw new Error('not_xlsx');
     const start = local + 30 + u16(buf, local + 26) + u16(buf, local + 28);
     const raw = buf.subarray(start, start + csize);

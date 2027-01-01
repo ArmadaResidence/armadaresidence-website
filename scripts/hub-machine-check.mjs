@@ -4,7 +4,8 @@
 // the invariants: one open draft; «مع الفريق» silent; no booking without a confirm tap; a cart message never answered.
 // The skills of H5 (room_booking, hall_request, group_request OFF) and of H8 (ON) are both exercised.
 //   node scripts/hub-machine-check.mjs
-import { quoteKey } from '../supabase/functions/_shared/hub/booking.ts';
+import { quoteKey, summarySays } from '../supabase/functions/_shared/hub/booking.ts';
+import { promisesTeam } from '../supabase/functions/_shared/hub/context.ts';
 import { decide, handoffNote, missingSlots, noteSlots, replyLicence, ASSISTANT_STATES } from '../supabase/functions/_shared/hub/machine.ts';
 
 let n = 0;
@@ -409,11 +410,23 @@ const randomEvent = (draft) => {
   if (r === 8) return { type: ['staff_take_over', 'echo', 'staff_close', 'idle_timeout'][rnd(4)] };
   return { type: 'kill', reason: 'budget_cap' };
 };
+// 1 Jan 2027 (Ahmed): a press books while ITS summary still says what the draft says, whatever its version and the step; a summary
+// sent before its details were kept is the current version only, under the summary itself or on a complete draft (H11)
+const pressHolds = (d, v, state) => {
+  const q = d.quote ?? null;
+  const says = q?.sums?.[String(v)];
+  if (says) return q.chosen?.room === d.fields.room_type && Number(q.chosen.total) === Number(says.total) && ['check_in', 'check_out', 'room_type', 'adults', 'breakfast', 'guest_name'].every((k) => String(says.f[k] ?? '') === String(d.fields[k] ?? ''));
+  return v === d.version && (state === 'awaiting_confirmation' || (state === 'collecting' && ['check_in', 'check_out', 'room_type', 'adults', 'guest_name'].every((k) => d.fields[k])));
+};
 let books = 0;
+let oldBooks = 0;
 let violations = [];
 for (let s = 0; s < 400; s++) {
   let state = STATES[rnd(STATES.length)];
   let draft = rnd(2) ? { ...DRAFT } : null;
+  // every second walk carries a summary already sent, its details kept (an older press may hold — or not, once a detail moved)
+  const sent = s % 2 && draft ? { at: new Date().toISOString(), key: 'k', cards: [], chosen: { room: 'twin-room', total: 700, at: 'x' }, sums: { 1: summarySays(DRAFT.fields, 700), 2: summarySays(DRAFT.fields, 700) } } : null;
+  if (sent) draft.quote = sent;
   let lastTapConfirm = false;
   const skills = rnd(2) ? H8 : H5;
   const kind = rnd(4) === 0 ? 'dining' : 'branch';
@@ -427,9 +440,10 @@ for (let s = 0; s < 400; s++) {
     // a booking only after a confirm tap on the current summary
     if (out.actions.some((a) => a.type === 'book')) {
       books++;
+      if (draft && ev.version < draft.version) oldBooks++;
       const look = out.actions.find((a) => a.type === 'book')?.lookup === true;
       // a look-up (H8): a confirm tap on a draft no longer open — the database answers its reservation or stale, never a new one
-      if (look ? !(ev.type === 'tap' && ev.button === 'confirm' && (!draft || draft.id !== ev.draft_id)) : !(ev.type === 'tap' && ev.button === 'confirm' && draft && ev.version === draft.version && state === 'awaiting_confirmation')) violations.push('a booking without a confirm tap');
+      if (look ? !(ev.type === 'tap' && ev.button === 'confirm' && (!draft || draft.id !== ev.draft_id)) : !(ev.type === 'tap' && ev.button === 'confirm' && draft && ev.draft_id === draft.id && pressHolds(draft, ev.version, state))) violations.push('a booking without a confirm tap');
     }
     // a cart message on a dining number is never answered
     if (ev.type === 'guest' && ev.cart && kind === 'dining' && state !== 'human' && out.actions.some((a) => ['answer', 'fixed', 'handoff', 'from_price'].includes(a.type))) violations.push('a cart message answered');
@@ -438,7 +452,7 @@ for (let s = 0; s < 400; s++) {
     if (!out.transitions.every((t) => /^T\d+[b-d]?$/.test(t))) violations.push(`a bad transition name ${out.transitions}`);
     state = out.next;
     if (out.draft_replace) draft = null;
-    if (out.draft_patch) draft = { id: draft?.id ?? `d${s}`, kind: out.draft_patch.kind, version: (draft?.version ?? 0) + 1, fields: out.draft_patch.fields };
+    if (out.draft_patch) draft = { id: draft?.id ?? `d${s}`, kind: out.draft_patch.kind, version: (draft?.version ?? 0) + 1, fields: out.draft_patch.fields, ...(sent && draft ? { quote: sent } : {}) };
     if (out.draft_close) draft = null;
     lastTapConfirm = ev.type === 'tap';
   }
@@ -636,6 +650,22 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   w = run('collecting', guest(S(), F({ only_word: true })), O, { ...X, fields: { _asked: 1, _until: '2026-11-21' } });
   check(w.next === 'human' && acts(w).join() === 'extend_handed,handoff' && ho(w).note.slots.extend_until === '2026-11-21', `T86: … «فقط» settles it (${acts(w)})`);
 }
+}
+
+// ── 1 Jan 2027, night: the booking-path hotfix (the whole conversations: hub-hotfix0101-check) ──
+{
+  const q = { at: new Date().toISOString(), key: 'k', cards: [], chosen: { room: 'twin-room', total: 700, at: 'x' }, sums: { 1: summarySays(DRAFT.fields, 700) } };
+  const press = (fields = {}, state = 'collecting') => run(state, { type: 'tap', button: 'confirm', draft_id: 'd1', version: 1 }, { skills: H8 }, { ...DRAFT, version: 5, fields: { ...DRAFT.fields, ...fields }, quote: q });
+  let w = press();
+  check(has(w, 'T12') && acts(w).join() === 'book' && w.actions[0].version === 5, `T12: an older summary that still says what the draft says books the current version (${acts(w)})`);
+  w = press({ adults: 1 });
+  check(has(w, 'T16') && acts(w).join() === 'fixed,send_summary' && w.next === 'awaiting_confirmation', `T16: … and one that does not → «هذا الملخص تغيّر» and the current summary (${acts(w)})`);
+  w = run('awaiting_confirmation', { type: 'tap', button: 'no_button', draft_id: 'd1', version: 5 }, { skills: H8 }, { ...DRAFT, version: 5, quote: q });
+  check(has(w, 'T87') && acts(w).join() === 'send_summary' && w.actions[0].plain === true && w.next === 'awaiting_confirmation', `T87: «ما ظهر الزر» → the summary as plain text (${acts(w)})`);
+  w = run('inquiry', { ...guest(null), cv: true });
+  check(has(w, 'T88') && w.next === 'inquiry' && acts(w).join() === 'fixed' && w.actions[0].key === 'cv_received', `T88: a CV → its line, no hand-off (${acts(w)})`);
+  check(promisesTeam('وسيتواصل معك فريق الاستقبال هنا.') && promisesTeam('Our team will reply to you here.') && !promisesTeam('يبدأ تسجيل الدخول الساعة 2:00 ظهرًا.'), 'T89: the promise of the team is recognised (the engine hands the conversation over — hub-hotfix0101-check 5)');
+  check(oldBooks > 0, `the random walks book from an older summary that still holds (${oldBooks})`);
 }
 
 // every transition of the spec has a case above

@@ -331,6 +331,13 @@ const REVIEW0101_CASES = {
   'Rooms compared — a room whose size is not known': 'compare_room_plain',
 };
 
+/** 1 Jan 2027 (the booking-path hotfix): copy.md §4.20 */
+const HOTFIX0101_CASES = {
+  'The button does not show — an instant booking (after the summary as plain text)': 'no_button',
+  'The button does not show — a booking request (after the summary as plain text)': 'no_button_request',
+  'A CV received as a file': 'cv_received',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -635,6 +642,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     }
     for (const k of Object.values(REVIEW0101_CASES)) if (!out[k]) throw new Error(`copy.md §4.19: the line ${k} is missing`);
   }
+  {
+    const s420 = md.slice(md.indexOf('**4.20 The booking-path hotfix'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s420)) {
+      const key = HOTFIX0101_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.20: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0].replace(/<br>/g, String.fromCharCode(10)), en: en[0].replace(/<br>/g, String.fromCharCode(10)) };
+    }
+    for (const k of Object.values(HOTFIX0101_CASES)) if (!out[k]) throw new Error(`copy.md §4.20: the line ${k} is missing`);
+  }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));
   if (!credit) throw new Error('copy.md §7: the API credit email is missing');
@@ -671,6 +690,8 @@ export function parsePrompts(md = read('docs/guest-hub/prompts.md')) {
   const s10 = section(md, '## 10. The image');
   // S2 (26 Nov 2026): a public comment's class
   const s11c = section(md, '## 11. A comment');
+  // 1 Jan 2027: a PDF or a Word file, read like an image
+  const s13d = section(md, '## 13. A document');
   const one = (s, n) => {
     const b = codeBlocks(s);
     if (!b.length) throw new Error(`prompts.md: no block in ${n}`);
@@ -706,6 +727,7 @@ export function parsePrompts(md = read('docs/guest-hub/prompts.md')) {
     reminder_system: one(s93, '9.3'),
     vision_system: one(s10, '10'),
     comment_system: one(s11c, '11'),
+    document_system: one(s13d, '13'),
     tones,
   };
 }
@@ -718,7 +740,7 @@ export function parseStaffCopy(md = read('docs/guest-hub/copy.md')) {
 }
 
 /** H7: the staff alert line of a media hand-off (copy.md §5.2 — staff-facing, Arabic): {key: line} */
-export const MEDIA_LINE_KEYS = ['voice_failed', 'voice_too_long', 'voice_capped', 'id_document', 'image_failed', 'problem_photo'];
+export const MEDIA_LINE_KEYS = ['voice_failed', 'voice_too_long', 'voice_capped', 'id_document', 'image_failed', 'problem_photo', 'doc_booking', 'doc_other', 'doc_failed'];
 export function parseMediaLines(md = read('docs/guest-hub/copy.md')) {
   const s = section(md, '## 5. Notices and other fixed replies');
   const i = s.indexOf('**5.2 ');

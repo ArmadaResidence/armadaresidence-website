@@ -57,3 +57,8 @@ export function cancelReply(status: string, ref: string, L: Lang, opts: { paid?:
   const line = fixed(key, L, { ref });
   return status === 'cancelled' && opts.paid ? `${line} ${fixed('cancel_refund', L)}` : line;
 }
+
+/** 1 Jan 2027 (Ahmed: a line that promises the team always puts the conversation in «بانتظار موظف»): the reason the conversation is handed over
+ *  with after that line — a request somebody must approve, a refund somebody must arrange; null = nothing is left for the team */
+export const cancelTeamReason = (status: string, paid = false): 'cancel_booking' | 'payment' | null =>
+  status === 'requested' ? 'cancel_booking' : status === 'cancelled' && paid ? 'payment' : null;

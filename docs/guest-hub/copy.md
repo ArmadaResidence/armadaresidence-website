@@ -573,6 +573,16 @@ The first line replaces «أحد الأزرار في الرسالة السابق
 | Rooms compared — a room with its size and total | «{room} ({size}، الإجمالي {total} شامل الضريبة)» | “{room} ({size}, total {total} incl. VAT)” |
 | Rooms compared — a room whose size is not known | «{room} (الإجمالي {total} شامل الضريبة)» | “{room} (total {total} incl. VAT)” |
 
+**4.20 The booking-path hotfix of 1 January 2027** [Ahmed's brief of 1 Jan 2027, night — DECISIONS.md 2027-01-01 «booking-path hotfix». The first and the third line: **معتمد — أحمد، 2027-01-01، في طلب الجلسة** (Arabic and English). The second is the first line's opening alone, for a summary that is a request: **بانتظار المراجعة**.]
+
+«ما ظهر الزر» while a booking summary waits → the same summary as plain text, then the first line (one message). Under a summary that is a booking REQUEST (several rooms) «فورًا» would not be true: the line stops after the word to write — the summary itself already says that reception confirms the request. «تأكيد» typed does exactly what the button does. A CV gets the third line, never a hand-off.
+
+| Case | Arabic | English |
+|---|---|---|
+| The button does not show — an instant booking (after the summary as plain text) | «إن لم يظهر لك الزر، اكتب كلمة «تأكيد» ليتأكد حجزك فورًا.» | “If the button doesn't appear, type “confirm” and your booking will be confirmed right away.” |
+| The button does not show — a booking request (after the summary as plain text) | «إن لم يظهر لك الزر، اكتب كلمة «تأكيد».» | “If the button doesn't appear, type “confirm”.” |
+| A CV received as a file | «شكرًا لاهتمامك بالعمل معنا، ووصلتنا سيرتك الذاتية.<br>يمكنك التقديم على الوظائف المتاحة في الفرعين عبر صفحة «انضم إلى فريقنا»:<br>https://armadaresidence.com/careers/» | “Thank you for your interest in working with us; we've received your CV.<br>You can apply for open positions at both branches on our “Join our team” page:<br>https://armadaresidence.com/en/careers/” |
+
 ## 5. Notices and other fixed replies
 
 | Case | Arabic | English |
@@ -623,7 +633,8 @@ The first line replaces «أحد الأزرار في الرسالة السابق
 - A photo of a problem → ONE short sentence written by the model (prompts.md §2 ACTION problem_ack: sorry, the photo has reached the team — never a diagnosis, a time, a repair or a refund), then the "Hand-off (general)" notice, in one message; the fallback line is the row "Problem photo acknowledgement" above.
 - A room or place photo, or anything else → answered when the caption or the conversation makes it a hotel question; otherwise one clarifying question (model-written).
 - A sticker alone → like an emoji: the short greeting reply «كيف نساعدك؟» only as the first message of an episode, otherwise nothing.
-- A video, a file, a location or a contact card → the "Voice note, image, file, location" notice and the team (unchanged).
+- A PDF or a Word file (1 Jan 2027) → read like an image: a CV → §4.20, no hand-off; a booking confirmation from another channel → the "Voice note, image, file, location" notice and the team, its details in the internal note; an identity or payment document → the team, nothing read or kept; anything else, or a file we cannot read → the same notice and the team with one line on it. Never «we can't open it».
+- A video, a location or a contact card → the "Voice note, image, file, location" notice and the team (unchanged).
 
 **5.2 The staff alert line of a media hand-off** (staff-facing, Arabic — `hub_staff_alert` {{5}} «المطلوب»; code's lines, no model call)
 
@@ -635,6 +646,9 @@ The first line replaces «أحد الأزرار في الرسالة السابق
 | id_document | «أرسل صورة مستند (هوية أو جواز أو إقامة أو إيصال دفع أو بطاقة بنكية) — يرجى مراجعتها في المحادثة» |
 | image_failed | «أرسل صورة تعذّرت قراءتها — يرجى الاطلاع عليها في المحادثة» |
 | problem_photo | «أرسل صورة لمشكلة في الغرفة — يرجى الاطلاع عليها بسرعة» (the fallback; normally the photo's own line written by the model, prompts.md §10) |
+| doc_booking | «أرسل تأكيد حجز من جهة أخرى — تفاصيله في ملاحظة المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
+| doc_other | «أرسل ملفًا — ملخصه في ملاحظة المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
+| doc_failed | «أرسل ملفًا تعذّرت قراءته — يرجى الاطلاع عليه في المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
 
 **5.1 The «إلغاء» question** (a typed «إلغاء» from a guest with an active booking — [مقرر — 12 نوفمبر 2026])
 

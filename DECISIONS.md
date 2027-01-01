@@ -8190,3 +8190,27 @@ Ahmed's decision (1 Jan 2027, in his brief), on the first day of the first real 
    and number of issued cards were compared and were identical; nothing else of the round was read, and the function was not called: the first press is Ahmed's.
 10. **The merge into main the same evening, not after the round** (Ahmed, 1 Jan 2027 in chat): until then production holds a migration that main does not have, so the next `db push` from main stops, and a dashboard release from main would remove the button. No file of the website changes: every page
    built from main and from the branch is identical, and the pushed commit carries `Armada-Invisible: yes`.
+
+## 2027-01-01 — booking-path hotfix
+
+Ahmed's urgent brief of the night of 1 Jan 2027, in this session's chat. Engine mark e59, transitions T87–T89 and the changed T12 / T16 (GUEST-HUB-SPEC §2.3.3), copy.md §4.20, prompts.md §13; offline check
+`hub-hotfix0101-check` (FAST); bank `conversations-hotfix0101.jsonl` (19 synthetic cases). No migration. Every booking path below was first reproduced offline: on the code of `78edaa3d` 212 of the check's cases fail.
+
+**Step 0.** The live path was checked first on a QA conversation (hub-agent v93): dates, guests, room, name, summary, «تأكيد الحجز» → an instant test booking. It worked; the failures were in what a guest does around it.
+
+1. **The press after an edit.** Cause: the repeated summary was dropped by the two-minute repeat filter, so the guest pressed the older one; its version was old and the room cards came back. Now each summary's details are
+   kept with its version (`quote.sums`, the last six) and a press books while they still match — the dates, the room, the guests, the meals, the name, the total. Otherwise the whole current summary goes out with its own buttons, saying it
+   changed. While a summary waits there are no room cards and no line that points at an older message. The database still prices and locks the booking itself: a price that moved answers as before.
+2. **Typed in place of a button.** «تأكيد», «أكد», «أكد الحجز», «نعم أكد», "confirm" and the Malay / Indonesian words book like the button; a room's name does what its card's button does; «ما ظهر الزر» → the summary as plain text with
+   the word to write. None of them calls a model or counts towards the message limit (hub-agent reads the last hour of that one conversation, only when the limit is reached).
+3. **Written dates win.** Cause: the understanding's clean-up removed full dates as if they were phone numbers, so only the weekdays were left. A written day and month now always decide; a weekday that contradicts it is asked about once, both
+   days on two buttons; the same words again mean the written date.
+4. **«غرفتين وصالة» is one two-bedroom suite**, also when «غرفتين» comes back alone later; several units only when the guest counts them («غرفتين منفصلتين», «جناحين», «شقتين», "2 rooms").
+5. **A promise of the team is a hand-off.** Cause: an answer after the hand-off counted as service and released the conversation. While a request only the team can arrange is waiting, our answers no longer release it; any reply that promises the team
+   hands the conversation over, whatever step wrote it (T89); the cancellation tap answered by wa-automation does the same when it leaves a request to approve (`cancel_booking`) or a refund (`payment`). The check scans every fixed line in the
+   four languages and every hand-off of the machine. The sales team's own line keeps its own queue and email («طلبات الشركاء») and is no hand-off of the chat.
+6. **Files.** A PDF, a Word file or a picture sent as a file is read by one call, 10 MB at most, behind the unit's «الصور» switch: a CV → its line with the careers page, no hand-off; another channel's booking confirmation → the team with its details in the
+   internal note; anything else, or a file that cannot be read → the team with one line. Never «اكتب طلبك هنا» for a file. This replaces the rule of 7 Dec 2026 for files only (videos, locations and contacts keep it).
+
+**Guest wording.** H1 (the button does not show) and H2 (a CV), Arabic and English: approved by Ahmed, 1 Jan 2027, in this brief, word for word. Awaiting his review: their Malay and Indonesian versions, the shorter form of H1 for several rooms — that booking is a
+request, so it never says «فورًا» — and three lines only the staff see.

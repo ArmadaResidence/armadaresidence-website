@@ -42,7 +42,8 @@ export const IMAGE_FAULTS: MediaStatus[] = ['failed_download', 'failed_vision'];
 /** what the engine stores about one inbound media message (hub_turn_finish → hub_messages): never the reading */
 export interface MediaResult {
   id: string;
-  kind: 'audio' | 'image';
+  /** document (1 Jan 2027): stored with the image categories only — a CV, a booking confirmation or another file is 'other' */
+  kind: 'audio' | 'image' | 'document';
   status: MediaStatus;
   transcript?: string | null;
   seconds?: number | null;
@@ -52,12 +53,14 @@ export interface MediaResult {
 
 /** the route a media turn takes when it does not become text */
 export interface MediaRoute {
-  reason: 'voice_failed' | 'voice_too_long' | 'voice_capped' | 'id_document' | 'image_failed' | 'problem_photo';
+  reason: 'voice_failed' | 'voice_too_long' | 'voice_capped' | 'id_document' | 'image_failed' | 'problem_photo' | 'booking_status' | 'media';
   priority?: 'high';
   /** a short acknowledgement before the hand-off notice (a problem photo) */
   ack?: boolean;
   /** hub_staff_alert {{5}} «المطلوب» */
   summary: string;
+  /** 1 Jan 2027: what the team reads in the conversation's internal note (a booking confirmation's details, a file's one-line summary) */
+  note?: string;
 }
 
 // ───────────────────────────────────────────── the length of a voice note ─────────────────────────────────────────────
@@ -266,6 +269,56 @@ export function problemLineOk(line: string, forbidden: string[] = []): boolean {
   const low = s.toLowerCase();
   return !forbidden.some((w) => w && low.includes(String(w).toLowerCase()));
 }
+
+// ───────────────────────────────────────────── a document (1 Jan 2027) ─────────────────────────────────────────────
+
+/** a PDF, or the text of a Word file, read like an image (Ahmed, 1 Jan 2027 — never «we can't open it»): a CV gets its line and no
+ *  hand-off; a booking confirmation from another channel goes to the team with its details in the internal note; an identity or payment
+ *  document keeps its category only; anything else goes to the team with one line on it */
+export type DocumentCategory = 'cv' | 'booking_confirmation' | 'id_document' | 'payment' | 'other';
+export const DOCUMENT_CATEGORIES: DocumentCategory[] = ['cv', 'booking_confirmation', 'id_document', 'payment', 'other'];
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export interface DocumentRead {
+  category: DocumentCategory;
+  summary: string;
+  booking: Record<string, string> | null;
+}
+/** prompts.md §13 as written */
+export const documentSystem = (): string => (P as unknown as { document_system: string }).document_system;
+export const documentUser = (caption: string, language: string, body: string | null) =>
+  `CONVERSATION_LANGUAGE: ${language}\nCAPTION: ${caption ? JSON.stringify(caption.slice(0, 1000)) : 'none'}\nDOCUMENT_TEXT: ${body ? JSON.stringify(body.slice(0, 9000)) : '(the PDF above)'}\nReturn the JSON object only.`;
+/** what the file is, by its first bytes (the sender's type is only a hint): a PDF, a Word file (a zip), or neither */
+export function documentKind(f: { bytes: Uint8Array; mime: string }): 'pdf' | 'docx' | null {
+  const head = String.fromCharCode(...f.bytes.subarray(0, 1024));
+  if (head.includes('%PDF-')) return 'pdf';
+  return f.bytes[0] === 0x50 && f.bytes[1] === 0x4b && (f.mime === DOCX || /octet-stream|zip/.test(f.mime)) ? 'docx' : null;
+}
+const BOOKING_KEYS: [string, string][] = [['platform', 'الجهة'], ['ref', 'رقم الحجز'], ['name', 'الاسم'], ['property', 'الفندق'], ['check_in', 'الوصول'], ['check_out', 'المغادرة'], ['room', 'الغرفة'], ['guests', 'الضيوف']];
+export function parseDocument(raw: string): DocumentRead | null {
+  let j: Json;
+  try {
+    const s = String(raw ?? '');
+    const a = s.indexOf('{');
+    const b = s.lastIndexOf('}');
+    if (a < 0 || b <= a) return null;
+    j = JSON.parse(s.slice(a, b + 1));
+  } catch {
+    return null;
+  }
+  const category = String(j?.category ?? '') as DocumentCategory;
+  if (!DOCUMENT_CATEGORIES.includes(category)) return null;
+  const line = (v: unknown, max: number) => String(v ?? '').replace(EMAIL, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  if (category === 'other') return { category, summary: line(j.summary, 120), booking: null };
+  if (category !== 'booking_confirmation') return { category, summary: '', booking: null };
+  const b = j.booking && typeof j.booking === 'object' ? j.booking : {};
+  // (a booking number may be long: kept as written; a card number never is — 13 digits or more in groups are cut)
+  const booking = Object.fromEntries(BOOKING_KEYS.map(([k]) => [k, line(b[k], 80).replace(/(?:\d[\s-]?){13,}/g, ' ').trim()]).filter(([, v]) => v && v !== 'null'));
+  return { category, summary: '', booking: Object.keys(booking).length ? booking : null };
+}
+/** the internal note of a booking confirmation (Arabic, for the team): only what the document says */
+export const bookingNote = (b: Record<string, string> | null): string =>
+  ['تأكيد حجز من جهة أخرى أرسله الضيف في ملف:', ...BOOKING_KEYS.filter(([k]) => b?.[k]).map(([k, l]) => `${l}: ${b![k]}`), ...(b ? [] : ['لم تُقرأ تفاصيله — يرجى فتح الملف من المحادثة.'])].join('\n');
 
 // ───────────────────────────────────────────── the staff lines (copy.md §5.2) ─────────────────────────────────────────────
 

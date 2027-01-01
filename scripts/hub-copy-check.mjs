@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { generated } from './hub-text-lib.mjs';
 import { allButtonTitles, allFixedTexts, fixed, greeting, quickReplies, thirdLanguage, fill } from '../supabase/functions/_shared/hub/copy.ts';
 import { guard } from '../supabase/functions/_shared/hub/guard.ts';
+import { typedConfirm } from '../supabase/functions/_shared/hub/booking.ts';
 import { isOptOut } from '../supabase/functions/wa-automation/templates.ts';
 import { BUTTON_TITLE_MAX } from '../supabase/functions/booking-request/whatsapp-send.ts';
 
@@ -109,7 +110,10 @@ check(SE.hub_complaint.subject === 'شكوى من ضيف — {unit_name} — AR-
     if (typeof t !== 'string' || isButton(k)) return;
     for (const m of t.matchAll(Q[L])) {
       named++;
-      check(TITLES[L].has(m[1]), `${k} (${L}) names the button «${m[1]}» — no button has that title`);
+      // 1 Jan 2027 (copy.md §4.20): a word to TYPE — the code must take it for the button's press; the careers page's own name
+      if (/^no_button/.test(k)) check(typedConfirm(m[1]), `${k} (${L}) asks for the word «${m[1]}» — it does not confirm (booking.ts typedConfirm)`);
+      else if (k === 'cv_received') check(['انضم إلى فريقنا', 'Join our team'].includes(m[1]), `${k} (${L}) names the page «${m[1]}»`);
+      else check(TITLES[L].has(m[1]), `${k} (${L}) names the button «${m[1]}» — no button has that title`);
     }
   };
   for (const [k, v] of Object.entries(GEN.copy)) if (v && typeof v === 'object') for (const L of ['ar', 'en']) scan(k, L, v[L]);

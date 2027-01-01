@@ -2,7 +2,7 @@
 // unopened message) with what the model read; the state, the draft and the history go on from step to step as in production. Used by
 // hub-review29-check, hub-last-word-check and hub-review0101-check. Synthetic texts only.
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
-import { claimOf, freshState, nextState } from '../supabase/functions/_shared/hub/eval.ts';
+import { bankMedia, claimOf, fixtureMedia, freshState, nextState } from '../supabase/functions/_shared/hub/eval.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { interactivePayload, textPayload } from '../supabase/functions/booking-request/whatsapp-send.ts';
@@ -44,36 +44,50 @@ export const deliverable = (m) => (m.kind === 'interactive' && Array.isArray(m.p
 /** a conversation: each step is the guest's text (or a tap / an unopened message) with what the model read; the state, the draft and
  *  the history go on from step to step as in production */
 export function conversation(o = {}) {
+  // `today` / `now`: another day than the default (1 Jan 2027: Friday); `s.rate`: the message limit's counts; `s.file` + `s.vision`: a file's
+  // bytes and what the model reads in it; «[document:<category>] …» = its recorded reading (eval.ts bankMedia)
+  const day = o.today ?? TODAY;
+  const start = o.now ?? (o.today ? Date.parse(`${o.today}T10:00:00Z`) : NOW);
   let st = freshState();
   let hist = [];
   let i = 0;
   const base = claimFor({ id: 'r29', unit: o.unit ?? 'airport-road', language: o.lang ?? 'ar', messages: ['x'] });
-  const ctx = { ...base, unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking', 'group_request', 'hall_request'] }, today: TODAY,
+  const ctx = { ...base, unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking', 'group_request', 'hall_request'] }, today: day,
     settings: { ...base.settings, show_prices: true, show_prices_by_branch: { 'airport-road': true, 'shafa-road': true }, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' }, group_min_rooms: 5,
       package_followup: true, cards_followup: true, price_first: true, multi_room: false, extra_languages: true, resume_minutes: 30, reply_max_chars: 600 } };
   const step = async (text, u = null, s = {}) => {
     i++;
-    const at = new Date(NOW + (s.min ?? i) * 60_000).toISOString();
+    const at = new Date(start + (s.min ?? i) * 60_000).toISOString();
     const c = claimOf(ctx, { key: 'r29', language: o.lang ?? 'ar', context: { ad: !!o.ad, price_first: true, extra_languages: true } }, Array.isArray(text) ? text.join('\n') : text, { ...st, history: hist.slice(-12) }, base.unit.persona, i);
     c.topics = base.topics;
     c.unit = { ...c.unit, ...ctx.unit, mode: 'licensed' };
     c.settings = ctx.settings;
-    c.today = TODAY;
+    c.today = day;
+    c.unit.media = { voice: true, images: o.images !== false };
+    if (s.rate) c.rate = { phone_hour: 0, phone_max: 30, replies_hour: 0, replies_max: 20, repeated: false, ...s.rate };
     c.turn = { ...c.turn, mode: 'live', is_test: false };
     c.conversation = { ...c.conversation, ad: !!o.ad, is_test: false, window_expires_at: '2099-01-01T00:00:00Z', ...(s.phase ? { human_phase: s.phase } : {}) };
     if (s.departure) c.departure = s.departure;
     Object.assign(c, { bookings: o.bookings ?? [], history: hist.slice(-12), staff_names: [], team_texts: [], fees: { breakfast: { adult: 25, child_tiers: [{ up_to_age: 6, price: 0 }, { up_to_age: 12, price: 12.5 }] }, extra_bed_per_night: 50 } });
     const tap = typeof text === 'string' ? /^\[button:(.+)\]$/.exec(text) : null;
     const id = tap ? tap[1].replace('{draft}', st.draft?.id ?? 'd').replace('{v}', String(st.draft?.version ?? 1)) : null;
-    c.messages = typeof text === 'string' && /^\[(?:sticker|document|image|video|reaction)\]$/.test(text) ? [{ id: `m${i}`, kind: text.slice(1, -1), body: null, payload: {}, sent_at: at }]
+    const file = typeof text === 'string' && /^\[document:/.test(text) ? bankMedia(text) : null;
+    c.messages = file ? [{ id: `m${i}`, kind: 'document', body: file.caption, payload: { media_id: 'x' }, fixture: file, sent_at: at }]
+      : s.file ? [{ id: `m${i}`, kind: 'document', body: s.caption ?? null, payload: { media_id: 'x' }, media_path: 'x', sent_at: at }]
+      : typeof text === 'string' && /^\[(?:sticker|document|image|video|reaction)\]$/.test(text) ? [{ id: `m${i}`, kind: text.slice(1, -1), body: null, payload: {}, sent_at: at }]
       : text === '[unsupported]' ? [{ id: `m${i}`, kind: 'unsupported', body: null, payload: { type: 'unsupported', code: '131060' }, sent_at: at }]
       : tap ? [{ id: `m${i}`, kind: 'button_reply', body: s.title ?? 'زر', payload: { button_id: id }, sent_at: at }]
       : (Array.isArray(text) ? text : [text]).map((b, k) => ({ id: `m${i}-${k}`, kind: 'text', body: b, payload: {}, sent_at: at }));
     const calls = [];
+    const seen = [];
     const r = await runTurn(c, {
       model: async (q) => {
         for (const k of u?.topics ?? []) if (!base.topics.some((x) => x.key === k)) throw new Error(`unknown topic ${k}`);
         if (q.layer === 'understand' || q.layer === 'tag') return { ok: true, text: JSON.stringify(u ?? U({ kind: 'unclear', intents: ['other'] })), input_tokens: 10, output_tokens: 5, latency_ms: 1 };
+        if (q.layer === 'vision') {
+          seen.push(q);
+          return s.vision ? { ok: true, text: JSON.stringify(s.vision), input_tokens: 10, output_tokens: 5, latency_ms: 1 } : { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'bad_request' };
+        }
         if (q.layer === 'compose') {
           calls.push(q.user);
           if (s.down) return { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' };
@@ -83,7 +97,7 @@ export function conversation(o = {}) {
         return { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' };
       },
       knowledge: async (x, t, L, b) => knowledgeFor(x, t, L, b), offers: async () => OFFERS, adapter: adapter(o.gone ?? []), content: CONTENT,
-      longDate: (x, L) => longDate(CONTENT, x, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}), now: () => Date.parse(at) + 3000,
+      longDate: (x, L) => longDate(CONTENT, x, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}), media: s.file ? { load: async () => s.file, transcribe: async () => ({ ok: false, text: '', languages: [], seconds: 0, latency_ms: 1 }) } : fixtureMedia(), now: () => Date.parse(at) + 3000,
     });
     const f = r.finish;
     for (const m of f.messages) deliverable(m);
@@ -91,8 +105,8 @@ export function conversation(o = {}) {
     st = { ...nextState(st, String(text), f), history: [] };
     const d = f.decision;
     return { f, d, acts: d.actions, types: d.actions.map((a) => (typeof a === "string" ? a : a.type)), text: f.messages.map((m) => m.body).join('\n'), msgs: f.messages.map((m) => m.body), next: f.state ?? st.state, reason: d.reason ?? null, tr: d.transitions, draft: st.draft?.fields ?? {},
-      cards: f.messages.map((m) => m.payload?.room_card).filter(Boolean), buttons: f.messages.flatMap((m) => (m.payload?.buttons ?? []).map((b) => b.id)), compose: calls };
+      cards: f.messages.map((m) => m.payload?.room_card).filter(Boolean), buttons: f.messages.flatMap((m) => (m.payload?.buttons ?? []).map((b) => b.id)), compose: calls, vision: seen };
   };
-  const us = (body) => hist.push({ author: 'us', body, kind: 'text', at: new Date(NOW + i * 60_000 + 30_000).toISOString() });
+  const us = (body) => hist.push({ author: 'us', body, kind: 'text', at: new Date(start + i * 60_000 + 30_000).toISOString() });
   return { step, us, get state() { return st; } };
 }

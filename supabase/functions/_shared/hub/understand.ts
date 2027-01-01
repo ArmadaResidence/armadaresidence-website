@@ -6,7 +6,7 @@
  * as missing. Nothing here calls the model or logs the understanding (guest text).
  */
 import { addDays, nightsBetween, riyadhToday, validIsoDate } from '../../booking-request/rules.ts';
-import { dateNotSettled, dayRange, multiStays, namesNoDay, nightsOf, normalize, readMonths, resolveStay, wordsToDigits, type StayRead } from './dates.ts';
+import { completeDates, dateNotSettled, dayRange, multiStays, namesNoDay, nightsOf, normalize, pairRange, readMonths, resolveStay, wordsToDigits, type StayRead } from './dates.ts';
 
 export const INTENTS = [
   'greeting', 'stay_booking', 'price_question', 'availability_question', 'offer_question', 'facility_question', 'policy_question',
@@ -241,6 +241,9 @@ export function applyDates(u: Understanding, today: string = riyadhToday(), prev
     return { ...u, check_in: ms[0].check_in, check_out: ms[0].check_out, nights, stays: ms, dates_invalid: undefined,
       dates_read: { status: 'exact', check_in: ms[0].check_in, check_out: ms[0].check_out, nights, candidates: [], why: null, hijri: false } };
   }
+  // 1 Jan 2027 (Ahmed): a date the guest wrote always wins over the weekday beside it — also when the model returned the weekday alone
+  raw = raw?.map(pairRange) ?? null;
+  u = completeDates({ ...u, dates_text: u.dates_text ? pairRange(u.dates_text) : u.dates_text } as Understanding, raw, today);
   const r0 = applyDatesWords(u, today, prev, hour);
   if (!raw || !raw.length) return r0;
   const weak = !r0.dates_read || r0.dates_read.status === 'none' || (r0.dates_read.status === 'ambiguous' && r0.dates_read.why === 'unreadable');
@@ -307,6 +310,10 @@ export function relativeConfirm(r: StayRead, prev: Record<string, unknown> | nul
     const known = (prev?.check_in === r.check_in && prev?.check_out === r.check_out) || prev?._dq === `confirm:${r.why}:${r.check_in},${r.check_out}`;
     return known ? { ...r, status: 'exact', candidates: [], why: null } : r;
   }
+  // 1 Jan 2027: asked once which day is meant; the same words again mean the date that was written
+  if (r.status === 'confirm' && r.why === 'weekday_mismatch') {
+    return prev?._dq === `confirm:weekday_mismatch:${r.candidates.join(',')}` ? { ...r, status: 'exact', candidates: [], why: null, pairs: undefined } : r;
+  }
   const rel = r.relative || (r.status === 'exact' && prev?._dates_rel === true && typeof prev?.check_in === 'string' && r.check_in === prev.check_in);
   if (!rel || !r.check_in || !r.check_out) return r;
   if (r.status !== 'exact' && !(r.status === 'confirm' && r.why === 'relative')) return r;
@@ -332,8 +339,15 @@ export interface TurnInput {
   departure?: string | null;
 }
 
-/** a guest's words to the model: phone, card and ID numbers taken out (prompts.md §0 — no phone numbers) */
-export const scrub = (s: string) => String(s ?? '').replace(/\+?\d[\d\s-]{7,}\d/g, '[number]').slice(0, 2000);
+/** a guest's words to the model: phone, card and ID numbers taken out (prompts.md §0 — no phone numbers). 1 Jan 2027 (Ahmed — «من يوم
+ *  الاحد 10-01-2027» reached the model as «من يوم الاحد [number]» and was booked for the coming Sunday): a full date in numbers is never a
+ *  phone number — it stays */
+const FULL_DATE = /(?<![\d-])(?:(?:0?[1-9]|[12]\d|3[01])(\s*[-/.]\s*|\s+)(?:0?[1-9]|1[0-2])\1(?:20|14)\d\d|(?:20|14)\d\d(\s*[-/.]\s*|\s+)(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?![\d-])/g;
+export const scrub = (s: string) => {
+  const dates: string[] = [];
+  const kept = String(s ?? '').replace(/[\uE000-\uF8FF]/g, '').replace(FULL_DATE, (d) => String.fromCharCode(0xe000 + Math.min(dates.push(d) - 1, 6000)));
+  return kept.replace(/\+?\d[\d\s-]{7,}\d/g, '[number]').replace(/[\uE000-\uF8FF]/g, (c) => dates[c.charCodeAt(0) - 0xe000] ?? '').slice(0, 2000);
+};
 
 /** H9 fix 3 (Ahmed, 17 Nov 2026 — understanding on claude-sonnet-5-5, prompt caching kept): the parts of «understand» that
  *  are the same on every call — the closed lists (intents, topics with their labels, the room types of both branches) and

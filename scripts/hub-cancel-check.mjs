@@ -156,8 +156,8 @@ const ctx = (o = {}) => ({ unit_kind: 'branch', unit_branch: 'shafa-road', skill
   const out2 = await runTurn(claim2, { model: model2, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b), offers: async () => [], adapter: ad2, content: CONTENT,
     longDate: date, sarText: (v, L) => sarText(v, L), covers: async () => ({}) });
   check(calls.length === 1 && calls[0][1] === 'AR-20991231-QAF1', `C the engine: the request through hub_cancel_foreign (${JSON.stringify(calls)})`);
-  check(out2.finish.messages.some((m) => m.body.includes(TEXT.cancel_requested.ar.replace('{ref}', 'AR-20991231-QAF1'))) && out2.finish.cancel_request?.request_id === 'req-1' && out2.finish.state !== 'human',
-    `C … «وصل طلب إلغاء حجزك…», the request handed to hub-agent, no hand-off (${out2.finish.reason})`);
+  check(out2.finish.messages.some((m) => m.body.includes(TEXT.cancel_requested.ar.replace('{ref}', 'AR-20991231-QAF1'))) && out2.finish.cancel_request?.request_id === 'req-1' && out2.finish.state === 'human' && out2.finish.reason === 'cancel_booking',
+    `C … «وصل طلب إلغاء حجزك…», the request handed to hub-agent; the line promises an answer here, so the conversation waits with the team (1 Jan 2027) (${out2.finish.reason})`);
   check(!out2.finish.messages.some((m) => /2026-12-10|ديسمبر/.test(m.body)), 'C … never the booking\'s dates');
   const ad3 = { ...adapter, cancelForeign: async () => ({ status: 'not_found' }) };
   const out3 = await runTurn(claim2, { model: model2, knowledge: async (u, t, L, b) => knowledgeFor(u, t, L, b), offers: async () => [], adapter: ad3, content: CONTENT,

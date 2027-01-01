@@ -76,7 +76,7 @@ import { anthropicModel, creditWatch } from '../_shared/hub/model.ts';
 import { CHECKOUT_TEMPLATE, checkoutPayload } from '../_shared/hub/departures.ts';
 import { fixed, type Lang } from '../_shared/hub/copy.ts';
 import { baseOf, extraDeletion, resolveExtra } from '../_shared/hub/lang.ts';
-import { cancelConfirmations, cancelReply, type CancelCandidate } from '../_shared/hub/cancel.ts';
+import { cancelConfirmations, cancelReply, cancelTeamReason, type CancelCandidate } from '../_shared/hub/cancel.ts';
 import { notifyCancellation, notifyCancelRequest, notifyRefund } from '../booking-request/notify.ts';
 import { longDate } from '../booking-request/email.ts';
 import { branchName } from '../booking-request/whatsapp.ts';
@@ -731,6 +731,26 @@ async function sendCancelConfirmations(m: Inbound, cands: CancelCandidate[], L: 
   return out;
 }
 
+/** the conversation to «بانتظار موظف» (the columns hub_cancel_word_resolve writes; the triggers open the hand-off and its alert). One already with
+ *  the team keeps its hand-off and takes the reason — a cancellation or a refund is never released by itself (internal.hub_person_only) */
+async function toTeam(conversation: string, reason: 'cancel_booking' | 'payment'): Promise<boolean> {
+  const H = { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}`, 'Content-Type': 'application/json' };
+  const at = `${url()}/rest/v1/hub_conversations?id=eq.${encodeURIComponent(conversation)}&state=neq.closed`;
+  const r = await fetch(`${at}&select=state,is_test,waiting_since`, { headers: H, signal: AbortSignal.timeout(5000) });
+  const c = r.ok ? ((await r.json()) as { state: string; is_test: boolean; waiting_since: string | null }[])[0] : undefined;
+  if (!c) return false;
+  const now = new Date().toISOString();
+  const was = ['new', 'inquiry', 'collecting', 'quoted', 'awaiting_confirmation', 'booked'].includes(c.state) ? { state_before_human: c.state } : {};
+  const w = await fetch(at, { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({ human_reason: reason, waiting_since: c.waiting_since ?? now, ...(c.state === 'human' ? {} : { ...was, state: 'human', state_changed_at: now }) }) });
+  if (!w.ok) return false;
+  if (c.state !== 'human') {
+    await fetch(`${url()}/rest/v1/hub_conversation_events`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ conversation_id: conversation, kind: 'handoff', from_value: c.state, to_value: 'human', reason, is_test: c.is_test }) }).catch(() => null);
+  }
+  return true;
+}
+
 /** the tap: yes → public.hub_cancel_booking (within the free-cancellation deadline, confirmed, the booking's own number →
  *  cancelled as «المساعد» through the dashboard's core, then the official cancellation template + email first; else a
  *  pending request and the approvers' email); no → «أبقينا حجزك…». Then the one fixed line. */
@@ -762,8 +782,12 @@ async function cancelConfirm(m: Inbound, choice: 'yes' | 'no', ref: string, L: L
   }
   const line = cancelReply(status, ref, L, { paid });
   const reply = line ? await sendFixed(m, `cancel_${status}`, textPayload(m.to!, m.from!, line), line, L, conversation, test) : null;
+  // 1 Jan 2027 (Ahmed): «سيراجع الفريق طلبك», «سيتواصل معك الفريق بشأن المبلغ» → the conversation waits with the team
+  const reason = cancelTeamReason(status, paid);
+  const team = reason && conversation ? await toTeam(conversation, reason).catch(() => false) : null;
+  if (team === false) console.error('wa-automation: the conversation was not handed over after', `cancel_${status}`);
   console.log('wa-automation: cancel confirm', choice, status, test ? 'TEST' : '');
-  return { kind: 'cancel_confirm', choice, status, reply, ...extra };
+  return { kind: 'cancel_confirm', choice, status, reply, ...(reason ? { team } : {}), ...extra };
 }
 
 /** H9: the departure check's answer by its button — recorded once (public.hub_departure_answer: leave → the review request

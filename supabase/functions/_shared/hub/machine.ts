@@ -16,7 +16,7 @@
  */
 import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
-import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, sameQuoteKey, summaryPendingKey, type DraftQuote, type TapButton } from './booking.ts';
+import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, sameQuoteKey, summaryHolds, summaryPendingKey, type DraftQuote, type TapButton } from './booking.ts';
 import { addDaysIso, resolveStay } from './dates.ts';
 import { mealChosen, parsePlanTap } from './meals.ts';
 
@@ -60,7 +60,8 @@ export type Action =
    *  child from the dashboard Settings — with «مع الإفطار» / «بدون إفطار» while breakfast is not chosen, «شاملة الإفطار» once
    *  it is; a typed booking request (item 3) also gets its details and the prefilled website link in the same message */
   | { type: 'breakfast_prompt' }
-  | { type: 'send_summary'; version: number }
+  /** plain (1 Jan 2027): the same summary as plain text with «إن لم يظهر لك الزر، اكتب كلمة «تأكيد» …» — the button does not show for the guest */
+  | { type: 'send_summary'; version: number; plain?: boolean }
   /** lookup: a tap on a summary whose draft is no longer open — the database answers its reservation or stale, never a new one */
   | { type: 'book'; draft_id: string; version: number; lookup?: boolean }
   | { type: 'partner_enquiry'; kind: 'hall' | 'group' }
@@ -69,7 +70,9 @@ export type Action =
   | { type: 'request_update'; kind: 'hall' | 'group'; route: 'sales' | 'reception'; fields: Record<string, unknown> }
   /** H9 fix 3 (Ahmed, 17 Nov 2026): the dates the resolver could not settle — ONE short question showing the candidate(s)
    *  (copy.md §2); `pending` = the dates a «نعم» / «hubd:yes» accepts */
-  | { type: 'dates_question'; why: string; status: string; candidates: string[]; pending?: { check_in: string | null; check_out: string | null } | null; hijri?: boolean }
+  | { type: 'dates_question'; why: string; status: string; candidates: string[]; pending?: { check_in: string | null; check_out: string | null } | null; hijri?: boolean;
+      /** 1 Jan 2027: a written date against the weekday beside it — the two stays as buttons, the written one first */
+      pairs?: { check_in: string; check_out: string | null }[] }
   | { type: 'fixed'; key: string; buttons?: 'quick' | 'dates' | 'team' | null; vars?: Record<string, string | number> }
   /** «باقات بسعر خاص» (Ahmed, 18 Nov 2026): the details of a package order still missing — asked in ONE fixed message
    *  (copy.md §5: the lead, then the branch, the occasion's date, the room booking) */
@@ -125,6 +128,8 @@ export type Event =
   | { type: 'guest'; understanding: Understanding | null; kind: 'text' | 'media' | 'button' | 'reaction' | 'sticker' | 'unsupported'; button_id?: string | null; cart?: boolean;
       /** H9 fix 3: the message is a plain yes («نعم», «إيه», «صح», "yes") — accepts dates waiting for a confirm */
       affirm?: boolean;
+      /** 1 Jan 2027: one of the turn's files is a CV */
+      cv?: boolean;
       /** H7: a voice note or an image that did not become text (media.ts → MediaRoute); absent = the media notice (a video, a
        *  file, a location, a contact, or a voice note / image while its switch is off) */
       media?: { reason: string; priority?: 'high'; ack?: boolean } | null;
@@ -291,6 +296,8 @@ export interface Context {
   prev_booking_lookup?: boolean;
   /** 29 Dec 2026: our last message was the follow-up after the room cards or the packages — a plain «لا» answers it */
   prev_followup?: boolean;
+  /** 1 Jan 2027: the booking summary is the last message we sent (false = something came after it; absent = as if it were) */
+  summary_last?: boolean;
   /** 29 Dec 2026: our last message asked «… هل هذا صحيح؟» about the dates */
   prev_dates_confirm?: boolean;
   /** 29 Dec 2026: the conversation waits for the team (T36) — the guest's words are read beside that request */
@@ -895,6 +902,16 @@ function decideCore(input: DecideInput): Decision {
     t.push('T4');
     return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'fixed', key: 'how_help', buttons: ctx.unit_kind !== 'dining' ? 'quick' : null }], reason: 'sticker', failed: 'reset' });
   }
+  // 1 Jan 2027 (Ahmed): a CV → its own line with the careers page, no hand-off; a question written with it is answered after it
+  if (ev.cv && ev.kind !== 'media') {
+    const u = ev.understanding;
+    const jobs = !u || (u.topics.every((k) => k === 'careers') && !STAY_INTENTS.some((i) => u.intents.includes(i as never)) && !u.sensitive && !u.complaint && !stayDetail(u));
+    const line: Action = { type: 'fixed', key: 'cv_received' };
+    t.push('T88');
+    if (jobs) return out({ next: state === 'new' ? 'inquiry' : state, actions: [line], reason: 'cv', failed: 'reset' });
+    const d = decide({ ...input, event: { ...ev, cv: false } });
+    return { ...d, actions: [line, ...d.actions], transitions: [...t, ...d.transitions.filter((x) => x !== 'T1')] };
+  }
   if (ev.kind === 'media') {
     t.push(state === 'new' ? 'T2' : 'T21');
     const m = ev.media;
@@ -904,6 +921,10 @@ function decideCore(input: DecideInput): Decision {
       t.pop();
       t.push(state === 'new' ? 'T2' : 'T6');
       return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'fixed', key: 'media_ask_text' }], reason: 'media_ask', failed: 'keep' });
+    }
+    // 1 Jan 2027 (Ahmed): a file read (or not) → the team, with what it is in the internal note; never «write it as text»
+    if (m && (m.reason === 'booking_status' || m.reason === 'media')) {
+      return out({ next: 'human', actions: [handoff(m.reason, MEDIA_NOTICE, { intent: m.reason === 'booking_status' ? 'booking_status' : 'document', slots: {}, stopped: state })], reason: m.reason });
     }
     if (!m) return out({ next: 'human', actions: [handoff('media', MEDIA_NOTICE, { intent: 'media', slots: {}, stopped: state })], reason: 'media' });
     // H7: a voice note that could not be transcribed, an identity or payment image, an unreadable image → the hand-off
@@ -1022,6 +1043,13 @@ function decideCore(input: DecideInput): Decision {
       return out({ next: state, actions: [{ type: 'noop' }], reason: 'stale_tap' });
     }
     // a date picked from the candidates (hubd:pick:<iso>) — the arrival, the stay's length kept
+    // (1 Jan 2027: a date against its weekday carries the departure too — hubd:pick:<iso>:<iso>)
+    const both = /^hubd:pick:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(ev.button_id);
+    if (both) {
+      t.push('T42');
+      const f0 = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : {};
+      return stayIntent(input, state, t, out, null, { fields: { ...f0, check_in: both[1], check_out: both[2], nights: null, _pick_nights: null, _dates_pending: null, _dq: null, _dq_again: null } });
+    }
     if (ev.button_id.startsWith('hubd:pick:') && /^\d{4}-\d{2}-\d{2}$/.test(ev.button_id.slice(10))) {
       t.push('T42');
       const f0 = input.draft?.kind === 'stay' && state !== 'booked' ? input.draft.fields : {};
@@ -1815,6 +1843,12 @@ function groupOrHall(input: DecideInput, state: State, t: string[], out: Out, u:
       const changed = ['rooms_count', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'guest_name', 'organisation', 'extra_request', 'breakfast', 'layout', 'coffee_break'].some((k) => JSON.stringify(prev[k] ?? null) !== JSON.stringify(fields[k] ?? null));
       const priced = kind === 'group' && route === 'reception' && priceable(ctx, fields) && (asksPrice || (!!named && named !== prev.room_type));
       if (priced) t.push('T77');
+      // 1 Jan 2027 (Ahmed): several rooms are reception's to arrange — with the assistant again (a colleague gave it back, or the queue let
+      // it go) a new detail, or a price asked again, hands the request over again; never «جمع التفاصيل» with nobody told
+      if (route === 'reception' && !ctx.held) {
+        return out({ next: 'human', actions: [...first, ...(priced ? [{ type: 'stay_prices', fields, only: named, per_room: true } as Action] : []),
+          handoff('multi_room', 'multi_room', { intent: 'stay_booking', slots: fields, stopped: state })], draft_patch: { kind, fields }, reason: 'multi_room', failed: 'reset' });
+      }
       return out({ next: state, actions: [...first, ...(priced ? [{ type: 'stay_prices', fields, only: named, per_room: true } as Action] : []),
         ...(changed || !priced ? [{ type: 'request_update', kind, route, fields } as Action] : [])], draft_patch: { kind, fields }, failed: 'reset' });
     }
@@ -1952,7 +1986,7 @@ function datesQuestion(u: Understanding | null, prev: Record<string, unknown>, c
       draft_patch: { kind: 'stay', fields: { ...prev, _dq: null } }, reason: 'dates_unclear', failed: 'reset' });
   }
   t.push('T41');
-  return out({ next: 'collecting', actions: [...cross, { type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending, hijri: !!r.hijri }],
+  return out({ next: 'collecting', actions: [...cross, { type: 'dates_question', why: r.why ?? r.status, status: r.status, candidates: r.candidates, pending, hijri: !!r.hijri, ...(r.pairs ? { pairs: r.pairs } : {}) }],
     draft_patch: { kind: 'stay', fields: { ...fields, _dates_pending: pending, _dq: sig, _dq_again: null, _pick_nights: r?.why === 'long_stay' && u?.departure_text ? null : Number(u?.nights ?? 0) || null } }, draft_replace: replace, failed: 'reset' });
 }
 
@@ -2253,6 +2287,11 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
     const SUMMARY_KEYS = ['branch', 'check_in', 'check_out', 'adults', 'children', 'child_ages', 'room_type', 'breakfast', 'meal_event', 'extra_beds', 'guest_name', 'phone', 'rooms'];
     if (state === 'awaiting_confirmation' && SUMMARY_KEYS.every((k) => JSON.stringify(prev[k] ?? null) === JSON.stringify(fields[k] ?? null))) {
       t.push('T11');
+      // 1 Jan 2027 (Ahmed): a detail written again, or a summary no longer the last thing we sent — the whole summary with its buttons,
+      // never a line about a button further up; the line only for «تمام» right under it
+      if (ctx.summary_last === false || (u && !(input.event.type === 'guest' && input.event.affirm) && stayDetail(u))) {
+        return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'send_summary', version }], draft_patch: { kind: 'stay', fields }, failed: 'reset' });
+      }
       // 26 Dec 2026 (Ahmed): the line names the button really under that summary — «تأكيد الحجز» or «إرسال طلب الحجز»
       const shown = (dq!.chosen?.room === picked ? dq!.chosen : dq!.cards.find((c) => c.room === picked))!;
       return out({ next: 'awaiting_confirmation', actions: [...first, { type: 'fixed', key: summaryPendingKey(shown) }], failed: 'reset' });
@@ -2310,6 +2349,10 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   return out({ next: 'quoted', actions: [...first, { type: 'quote' }, cards, ...tail],
     draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
 }
+
+/** the message gives a detail of the stay (whether or not it changes anything) */
+const stayDetail = (u: Understanding): boolean => !!(u.room_type || u.check_in || u.check_out || u.nights || u.adults || u.children !== null || u.child_ages || u.breakfast || u.guest_name || u.rooms_count || u.extra_beds
+  || (u as { meal_plan?: unknown }).meal_plan || (u as { phone?: unknown }).phone || (u.dates_read && u.dates_read.status !== 'none'));
 
 /** the stay's details for a hand-off note (no internal keys) */
 const publicSlots = (f: Record<string, unknown>): Record<string, unknown> =>
@@ -2464,6 +2507,39 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
       ? [{ type: 'fixed', key: 'result_older_summary' }, { type: 'send_summary', version: d.version }]
       : [{ type: 'fixed', key: 'how_help' }] });
   }
+  // 1 Jan 2027 (Ahmed — pressed after «تعديل», the press ignored and the room cards sent): a press on «تأكيد الحجز» / «إرسال طلب الحجز»
+  // books whenever the summary it stands under still says what the draft says, whatever its version and whatever step the guest went
+  // back to. Anything else — one fresh summary of the current details with its own buttons, saying it changed; never the cards
+  const sq = (d.quote ?? null) as DraftQuote | null;
+  const ready = (f: Record<string, unknown>): boolean => !!f.room_type && f.room_type !== 'any' && !bookingMissing(f, ctx.unit_kind).length && !preSummary(f, ctx);
+  if (ev.button === 'confirm') {
+    if (!ctx.window_open) return out({ next: state, actions: [{ type: 'noop' }] });
+    const says = sq?.sums?.[String(ev.version)] ?? null;
+    // a summary sent before its details were kept (no `sums`): the current version is the one on file, as before
+    const holds = says ? summaryHolds(says, d.fields, sq) && !pendingDates(d)
+      : ev.version === d.version && (state === 'awaiting_confirmation' || (ready(d.fields) && (sq?.chosen ? ['collecting', 'quoted'].includes(state) && sq.chosen.room === d.fields.room_type : state === 'collecting')));
+    if (holds) {
+      t.push('T12');
+      return out({ next: 'awaiting_confirmation', actions: [{ type: 'book', draft_id: d.id, version: d.version }] });
+    }
+    t.push('T16');
+    // what the guest has not chosen again is as the summary pressed says it
+    const known = Object.fromEntries(Object.entries(d.fields).filter(([k, v]) => v !== null && v !== undefined && v !== '' && !(k === 'room_type' && v === 'any')));
+    const fields: Record<string, unknown> = { ...d.fields, ...(says?.f ?? {}), ...known, _dates_pending: null };
+    if (ready(fields)) return out({ next: 'awaiting_confirmation', actions: [{ type: 'fixed', key: 'result_older_summary' }, { type: 'send_summary', version: d.version + 1 }], draft_patch: { kind: 'stay', fields } });
+    return stayIntent(input, state, t, out, null, { fields });
+  }
+  // «ما ظهر الزر»: the summary as plain text with the word that stands for its button; before a room is chosen the rooms and their totals
+  if (ev.button === 'no_button') {
+    t.push('T87');
+    if (ready(d.fields)) return out({ next: 'awaiting_confirmation', actions: [{ type: 'send_summary', version: d.version + 1, plain: true }], draft_patch: { kind: 'stay', fields: d.fields } });
+    return out({ next: 'quoted', actions: [{ type: 'price_repeat' }, { type: 'fixed', key: 'book_next' }] });
+  }
+  // «تعديل» under a summary the guest went on from: what should change?
+  if (ev.button === 'change' && state !== 'awaiting_confirmation' && ready(d.fields)) {
+    t.push('T15');
+    return out({ next: 'collecting', actions: [{ type: 'ask', slots: ['change'] }] });
+  }
   // H10 (bd27baf4): «احجز» on a card of the CURRENT quote whose version moved only because the name was asked (a second
   // tap on the same card) — the room pick stands; never the cards again
   const dq = (d.quote ?? null) as DraftQuote | null;
@@ -2514,14 +2590,6 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
     t.push('T11');
     return out({ next: 'awaiting_confirmation', actions: [{ type: 'send_summary', version: d.version + 1 }], draft_patch: { kind: 'stay', fields } });
   }
-  // H11 (882141b2): «إرسال طلب الحجز» on the CURRENT summary after «تعديل» with nothing changed since — the guest changed
-  // their mind about changing: it books (the summary they tapped is the one on file)
-  if (ev.button === 'confirm' && ev.version === d.version && state === 'collecting' && d.fields.room_type && d.fields.room_type !== 'any'
-      && !preSummary(d.fields, input.ctx) && d.fields.check_in && d.fields.check_out) {
-    if (!ctx.window_open) return out({ next: state, actions: [{ type: 'noop' }] });
-    t.push('T12');
-    return out({ next: 'awaiting_confirmation', actions: [{ type: 'book', draft_id: d.id, version: d.version }] });
-  }
   if (state !== 'awaiting_confirmation') {
     // a summary button after the guest went back (a card, a change): the current step again, never silence
     return out({ next: state, actions: state === 'quoted' ? [{ type: 'send_room_cards', page: 0 }] : [{ type: 'fixed', key: 'how_help' }] });
@@ -2538,10 +2606,7 @@ function tap(input: DecideInput, state: State, t: string[], out: Out): Decision 
     t.push('T17');
     return out({ next: 'quoted', actions: [{ type: 'fixed', key: 'result_not_now' }], reason: 'not_now' });
   }
-  // «تأكيد الحجز» with the current version (T12): book, only inside the window
-  if (!ctx.window_open) return out({ next: state, actions: [{ type: 'noop' }] });
-  t.push('T12');
-  return out({ next: state, actions: [{ type: 'book', draft_id: d.id, version: d.version }] });
+  return out({ next: state, actions: [{ type: 'send_summary', version: d.version }] });
 }
 
 function bookResult(input: DecideInput, state: State, t: string[], out: Out): Decision {
@@ -2649,7 +2714,7 @@ export const STATE_LABELS: Record<string, string> = {
 export const HUMAN_PHASE_LABELS = { waiting: 'بانتظار موظف', staff: 'مع موظف' } as const;
 export const INTENT_LABELS: Record<string, string> = {
   stay_booking: 'حجز إقامة', booking_limit: 'حجوزات كثيرة من الرقم نفسه', price_question: 'سؤال عن السعر', human_request: 'التحدث مع موظف', complaint: 'شكوى', compensation_request: 'تعويض',
-  booking_change: 'تعديل حجز', booking_cancel: 'إلغاء حجز', media: 'رسالة وسائط', maintenance: 'مشكلة في الغرفة (صورة)', voice_note: 'رسالة صوتية', image: 'صورة', failed_understanding: 'رسالة لم تُفهم', unknown: 'رسالة لم تُفهم',
+  booking_change: 'تعديل حجز', booking_cancel: 'إلغاء حجز', media: 'رسالة وسائط', maintenance: 'مشكلة في الغرفة (صورة)', voice_note: 'رسالة صوتية', image: 'صورة', document: 'ملف', failed_understanding: 'رسالة لم تُفهم', unknown: 'رسالة لم تُفهم',
   group_request: 'طلب مجموعة', hall_request: 'طلب القاعة', other_language: 'لغة أخرى', out_of_scope: 'خارج خدمات أرمادا', question: 'سؤال',
   dining_order: 'طلب طعام', order_status: 'حالة طلب', table_booking: 'حجز طاولة', booking_status: 'حالة حجز', stay_service_request: 'خدمة أثناء الإقامة',
   other: 'سؤال', always_handoff: 'موضوع للفريق دائمًا', abuse: 'إساءة أو تهديد',

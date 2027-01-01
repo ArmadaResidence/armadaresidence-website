@@ -30,8 +30,8 @@ const APP = 'qa-app-secret';
 const ENV = { SUPABASE_URL: 'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY: 'svc', SUPABASE_ANON_KEY: 'anon', META_APP_SECRET: APP, META_VERIFY_TOKEN: 'v', META_PAGE_TOKEN: 'pt', YCLOUD_API_KEY: 'yk', RESEND_API_KEY: 'rk', META_APP_ID: '2403025080470166' };
 
 // ── the stub database: one row per provider id, late by its sent time; `mode` up | down | hang; `refuse` = ids it refuses ──
-const db = { mode: 'up', refuse: new Set(), downFor: new Set(), rows: new Map(), claims: new Set(), calls: [], out: [] };
-const reset = (mode = 'up') => Object.assign(db, { mode, refuse: new Set(), downFor: new Set(), rows: new Map(), claims: new Set(), calls: [], out: [] });
+const db = { mode: 'up', refuse: new Set(), downFor: new Set(), rows: new Map(), claims: new Set(), calls: [], out: [], writes: [], conv: null, cancel: null };
+const reset = (mode = 'up') => Object.assign(db, { mode, refuse: new Set(), downFor: new Set(), rows: new Map(), claims: new Set(), calls: [], out: [], writes: [], conv: null, cancel: null });
 const J = (status, body) => new Response(body === undefined ? '' : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const LATE = 15 * 60_000;
 function store(id, sent, extra = {}) {
@@ -54,6 +54,7 @@ const RPC = {
   hub_turn_queue: () => ({ queued: true, turn_id: 't1' }), hub_agent_token: () => 'agent', hub_held_claim: () => ({ ok: true, messages: [] }), hub_extra_languages_on: () => false,
   hub_late_optout: () => ({ honoured: true, changed: true }), wa_opt_out: () => ({ changed: true }),
   hub_data_delete_request: () => ({ created: true, recipients: ['admin@example.com'], request_id: 'd1' }), wa_status_update: () => 1,
+  hub_cancel_booking: () => db.cancel, hub_social_fixed_begin: () => 'f1', hub_social_fixed_done: () => null,
   hub_ingest_failed: () => ({ created: true, branch: null, at: null, recipients: [] }),
 };
 globalThis.fetch = async (input, init = {}) => {
@@ -61,6 +62,10 @@ globalThis.fetch = async (input, init = {}) => {
   const m = /\/rest\/v1\/rpc\/(\w+)$/.exec(u);
   if (!m) {
     db.out.push(u.replace(/\?.*/, ''));
+    if (u.includes('/rest/v1/hub_conversations') || u.includes('/rest/v1/hub_conversation_events')) {
+      if (init.method === 'PATCH' || init.method === 'POST') db.writes.push({ u, body: JSON.parse(init.body) });
+      return init.method ? J(201) : J(200, db.conv ? [db.conv] : []);
+    }
     return J(200, u.includes('/hub_channels') ? [{ page_id: '100200300' }] : u.includes('/me/accounts') ? { data: [{ id: '100200300', access_token: 'x' }] } : u.includes('graph.facebook.com') ? { name: 'QA' } : {});
   }
   const args = init.body ? JSON.parse(init.body) : {};
@@ -132,6 +137,25 @@ try {
     await settle();
     check(count('hub_turn_queue') === 2, '1 … 14 minutes old is not late (the database\'s setting decides)');
   }
+  // ── 1b. 1 Jan 2027 (Ahmed): a cancellation tap whose line promises the team → «بانتظار موظف», with a reason only a person settles ──
+  for (const [what, cancel, conv, want] of [
+    ['a request to approve', { status: 'requested', request_id: 'r1', created: false }, { state: 'inquiry', is_test: false, waiting_since: null }, { state: 'human', human_reason: 'cancel_booking', state_before_human: 'inquiry' }],
+    ['a paid booking', { status: 'cancelled', id: 'b1', paid: true }, { state: 'booked', is_test: false, waiting_since: '2027-01-01T10:00:00Z' }, { state: 'human', human_reason: 'payment', state_before_human: 'booked', waiting_since: '2027-01-01T10:00:00Z' }],
+    ['a request, already with the team', { status: 'requested', request_id: 'r1', created: false }, { state: 'human', is_test: false, waiting_since: null }, { human_reason: 'cancel_booking' }],
+    ['an unpaid booking, cancelled', { status: 'cancelled', id: 'b1', paid: false }, { state: 'inquiry', is_test: false, waiting_since: null }, null],
+    ['«لا، أبقِ الحجز»', null, { state: 'inquiry', is_test: false, waiting_since: null }, null],
+  ]) {
+    reset();
+    Object.assign(db, { cancel, conv });
+    const r = await wa(cancel ? button('hubcx:yes:AR-20991231-QAQA', 'نعم، ألغِ الحجز') : button('hubcx:no:AR-20991231-QAQA', 'لا، أبقِ الحجز'));
+    await settle();
+    const p = db.writes.find((w) => w.u.includes('/hub_conversations?'))?.body ?? null;
+    check(r.status === 200 && count('hub_cancel_booking') === (cancel ? 1 : 0) && guestSends() === 1, `1b ${what}: one line to the guest`, JSON.stringify([r, db.calls, db.out]));
+    check(want ? !!p && !!p.waiting_since && Object.entries(want).every(([a, b]) => p[a] === b) && (conv.state !== 'human' || !('state' in p)) : !p, `1b ${what}: ${want ? 'the conversation waits with the team' : 'nothing for the team'}`, JSON.stringify(db.writes));
+    check(!want || (conv.state === 'human') === !db.writes.some((w) => w.u.includes('hub_conversation_events')), `1b ${what}: the hand-off on the timeline`, JSON.stringify(db.writes));
+  }
+  reset();
+
   // ── 2. late on WhatsApp: every kind ──
   const late = [
     ['a text', text('هل يوجد مسبح؟'), []],

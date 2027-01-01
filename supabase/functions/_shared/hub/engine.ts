@@ -24,17 +24,20 @@ import {
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, sameQuoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons, summaryIsRequest,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
   cardBodyMulti, matchesFeature, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
+  addSummary, bookingButton, summarySays, typedTap,
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { agesGiven, applyAges, applySiteRequest, exampleDates, nightlyPrice, siteRequest } from './facts.ts';
-import { bareAck, branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, maySilence, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, robotTurn, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking, withoutQuotes } from './context.ts';
+import { bareAck, branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, maySilence, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, robotTurn, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking, withoutQuotes, promisesTeam, TEAM_ARRANGES } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import { baseOf, extraDate, gloss, isExtra, latinSalaam, pick, resolveExtra, unit as unitWord, type ExtraLang } from './lang.ts';
 import {
   SENSITIVE, TRANSCRIBE_MODEL, TRANSCRIBE_PROMPT, VOICE_LANGUAGES, VOICE_MAX_SECONDS, audioSeconds, imageLine, mediaGate, mediaLine, parseVision, problemLineOk,
   transcriptVerdict, visionSystem, visionUser, type MediaResult, type MediaRoute, type TranscribeResult, type Vision,
+  bookingNote, DOCUMENT_MAX_BYTES, documentKind, documentSystem, documentUser, parseDocument, type DocumentRead,
 } from './media.ts';
+import { unzip } from './departures.ts';
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -59,6 +62,8 @@ export interface Deps {
   media?: MediaDeps;
   /** H8: the room types' published covers ({'<branch>/<slug>': https JPEG}) — the site's /_room-covers.json; absent = no image */
   covers?: () => Promise<Record<string, string>>;
+  /** 1 Jan 2027: the guest's messages of the last hour in this conversation (read only when the message limit is reached); absent = the history */
+  lastHour?: () => Promise<{ body: string | null; button_id: string | null }[]>;
 }
 
 /** H7: the media of a turn — the file, the transcription (OpenAI), and optionally a recorded classification */
@@ -68,6 +73,8 @@ export interface MediaDeps {
   transcribe: (f: { bytes: Uint8Array; mime: string }, o: { model: string; languages?: string[]; prompt?: string }) => Promise<TranscribeResult>;
   /** a recorded classification (the test lab, the fixtures): skips the vision call */
   classify?: (m: Json) => Promise<Vision | null | undefined>;
+  /** 1 Jan 2027: a recorded reading of a document (the test lab) — skips the model call */
+  readDocument?: (m: Json) => Promise<DocumentRead | null | undefined>;
 }
 
 export interface OutMsg {
@@ -387,7 +394,11 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     }
     // a rate limit: no model call — never silence: the general hand-off notice and the team. H10 (bd27baf4 — the notice
     // five times after the limit): ONCE per hand-off; while the conversation waits with that notice sent, nothing more
-    if (claim.rate && (claim.rate.phone_hour >= claim.rate.phone_max || claim.rate.replies_hour >= claim.rate.replies_max)) {
+    // 1 Jan 2027 (Ahmed — the room's name typed because no button showed, answered with the hand-off): a step of the booking — a button, or
+    // «تأكيد», a room's name, «ما ظهر الزر» typed in its place (no model call) — is never counted towards that limit
+    const over = (by = 0): boolean => !!claim.rate && (claim.rate.phone_hour - by >= claim.rate.phone_max || claim.rate.replies_hour - by >= claim.rate.replies_max);
+    const steps = over() ? await bookingSteps(claim, msgs, deps) : { now: false, before: 0 };
+    if (over() && !(steps.now && !over(claim.rate.phone_max)) && over(steps.before)) {
       if (conv.state === 'human' && (conv.human_reason === 'rate_limit' || claim.handoff?.notice_open)) {
         finish.status = 'skipped';
         finish.error = 'rate_limit_quiet';
@@ -467,7 +478,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // H8: a booking button (a room card's «احجز», «غرف أخرى», the summary's three) by its id — or a summary button's title
   // typed while the summary waits for it
   const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0], extra) : null;
-  const tapped = parseTap(buttonId) ?? (typed && claim.draft ? { button: typed, draft_id: String(claim.draft.id), version: Number(claim.draft.version) } : null);
+  // 1 Jan 2027 (Ahmed): «تأكيد», a room's name as its card writes it, «ما ظهر الزر» — typed where the button does not show
+  const typedStep = !buttonId && !typed && turnKind === 'reply' && claim.draft?.kind === 'stay' && texts.length === 1
+    ? typedTap(texts[0], { id: String(claim.draft.id), version: Number(claim.draft.version), fields: claim.draft.fields ?? {}, quote: claim.draft.quote }, stepOf(conv)) : null;
+  const tapped = parseTap(buttonId) ?? typedStep ?? (typed && claim.draft ? { button: typed, draft_id: String(claim.draft.id), version: Number(claim.draft.version) } : null);
   const media = !!prep.route || (kinds.some((k) => MEDIA.has(k)) && !texts.length);
   const sticker = !media && prep.sticker && !texts.length;
   const silent = !media && !sticker && !texts.length && kinds.length > 0 && kinds.every((k) => SILENT.has(k));
@@ -550,7 +564,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             rawDates = ages ? null : mine;
           }
         }
-        if (v.ok) u = suiteShown(roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, knownDates(claim), rawDates, hourFor(claim.today, deps.now?.() ?? Date.now())), read, unit.branch, lists.room_types.map((x) => x.key)), read, ((claim.draft?.quote?.cards ?? []) as Json[]).map((c) => String(c?.room ?? '')));
+        if (v.ok) u = suiteShown(roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, knownDates(claim), rawDates, hourFor(claim.today, deps.now?.() ?? Date.now())), read, unit.branch, lists.room_types.map((x) => x.key),
+          claim.draft?.kind === 'stay' ? String(claim.draft.fields?.room_type ?? '') || null : null), read, ((claim.draft?.quote?.cards ?? []) as Json[]).map((c) => String(c?.room ?? '')));
         else note = `invalid fields: ${v.errors.join(', ')}`;
       } catch {
         note = 'not a JSON object';
@@ -690,6 +705,12 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
       const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
       return !!last && last.author === 'us' && sentIn.some((l) => String(last.body ?? '').trim().endsWith(confirmAsk(l)));
     })(),
+    // 1 Jan 2027: is the summary still the last thing we sent? (its first line, in the languages we send)
+    summary_last: (() => {
+      const last = ((claim.history ?? []) as Json[]).filter((h) => h.author !== 'guest').slice(-1)[0];
+      if (!last) return undefined;
+      return last.author === 'us' && titleLangs(extra).some((l) => [COPY.summary, COPY.summary_multi].some((m) => String(last.body ?? '').split('\n').includes(String((m as Json)[l]).split('\n')[0])));
+    })(),
     enquiry_open: ((claim.history ?? []) as Json[]).some((h) => h.author === 'us'),
     night_told: ((claim.history ?? []) as Json[]).some((h) => h.author === 'us' && sentIn.some((l) => String(h.body ?? '').includes(fixedBase('night_only', l)))),
     just_handed: (() => {
@@ -803,6 +824,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             // Ahmed, 7 Dec 2026: the booking the guest's reply names (a ref, a branch, dates) after booking_found_many
             ...(ctx.prev_booking_many ? { booking_pick: pickBooking(read, (claim.bookings ?? []) as Json[], u, String(claim.today ?? '')) } : {}) };
         })() : null,
+        cv: prep.cv,
         voice: media && kinds.length > 0 && kinds.every((k) => k === 'audio'),
         media: prep.route ? { reason: prep.route.reason, ...(prep.route.priority ? { priority: prep.route.priority } : {}), ...(prep.route.ack ? { ack: true } : {}) } : null };
   // a problem photo's acknowledgement reads the photo's staff line with the caption (never an identity or payment image)
@@ -841,6 +863,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   let lastPatch: Decision['draft_patch'] = null;
   let draftQuote: DraftQuote | null = draft?.quote && Array.isArray((draft.quote as Json).cards) ? (draft.quote as unknown as DraftQuote) : null;
   let quoteChanged = false;
+  // 1 Jan 2027: the summaries sent for this draft and its chosen room outlive a fresh quote of the same stay
+  const sumsBefore = draftQuote?.sums;
+  const chosenBefore = draftQuote?.chosen ?? null;
+  const keyBefore = draftQuote?.key ?? '';
   let lastBook: AdapterResult | null = null;
   // 16 Dec 2026: the rooms still free after a multi-room «rooms_short» that take the party (0 = none left)
   let takeFree = 0;
@@ -1634,6 +1660,13 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             const titles = (COPY.dates_confirm.buttons as Record<string, string[]>)[L];
             const nightT = (COPY.dates_night.buttons as Record<string, string[]>)[L];
             if (a.why === 'night') push(body, { kind: 'interactive', payload: { buttons: [{ id: 'hubn:now', title: nightT[0] }, { id: 'hubn:evening', title: nightT[1] }] } });
+            else if (a.pairs?.length === 2) {
+              // 1 Jan 2027 (Ahmed): «الاثنين 10/1» when the 10th is a Sunday — both days offered, the one written first
+              const day = (k: number) => (a.pairs![0].check_in !== a.pairs![1].check_in ? a.pairs![k].check_in : a.pairs![k].check_out!);
+              const title = (iso: string) => (isExtra(L) ? confirmDateText(iso, L, claim.today, false).replace(/^[^,]*, /, '') : confirmDateText(iso, L, claim.today, false)).slice(0, 20);
+              push(fixed('dates_which', L, { date_a: cDate(day(0)), date_b: cDate(day(1)) }), { kind: 'interactive', payload: { buttons: [0, 1].map((k) => ({
+                id: `hubd:pick:${a.pairs![k].check_in}${a.pairs![k].check_out ? `:${a.pairs![k].check_out}` : ''}`, title: title(day(k)) })) } });
+            }
             else if (a.why === 'dm_order' && c1) {
               // the review of 7 Dec 2026: the day and month read both ways — the two arrival dates as buttons (≤ 20 characters)
               const short = (iso: string) => (isExtra(L) ? confirmDateText(iso, L, claim.today, false).replace(/^[^,]*, /, '') : confirmDateText(iso, L, claim.today, false)).slice(0, 20);
@@ -2327,8 +2360,12 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           // 16 Dec 2026 (multi-room): the rooms' summary (copy.md §4.15) — a request, «إرسال طلب الحجز»
           // 26 Dec 2026 (Ahmed): the button follows the ONE rule of summaryIsRequest — the same one the pointing line follows (T11)
           const multi = (fresh.rooms ?? 1) > 1;
-          push((multi ? summaryMultiBody : summaryBody)(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L)),
-            { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L, summaryIsRequest(fresh)), summary: versionFor(dec) } });
+          const body = (multi ? summaryMultiBody : summaryBody)(fresh, f, L, fmt, branchName(deps.content, String(f.branch ?? unit.branch), L));
+          // 1 Jan 2027: what this summary says is kept with its version — the press on it is judged by it (machine.ts tap)
+          draftQuote.sums = addSummary(replaced || dec.draft_replace ? {} : draftQuote.sums ?? sumsBefore, versionFor(dec), summarySays(f, fresh.total));
+          // «ما ظهر الزر»: plain text, with the word that stands for the button (copy.md §4.20 — a request is never «فورًا»)
+          if (a.plain) push(`${body}\n\n${fixed(summaryIsRequest(fresh) ? 'no_button_request' : 'no_button', L)}`, { payload: { summary: versionFor(dec), plain: true } });
+          else push(body, { kind: 'interactive', payload: { buttons: summaryButtons(draftIdFor(dec), versionFor(dec), L, summaryIsRequest(fresh)), summary: versionFor(dec) } });
           lastAction = 'أُرسل الملخص ولم يؤكد';
           break;
         }
@@ -2657,7 +2694,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     const hist = (claim.history ?? []) as Json[];
     const lastGuestAt = hist.map((h, i) => (h.author === 'guest' ? i : -1)).reduce((x, y) => Math.max(x, y), -1);
     const block = hist.slice(lastGuestAt + 1).filter((h) => h.author === 'us').map((h) => normDates(String(h.body ?? '')));
-    const kept = answers.filter((m) => m.kind === 'text' ? !recentUs.includes(normDates(m.body)) : !(m.body && (recentUs.includes(normDates(m.body)) || block.includes(normDates(m.body)))));
+    // (1 Jan 2027: a booking summary is sent whole whenever it is decided — the line over it must never stand alone)
+    const kept = answers.filter((m) => m.payload?.summary ? true : m.kind === 'text' ? !recentUs.includes(normDates(m.body)) : !(m.body && (recentUs.includes(normDates(m.body)) || block.includes(normDates(m.body)))));
     // 29 Dec 2026 (the session's bank — «كم سعر الغرفة اللي فيها جاكوزي؟»: the studio's card already above, only the dearer suite sent):
     // a set of cards with something new in it goes whole — a card left out reads as a room we do not have
     if (kept.length < answers.length && kept.some((m) => m.payload?.room_card)) {
@@ -2687,10 +2725,13 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   for (let i = 0; i < answers.length; i++) {
     const m = answers[i];
     if (m.kind !== 'text' || !/[:：]\s*$/.test(m.body) || m.body.includes('\n') || answers[i + 1]?.kind === 'interactive') continue;
-    const again = fixed('cards_again', L);
+    // 1 Jan 2027 (Ahmed): while the summary waits for its press no line points to the room cards
+    const waits = (final.next === 'human' ? final.resume_state : final.next) === 'awaiting_confirmation';
+    const again = waits ? '' : fixed('cards_again', L);
     const said = m.body.split(/(?<=[.؟?!])\s+/).slice(0, -1).join(' ');
     m.body = [said, again].filter(Boolean).join(' ');
-    if (answers[i + 1]?.body === again) answers.splice(i + 1, 1);
+    if (!m.body) answers.splice(i--, 1);
+    else if (again && answers[i + 1]?.body === again) answers.splice(i + 1, 1);
   }
   // H10 (Ahmed, 18 Nov 2026 — the price list three times, the Wi-Fi four times): never the same or nearly the same text as
   // one of the assistant's last three replies. A repeated message is dropped; when nothing new is left to say, the team
@@ -2702,7 +2743,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     const chatTurn = final.actions.some((a) => a.type === 'chat' || (a.type === 'fixed' && ['thanks', 'thanks_after_cancel', 'departure_leave', 'how_help', 'ask_question'].includes(a.key)));
     // 1 Jan 2027: the extension's date asked again after the guest's «تواريخ أخرى» — our question in between was another one
     const extendAgain = final.actions.some((a) => a.type === 'fixed' && a.key === 'extend_ask_date') && prevUs[prevUs.length - 1] !== answers[answers.length - 1]?.body;
-    const keep = chatTurn || extendAgain ? answers : answers.filter((m) => m.kind !== 'text' || m.notice || m.handoff || (m.payload?.prices === true && prevUs[prevUs.length - 1] !== m.body) || [...m.body].length < 40 || !prevUs.some((p) => nearSame(p, m.body)));
+    const keep = chatTurn || extendAgain ? answers : answers.filter((m) => m.kind !== 'text' || m.notice || m.handoff || !!m.payload?.summary || (m.payload?.prices === true && prevUs[prevUs.length - 1] !== m.body) || [...m.body].length < 40 || !prevUs.some((p) => nearSame(p, m.body)));
     if (keep.length < before) {
       // 29 Dec 2026 («هذا السعر نهائي؟» then «يعني نهائي شامل كل شي؟»): the same price list dropped — the question gets its own sentence (T79) first
       const priceAgain = answers.some((m) => m.payload?.prices === true && !keep.includes(m));
@@ -2860,7 +2901,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // 26 Dec 2026 (3cd67b52, be80f91f): the first reply to an ad is at most two messages — the packages' answer and one question,
   // or the answer and the first room card («غرف أخرى» beside its button)
   if (conv.first_reply && ctx.ad && answers.length > 2 && (pkAsked || final.transitions.includes('T57') || final.transitions.includes('T67') || (u?.topics ?? []).includes('offers'))) {
-    const two = twoMessages(answers, (n) => moreButton(draftIdFor(final), n, versionFor(final), L));
+    const at = final;
+    const two = twoMessages(answers, (n) => moreButton(draftIdFor(at), n, versionFor(at), L));
     answers.splice(0, answers.length, ...two);
     answers.forEach((m, i) => { m.seq = i + 1; });
   }
@@ -2874,6 +2916,22 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // «يرد تلقائيًا» (H6 pass 5, Ahmed 15 Nov 2026): every reply goes at once — no drafts in a licensed unit. A topic held
   // «للفريق دائمًا» (blocked) never reaches here: decide hands it off (its notice goes); «بموافقة الفريق» is the unit's own
   // mode, where the database holds every reply for one tap (hub_turn_finish)
+  // 1 Jan 2027 (Ahmed — several rooms handed over, the price asked again and answered, and the conversation left the queue): while the team
+  // holds a request only it can arrange, an answer of ours settles nothing — it is marked like the notice, so the queue keeps the
+  // conversation (internal.hub_wait_verdict); a booking made here does settle it
+  if (final.next === 'human' && phase === 'waiting' && TEAM_ARRANGES.has(String(conv.human_reason ?? '')) && !finish.booking && !answers.some((m) => m.payload?.summary)) {
+    for (const m of answers) m.handoff = true;
+  }
+  // … and a line that promises the team always puts the conversation with the team, whatever step wrote it
+  if (turnKind === 'reply' && final.next !== 'human' && final.next !== 'closed') {
+    const said = answers.filter((m) => promisesTeam(m.body));
+    if (said.length) {
+      for (const m of said) Object.assign(m, { notice: true, handoff: true });
+      const f = (final.draft_patch?.fields ?? draft?.fields ?? {}) as Record<string, unknown>;
+      note = note ?? handoffNote({ intent: u?.intents?.[0] ?? 'other', slots: publicFields(f), stopped: final.next }, lastAction);
+      final = { ...final, resume_state: final.next, next: 'human', reason: finish.cancel_request ? 'cancel_booking' : f._routed && f._route === 'reception' ? 'multi_room' : 'handoff', transitions: [...final.transitions, 'T89'] };
+    }
+  }
   const licensed = replyLicence(finish.topics, claim.licences ?? {}) !== 'blocked' || final.next === 'human' || cancelOffered;
   finish.messages = answers.map((m) => ({ ...m, licensed: claim.turn.mode === 'live' && licensed }));
   finish.state = final.next;
@@ -2883,6 +2941,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   finish.out_of_scope_inc = final.out_of_scope_inc;
   // H8: the draft keeps its id (a new one is created with the id its buttons already carry) and the quote of this turn
   const patch = final.draft_patch ?? lastPatch;
+  if (quoteChanged && draftQuote && !replaced && !final.draft_replace) {
+    if (sumsBefore && !draftQuote.sums) draftQuote = { ...draftQuote, sums: sumsBefore };
+    if (chosenBefore && !draftQuote.chosen && sameQuoteKey(draftQuote.key, keyBefore) && draftQuote.cards.some((c) => c.room === chosenBefore.room && c.total === chosenBefore.total)) draftQuote = { ...draftQuote, chosen: chosenBefore };
+  }
   finish.draft = patch ? { id: (draft && !replaced) ? draft.id : (newDraftId ??= crypto.randomUUID()), kind: patch.kind, fields: patch.fields, ...(quoteChanged ? { quote: draftQuote } : {}) } : null;
   finish.draft_close = final.draft_close ?? null;
   finish.draft_replace = replaced || (final.draft_replace ?? false);
@@ -2891,6 +2953,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // 24 Dec 2026 (Ahmed — the tour request was ignored): an extra request with no hand-off this turn is written in the thread for
   // the team now; it stays on the draft and is in every later hand-off note
   if (u?.extra_request && !note && claim.turn.kind !== 'tag') note = `طلب إضافي من الضيف: ${u.extra_request}`;
+  // 1 Jan 2027: what a file says, for the team — in the conversation's internal note only
+  if (prep.route?.note && turnKind === 'reply') note = note ? `${prep.route.note}\n${note}` : prep.route.note;
   finish.note = conflictNote ? (note ? `${note}\n${conflictNote}` : conflictNote) : note;
   finish.unanswered = unanswered;
   // H6c: «مع الفريق» split in two — the flow under a waiting hand-off, a resumed turn, an addition to the hand-off
@@ -2944,6 +3008,19 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // answered: a composed answer went into the reply (a mixed message's answer included); gap: «لم أعرف الإجابة» was fed
   finish.decision = { actions: final.actions.map((a) => a.type), chat: (final.actions.find((a) => a.type === 'chat') as Extract<Action, { type: 'chat' }> | undefined)?.mode ?? null, next: final.next, reason: final.reason ?? null, transitions: final.transitions, answered, gap: unanswered.length > 0, ...(phase ? { phase } : {}) };
   return out;
+}
+
+/** the step the guest is at: while the team is awaited, the one the conversation stood at before the hand-off */
+const stepOf = (conv: Json): string => String(conv.state === 'human' ? conv.state_before_human ?? '' : conv.state ?? '');
+/** 1 Jan 2027: is this turn a booking step (a booking button, or what is typed in its place), and how many of the last hour's messages were? */
+async function bookingSteps(claim: Json, msgs: Json[], deps: Deps): Promise<{ now: boolean; before: number }> {
+  const d = claim.draft?.kind === 'stay' ? { id: String(claim.draft.id), version: Number(claim.draft.version), fields: claim.draft.fields ?? {}, quote: claim.draft.quote } : null;
+  const at = stepOf(claim.conversation);
+  const is = (button: unknown, body: unknown, state: string) => bookingButton(typeof button === 'string' ? button : null) || (!!d && typeof body === 'string' && !!typedTap(body, d, state));
+  const now = msgs.length > 0 && msgs.every((m) => is(m.payload?.button_id, m.body, at));
+  const rows = await (deps.lastHour?.() ?? Promise.resolve(null)).catch(() => null);
+  const said = rows ?? ((claim.history ?? []) as Json[]).filter((h) => h.author === 'guest').map((h) => ({ body: h.body, button_id: h.button_id }));
+  return { now, before: said.filter((m) => is(m.button_id, m.body, 'quoted')).length };
 }
 
 /** 29 Dec 2026: the answer to «هل العدد {count} هو عدد الغرف أم عدد الضيوف؟» typed instead of tapped */
@@ -3036,10 +3113,12 @@ export interface MediaPrep {
   resolved: Set<string>;
   /** a sticker read like an emoji (only with «الصور» on) */
   sticker: boolean;
+  /** 1 Jan 2027: a CV among the turn's files (copy.md §4.20 — no hand-off) */
+  cv: boolean;
 }
 
 /** the order in which a hand-off route wins: an identity or payment image over a problem photo over a failure */
-const ROUTE_RANK: Record<MediaRoute['reason'], number> = { id_document: 4, problem_photo: 3, voice_failed: 2, image_failed: 2, voice_too_long: 1, voice_capped: 1 };
+const ROUTE_RANK: Record<MediaRoute['reason'], number> = { id_document: 4, problem_photo: 3, booking_status: 2.5, media: 1.5, voice_failed: 2, image_failed: 2, voice_too_long: 1, voice_capped: 1 };
 
 /**
  * Each voice note (with «الفويس» on) → the file → its length → the 5-minute rule and the unit's daily minutes →
@@ -3051,7 +3130,7 @@ export async function prepareMedia(
   claim: Json, msgs: Json[], deps: Deps, finish: Finish, record: (layer: Layer, model: string, r: ModelResult) => void, L: Lang,
 ): Promise<MediaPrep> {
   const gate = mediaGate(claim);
-  const out: MediaPrep = { texts: [], captions: [], route: null, resolved: new Set(), sticker: false };
+  const out: MediaPrep = { texts: [], captions: [], route: null, resolved: new Set(), sticker: false, cv: false };
   const results: MediaResult[] = [];
   const models = claim.settings?.models ?? {};
   const forbidden: string[] = deps.forbidden ?? claim.forbidden ?? [];
@@ -3156,6 +3235,56 @@ export async function prepareMedia(
       else if (!body) out.texts.push(L === 'ar' ? '[أرسل الضيف صورة]' : '[The guest sent a photo]');
       continue;
     }
+    if (kind === 'document') {
+      // 1 Jan 2027 (Ahmed — a PDF answered with «we can't open it»): read like an image, behind the same switch; whatever it is, the guest is
+      // never asked to write it again
+      out.resolved.add(m.id);
+      const other = (status: MediaResult['status'] | null, key: 'doc_other' | 'doc_failed', line = '') => {
+        if (status) results.push({ id: m.id, kind: 'document', status, ...(status === 'classified' ? { category: 'other' as const } : {}) });
+        if (body) out.texts.push(body);
+        setRoute({ reason: 'media', summary: mediaLine(key), note: `ملف أرسله الضيف: ${line || 'لم يُقرأ محتواه — يرجى فتحه من المحادثة.'}` });
+      };
+      if (!gate.images || !deps.media) {
+        other(null, 'doc_failed');
+        continue;
+      }
+      let doc: DocumentRead | null | undefined = deps.media.readDocument ? await deps.media.readDocument(m).catch(() => null) : undefined;
+      if (doc === undefined) {
+        doc = null;
+        const f = await deps.media.load(m).catch(() => null);
+        if (!f || !f.bytes.length) {
+          other('failed_download', 'doc_failed');
+          continue;
+        }
+        const type = f.bytes.length <= DOCUMENT_MAX_BYTES ? documentKind(f) : null;
+        const words = type === 'docx' ? await docxText(f.bytes).catch(() => '') : '';
+        if (type === 'pdf' || words) {
+          const model = String(models.vision ?? models.understand ?? 'claude-haiku-5-5');
+          const r = await deps.model({ layer: 'vision', model, system: documentSystem(), user: documentUser(body, claim.conversation?.language ?? L, words || null),
+            ...(type === 'pdf' ? { documents: [{ data: b64(f.bytes) }] } : {}) });
+          record('vision', model, r);
+          if (r.ok) doc = parseDocument(r.text);
+        }
+      }
+      if (!doc) {
+        other('failed_vision', 'doc_failed');
+        continue;
+      }
+      if (doc.category === 'id_document' || doc.category === 'payment') {
+        results.push({ id: m.id, kind: 'document', status: 'classified', category: doc.category });
+        setRoute({ reason: 'id_document', summary: mediaLine('id_document') });
+        continue;
+      }
+      if (doc.category === 'other') {
+        other('classified', 'doc_other', problemLineOk(doc.summary, forbidden) ? doc.summary : '');
+        continue;
+      }
+      results.push({ id: m.id, kind: 'document', status: 'classified', category: 'other' });
+      if (body) out.texts.push(body);
+      if (doc.category === 'cv') out.cv = true;
+      else setRoute({ reason: 'booking_status', summary: mediaLine('doc_booking'), note: bookingNote(doc.booking) });
+      continue;
+    }
     if (kind === 'sticker' && gate.images) {
       out.resolved.add(m.id);
       out.sticker = true;
@@ -3167,6 +3296,14 @@ export async function prepareMedia(
   if (out.route?.reason === 'id_document') out.texts = [];
   if (results.length) finish.media = results;
   return out;
+}
+
+/** the words of a Word file (.docx): its main part's text runs, a line per paragraph */
+export async function docxText(bytes: Uint8Array): Promise<string> {
+  const parts = await unzip(bytes, (n) => n === 'word/document.xml');
+  const xml = parts.get('word/document.xml') ?? '';
+  return xml.replace(/<w:p[ >]/g, '\n$&').replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*/g, '\n').trim().slice(0, 9000);
 }
 
 /** base64 of bytes (no Buffer: Deno and Node alike) */

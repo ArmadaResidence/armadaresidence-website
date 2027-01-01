@@ -22,6 +22,8 @@ export interface ModelCall {
   examples?: { user: string; assistant: string }[];
   /** H7: images sent before the user text (the vision layer only) — base64, never logged */
   images?: { media_type: string; data: string }[];
+  /** 1 Jan 2027: a PDF sent before the user text (the vision layer only) — base64, never logged */
+  documents?: { data: string }[];
   /** H9 fix 4: the caller's abort (the staff path's 25-second fallback); an aborted call is never retried */
   signal?: AbortSignal;
 }
@@ -50,7 +52,7 @@ export const CEILINGS: Record<Layer, { max_tokens: number; max_input_chars: numb
   translate: { max_tokens: 800, max_input_chars: 6000 },
   summary: { max_tokens: 120, max_input_chars: 4000 },
   staff_chat: { max_tokens: 400, max_input_chars: 8000 },
-  vision: { max_tokens: 500, max_input_chars: 3000 },
+  vision: { max_tokens: 500, max_input_chars: 12000 },
 };
 
 /** below about 512 tokens a cache mark does nothing (the API caches from 512 tokens on Haiku 5.5 / Sonnet 5.5) */
@@ -70,8 +72,9 @@ export function requestBody(c: ModelCall, thinking = true): Record<string, unkno
   const userText = c.user.slice(0, ceil.max_input_chars);
   msgs.push({
     role: 'user',
-    content: c.images?.length
-      ? [...c.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })), { type: 'text', text: userText }]
+    content: c.images?.length || c.documents?.length
+      ? [...(c.images ?? []).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })),
+        ...(c.documents ?? []).map((d) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data } })), { type: 'text', text: userText }]
       : userText,
   });
   const system = c.system.length >= CACHE_MIN_CHARS ? [{ type: 'text', text: c.system, cache_control: cache }] : c.system;

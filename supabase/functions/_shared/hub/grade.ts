@@ -175,6 +175,7 @@ export function outcomeKind(finish: Json): string {
   // H8: the booking in the chat — booked («تأكيد الحجز»), the summary, the room cards, «ليس الآن»
   if (finish.state === 'booked' && tr.includes('T12')) return 'booked';
   if (finish.decision?.reason === 'not_now') return 'reply';
+  if (finish.decision?.reason === 'cv') return 'cv';
   if (acts.includes('send_summary') && finish.state === 'awaiting_confirmation') return 'summary';
   if (acts.includes('send_room_cards')) return 'quote';
   if (acts.includes('quote')) return 'quote';

@@ -577,8 +577,18 @@ export function nearSame(a: string, b: string): boolean {
 /** H11 (Ahmed, 24 Nov 2026 — 0fb68f52): «غرفتين وصالة», «شقة غرفتين», «جناح غرفتين» name ONE unit, the type «جناح بغرفتي نوم
  *  وصالة» — never two one-bedroom suites, unless the guest clearly asks for two units («شقتين», «جناحين», «2 أجنحة»).
  *  A jacuzzi in the same words names «جناح بغرفتي نوم وجاكوزي» (at Shafa Road only). Code, so the model's reading never decides. */
-const TWO_BED = /(?<![\p{L}])(?:غرفتين|غرفتان|غرفتي نوم|غرفتين نوم)\s*(?:و\s*)?(?:صاله|صالون|مجلس)|(?:شقه|جناح|سويت)\s*(?:ب|من|فيه?ا?)?\s*(?:غرفتين|غرفتي نوم|غرفتان)|two[- ]bed(?:room)?s?\b|2[- ]bed(?:room)?s?\b|two rooms and a (?:living|sitting)/u;
-const TWO_UNITS = /(?<![\p{L}])(?:شقتين|جناحين|شقتان|جناحان|(?:2|اثنين|اتنين|ثنتين)\s*(?:شقق|شقه|اجنحه|جناح|وحدات|وحده))(?![\p{L}])|two (?:suites|apartments|units)|2 (?:suites|apartments|units)/u;
+// 1 Jan 2027 (Ahmed — b72bc089 «غرفتين وصاله مع الفطور», then «ابغا غرفتين بكم» sent to the team as two rooms): the sitting room joined by
+// «مع», «ب» or «+», written first («صالة وغرفتين»), or the rooms as a number («2 غرف وصالة») is the same suite
+const SITTING = '(?:صاله|صالون|مجلس|جلسه)';
+const TWO_BED = new RegExp(`(?<![\\p{L}])(?:غرفتين|غرفتان|غرفتي نوم|غرفتين نوم|(?:2|اثنين|اتنين)\\s*غرف(?:\\s*نوم)?)\\s*(?:و\\s*|مع\\s*|ب\\s*|\\+\\s*)?(?:ال)?${SITTING}`
+  + `|(?<![\\p{L}])(?:ال)?${SITTING}\\s*(?:و\\s*|مع\\s*|\\+\\s*)(?:غرفتين|غرفتان|غرفتي نوم)`
+  + '|(?:شقه|جناح|سويت)\\s*(?:ب|من|فيه?ا?|مع)?\\s*(?:غرفتين|غرفتي نوم|غرفتان)|two[- ]bed(?:room)?s?\\b|2[- ]bed(?:room)?s?\\b|(?:two|2) rooms and a (?:living|sitting)', 'u');
+/** the guest counts units: «شقتين», «جناحين», «غرفتين منفصلتين», "2 rooms" */
+const TWO_UNITS = /(?<![\p{L}])(?:شقتين|جناحين|شقتان|جناحان|سويتين|(?:2|اثنين|اتنين|ثنتين)\s*(?:شقق|شقه|اجنحه|جناح|وحدات|وحده)|(?:غرفتين|غرفتان)\s*(?:نوم\s*)?(?:منفصل|مستقل|مفصول|مختلف|متجاور|كل وحده|كل واحده))|two (?:suites|apartments|units)|2 (?:suites|apartments|units)|(?:two|2) (?:separate|individual|different) (?:rooms|bedrooms)/u;
+/** «غرفتين» again while the stay is already for a two-bedroom suite: the same suite, unless the guest counts units */
+const TWO_ROOMS_WORD = /(?<![\p{L}])(?:ال|ل|لل|ب)?(?:غرفتين|غرفتان|غرفتي)(?![\p{L}])/u;
+const MORE_UNITS = /(?<![\p{L}])(?:منفصل\p{L}*|مستقل\p{L}*|زياده|اضافيه?|ثانيه|كمان|ايضا|غيرها|اكثر من (?:غرفه|جناح|شقه))(?![\p{L}])/u;
+const SUITES_2BR = new Set(['two-bedroom-suite', 'two-bedroom-jacuzzi-suite']);
 /** 24 Dec 2026 (Ahmed — the lab's s14-14: "a twin room" asked for at Shafa Road, which has none, was read with no type): a room
  *  with two separate beds is the type «غرفة سريرين منفصلين», whichever branch has it — in code, like the jacuzzi and the balcony.
  *  Extra beds, twins (children) and a two-bedroom suite are not it. */
@@ -588,13 +598,35 @@ export const twinWords = (texts: string[]): boolean => {
   const t = normalize(texts.join(' '));
   return TWIN.test(t) && !NOT_TWIN.test(t);
 };
-export function roomWords<U extends { room_type: string | null; rooms_count: number | null; branch?: string | null; rooms_mixed?: boolean | null }>(u: U, texts: string[], numberBranch: string | null, types: string[] = []): U {
+export function roomWords<U extends { room_type: string | null; rooms_count: number | null; branch?: string | null; rooms_mixed?: boolean | null }>(u: U, texts: string[], numberBranch: string | null, types: string[] = [], known: string | null = null): U {
   void numberBranch;
   const t = normalize(texts.join(' '));
   // only when the model named no type, one kind of room is asked for and the dashboard has the type
   if (twinWords(texts) && types.includes('twin-room') && !u.rooms_mixed && (!u.room_type || u.room_type === 'any') && !/جناح|سويت|شقه|suite|apartment|bedroom/i.test(t)) return { ...u, room_type: 'twin-room' };
+  if (known && SUITES_2BR.has(known) && Number(u.rooms_count ?? 0) === 2 && (!u.room_type || u.room_type === 'any' || SUITES_2BR.has(u.room_type)) && TWO_ROOMS_WORD.test(t) && !TWO_UNITS.test(t) && !MORE_UNITS.test(t)) {
+    return { ...u, room_type: u.room_type && u.room_type !== 'any' ? u.room_type : known, rooms_count: null };
+  }
   if (!TWO_BED.test(t) || TWO_UNITS.test(t)) return u;
   // S14 (Ahmed, 24 Dec 2026): on any number — a type of the other branch alone is quoted there (machine.ts crossBranch)
   const jac = /جاكوزي|jacuzzi/.test(t);
   return { ...u, room_type: jac ? 'two-bedroom-jacuzzi-suite' : 'two-bedroom-suite', rooms_count: u.rooms_count && u.rooms_count > 1 ? null : u.rooms_count };
 }
+
+// ── 1 Jan 2027 (Ahmed — «سيكمل معك الاستقبال» in a conversation that stayed «جمع التفاصيل»): a promise of the team is a hand-off ──
+const TEAM_PROMISE = [
+  /سي(?:كمل|تابع|رد|ردون|جيب|وافي)(?:ك|ون)? ?(?:معك|عليك|لك|احد|الفريق|فريق)|سيطلع عليها احد|سيتواصل معك|سنتاكد من الفريق|سنتحقق مع (?:الفريق|فريق)|سنعود اليك|سنرد عليك/u,
+  /\bwill (?:continue|follow up|be in touch|get back|reply|respond)(?: \w+){0,2} (?:with|to) you\b|\b(?:team|reception|colleague|member|them|they)\b[^.!?\n]{0,60}\bwill (?:continue|contact|reply|assist|call|look)\b|\bwe(?:'ll| will) (?:check with|get back|reply to you)\b/iu,
+  /\b(?:pasukan|ahli|tim|anggota|mereka)\b[^.!?\n]{0,160}\bakan (?:menyambung|meneruskan|melanjutkan|menghubungi|membalas|melihat\w*|menindaklanjuti)\b|\bkami akan membalas\b/iu,
+];
+/** does this reply tell the guest that the team will go on with it? (the sales team's own enquiry, and a booking request's line, have their
+ *  own alerts) */
+export function promisesTeam(body: string): boolean {
+  const t = String(body ?? '').replace(/[\u064B-\u0652]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[’]/g, "'");
+  const s = t.split(/(?<=[.!?؟\n])\s*/).filter((x) => !/فريق المبيعات|sales team|pasukan jualan|tim penjualan|tim sales/iu.test(x)
+    // (the website link's line offers the team as a choice)
+    && !/^(?:or choose|او اختر|atau pilih)/iu.test(x.trim()));
+  return s.some((x) => TEAM_PROMISE.some((re) => re.test(x)));
+}
+/** the hand-offs whose request only the team can arrange or look at: an answer of ours in between never settles them (the ones only a
+ *  person may close — a complaint, a payment … — are the database's own list, internal.hub_person_only) */
+export const TEAM_ARRANGES = new Set(['multi_room', 'extra_bed', 'not_instant', 'package_order', 'extension', 'early_extension', 'arrive_now', 'booking_status', 'media', 'handoff']);
