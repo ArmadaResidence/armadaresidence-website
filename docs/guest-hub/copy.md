@@ -379,7 +379,7 @@ The amounts and ages are never typed here: `{adult}` = Settings `breakfast.adult
 | Typed booking request — the details confirmed (the first line of the breakfast message) | «طلبك: {branch_name}، من {check_in} إلى {check_out} ({nights_text})، {guests_text}{room}.» | “Your request: {branch_name}, {check_in} to {check_out} ({nights_text}), {guests_text}{room}.” |
 | Typed booking request — the website link (the last line of the breakfast message) | «ويمكنك أيضًا إكمال الحجز من موقعنا، والتفاصيل معبّأة مسبقًا: {url}» | “You can also complete the booking on our website, with the details already filled in: {url}” |
 
-A typed booking request the guest does not complete — no booking 30 minutes after the last message — goes to reception (hand-off reason `typed_booking`, tag «طلب حجز مكتوب»); nothing is sent to the guest. A guest who objects to a price, or refers to a price the team sent earlier in the conversation, gets the hand-off notice of §5 and the team (reason `price_objection`) — never a negotiation. A calendar price that differs from a price the team sent earlier is still sent (the price flow), and reception gets an internal note in the thread with both prices and the tag «تعارض سعر».
+A typed booking request the guest does not complete — no booking 30 minutes after the last message — goes to «متابعة» in «المحادثات» (tag «طلب حجز مكتوب»; Ahmed, 1 Jan 2027 — before: to reception as a hand-off): no wait, no alert, out of it by itself when the stay date passes or the reply window closes; nothing is sent to the guest. A guest who objects to a price, or refers to a price the team sent earlier in the conversation, gets the hand-off notice of §5 and the team (reason `price_objection`) — never a negotiation. A calendar price that differs from a price the team sent earlier is still sent (the price flow), and reception gets an internal note in the thread with both prices and the tag «تعارض سعر».
 
 **4.10 Cancelling in the chat and instant chat bookings** [6 Dec 2026, Ahmed's brief — DECISIONS.md 2026-12-06 «Cancellation permission, cancellation requests, assistant cancellations, instant chat bookings» and «The assistant cancels instantly». **Approved by Ahmed, 6 Dec 2026 in chat**, with his changes (the done and request lines, «للأسف» on the no-availability lines, the extra-bed line); the refund row approved as written the same day. The guest is addressed in the singular; no amount is typed (`{fee}` is the extra-bed price from the dashboard Settings)]
 
@@ -558,6 +558,20 @@ The first message that cannot be opened: the welcome line, the first row, and th
 | The other branch asked for — its rooms for the same dates (then the room cards) | «هذه الغرف المتاحة في {branch_name} للتواريخ نفسها:» | “These are the rooms available at {branch_name} for the same dates:” |
 | Several rooms — the price of one room (then the room lines) | «سعر الغرفة الواحدة لإقامتك من {check_in} إلى {check_out} ({nights_text})، شاملًا الضريبة:» | “The price of one room for your stay from {check_in} to {check_out} ({nights_text}), VAT included:” |
 | The arrival asked again, the nights known | «ما تاريخ وصولك؟ اكتب اليوم والشهر، مثل: {example_from}.» | “What is your arrival date? Write the day and the month, for example: {example_from}.” |
+
+**4.19 The review of 1 January 2027** [Ahmed's brief of 1 Jan 2027 — DECISIONS.md 2027-01-01 «Guest Hub: who really waits, and five assistant fixes». The first line is **معتمد — أحمد، 2027-01-01، محادثة التخطيط**, word for word; every other line is the session's, **awaiting Ahmed's approval**.]
+
+The first line replaces «أحد الأزرار في الرسالة السابقة» only where the buttons are attached right under it (Instagram and Messenger — the quick replies vanish once the guest writes). «اليوم فقط» after «حتى أي تاريخ ترغب في التمديد؟» is one more night: one short question with tomorrow's date (`{date}` = weekday, day and month) and the two buttons of the dates confirmation (§2.1); «نعم» → «سجّلنا طلب التمديد حتى …» (§4.5). «أصغر مساحة وأقل سعر» after the room cards names the room from those cards: `{label}: {room}` lines under the price head (§4.3), the sizes from «الغرف», the totals from the rate calendar.
+
+| Case | Arabic | English |
+|---|---|---|
+| The options asked again, their buttons right under the line | «اختر من فضلك أحد الأزرار أدناه، أو اكتب اسم الخيار كما يظهر على الزر.» | “Please tap one of the buttons below, or write the option's name as it appears on the button.” |
+| Extension — one more night, the departure tomorrow (buttons «نعم» · «تواريخ أخرى» of §2.1) | «نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟» | “One more night, with departure tomorrow, {date}. Is that right?” |
+| Rooms compared — the smallest (label) | «الأصغر مساحة» | “Smallest” |
+| Rooms compared — the largest (label) | «الأكبر مساحة» | “Largest” |
+| Rooms compared — the lowest total (label) | «الأقل سعرًا» | “Lowest price” |
+| Rooms compared — a room with its size and total | «{room} ({size}، الإجمالي {total})» | “{room} ({size}, total {total})” |
+| Rooms compared — a room whose size is not known | «{room} (الإجمالي {total})» | “{room} (total {total})” |
 
 ## 5. Notices and other fixed replies
 

@@ -1003,6 +1003,34 @@
    "ar": "ما تاريخ وصولك؟ اكتب اليوم والشهر، مثل: {example_from}.",
    "en": "What is your arrival date? Write the day and the month, for example: {example_from}."
   },
+  "ask_again_buttons": {
+   "ar": "اختر من فضلك أحد الأزرار أدناه، أو اكتب اسم الخيار كما يظهر على الزر.",
+   "en": "Please tap one of the buttons below, or write the option's name as it appears on the button."
+  },
+  "extend_confirm": {
+   "ar": "نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟",
+   "en": "One more night, with departure tomorrow, {date}. Is that right?"
+  },
+  "compare_small": {
+   "ar": "الأصغر مساحة",
+   "en": "Smallest"
+  },
+  "compare_large": {
+   "ar": "الأكبر مساحة",
+   "en": "Largest"
+  },
+  "compare_cheap": {
+   "ar": "الأقل سعرًا",
+   "en": "Lowest price"
+  },
+  "compare_room": {
+   "ar": "{room} ({size}، الإجمالي {total})",
+   "en": "{room} ({size}, total {total})"
+  },
+  "compare_room_plain": {
+   "ar": "{room} (الإجمالي {total})",
+   "en": "{room} (total {total})"
+  },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
    "lines": [
@@ -2052,6 +2080,34 @@
    "ask_again_arrival": {
     "ms": "Bilakah tarikh ketibaan anda? Tulis tarikh dan bulan, contohnya: {example_from}.",
     "id": "Kapan tanggal kedatangan Anda? Tulis tanggal dan bulan, misalnya: {example_from}."
+   },
+   "ask_again_buttons": {
+    "ms": "Sila tekan salah satu butang di bawah, atau tulis nama pilihan seperti yang tertera pada butang.",
+    "id": "Silakan tekan salah satu tombol di bawah, atau tulis nama pilihannya seperti yang tertera di tombol."
+   },
+   "extend_confirm": {
+    "ms": "Satu malam lagi, dengan daftar keluar esok, {date}. Betul?",
+    "id": "Satu malam lagi, dengan check-out besok, {date}. Benar?"
+   },
+   "compare_small": {
+    "ms": "Paling kecil",
+    "id": "Paling kecil"
+   },
+   "compare_large": {
+    "ms": "Paling luas",
+    "id": "Paling luas"
+   },
+   "compare_cheap": {
+    "ms": "Harga paling rendah",
+    "id": "Harga terendah"
+   },
+   "compare_room": {
+    "ms": "{room} ({size}, jumlah {total})",
+    "id": "{room} ({size}, total {total})"
+   },
+   "compare_room_plain": {
+    "ms": "{room} (jumlah {total})",
+    "id": "{room} (total {total})"
    },
    "wait_apology": {
     "ms": "Maaf kerana membuat anda menunggu.",

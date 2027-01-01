@@ -246,6 +246,9 @@ export function faultsText(data: Json): string {
   const image = sum('image_failures');
   if (voice) parts.push(`فشل الصوت ${voice}`);
   if (image) parts.push(`فشل الصور ${image}`);
+  // 1 Jan 2027 (Ahmed): conversations nobody answered — closed by themselves after two days, the reply window shut
+  const none = sum('no_reply');
+  if (none) parts.push(`لم يُرد عليها ${none}`);
   if (refused) parts.push(`رسائل للفريق لم تُرسل ${refused}`);
   // H11 (Ahmed, 24 Nov 2026): the chat booking requests left unconfirmed more than 15 minutes
   const late = sum('requests_late');

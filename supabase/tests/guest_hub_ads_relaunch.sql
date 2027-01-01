@@ -133,7 +133,7 @@ declare c uuid; g uuid; h uuid := gen_random_uuid();
 begin
   insert into public.guest_profiles (phone, is_test) values ('+1555100' || lpad((floor(random() * 9000) + 1000)::int::text, 4, '0') || '9', false) returning id into g;
   insert into public.hub_conversations (unit_id, channel_id, guest_profile_id, state, window_expires_at, is_test)
-  values (pg_temp._id('unit'), pg_temp._id('ch'), g, 'inquiry', now() + interval '20 hours', false) returning id into c;
+  values (pg_temp._id('unit'), pg_temp._id('ch'), g, 'human', now() + interval '20 hours', false) returning id into c;
   insert into public.hub_handoffs (id, conversation_id, unit_id, branch_slug, reason) values (h, c, pg_temp._id('unit'), 'airport-road', 'human_request');
   insert into _ids values (p_k, h);
   return h;

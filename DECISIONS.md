@@ -8084,3 +8084,46 @@ on six copies broken on purpose. `mobile-forms-check` now opens /menu/ too. Item
 **The release:** Ahmed's order of the same message, on the evening of 31 Dec 2026, inside the freeze that ends on 2 Jan 2027 01:00: the menu page and its check only — no migration, no Edge Function, no dashboard release.
 
 **Seen, left as it is:** once the cart holds an item, the language link of the site bar opens the other address in the language used before (the page remembers its language together with the cart); the AR / EN buttons inside the menu work.
+
+## 2027-01-01 — The website build of 1 January: the café cart check on a fresh runner
+
+**What failed.** The scheduled build of 05:18 (run 658) stopped on «checks · browser (booking-2)», so nothing was deployed. Not the new year and not the site: `menu-cart-check` (new on 31 Dec) drives an iPhone in WebKit, and on a runner that has not run WebKit yet its
+first frame takes 5 to 11 seconds (measured on 20 fresh runners; the next page 1 to 3). Playwright waits for a still frame before a tap and gives up after 10 seconds, so the first «السلة» tap failed on about one fresh runner in three and never on a second run of the same machine.
+
+**The fix (`ba1a030c`).** The check lets WebKit draw the menu once, within a minute and as a check of its own, before anything is judged. Every assertion and every 10-second limit stays; an error is printed in full.
+
+## 2027-01-01 — Guest Hub: who really waits
+
+**Ahmed's brief (1 Jan 2027).** Most of the ≈ 780 conversations in «بانتظار موظف» wait for nobody. Read on production the same morning, by rule and read-only: 778, of them 734 older than 48 hours.
+
+- **The definition.** A conversation waits only when the guest's latest real request was handed over and nothing came after it: no reply of the team (dashboard or branch phone) and no completed answer of the assistant. The queue, its badge, the emails and the staff alerts read
+  the same verdict (`internal.hub_wait_verdict`), checked again right before an alert is claimed; one alert per hand-off.
+- **Released by itself** (every 2 minutes, `internal.hub_queue_settle`; each with its reason on the timeline): the assistant resumed and kept serving; a bare acknowledgment after the team's reply; a finished arrival, departure or review exchange; only an automatic phone message
+  (Nazeel's links) since the hand-off; an extension or a late check-out at the end of its day («عولج خارج اللوحة»); no guest message for 48 hours and the reply window shut — closed as «لم يُرد عليها» and counted apart in the team report.
+- **Kept for a person (the session's guard, for Ahmed to know):** a complaint, compensation, a photo of a problem, payment, a change or cancellation of a booking, an invoice, an ID and an objection to a price are never released because the assistant answered something after them.
+- **«متابعة»** holds the typed booking requests the guest did not complete: no wait, no alert; out of it when the stay date passes or the window closes. It replaces the hand-off to reception of 6 Dec 2026.
+- **«إعادة فتح المحادثة»**: the conversation comes back as it was, nothing is sent, the audit keeps it; refused while the guest has a newer open one. **«رقم داخلي»**: a colleague's number (the guest profile), out of the queue, the alerts and the assistant; «تراجع».
+- **The one-time clean-up** (Ahmed's exception to rule «ج», for the conversations' status only): `internal.hub_queue_cleanup(false)` counts per rule, `(true, …)` closes through the dashboard's own close, in pages of one audit batch; nothing is sent, nothing deleted;
+  undone by `public.hub_close_backfill_revert(batch)`. The automatic release stays off until it has finished.
+
+Migration `20270101100000_guest_hub_queue`; SQL `supabase/tests/guest_hub_queue.sql`; `admin/tests/hub-queue-ui-check.mjs`.
+
+**Seen on the way:** a database built after 31 Dec 2026 stops at two applied data migrations (`20261118700000`, `20261119200000`): they publish an offer that ended on 31 December and refuse its dates. They are on production and never edited; the SQL checks run them on their own day
+(`scripts/local-migrations.mjs`, in the runner's checkout only). A new Supabase preview branch would stop at the same place.
+
+## 2027-01-01 — Guest Hub: the five fixes of the 1 January review
+
+Ahmed's brief; the conversations are named there. Engine mark e58, transitions T82–T86 (GUEST-HUB-SPEC §2.3.3), check `hub-review0101-check`.
+
+1. **A question is no order.** A question about a package is answered and opens nothing; whether a change to it is possible or changes the price has no source, so the team confirms — never «نعم، يتغير السعر». «بداية يناير», "early March" are no date: asked.
+2. **The extension.** «اليوم», «اليوم فقط» after «حتى أي تاريخ؟» = one more night: «نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟», no hand-off in the same turn. A stated length or date is noted at once (`extend_handed`), also when it was already in the first message.
+   The staff note reads «تاريخ المغادرة الجديد», never «الوصول».
+3. **Compared rooms.** The smallest, the largest, the cheapest: named from the cards shown, with the size and the total.
+4. **Carried over.** Breakfast at the price of the guest's own stay days; a guest with a booking to come gets that booking's answer unless another stay is asked for; a date inside a quoted sentence is never the arrival; the same clarification never twice in a row.
+5. **Instagram / Messenger.** «اختر من فضلك أحد الأزرار أدناه، أو اكتب اسم الخيار كما يظهر على الزر.» — معتمد — أحمد، 2027-01-01، محادثة التخطيط — only where the buttons are attached under it.
+
+A business or investment proposal goes to the partners' answer, never to payment.
+
+**Awaiting Ahmed's approval:** the six other lines of copy.md §4.19 (`extend_confirm`, the three comparison labels and their two formats; ar, en, ms, id).
+
+**The lab** (local, synthetic texts, the real models; `hub-bank-run`): $0.87 of the $2.00 Ahmed allowed: the 12 new cases pass; of 32 older cases near these fixes 31 pass — `r29-06` («كم السعر كامل مع الباقة الذهبية؟») goes to the team, as it does with the live engine when the model reads two topics.

@@ -320,6 +320,17 @@ const REVIEW29_CASES = {
   'The arrival asked again, the nights known': 'ask_again_arrival',
 };
 
+// copy.md §4.19 (Ahmed's brief of 1 Jan 2027): the first line his, the others awaiting approval
+const REVIEW0101_CASES = {
+  'The options asked again, their buttons right under the line': 'ask_again_buttons',
+  'Extension — one more night, the departure tomorrow (buttons «نعم» · «تواريخ أخرى» of §2.1)': 'extend_confirm',
+  'Rooms compared — the smallest (label)': 'compare_small',
+  'Rooms compared — the largest (label)': 'compare_large',
+  'Rooms compared — the lowest total (label)': 'compare_cheap',
+  'Rooms compared — a room with its size and total': 'compare_room',
+  'Rooms compared — a room whose size is not known': 'compare_room_plain',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -610,6 +621,19 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       if (ar.length > 1) out[key].buttons = { ar: ar.slice(1), en: en.slice(1) };
     }
     for (const k of Object.values(REVIEW29_CASES)) if (!out[k]) throw new Error(`copy.md §4.18: the line ${k} is missing`);
+  }
+  {
+    const s419 = md.slice(md.indexOf('**4.19 The review of 1 January 2027'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s419)) {
+      const key = REVIEW0101_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.19: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0], en: en[0] };
+      if (ar.length > 1) out[key].buttons = { ar: ar.slice(1), en: en.slice(1) };
+    }
+    for (const k of Object.values(REVIEW0101_CASES)) if (!out[k]) throw new Error(`copy.md §4.19: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

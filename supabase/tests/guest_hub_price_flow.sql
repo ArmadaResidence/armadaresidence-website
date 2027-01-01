@@ -1,6 +1,6 @@
 -- Guest Hub — the price flow (Ahmed, 6 Dec 2026; migration 20261206100000_guest_hub_price_flow — DECISIONS.md 2026-12-06
 --   «Guest Hub: the price flow, typed booking requests, price conflicts»): a booking request the guest typed and did not
---   complete goes to reception after 30 quiet minutes (hub_inbox_tick) — the hand-off, the tag, the note; never a test run's
+--   complete goes to «متابعة» after 30 quiet minutes (hub_inbox_tick; to reception until 1 Jan 2027) — the tag, the note; never a test run's
 --   draft, never a request made with the buttons, never twice.
 -- ONE transaction, ROLLED BACK at the end. Fictional ids and numbers only.
 begin;
@@ -80,16 +80,17 @@ create temp table _h0 as select count(*) n from public.hub_handoffs where reason
 select pg_temp._service();
 select pg_temp._save('tick', public.hub_inbox_tick(now()));
 select pg_temp._root();
-select pg_temp._check('T1 a typed request not completed for 30 minutes → reception («مع الفريق», typed_booking, waiting)',
-  (select state = 'human' and human_reason = 'typed_booking' and waiting_since is not null and state_before_human = 'quoted' from public.hub_conversations where id = pg_temp._id('ta')));
+-- 1 Jan 2027 (Ahmed — DECISIONS.md 2027-01-01 «Guest Hub: who really waits»): the request goes to «متابعة» instead of the team's queue
+select pg_temp._check('T1 a typed request not completed for 30 minutes → «متابعة»: still the assistant''s, nobody waits',
+  (select state = 'quoted' and lead_since is not null and lead_until is not null and waiting_since is null and human_reason is null from public.hub_conversations where id = pg_temp._id('ta')));
 select pg_temp._check('T2 … tagged «طلب حجز مكتوب» (typed_booking)', (select 'typed_booking' = any (tags) from public.hub_conversations where id = pg_temp._id('ta')));
-select pg_temp._check('T3 … a hand-off row, so the staff alert follows as for any other',
-  (select count(*) from public.hub_handoffs where reason = 'typed_booking') = (select n from _h0) + 1
-  and exists (select 1 from public.hub_handoffs h where h.conversation_id = pg_temp._id('ta') and h.reason = 'typed_booking'));
+select pg_temp._check('T3 … no hand-off, so no staff alert',
+  (select count(*) from public.hub_handoffs where reason = 'typed_booking') = (select n from _h0)
+  and not exists (select 1 from public.hub_handoffs h where h.conversation_id = pg_temp._id('ta')));
 select pg_temp._check('T4 … an internal note with the details (never sent)',
   exists (select 1 from public.hub_messages m where m.conversation_id = pg_temp._id('ta') and m.kind = 'note' and m.status = 'internal'
           and m.body like 'طلب حجز مكتوب لم يكتمل%' and m.body like '%طريق المطار%' and m.body like '%البالغون: 3%' and m.provider_message_id is null));
-select pg_temp._check('T5 … counted in the tick''s answer', (pg_temp._j('tick') ->> 'typed_handoffs')::int >= 1, pg_temp._j('tick')::text);
+select pg_temp._check('T5 … counted in the tick''s answer', (pg_temp._j('tick') ->> 'typed_leads')::int >= 1, pg_temp._j('tick')::text);
 select pg_temp._check('T6 only 10 minutes quiet → still with the assistant', (select state = 'quoted' from public.hub_conversations where id = pg_temp._id('tb')));
 select pg_temp._check('T7 a request not typed (the buttons) → never handed for this', (select state = 'quoted' from public.hub_conversations where id = pg_temp._id('tc')));
 select pg_temp._check('T8 a test run''s draft (sim) never counts', (select state = 'collecting' from public.hub_conversations where id = pg_temp._id('td')));
@@ -97,10 +98,10 @@ select pg_temp._check('T9 a conversation no longer in the booking flow → not h
 select pg_temp._service();
 select public.hub_inbox_tick(now());
 select pg_temp._root();
-select pg_temp._check('T10 a second tick hands nothing again (one hand-off, one note)',
-  (select count(*) from public.hub_handoffs h where h.conversation_id = pg_temp._id('ta')) = 1
+select pg_temp._check('T10 a second tick notes nothing again (no hand-off, one note)',
+  (select count(*) from public.hub_handoffs h where h.conversation_id = pg_temp._id('ta')) = 0
   and (select count(*) from public.hub_messages m where m.conversation_id = pg_temp._id('ta') and m.kind = 'note') = 1);
-select pg_temp._check('T11 the new hand-off reasons alert reception', internal.hub_alertable('typed_booking') and internal.hub_alertable('price_objection') and internal.hub_alertable('ask_repeat'));
+select pg_temp._check('T11 the new hand-off reasons alert reception', internal.hub_alertable('price_objection') and internal.hub_alertable('ask_repeat'));
 
 select n, test, ok, detail from _r order by n;
 rollback;

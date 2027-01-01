@@ -422,12 +422,16 @@ const DW = { arrival_text: '14 يناير', departure_text: '15 يناير', dat
   const PL = [plan('bed_and_breakfast', 'شامل الإفطار', 'Breakfast included', ['breakfast'], 50), plan('half_board', 'نصف إقامة', 'Half board', ['breakfast', 'dinner'], 170), plan('full_board', 'إقامة كاملة', 'Full board', ['breakfast', 'lunch', 'dinner'], 280)];
   const fees = { legacy: undefined, plans: async () => PL, none: async () => [] };
   const word = U({ kind: 'booking', intents: ['stay_booking'] });
-  const line = { ar: fixed('ask_again_breakfast', 'ar'), en: fixed('ask_again_breakfast', 'en') };
+  // Ahmed, 1 Jan 2027: where the buttons stand right under the line it says so («أدناه»); on WhatsApp they are in the message before
+  const before = { ar: fixed('ask_again_breakfast', 'ar'), en: fixed('ask_again_breakfast', 'en') };
+  const under = { ar: fixed('ask_again_buttons', 'ar'), en: fixed('ask_again_buttons', 'en') };
+  check(under.ar === 'اختر من فضلك أحد الأزرار أدناه، أو اكتب اسم الخيار كما يظهر على الزر.', '18 the line over its buttons, word for word (Ahmed, 1 Jan 2027)');
   for (const [name, mealPlans] of Object.entries(fees)) {
     for (const lang of name === 'legacy' ? ['ar', 'en'] : ['ar']) {
       for (const brand of [true, false]) {
         const o = { lang, brand, adapter: { ...adapter(), ...(mealPlans ? { mealPlans } : {}) } };
         const w = { ...word, language: lang };
+        const line = brand && name !== 'none' ? under : before;
         const s1 = await run(lang === 'ar' ? 'أبي غرفة كينج' : 'the king room', { ...w, room_type: 'king-room' }, { ...o, state: 'quoted', draft: D({ ...DATES, adults: 2 }) });
         const d1 = { ...D({}), version: 3, fields: { ...s1.finish.draft.fields, _last_ask: 'breakfast' }, quote: s1.finish.quote ?? s1.finish.draft.quote };
         const s2 = await run(lang === 'ar' ? 'مع فتور' : 'hmm', w, { ...o, state: 'collecting', draft: d1 });

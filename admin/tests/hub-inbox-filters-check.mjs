@@ -116,12 +116,12 @@ async function context(browser, w, h, scheme, opts = {}) {
 
 const STATES = ['new', 'inquiry', 'collecting', 'quoted', 'awaiting_confirmation', 'booked', 'awaiting_payment', 'human', 'closed'];
 const URLS = [
-  '', '?tab=assistant', '?tab=drafts', '?tab=all', '?tab=closed', '?tab=orders', '?tab=team', '?tab=xyz', '?tab=',
+  '', '?tab=leads', '?tab=assistant', '?tab=drafts', '?tab=all', '?tab=closed', '?tab=orders', '?tab=team', '?tab=xyz', '?tab=',
   ...STATES.map((s) => `?state=${s}`), '?state=standby', '?state=waiting_staff',
   ...['me', 'none', 'phone', 'assistant', id(5)].map((o) => `?owner=${o}`),
   ...['ar', 'en'].map((l) => `?language=${l}`),
   ...['airport-road', 'shafa-road', 'lobby-cafe', 'rooftop'].map((k) => `?unit=${k}`),
-  '?blocked=1', '?q=AR-20261118', '?q=9301', `?c=${id(1)}`, `?tab=team&c=${id(1)}`, `?tab=closed&state=human&owner=me&language=en&unit=shafa-road&blocked=1`,
+  '?blocked=1', '?internal=1', '?q=AR-20261118', '?q=9301', `?c=${id(1)}`, `?tab=team&c=${id(1)}`, `?tab=closed&state=human&owner=me&language=en&unit=shafa-road&blocked=1`,
 ];
 const SAMPLE = ['', '?tab=team', '?tab=xyz', '?state=human', '?unit=shafa-road'];
 

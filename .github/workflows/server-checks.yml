@@ -25,6 +25,7 @@ on:
       - 'supabase/functions/booking-admin/**'
       - 'content/team.json'
       - 'scripts/sql-test-run.mjs'
+      - 'scripts/local-migrations.mjs'
       - 'scripts/booking-source-server-check.mjs'
       - 'scripts/hub-staff-path-local.mjs'
       - 'scripts/hub-late-local.mjs'
@@ -38,7 +39,7 @@ on:
       files:
         description: SQL test files of supabase/tests (space-separated)
         required: false
-        default: booking-source.sql db_load_guard.sql guest_hub_late.sql guest_hub_repair29.sql guest_hub_repair29_undo.sql db_watch.sql read_policies_once.sql guest_hub_units.sql guest_hub_ingest.sql guest_hub_retention.sql guest_hub_inbox.sql guest_hub_knowledge.sql guest_hub_assistant.sql guest_hub_lab.sql guest_hub_radar.sql guest_hub_pass4.sql guest_hub_team.sql guest_hub_media.sql guest_hub_send_watch.sql guest_hub_learning.sql guest_hub_booking.sql guest_hub_departures.sql guest_hub_h9_fix1.sql guest_hub_standby.sql guest_hub_fix3.sql guest_hub_fix4.sql guest_hub_h10.sql guest_hub_h11.sql guest_hub_package_branch.sql guest_hub_social.sql guest_hub_s2a.sql guest_hub_comments.sql guest_hub_s2e.sql guest_hub_s3.sql offer-packages.sql breakfast-fees.sql wa-automation.sql reinstate.sql ad-referral.sql guest_hub_ads.sql guest_hub_alert_switch.sql guest_hub_credit_hold.sql guest_hub_send_fail.sql guest_hub_staff_templates.sql guest_hub_social_prices.sql guest_hub_unsend.sql children-ages.sql guest_hub_price_flow.sql booking-cancel-control.sql meal-plans.sql guest_hub_meal_plans.sql child-bands.sql nazeel-units.sql from-prices.sql no-base-rate.sql google-type-codes.sql meal-periods.sql meal-events.sql guest_hub_ads_relaunch.sql guest_hub_multi_room.sql guest_hub_messenger_label.sql guest_hub_s14.sql guest_hub_ingest_guard.sql guest_hub_extra_languages.sql guest_hub_review26.sql guest_hub_escalation_digest.sql your_voice.sql
+        default: booking-source.sql db_load_guard.sql guest_hub_queue.sql guest_hub_late.sql guest_hub_repair29.sql guest_hub_repair29_undo.sql db_watch.sql read_policies_once.sql guest_hub_units.sql guest_hub_ingest.sql guest_hub_retention.sql guest_hub_inbox.sql guest_hub_knowledge.sql guest_hub_assistant.sql guest_hub_lab.sql guest_hub_radar.sql guest_hub_pass4.sql guest_hub_team.sql guest_hub_media.sql guest_hub_send_watch.sql guest_hub_learning.sql guest_hub_booking.sql guest_hub_departures.sql guest_hub_h9_fix1.sql guest_hub_standby.sql guest_hub_fix3.sql guest_hub_fix4.sql guest_hub_h10.sql guest_hub_h11.sql guest_hub_package_branch.sql guest_hub_social.sql guest_hub_s2a.sql guest_hub_comments.sql guest_hub_s2e.sql guest_hub_s3.sql offer-packages.sql breakfast-fees.sql wa-automation.sql reinstate.sql ad-referral.sql guest_hub_ads.sql guest_hub_alert_switch.sql guest_hub_credit_hold.sql guest_hub_send_fail.sql guest_hub_staff_templates.sql guest_hub_social_prices.sql guest_hub_unsend.sql children-ages.sql guest_hub_price_flow.sql booking-cancel-control.sql meal-plans.sql guest_hub_meal_plans.sql child-bands.sql nazeel-units.sql from-prices.sql no-base-rate.sql google-type-codes.sql meal-periods.sql meal-events.sql guest_hub_ads_relaunch.sql guest_hub_multi_room.sql guest_hub_messenger_label.sql guest_hub_s14.sql guest_hub_ingest_guard.sql guest_hub_extra_languages.sql guest_hub_review26.sql guest_hub_escalation_digest.sql your_voice.sql
 
 permissions:
   contents: read
@@ -60,10 +61,12 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.120.0
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local database (every migration of this commit)
         run: supabase db start
       - name: The SQL tests
-        run: node scripts/sql-test-run.mjs ${{ inputs.files || 'booking-source.sql db_load_guard.sql guest_hub_late.sql guest_hub_repair29.sql guest_hub_repair29_undo.sql db_watch.sql read_policies_once.sql guest_hub_units.sql guest_hub_ingest.sql guest_hub_retention.sql guest_hub_inbox.sql guest_hub_knowledge.sql guest_hub_assistant.sql guest_hub_lab.sql guest_hub_radar.sql guest_hub_pass4.sql guest_hub_team.sql guest_hub_media.sql guest_hub_send_watch.sql guest_hub_learning.sql guest_hub_booking.sql guest_hub_departures.sql guest_hub_h9_fix1.sql guest_hub_standby.sql guest_hub_fix3.sql guest_hub_fix4.sql guest_hub_h10.sql guest_hub_h11.sql guest_hub_package_branch.sql guest_hub_social.sql guest_hub_s2a.sql guest_hub_comments.sql guest_hub_s2e.sql guest_hub_s3.sql offer-packages.sql breakfast-fees.sql wa-automation.sql reinstate.sql ad-referral.sql guest_hub_ads.sql guest_hub_alert_switch.sql guest_hub_credit_hold.sql guest_hub_send_fail.sql guest_hub_staff_templates.sql guest_hub_social_prices.sql guest_hub_unsend.sql children-ages.sql guest_hub_price_flow.sql booking-cancel-control.sql meal-plans.sql guest_hub_meal_plans.sql child-bands.sql nazeel-units.sql from-prices.sql no-base-rate.sql google-type-codes.sql meal-periods.sql meal-events.sql guest_hub_ads_relaunch.sql guest_hub_multi_room.sql guest_hub_messenger_label.sql guest_hub_s14.sql guest_hub_ingest_guard.sql guest_hub_extra_languages.sql guest_hub_review26.sql guest_hub_escalation_digest.sql your_voice.sql' }}
+        run: node scripts/sql-test-run.mjs ${{ inputs.files || 'booking-source.sql db_load_guard.sql guest_hub_queue.sql guest_hub_late.sql guest_hub_repair29.sql guest_hub_repair29_undo.sql db_watch.sql read_policies_once.sql guest_hub_units.sql guest_hub_ingest.sql guest_hub_retention.sql guest_hub_inbox.sql guest_hub_knowledge.sql guest_hub_assistant.sql guest_hub_lab.sql guest_hub_radar.sql guest_hub_pass4.sql guest_hub_team.sql guest_hub_media.sql guest_hub_send_watch.sql guest_hub_learning.sql guest_hub_booking.sql guest_hub_departures.sql guest_hub_h9_fix1.sql guest_hub_standby.sql guest_hub_fix3.sql guest_hub_fix4.sql guest_hub_h10.sql guest_hub_h11.sql guest_hub_package_branch.sql guest_hub_social.sql guest_hub_s2a.sql guest_hub_comments.sql guest_hub_s2e.sql guest_hub_s3.sql offer-packages.sql breakfast-fees.sql wa-automation.sql reinstate.sql ad-referral.sql guest_hub_ads.sql guest_hub_alert_switch.sql guest_hub_credit_hold.sql guest_hub_send_fail.sql guest_hub_staff_templates.sql guest_hub_social_prices.sql guest_hub_unsend.sql children-ages.sql guest_hub_price_flow.sql booking-cancel-control.sql meal-plans.sql guest_hub_meal_plans.sql child-bands.sql nazeel-units.sql from-prices.sql no-base-rate.sql google-type-codes.sql meal-periods.sql meal-events.sql guest_hub_ads_relaunch.sql guest_hub_multi_room.sql guest_hub_messenger_label.sql guest_hub_s14.sql guest_hub_ingest_guard.sql guest_hub_extra_languages.sql guest_hub_review26.sql guest_hub_escalation_digest.sql your_voice.sql' }}
       - name: Two bookings at once for an event's last seats (two connections)
         run: node scripts/meal-events-race-local.mjs
       # the undo file applied for good to this local database, then the tests that were green before the repair session
@@ -116,6 +119,8 @@ jobs:
           version: 2.120.0
       - name: The function's generated content
         run: python build.py --content-only
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local stack (every migration of this commit)
         run: supabase start -x studio,imgproxy,logflare,vector
       - name: wa-automation and social-inbound served
@@ -168,6 +173,8 @@ jobs:
         with:
           version: 2.120.0
       - run: npm ci
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local stack without «صوتك» (this migration and any later one held back)
         run: |
           mkdir -p "$RUNNER_TEMP/held"

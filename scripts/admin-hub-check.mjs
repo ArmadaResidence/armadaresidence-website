@@ -36,3 +36,5 @@ await import('../admin/tests/hub-inbox-filters-check.mjs');
 // S2 (26 Nov 2026): «المحادثات» → «التعليقات», the comment switches of «السوشيال» and the test-account rows at 375 (S2a) —
 // offline too (admin/tests/hub-comments-ui-check.mjs).
 await import('../admin/tests/hub-comments-ui-check.mjs');
+// 1 Jan 2027: who really waits — «متابعة», «إعادة فتح المحادثة», «رقم داخلي» — offline too (admin/tests/hub-queue-ui-check.mjs).
+await import('../admin/tests/hub-queue-ui-check.mjs');
