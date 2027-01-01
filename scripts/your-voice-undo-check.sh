@@ -18,7 +18,10 @@ snap() {
     union all select 'grants', md5(string_agg(n.nspname || p.proname || coalesce(p.proacl::text, ''), '|' order by n.nspname, p.proname, p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'internal')" > "$OUT/$1.data.txt"
 }
 case "$1" in
-  before) snap before; wc -l "$OUT/before.schema.sql" ;;
+  before)
+    # a planned switch already due in a new database (public.hub_switch_schedule, every 5 minutes) is set now, not between the two snapshots
+    docker exec "$DB" psql -U postgres -X -q -v ON_ERROR_STOP=1 -c 'select internal.hub_switch_schedule_tick()' > /dev/null
+    snap before; wc -l "$OUT/before.schema.sql" ;;
   after)
     grep -qE '(internal|public)\.voice_' "$OUT/before.schema.sql" && { echo '✗ the starting point already holds a voice object'; exit 1; } || true
     snap with
