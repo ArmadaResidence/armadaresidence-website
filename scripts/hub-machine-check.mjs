@@ -607,6 +607,35 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   w = run('quoted', P, O, Q);
   check(has(w, 'T81') && acts(w).includes('price_from') && !w.draft_close, `T81: the price for other days → the «يبدأ من» list with the dates question (${acts(w)})`);
 }
+{
+  // 1 Jan 2027 (Ahmed's five fixes) — the conversations are in hub-review0101-check
+  const pkg = (o = {}) => U({ kind: 'hotel_question', intents: ['package_order'], topics: ['offers'], package: 'gold', ...o });
+  w = run('inquiry', guest(pkg(), F({ package_change: true, package_asks: true })), O);
+  check(has(w, 'T82') && w.next === 'human' && ho(w).notice === 'no_source' && acts(w).join() === 'handoff', `T82: a change to a package → the team, no order (${acts(w)})`);
+  w = run('inquiry', guest(pkg({ has_room_booking: false }), F({ package_change: true })), O);
+  check(!has(w, 'T82'), 'T82: … an order that gives its details is an order');
+  w = run('inquiry', guest(pkg(), F({ package_asks: true })), O);
+  check(has(w, 'T83') && acts(w).join() === 'answer' && !w.draft_patch, `T83: a question with an order's intent → answered (${acts(w)})`);
+  w = run('inquiry', guest(pkg(), F({ package_asks: false })), O);
+  check(!has(w, 'T83') && acts(w).includes('package_ask'), `T83: … an order as before (${acts(w)})`);
+  const Q2 = { ...Q, quote: { key: quoteKey(base), cards: [{ room: 'twin-room', total: 610 }, { room: 'king-room', total: 640 }] } };
+  w = run('quoted', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ compare: ['small', 'cheap'] })), O, Q2);
+  check(has(w, 'T84') && acts(w).join() === 'compare' && w.next === 'quoted', `T84: the smallest and the cheapest (${acts(w)})`);
+  w = run('quoted', guest(S({ dates_read: { status: 'exact', check_in: '2026-12-10', check_out: '2026-12-11', nights: 1, candidates: [], why: null, hijri: false }, check_in: '2026-12-10', check_out: '2026-12-11' }), F({ compare: ['cheap'] })), O, Q2);
+  check(!has(w, 'T84'), 'T84: … new dates are quoted, not compared');
+  const MINE = { ...O, bookings: [{ ref: 'AR-20991231-TEST', status: 'confirmed', branch: 'shafa-road', check_in: '2026-12-01', check_out: '2026-12-03' }] };
+  w = run('inquiry', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['breakfast', 'price'] })), MINE);
+  check(has(w, 'T85') && acts(w).join() === 'answer' && w.actions[0].branch === 'shafa-road' && !w.actions[0].topics.includes('price'), `T85: a guest with a booking to come (${acts(w)})`);
+  w = run('inquiry', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ bare_price: true })), MINE);
+  check(has(w, 'T85') && w.actions[0].key === 'booking_found', `T85: … the bare price → that booking named (${acts(w)})`);
+  w = run('inquiry', guest(U({ kind: 'hotel_question', intents: ['price_question'], topics: ['price'] }), F({ bare_price: true, new_stay: true })), MINE);
+  check(!has(w, 'T85'), 'T85: … never when another stay is asked for');
+  const X = { id: 'x', kind: 'extend', version: 1, fields: { _asked: 1 } };
+  w = run('collecting', guest(S(), F({ today_only: true })), O, X);
+  check(has(w, 'T86') && acts(w).join() === 'extend_confirm' && w.actions[0].until === '2026-11-21' && w.next === 'collecting', `T86: «اليوم فقط» → tomorrow's date in one question (${acts(w)})`);
+  w = run('collecting', guest(S(), F({ only_word: true })), O, { ...X, fields: { _asked: 1, _until: '2026-11-21' } });
+  check(w.next === 'human' && acts(w).join() === 'extend_handed,handoff' && ho(w).note.slots.extend_until === '2026-11-21', `T86: … «فقط» settles it (${acts(w)})`);
+}
 }
 
 // every transition of the spec has a case above

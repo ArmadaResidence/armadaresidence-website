@@ -6,7 +6,7 @@
 
 -- ── 1. the words ──
 -- letters only, lower case, the spellings of one letter joined, every space doubled by the callers that need it
-create function internal.hub_words(p text) returns text
+create function internal.hub_plain_words(p text) returns text
 language sql immutable set search_path = '' as $$
   select btrim(regexp_replace(translate(regexp_replace(lower(coalesce(p, '')), '[\u0610-\u061A\u064B-\u065F\u0670\u0640\u200c-\u200f]', '', 'g'), 'أإآٱىةؤئ', 'اااايهوي'),
                               '[^a-z\u0621-\u064A0-9\u0660-\u0669؟?]+', ' ', 'g'))
@@ -16,14 +16,14 @@ $$;
 create function internal.hub_ack_text(p text) returns boolean
 language plpgsql immutable set search_path = '' as $$
 declare
-  n text := internal.hub_words(p);
+  n text := internal.hub_plain_words(p);
   r text;
 begin
   if btrim(coalesce(p, '')) = '' or n ~ '[؟?0-9\u0660-\u0669]' then return false; end if;
   if n = '' then return true; end if;
   r := ' ' || replace(n, ' ', '  ') || ' ';
   r := regexp_replace(r, '(^| )و?(الله  يعطيكم?  العافيه|يعطيكم?  العافيه|جزاكم?  الله  (كل  )?خيرا?|بارك  الله  في(ك|كم)|الله  (يعافيك|يسلمك|يسعدك|يحفظك|يخليك|يبارك  فيك|يجزاك  خير)م?|ان *شاء? *ا?لله|باذن  الله|الحمد *لله|ما  قصرت(وا|و|م)?|الف  شكر|حياكم?  الله|الله  يحيي?كم?|في  امان  الله|مع  السلامه|شكرا?|الشكر|مشكور(ين|ه)?|تسلم(ون|ين|ي)?|العفو|عفوا|تمام|اوكي?ه?|اوك|طيب|حسنا|زين|ابشر|تم(  (التوقيع|السداد|التحويل|الارسال))?)(?= )', ' ', 'g');
-  r := regexp_replace(r, '(^| )(ok+|okay|okey|okie|k|thank  you|thanks|thx|tnx|great|perfect|noted|done|welcome|in *sha+ *allah|jazak(a|um)? *allahu?(  khair(an)?)?|wa *iyy?a+kum|shukran|terima  kasih|makasih|oke|baik(lah)?)(?= )', ' ', 'g');
+  r := regexp_replace(r, '(^| )(ok+|okay|okey|okie|k|thank  you|thanks|thx|tnx|great|perfect|noted|done|welcome|in *sha+ *a?llah|jazak(a|um)? *allahu?(  khair(an)?)?|wa *iyy?a+kum|shukran|terima  kasih|makasih|oke|baik(lah)?)(?= )', ' ', 'g');
   r := btrim(regexp_replace(r, '\s+', ' ', 'g'));
   return r is distinct from n
      and (r = '' or not exists (select 1 from unnest(string_to_array(r, ' ')) w
@@ -34,7 +34,7 @@ $$;
 -- a greeting or a nudge alone («السلام عليكم», «؟؟»): it waits for a reply like any message, but asks for nothing by itself
 create function internal.hub_nudge_text(p text) returns boolean
 language sql immutable set search_path = '' as $$
-  select internal.hub_words(p) ~ '^(السلام عليكم( ورحمه الله( وبركاته)?)?|وعليكم السلام|سلام( عليكم)?|مرحبا|هلا|اهلا( وسهلا)?|الو|هاي|صباح الخير|مساء الخير|hi|hello|hey|as+al+am.{0,24}|good (morning|evening|afternoon)|sir|[؟? ]+)$'
+  select internal.hub_plain_words(p) ~ '^(السلام عليكم( ورحمه الله( وبركاته)?)?|وعليكم السلام|سلام( عليكم)?|مرحبا|هلا|اهلا( وسهلا)?|الو|هاي|صباح الخير|مساء الخير|hi|hello|hey|as+al+am.{0,24}|good (morning|evening|afternoon)|sir|[؟? ]+)$'
 $$;
 
 -- ── 2. the columns ──
@@ -1584,7 +1584,7 @@ end;
 $function$;
 
 -- ── 9. who may call what ──
-revoke all on function internal.hub_words(text), internal.hub_ack_text(text), internal.hub_nudge_text(text), internal.hub_queue_on(), internal.hub_person_only(text),
+revoke all on function internal.hub_plain_words(text), internal.hub_ack_text(text), internal.hub_nudge_text(text), internal.hub_queue_on(), internal.hub_person_only(text),
   internal.hub_in_stay(public.hub_conversations), internal.hub_wait_verdict(public.hub_conversations, timestamptz), internal.hub_still_waiting(uuid, uuid, timestamptz),
   internal.hub_close_core(uuid, text, uuid, timestamptz), internal.hub_alerts_done(uuid, timestamptz), internal.hub_settle_release(uuid, text, timestamptz),
   internal.hub_lead_until(public.hub_conversations, timestamptz), internal.hub_settle_one(uuid, text, timestamptz), internal.hub_queue_settle(timestamptz, integer),

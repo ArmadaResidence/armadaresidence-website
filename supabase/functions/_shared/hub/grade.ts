@@ -184,7 +184,9 @@ export function outcomeKind(finish: Json): string {
   if (acts.includes('dates_question')) return 'ask';
   // 29 Dec 2026: the totals repeated, or one room's price for the dates, is the quote step; the date buttons after an unopened
   // first message, «by the night only» with its question and «rooms or guests?» are the booking's own asks
-  if (acts.includes('price_repeat') || acts.includes('stay_prices')) return 'quote';
+  if (acts.includes('price_repeat') || acts.includes('stay_prices') || acts.includes('compare')) return 'quote';
+  // 1 Jan 2027: «تمديد ليلة واحدة … هل هذا صحيح؟» is the extension's own question
+  if (acts.includes('extend_confirm')) return 'departure_extend';
   if (acts.includes('unopened_first') || acts.includes('night_only') || acts.includes('count_question')) return 'ask';
   if (acts.includes('fixed') && ['later', 'dropped'].includes(String(finish.decision?.reason))) return 'reply';
   // «السعر أولًا» (Ahmed, 27 Nov 2026): the «يبدأ من» lines are the dates question's own lead

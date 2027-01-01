@@ -402,7 +402,9 @@ export function readOne(raw: string, today: string, after: string | null = null,
     if (dm) return dayMonth(Number(dm[1]), mo, ym ? Number(ym[1]) : null, today);
     // 29 Dec 2026 (1687a23a — «بعد أول أسبوع في شهر 1»): after the month's first week → its 8th, confirmed
     if (/(?:بعد\s*(?:اول|الاول)?\s*(?:اسبوع|الاسبوع)(?:\s*(?:اول|الاول))?|after the first week)/.test(s)) return { iso: dayMonth(8, mo, ym ? Number(ym[1]) : null, today)?.iso ?? null, confirm: 'month_start' };
-    if (/(?:اول|بدايه|مطلع|beginning|start)/.test(s)) return { iso: dayMonth(1, mo, ym ? Number(ym[1]) : null, today)?.iso ?? null, confirm: 'month_start' };
+    // 1 Jan 2027 (Ahmed — f18083d3): «بداية يناير», "early January" name no day — asked, never the 1st; «أول يناير» is the 1st, confirmed
+    if (/(?:بدايه|بدايات|مطلع|اوائل|early|beginning|start)/.test(s)) return { iso: null, confirm: 'vague' };
+    if (/اول/.test(s)) return { iso: dayMonth(1, mo, ym ? Number(ym[1]) : null, today)?.iso ?? null, confirm: 'month_start' };
   }
 
   // 29 Dec 2026: New Year's Eve — the night of 31 December

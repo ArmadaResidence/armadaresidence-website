@@ -17,7 +17,7 @@
 import { deriveKind, type Understanding } from './understand.ts';
 import type { NoticeKey } from './copy.ts';
 import { agesComplete, CHAT_REQUEST_ONLY, quoteKey, roomsOf, sameQuoteKey, summaryPendingKey, type DraftQuote, type TapButton } from './booking.ts';
-import { addDaysIso } from './dates.ts';
+import { addDaysIso, resolveStay } from './dates.ts';
 import { mealChosen, parsePlanTap } from './meals.ts';
 
 export type State = 'none' | 'new' | 'inquiry' | 'collecting' | 'quoted' | 'awaiting_confirmation' | 'booked' | 'awaiting_payment' | 'human' | 'closed';
@@ -88,6 +88,10 @@ export type Action =
   /** 29 Dec 2026: the price asked again once the stay is quoted — the totals repeated in words (the chosen room, or every room
    *  shown); never a reference to a summary that was not sent */
   | { type: 'price_repeat'; room?: string | null }
+  /** 1 Jan 2027: the smallest / largest / cheapest of the rooms shown, by their size and total */
+  | { type: 'compare'; by: ('small' | 'large' | 'cheap')[] }
+  /** 1 Jan 2027: «اليوم فقط» — one more night, the departure tomorrow: one question with its date */
+  | { type: 'extend_confirm'; until: string }
   /** 29 Dec 2026: the price of ONE room for the stay's dates — several rooms before the team takes the request, or the dates
    *  known and the guests not yet: each bookable type, or the one named */
   | { type: 'stay_prices'; fields: Record<string, unknown>; only?: string | string[] | null; per_room?: boolean }
@@ -152,6 +156,17 @@ export interface TurnFlags {
   bare_ack?: boolean;
   /** 30 Dec 2026 (450fcd86): the price of other days than the stay's, none of them named («في أيام الأسبوع») */
   other_days?: boolean;
+  /** 1 Jan 2027 (Ahmed's five assistant fixes — context.ts): the whole message is «اليوم فقط» / «فقط»; a question whether a change to a
+   *  package is possible or changes its price; a package asked about, not ordered; the smallest / largest / cheapest of the
+   *  rooms shown; another booking besides the guest's own */
+  today_only?: boolean;
+  /** «ليلة واحدة», «يوم واحد»: one more night, its length stated — nothing to confirm */
+  one_night?: boolean;
+  only_word?: boolean;
+  package_change?: boolean;
+  package_asks?: boolean;
+  compare?: ('small' | 'large' | 'cheap')[];
+  new_stay?: boolean;
   /** Ahmed, 7 Dec 2026: the booking ref the guest reply names after booking_found_many (context.ts pickBooking) */
   booking_pick?: string | null;
   /** a payment question: method, bank transfer, account details, refunds, deposits, payment confirmation */
@@ -339,6 +354,12 @@ export interface Context {
   /** today in Asia/Riyadh (YYYY-MM-DD) — the 24-hour notice of a package order; the clock's day when absent */
   /** 26 Dec 2026: the occasion's day the guest gave earlier in the conversation (engine.ts occasionOf) */
   occasion_date?: string | null;
+  /** 1 Jan 2027: one of our last two messages is the extension's own (its date question, its confirmation, its hand-off line) */
+  extend_open?: boolean;
+  /** 1 Jan 2027: our last message is the extension's date question */
+  extend_just_asked?: boolean;
+  /** 1 Jan 2027: our last message already named the guest's own booking («وجدنا حجزك رقم…») */
+  own_named?: boolean;
   today?: string;
 }
 
@@ -797,7 +818,12 @@ function decideCore(input: DecideInput): Decision {
   // the review request at 19:00); one fixed reply each (copy.md §5), no greeting line
   const dep = departureChoice(ev, ctx);
   // H11 (Ahmed, 24 Nov 2026 — 8da7c373): «أرغب في التمديد» → the date first («حتى أي تاريخ…؟»), then the hand-off with it
-  if (input.draft?.kind === 'extend' && dep !== 'leave') return extendDate(input, state, t, out);
+  if (input.draft?.kind === 'extend' && dep !== 'leave' && !(input.draft.fields._routed && !extendAnswer(ev, input.draft, ctx.today ?? ''))) return extendDate(input, state, t, out);
+  // 1 Jan 2027 (693c4030, 65c2837a): the extension asked by its button while the conversation was with the team, or handed over with no
+  // date — the date the guest writes next is that extension's, never a new arrival
+  if (input.draft?.kind !== 'extend' && ctx.extend_open && ev.type === 'guest' && dep !== 'leave' && extendAnswer(ev, null, ctx.today ?? '')) {
+    return extendDate({ ...input, draft: { id: '', kind: 'extend', version: 0, fields: { check_in: ctx.today ?? null, _asked: 1, _new: true } } as unknown as Draft }, state, t, out);
+  }
   if (dep === 'extend') {
     t.push('T39');
     // H11 (the lab, 24 Nov 2026 — «بمدد يومين», "two more nights"): the length or the date already in the message — the
@@ -1106,7 +1132,7 @@ function decideCore(input: DecideInput): Decision {
   if (has('compensation_request')) return H('compensation', 'handoff', 'compensation_request', 'high');
   // H10 (Ahmed, 18 Nov 2026): a payment question — method, bank transfer, account details, refunds, deposits, payment
   // confirmation — goes to the team at once with the hand-off notice; no payment policy is ever stated without a card
-  if (ev.flags?.payment || has('payment_question') || u.topics.includes('payment') || u.topics.includes('deposit')) return H('payment', 'handoff', 'payment_question');
+  if (!ev.flags?.partnership && (ev.flags?.payment || has('payment_question') || u.topics.includes('payment') || u.topics.includes('deposit'))) return H('payment', 'handoff', 'payment_question');
   // an invoice or receipt of a stay → the team
   if (ev.flags?.invoice) return H('invoice', 'handoff', 'invoice');
   // 6 Dec 2026 (Ahmed): the team quoted a price earlier and the guest objects to the price, or refers to the team's — the team
@@ -1175,6 +1201,23 @@ function decideCore(input: DecideInput): Decision {
       { type: 'photos', room, packages }], failed: 'reset' });
   }
   const pkOpen = input.draft?.kind === 'package' && !input.draft.fields._routed;
+  // 1 Jan 2027 (Ahmed — f18083d3): a question about a package is no order. Whether a change to it is possible or changes the price has
+  // no source of ours → the team, never «نعم، يتغير السعر»; any other question is answered from the offers and opens nothing
+  {
+    const about = has('package_order') || has('offer_question') || !!u.package || input.draft?.kind === 'package' || u.topics.includes('offers') || u.topics.includes('decoration');
+    const gives = !!u.check_in || !!u.dates_read?.check_in || u.dates_read?.status === 'past' || typeof u.has_room_booking === 'boolean' || ev.affirm === true
+      || (pkOpen && (u.branch === 'airport-road' || u.branch === 'shafa-road' || u.branch === 'both'));
+    if (about && ev.kind === 'text' && ev.flags?.package_change && !gives && !has('booking_change') && !has('booking_cancel')) {
+      t.push('T82');
+      const f = input.draft?.kind === 'package' ? input.draft.fields : {};
+      return out({ next: 'human', actions: [handoff('no_source', 'no_source', { intent: 'package_question', slots: { branch: u.branch ?? f.branch ?? ctx.unit_branch ?? null, package: u.package ?? f.package ?? null }, stopped: state })],
+        reason: 'no_source', failed: 'reset' });
+    }
+    if ((has('package_order') || (pkOpen && !!u.package)) && ev.kind === 'text' && ev.flags?.package_asks && !gives) {
+      t.push('T83');
+      return out({ next: state === 'new' ? 'inquiry' : state, actions: [{ type: 'answer', topics: ['offers'], intents: ['offer_question'], branch: u.branch }], failed: 'reset' });
+    }
+  }
   if (has('package_order') || (pkOpen && !has('booking_cancel') && (kind === 'booking' || has('stay_booking') || !!u.check_in || !!u.dates_read?.check_in
       || u.dates_read?.status === 'past' || u.branch === 'airport-road' || u.branch === 'shafa-road' || u.branch === 'both' || typeof u.has_room_booking === 'boolean' || !!u.package || ev.affirm === true))) {
     return packageOrder(input, state, t, out, u, ev.affirm === true);
@@ -1303,6 +1346,15 @@ function decideCore(input: DecideInput): Decision {
   // an order written on the Shafa Road number goes to its team (13 Nov 2026); on Airport Road the menu link answers
   if (has('dining_order') && ctx.unit_branch === 'shafa-road') return H('dining_order', 'handoff', 'dining_order');
   // an extension, or an early check-in (the guest's words about an arrival time): the fixed notice AND the team (H6 gaps)
+  // 1 Jan 2027 (Ahmed): an extension that names its date gets the approved «سجّلنا طلب التمديد حتى …», and the team reads it as the new
+  // departure — never as an arrival
+  if (u.topics.includes('extension')) {
+    const until = extendTo(u, ctx.today ?? '');
+    if (until) {
+      t.push('T21');
+      return out({ next: 'human', actions: [{ type: 'extend_handed', until }, handoff('extension', null, { intent: 'extension', slots: { extend_until: until }, stopped: state })], reason: 'extension', tags_add: ['تمديد'], failed: 'reset' });
+    }
+  }
   if (u.topics.includes('extension') || (u.topics.includes('early_late') && earlyArrival(u.dates_text) && (has('stay_service_request') || STAY_INTENTS.some(has) || has('policy_question') || has('other')))) {
     return H('early_extension', 'early_extension', 'stay_service_request');
   }
@@ -1366,6 +1418,36 @@ function decideCore(input: DecideInput): Decision {
 
   // H9 fix 3: Hijri dates are read by code (Umm al-Qura) like any other date — no refusal of the Hijri calendar
   const datesWords = !!u.dates_read && u.dates_read.status !== 'none';
+
+  // 1 Jan 2027 (Ahmed — 403fd02c «أصغر مساحة وأقل سعر» after the cards): the room by name, its size and its total, from the cards shown
+  if (ev.kind === 'text' && ev.flags?.compare?.length && input.draft?.kind === 'stay' && ['collecting', 'quoted', 'awaiting_confirmation'].includes(state) && !u.check_in && !u.check_out && !datesWords
+      && Array.isArray((input.draft.quote as unknown as DraftQuote | null)?.cards) && (input.draft.quote as unknown as DraftQuote).cards.length > 1
+      && !(u.adults && u.adults !== Number(input.draft.fields.adults ?? 0))) {
+    t.push('T84');
+    return out({ next: state, actions: [{ type: 'compare', by: ev.flags.compare }], failed: 'reset' });
+  }
+  // 1 Jan 2027 (Ahmed — 758d9893): a guest whose own booking is still to come asks a price or a question about it — answered for that
+  // booking's dates; never the 30-day list or «متى تنوي الإقامة؟», unless another stay is asked for
+  {
+    const today = ctx.today ?? '';
+    const own = (ctx.bookings ?? []).filter((b) => (b.status === 'confirmed' || b.status === 'request') && (!today || b.check_out >= today)).sort((a, b) => a.check_in.localeCompare(b.check_in));
+    const another = STAY_INTENTS.some(has) || ev.flags?.new_stay || ev.flags?.ads_prefill || !!(u.check_in || u.check_out || u.nights || u.adults || u.rooms_count) || datesWords
+      || (!!input.draft && !input.draft.fields._routed && (input.draft.kind !== 'stay' || stayStarted(input.draft)) && state !== 'booked');
+    if (own.length && !another && ctx.unit_kind !== 'dining' && !has('offer_question') && !has('package_order') && (has('price_question') || kind === 'booking' || roomPriceAsked(u, ev.flags))) {
+      const topics = answerTopics(u).filter((k) => !ROOM_PRICE_TOPICS.has(k));
+      const next = state === 'new' ? 'inquiry' : state;
+      if (topics.length) {
+        t.push('T85');
+        return out({ next, actions: [{ type: 'answer', topics, intents: u.intents, branch: own[0].branch }], reason: 'own_booking', failed: 'reset' });
+      }
+      if (!ctx.own_named) {
+        t.push('T85');
+        return out({ next, actions: [own.length > 1
+          ? { type: 'fixed', key: 'booking_found_many', vars: { bookings: own.slice(0, 5).map((b) => ({ ref: b.ref, branch: b.branch, check_in: b.check_in, check_out: b.check_out })) } as never }
+          : { type: 'fixed', key: 'booking_found', vars: { ref: own[0].ref, branch: own[0].branch, check_in: own[0].check_in, check_out: own[0].check_out } }], reason: 'own_booking', failed: 'reset' });
+      }
+    }
+  }
 
   // a new stay (T3 / T7 / T19) — or, while room_booking is off, the booking conversation before H8 (copy.md §4.0); a reply
   // during it (dates, guests) continues it
@@ -2304,6 +2386,22 @@ function liteStay(input: DecideInput, state: State, t: string[], out: Out, u: Un
   return out({ next: 'quoted', actions: [...first, { type: 'quote', lite: true }], draft_patch: { kind: 'stay', fields }, draft_replace: replace, failed: 'reset' });
 }
 
+const plusDays = (iso: string, n: number): string => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** the day an extension runs to, as the guest named it: after today, the departure's word before the arrival's */
+function extendTo(u: Understanding | null, today: string): string | null {
+  // the departure's words alone («أمدد إلى 2 يناير») are read from today, the day the guest is with us
+  const words = u?.departure_text ?? u?.dates_text ?? null;
+  const own = words && today && !u?.check_out && !u?.dates_read?.check_out && !u?.dates_read?.check_in ? resolveStay({ arrival_text: null, departure_text: words, dates_text: null, nights: null }, today, { check_in: today }) : null;
+  const r = own?.check_out ? own : u?.dates_read ?? null;
+  return [u?.check_out, r?.check_out, u?.check_in, r?.check_in, ...(r?.status === 'confirm' ? r.candidates ?? [] : [])]
+    .find((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && x > today) ?? null;
+}
+/** the message answers the extension's question: a date, «اليوم فقط», or a yes / no to the confirmation that waits */
+function extendAnswer(ev: Extract<Event, { type: 'guest' }>, d: Draft | null, today: string): boolean {
+  const waits = typeof d?.fields._until === 'string';
+  const bare = ev.kind === 'text' && !(ev.understanding?.adults || ev.understanding?.room_type || ev.understanding?.rooms_count);
+  return (bare && (!!extendTo(ev.understanding, today) || ev.flags?.today_only === true || ev.flags?.one_night === true)) || (waits && (ev.affirm === true || ev.flags?.no === true || ev.button_id === 'hubd:yes' || ev.button_id === 'hubd:other'));
+}
 /** H11: the guest's answer to «حتى أي تاريخ ترغب في التمديد؟» — the date (resolved by code) → «سجّلنا طلب التمديد حتى …» and the
  *  team with the date in the staff alert; a date that cannot be read is asked once more, then the team without it */
 function extendDate(input: DecideInput, state: State, t: string[], out: Out): Decision {
@@ -2312,9 +2410,23 @@ function extendDate(input: DecideInput, state: State, t: string[], out: Out): De
   const d = input.draft!;
   const today = input.ctx.today ?? '';
   const r = u?.dates_read ?? null;
-  const cands = [u?.check_out, r?.check_out, u?.check_in, r?.check_in, ...(r?.status === 'confirm' ? r.candidates ?? [] : [])]
-    .filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && x > today);
-  const until = cands[0] ?? null;
+  const fresh = (d.fields as Record<string, unknown>)._new === true;
+  const keep = Object.fromEntries(Object.entries(d.fields).filter(([k]) => k !== '_new' && k !== '_routed'));
+  // 1 Jan 2027 (Ahmed — 65c2837a): «اليوم», «اليوم فقط» after «حتى أي تاريخ؟» = one more night, the departure tomorrow:
+  // one short question with its date, no hand-off in the same turn. «نعم», or «فقط» written after it, settles it
+  const waits = typeof d.fields._until === 'string' && d.fields._until > today ? String(d.fields._until) : null;
+  const yes = !!waits && (ev.button_id === 'hubd:yes' || ev.affirm === true || ev.flags?.only_word === true || ev.flags?.today_only === true || ev.flags?.one_night === true);
+  const said = ev.flags?.today_only && !yes ? null : extendTo(u, today) ?? (ev.flags?.one_night && today ? plusDays(today, 1) : null);
+  if (today && ev.kind === 'text' && ev.flags?.today_only && !waits && !said) {
+    t.push('T86');
+    const until = plusDays(today, 1);
+    return out({ next: 'collecting', actions: [{ type: 'extend_confirm', until }], draft_patch: { kind: 'extend', fields: { ...keep, _until: until } }, draft_replace: fresh, reason: 'extension', tags_add: ['تمديد'], failed: 'reset' });
+  }
+  if (waits && !yes && !said && (ev.button_id === 'hubd:other' || ev.flags?.no)) {
+    t.push('T41');
+    return out({ next: 'collecting', actions: [{ type: 'fixed', key: 'extend_ask_date' }], draft_patch: { kind: 'extend', fields: { ...keep, _until: null, _asked: 2 } }, failed: 'reset' });
+  }
+  const until = yes ? waits : said;
   const slots: Record<string, unknown> = { nazeel_ref: d.fields.nazeel_ref ?? null, ...(until ? { extend_until: until } : {}) };
   if (until) {
     t.push('T39');
@@ -2322,13 +2434,15 @@ function extendDate(input: DecideInput, state: State, t: string[], out: Out): De
       draft_close: 'confirmed', reason: 'extension', tags_add: ['تمديد'] });
   }
   // 29 Dec 2026 (4c1c24a0 — «يوم بيوم، ما أدري متى أخلص»): a guest who cannot name a day yet is the team's at once, the same question never twice
-  if (Number(d.fields._asked ?? 0) < 2 && ev.kind === 'text' && !ev.flags?.open_ended) {
+  // 1 Jan 2027 (Ahmed): nor is it asked twice in a row — an answer with no day in it and no question of its own is the team's
+  if (Number(d.fields._asked ?? 0) < 2 && ev.kind === 'text' && !ev.flags?.open_ended && !(input.ctx.extend_just_asked && !ev.flags?.question && u?.kind !== 'hotel_question')) {
     t.push('T41');
     return out({ next: 'collecting', actions: [{ type: 'fixed', key: 'extend_ask_date' }], draft_patch: { kind: 'extend', fields: { ...d.fields, _asked: Number(d.fields._asked ?? 0) + 1 } }, failed: 'reset' });
   }
   t.push('T21');
+  // the draft stays (1 Jan 2027): the date written after the hand-off still completes it («سجّلنا طلب التمديد حتى …»)
   return out({ next: 'human', actions: [{ type: 'fixed', key: 'departure_extend' }, handoff('extension', null, { intent: 'extension', slots, stopped: 'collecting' })],
-    draft_close: 'abandoned', reason: 'extension', tags_add: ['تمديد'] });
+    draft_patch: { kind: 'extend', fields: { ...keep, _routed: true } }, draft_replace: fresh, reason: 'extension', tags_add: ['تمديد'] });
 }
 
 function tap(input: DecideInput, state: State, t: string[], out: Out): Decision {
@@ -2543,6 +2657,8 @@ export const INTENT_LABELS: Record<string, string> = {
   extension: 'تمديد الإقامة',
   // 18 Nov 2026: a celebration package ordered in the chat
   package_order: 'طلب باقة مناسبات',
+  // 1 Jan 2027: a question about a package that no source answers
+  package_question: 'سؤال عن باقة مناسبات',
   // 24 Dec 2026: a request beside the stay (a tour …), handed over with the booking
   extra_request: 'طلب إضافي مع الحجز',
 };
@@ -2554,6 +2670,8 @@ const SLOT_LABELS: Record<string, string> = {
   // 15 Nov 2026: the group / hall details the assistant collected
   other_stays: 'إقامات أخرى', guest_name: 'الاسم', phone: 'رقم الجوال', organisation: 'الجهة', layout: 'ترتيب القاعة', coffee_break: 'استراحة قهوة',
   nazeel_ref: 'رقم الحجز في نزيل',
+  // 1 Jan 2027: the day an extension runs to
+  extend_until: 'تاريخ المغادرة الجديد',
   // 18 Nov 2026: a package order's details
   package: 'الباقة', date: 'تاريخ المناسبة', has_room_booking: 'حجز غرفة', same_day: 'لنفس اليوم',
   // 16 Dec 2026: the package a stay was quoted for (packageOrder T57)

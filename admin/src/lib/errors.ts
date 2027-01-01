@@ -262,6 +262,8 @@ const KNOWN: [RegExp, string][] = [
   [/^hub_setting_read_only/, 'هذا الإعداد للعرض فقط.'],
   // «المحادثات» (13 Nov 2026, Guest Hub H3) — the same texts as lib/inbox.ts SEND_ERRORS for the RPC refusals
   [/^hub_closed/, 'هذه المحادثة مغلقة.'],
+  // 1 Jan 2027: «إعادة فتح المحادثة»
+  [/^hub_reopen_newer/, 'للضيف محادثة أحدث مفتوحة الآن؛ تابع منها.'],
   [/^hub_no_assistant/, 'لا يوجد مساعد بعد، فتبقى المحادثة مع الفريق.'],
   [/^hub_unit_off/, 'المساعد متوقف في هذه الوحدة.'],
   [/^hub_note/, 'اكتب ملاحظة (حتى 2000 حرف؛ والتحويل يحتاج ملاحظة من حرفين على الأقل).'],

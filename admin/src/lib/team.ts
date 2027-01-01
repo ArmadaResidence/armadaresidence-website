@@ -115,7 +115,9 @@ export async function waitSend(id: string, tries = 12, ms = 2000): Promise<{ sta
 
 export interface ReportBranch {
   conversations: number; assistant: number; handed: number; reply_avg_min: number | null; replied: number; bookings: number; reviews: number; unanswered: number;
-  model_failures: number; send_failures: number; voice_failures?: number; image_failures?: number; staff_refused?: number; alerts_sent: number; alerts_delivered: number; alerts_read: number; escalated: number; opened: number;
+  model_failures: number; send_failures: number; voice_failures?: number; image_failures?: number; staff_refused?: number;
+  /** 1 Jan 2027: closed by themselves after two days without a reply, the window shut */
+  no_reply?: number; alerts_sent: number; alerts_delivered: number; alerts_read: number; escalated: number; opened: number;
   opened_link: number; email_only: number; reasons: Record<string, number>;
   // H9 «قائمة المغادرين»: the day's departures, their answers, a missing evening list, checks too late
   dep_on?: boolean; dep_rows?: number; dep_sent?: number; dep_leave?: number; dep_extend?: number; dep_none?: number; dep_dry?: number; dep_late?: number; dep_missing?: boolean;
@@ -251,6 +253,7 @@ export function reportLines(r: ReportData): { label: string; value: string }[] {
   // H7: the voice notes and images that failed (staff.ts → faultsText, the same order)
   const faults = [sum('model_failures') ? `فشل النموذج ${sum('model_failures')}` : '', sum('send_failures') ? `فشل الإرسال ${sum('send_failures')}` : '',
     sum('voice_failures') ? `فشل الصوت ${sum('voice_failures')}` : '', sum('image_failures') ? `فشل الصور ${sum('image_failures')}` : '',
+    sum('no_reply') ? `لم يُرد عليها ${sum('no_reply')}` : '',
     sum('staff_refused') + Number(r.reports_refused ?? 0) ? `رسائل للفريق لم تُرسل ${sum('staff_refused') + Number(r.reports_refused ?? 0)}` : '',
     r.budget_alerts ? `تنبيه الميزانية ${r.budget_alerts}` : '', ...departureFaults(r)].filter(Boolean).join(' · ') || 'لا يوجد';
   return [

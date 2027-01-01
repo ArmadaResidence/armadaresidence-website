@@ -27,7 +27,7 @@ import {
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { agesGiven, applyAges, applySiteRequest, exampleDates, nightlyPrice, siteRequest } from './facts.ts';
-import { bareAck, branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, maySilence, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, robotTurn, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking } from './context.ts';
+import { bareAck, branchElsewhere, confirmedUpcoming, coupleWords, dropTrailingAsk, familyWords, groupWords, guestBookings, maySilence, nearSame, nudgeOnly, packageWords, partnerWords, reasonPhrase, recentCancel, repeatedInbound, riyalWord, robotTurn, roomWords, scriptLang, sentLines, suiteShown, staffNamed, staffNames, turnFlags, pickBooking, withoutQuotes } from './context.ts';
 import { makeRef } from '../ref.ts';
 import { phoneFromText } from './meta.ts';
 import { baseOf, extraDate, gloss, isExtra, latinSalaam, pick, resolveExtra, unit as unitWord, type ExtraLang } from './lang.ts';
@@ -282,13 +282,23 @@ export function knownDates(claim: Json): Record<string, unknown> | null {
 
 /** 26 Dec 2026 (Ahmed's item 2): the occasion's date the guest gave — in this message, on the open package or stay, or earlier in
  *  the conversation; a month alone («في يناير») counts as its first day (its prices). Null = none given */
-export function occasionOf(claim: Json, u: Understanding | null, read: string[]): string | null {
+export function occasionOf(claim: Json, u: Understanding | null, read: string[], exact = false): string | null {
+  const monthOf = (texts: string[]) => (exact ? null : monthNamed(texts, String(claim.today ?? '')));
   const today = String(claim.today ?? '');
   const f = (claim.draft?.fields ?? {}) as Record<string, unknown>;
   const iso = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= today ? x : null);
-  return iso(u?.check_in) ?? iso(u?.dates_read?.check_in) ?? monthNamed(read, today)
+  return iso(u?.check_in) ?? iso(u?.dates_read?.check_in) ?? monthOf(read)
     ?? (claim.draft?.kind === 'package' ? iso(f.date) : claim.draft?.kind === 'stay' ? iso(f._pkg_date) ?? iso(f.check_in) ?? iso((f._dates_pending as Json)?.check_in) : null)
-    ?? iso(notedDate(guestSaid(claim), today)) ?? monthNamed(guestSaid(claim), today);
+    ?? iso(notedDate(guestSaid(claim), today)) ?? monthOf(guestSaid(claim));
+}
+
+/** 1 Jan 2027: the understanding's dates without the ones that stand only inside a sentence the guest quotes (`mine` = the message
+ *  without its quotations) */
+export function ownDates(u: Understanding, mine: string[]): Understanding {
+  const rest = normDates(mine.join(' ')).replace(/\s+/g, ' ');
+  const said = (x: string | null | undefined): string | null => (x && rest.includes(normDates(x).replace(/\s+/g, ' ').trim()) ? x : null);
+  const next = { ...u, arrival_text: said(u.arrival_text), departure_text: said(u.departure_text), dates_text: said(u.dates_text) } as Understanding;
+  return next.arrival_text || next.departure_text || next.dates_text ? next : { ...next, check_in: null, check_out: null, dates_read: null, dates_calendar: null } as Understanding;
 }
 
 /** H10: the counts the guest gave in this turn (adults, children, the children's ages, nights, rooms) — a reply may repeat
@@ -525,7 +535,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
         // H9 fix 3: the dates from the guest's words, resolved by code against today (the open draft's dates for a correction)
         // 30 Nov 2026: the Riyadh hour («الليلة» / "now" between 00:00 and 06:00 is asked, never guessed)
         // 29 Dec 2026 (Ahmed): our website's booking request is read by its labels, every field of it; the children's ages are never dates
-        let rawDates: string[] | null = read;
+        // 1 Jan 2027 (758d9893): the dates of a sentence the guest only quotes («your website says that from 1 January…») are not theirs
+        const mine = read.map((x) => withoutQuotes(x) ?? x);
+        if (v.ok && mine.some((x, i) => x !== read[i])) v.value = ownDates(v.value, mine);
+        let rawDates: string[] | null = mine;
         if (v.ok) {
           const site = siteRequest(read);
           if (site) v.value = applySiteRequest(v.value, site, lists.room_types as { key: string; branch: string; name_ar: string; name_en: string }[]);
@@ -534,7 +547,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
             const kids = Number(v.value.children ?? f0.children ?? 0);
             const ages = agesGiven(read, kids > 0 && !!f0._ages_asked && !agesComplete(f0));
             v.value = nightlyPrice(applyAges(v.value, ages, kids), read);
-            rawDates = ages ? null : read;
+            rawDates = ages ? null : mine;
           }
         }
         if (v.ok) u = suiteShown(roomWords(applyDates(applyFloor(v.value, Number(set.confidence_floor ?? 0.7)), claim.today, knownDates(claim), rawDates, hourFor(claim.today, deps.now?.() ?? Date.now())), read, unit.branch, lists.room_types.map((x) => x.key)), read, ((claim.draft?.quote?.cards ?? []) as Json[]).map((c) => String(c?.room ?? '')));
@@ -582,7 +595,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     if (u && !u.complaint && turnFlags(read).partnership && !stayDetails(u)) {
       partnershipTurn = true;
       u = { ...u, kind: 'hotel_question', sensitive: null, intents: ['other'],
-            topics: ['groups_corporate', ...u.topics.filter((k) => !['groups_corporate', 'booking_new', 'price', 'availability', 'umrah', 'room_types'].includes(k))] };
+            topics: ['groups_corporate', ...u.topics.filter((k) => !['groups_corporate', 'payment', 'deposit', 'booking_new', 'price', 'availability', 'umrah', 'room_types'].includes(k))] };
     }
     if (u) {
       finish.topics = u.topics;
@@ -643,7 +656,18 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     // 18 Nov 2026: the 24-hour notice of a package order counts from today in Asia/Riyadh
     today: claim.today,
     // 26 Dec 2026: the day the guest already gave for the occasion — never asked again
-    occasion_date: occasionOf(claim, null, []),
+    // 1 Jan 2027 (f18083d3): only a day the guest named — a month alone («بداية يناير») prices the packages and is never the date
+    occasion_date: occasionOf(claim, null, [], true),
+    ...(() => {
+      const us = ((claim.history ?? []) as Json[]).filter((h) => h.author === 'us').slice(-2).map((h) => String(h.body ?? ''));
+      const has = (body: string, keys: string[]) => sentIn.some((l) => keys.some((k) => [fixed, fixedBase].some((line) => { const head = line(k, l, { date: '\n' }).split('\n')[0].trim(); return head.length > 8 && body.includes(head); })));
+      const upcoming = ((claim.bookings ?? []) as Json[]).filter((b) => ['confirmed', 'request'].includes(String(b.status)) && String(b.check_out) >= String(claim.today ?? ''));
+      return {
+        extend_open: us.some((b) => has(b, ['extend_ask_date', 'extend_confirm', 'departure_extend'])),
+        extend_just_asked: us.length > 0 && has(us[us.length - 1], ['extend_ask_date']),
+        own_named: us.length > 0 && upcoming.some((b) => us[us.length - 1].includes(String(b.ref))),
+      };
+    })(),
     // 29 Dec 2026: right beside a message we can read (H11's own question is asked only for one that stands alone). 30 Dec 2026: the same
     // moment, 10 seconds — the pairs of 26–29 Dec are 0 to 9 seconds apart, the next is 12 —, and only beside a message that gets a reply
     beside_readable: (() => {
@@ -828,10 +852,17 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   /** 6 Dec 2026 (meal plans): the breakfast prices of the stay's arrival day (Settings «الوجبات والخطط» — a price
    *  history, e.g. 20 until 31 Dec 2026, 25 from 1 Jan 2027), so the line agrees with the total quote_stay gives; without a
    *  date (or when it cannot be read) the prices in effect today, as before */
+  // 1 Jan 2027 (Ahmed — 758d9893): with no stay in this chat, the guest's own booking to come says which day's price applies
+  const ownNext = ((claim.bookings ?? []) as Json[]).filter((b) => ['confirmed', 'request'].includes(String(b.status)) && String(b.check_out) > String(claim.today ?? ''))
+    .sort((a, b) => String(a.check_in).localeCompare(String(b.check_in)))[0] ?? null;
+  const breakfastDay = (f: Record<string, unknown>): { day: string; branch: string } | null => {
+    if (typeof f.check_in === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.check_in)) return { day: f.check_in, branch: String(f.branch ?? unit.branch ?? '') };
+    return ownNext ? { day: String(ownNext.check_in) < String(claim.today) ? String(claim.today) : String(ownNext.check_in), branch: String(ownNext.branch ?? unit.branch ?? '') } : null;
+  };
   const stayBreakfast = async (f: Record<string, unknown>) => {
-    const day = typeof f.check_in === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.check_in) ? f.check_in : null;
-    if (day && deps.adapter.breakfastOn) {
-      const on = await deps.adapter.breakfastOn(String(f.branch ?? unit.branch ?? ''), day).catch(() => null);
+    const at = breakfastDay(f);
+    if (at && deps.adapter.breakfastOn) {
+      const on = await deps.adapter.breakfastOn(at.branch, at.day).catch(() => null);
       const bf = on ? breakfastFees({ breakfast: on }) : null;
       if (bf) return bf;
     }
@@ -1068,6 +1099,19 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     else if (eff !== 'without') lines.push(fixed('meals_included', L, { plan: planName(f, L) }));
     return `${stayHead('booking_quote_head', f)}\n${lines.join('\n')}`;
   };
+  /** 1 Jan 2027 (Ahmed — 403fd02c): the smallest / largest / cheapest of the rooms shown, by name with its size and its total; one room
+   *  that is both gets one line. null = nothing to compare (no sizes) */
+  const compareText = (list: DraftQuote['cards'], by: ('small' | 'large' | 'cheap')[], f: Record<string, unknown>): string | null => {
+    const sized = list.filter((c) => Number(c.size_m2) > 0);
+    const at = (rows: DraftQuote['cards'], v: (c: DraftQuote['cards'][number]) => number, best: (...n: number[]) => number) => rows.filter((c) => v(c) === best(...rows.map(v)));
+    const found = by.map((k) => ({ k, rows: k === 'cheap' ? at(list, (c) => Number(c.total), Math.min) : sized.length > 1 ? at(sized, (c) => Number(c.size_m2), k === 'small' ? Math.min : Math.max) : [] })).filter((x) => x.rows.length);
+    if (!found.length) return null;
+    const label = (k: string) => fixed(`compare_${k}`, L);
+    const room = (c: DraftQuote['cards'][number]) => fixed(Number(c.size_m2) > 0 ? 'compare_room' : 'compare_room_plain', L, { room: pick(L, c.name_ar, c.name_en), size: `${c.size_m2} ${L === 'ar' ? 'م²' : 'm²'}`, total: deps.sarText(c.total, L) });
+    const both = found.length > 1 ? found[0].rows.filter((c) => found.every((x) => x.rows.includes(c))) : [];
+    const rows = both.length ? [{ labels: found.map((x) => x.k), rows: both }] : found.map((x) => ({ labels: [x.k], rows: x.rows }));
+    return rows.map((r) => `${r.labels.map((k, i) => (i && L !== 'ar' ? label(k).replace(/^./, (x) => x.toLowerCase()) : label(k))).join(andWord(L))}: ${r.rows.map(room).join(andWord(L))}`).join('\n');
+  };
   // the line naming the other branch goes with its rooms only — never above «لا تتوفر غرفة»
   let cardsLead: string | null = null;
   const t2 = (x: string) => d.transitions.push(x);
@@ -1281,7 +1325,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // model knows what our own messages of this reply say after its text
   let running: { dec: Decision; i: number } | null = null;
   const comesNext = (askMerged: boolean): string[] => {
-    const NEXT: Partial<Record<Action['type'], string>> = { stay_prices: "the room prices for the guest's dates", price_from: 'the starting room prices with the question about the dates', price_repeat: 'the prices already quoted', quote: 'the rooms with their prices',
+    const NEXT: Partial<Record<Action['type'], string>> = { stay_prices: "the room prices for the guest's dates", price_from: 'the starting room prices with the question about the dates', price_repeat: 'the prices already quoted', compare: 'the smallest, largest or cheapest room with its price', extend_confirm: 'the question about one more night', quote: 'the rooms with their prices',
       breakfast_prompt: 'the breakfast question', send_summary: 'the booking summary', dates_question: 'the question about the dates', photos: 'the link to the photos', package_noted: 'the package is noted', package_ask: 'the question about the package order', count_question: 'the question about rooms or guests' };
     const rest = running ? running.dec.actions.slice(running.i + 1) : [];
     return rest.flatMap((x) => (x.type === 'ask' ? (askMerged ? [] : [`the question about: ${askSlots(running!.dec, x.slots).join(', ')}`]) : NEXT[x.type] ? [NEXT[x.type]!] : []));
@@ -1442,6 +1486,14 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           }
           break;
         }
+        case 'extend_confirm': {
+          // 1 Jan 2027 (Ahmed): «اليوم فقط» — one more night with tomorrow's date, in one short question
+          const titles = (COPY.dates_confirm.buttons as Record<string, string[]>)[L];
+          push(fixed('extend_confirm', L, { date: confirmDateText(a.until, L, claim.today) }), { kind: 'interactive', payload: { buttons: [{ id: 'hubd:yes', title: titles[0] }, { id: 'hubd:other', title: titles[1] }] } });
+          lastAction = 'سؤال لتأكيد تمديد ليلة واحدة';
+          break;
+        }
+        case 'compare':
         case 'price_repeat': {
           // 29 Dec 2026 (Ahmed): the totals already quoted, in words — from the same quote, priced again when it is old
           const f = fieldsOf(dec);
@@ -1452,15 +1504,19 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           }
           const cards = draftQuote?.cards ?? [];
           const page = Number(String(f._cards_key ?? '').split('|')[1] ?? 0) || 0;
-          const list = a.room ? cards.filter((c) => c.room === a.room) : Array.from({ length: page + 1 }, (_, i) => pageOf(cards, i)).flat();
+          const list = a.type === 'price_repeat' && a.room ? cards.filter((c) => c.room === a.room) : Array.from({ length: page + 1 }, (_, i) => pageOf(cards, i)).flat();
           if (!list.length) {
             if (!(await noInstant(f))) return decide({ state: dec.next, event: { type: 'answer_result', ok: false }, draft, ctx });
             break;
           }
           teamBlock(list.map((c) => c.total), f);
-          push(totalsText(list, f), { payload: { prices: true } });
+          const best = a.type === 'compare' ? compareText(list, a.by, f) : null;
+          if (best) {
+            const [head, ...rest] = totalsText([], f).split('\n');
+            push([head, best, ...rest.filter(Boolean), ...(dec.next === 'quoted' ? [fixed('book_next', L)] : [])].join('\n'), { payload: { prices: true } });
+          } else push(totalsText(list, f), { payload: { prices: true } });
           answered = true;
-          lastAction = 'أُعيد إجمالي السعر';
+          lastAction = best ? 'قورنت الغرف المعروضة' : 'أُعيد إجمالي السعر';
           break;
         }
         case 'cancel_offer': {
@@ -1653,7 +1709,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
           {
             const bf = await stayBreakfast(fieldsOf(dec));
             if (bf && (topics.includes('breakfast') || BREAKFAST_WORDS.test(read.join(' ')))) {
-              k = { ...(typeof fieldsOf(dec).check_in === 'string' ? undatedBreakfast(k) : k), cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
+              k = { ...(breakfastDay(fieldsOf(dec)) ? undatedBreakfast(k) : k), cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...(k.cards ?? [])] };
             }
           }
           const payload: Payload = buildPayload(k, { offers, venue, first_name: claim.guest?.first_name ?? null, cancellation: pick(L, deps.content.cancellation_line.ar, deps.content.cancellation_line.en) });
@@ -1780,7 +1836,8 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
               options = mode === 'plans' ? planChoices(offered(pl), L) : mode === 'legacy' ? { buttons: breakfastButtons(L) } : null;
             }
             const eg = exampleDates(claim.today, L);
-            push(fixed(k, L, { example_from: eg.example_from, example_to: eg.example_to }), options ? { kind: 'interactive', payload: options } : {});
+            // 1 Jan 2027 (Ahmed): the buttons stand right under this line — «أحد الأزرار أدناه», never «في الرسالة السابقة»
+            push(fixed(options ? 'ask_again_buttons' : k, L, { example_from: eg.example_from, example_to: eg.example_to }), options ? { kind: 'interactive', payload: options } : {});
             lastAction = 'سؤال بصيغة أخرى';
             break;
           }
@@ -2643,7 +2700,9 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
     const before = answers.length;
     // small talk («شكرًا» twice) may repeat its courtesy; a reply of substance never repeats
     const chatTurn = final.actions.some((a) => a.type === 'chat' || (a.type === 'fixed' && ['thanks', 'thanks_after_cancel', 'departure_leave', 'how_help', 'ask_question'].includes(a.key)));
-    const keep = chatTurn ? answers : answers.filter((m) => m.kind !== 'text' || m.notice || m.handoff || (m.payload?.prices === true && prevUs[prevUs.length - 1] !== m.body) || [...m.body].length < 40 || !prevUs.some((p) => nearSame(p, m.body)));
+    // 1 Jan 2027: the extension's date asked again after the guest's «تواريخ أخرى» — our question in between was another one
+    const extendAgain = final.actions.some((a) => a.type === 'fixed' && a.key === 'extend_ask_date') && prevUs[prevUs.length - 1] !== answers[answers.length - 1]?.body;
+    const keep = chatTurn || extendAgain ? answers : answers.filter((m) => m.kind !== 'text' || m.notice || m.handoff || (m.payload?.prices === true && prevUs[prevUs.length - 1] !== m.body) || [...m.body].length < 40 || !prevUs.some((p) => nearSame(p, m.body)));
     if (keep.length < before) {
       // 29 Dec 2026 («هذا السعر نهائي؟» then «يعني نهائي شامل كل شي؟»): the same price list dropped — the question gets its own sentence (T79) first
       const priceAgain = answers.some((m) => m.payload?.prices === true && !keep.includes(m));
@@ -2678,7 +2737,7 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
       let k: Json = ask && u!.topics.length ? await deps.knowledge(unit.key, u!.topics, L, unit.branch ?? null, texts.join(' ')).catch(() => ({ cards: [], faq: [] })) : { cards: [], faq: [] };
       const bf = ask ? await stayBreakfast(f) : null;
       if (bf && (u!.topics.includes('breakfast') || BREAKFAST_WORDS.test(texts.join(' ')))) {
-        k = { ...(typeof f.check_in === 'string' ? undatedBreakfast(k) : k), cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...((k.cards ?? []) as Json[])] };
+        k = { ...(breakfastDay(f) ? undatedBreakfast(k) : k), cards: [{ id: 'fee:breakfast', key: 'fee-breakfast', branch: null, title: L === 'ar' ? 'أسعار الإفطار' : 'Breakfast prices', text: breakfastLine('bf_fact', bf, L, deps.sarText) }, ...((k.cards ?? []) as Json[])] };
       }
       const pk = draft?.fields?._pkg || f._pkg || (u?.topics ?? []).includes('offers') ? offersFor(await offersP, unit.branch, baseOf(L), claim.today, (typeof f._pkg_date === 'string' ? f._pkg_date : null) ?? occasionOf(claim, u, read)) : null;
       const base = buildPayload(k, { offers: pk?.length ? pk : null, venue: null, first_name: null, cancellation: pick(L, deps.content.cancellation_line.ar, deps.content.cancellation_line.en) });

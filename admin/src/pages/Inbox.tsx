@@ -28,8 +28,8 @@ import { canEdit } from '../lib/api';
 import { BRANCH_NAMES, riyadhDateTime, shortDate, STATUS_LABELS, west } from '../lib/format';
 import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json';
 import {
-  stateText, ACTIONS, DRAFT_ACTIONS, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
-  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, retry, send, sendError, sendFailureText, sendSuggestion, statusText, suggest, takeOver, SEND_FAILED_LABEL,
+  stateText, ACTIONS, DRAFT_ACTIONS, LEADS_HINT, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
+  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, reopen, retry, send, sendError, sendFailureText, sendSuggestion, setInternal, statusText, suggest, takeOver, SEND_FAILED_LABEL,
   standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, waitsSince, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
   type Filters, type HubState, type InboxList, type PickerTemplate, type TemplateOptions, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
 } from '../lib/inbox';
@@ -57,6 +57,8 @@ export default function Inbox() {
     channel: sp.get('channel') ?? '',
     q: sp.get('q') ?? '',
     blocked: sp.get('blocked') === '1',
+    // 1 Jan 2027: «أرقام داخلية» only
+    internal: sp.get('internal') === '1',
     // 30 Nov 2026: «تعذّر الإرسال» only
     failed: sp.get('failed') === '1',
   }), [sp]);
@@ -74,7 +76,7 @@ export default function Inbox() {
   const [now, setNow] = useState(() => Date.now());
   const [q, setQ] = useState(filters.q ?? '');
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const [dialog, setDialog] = useState<null | 'transfer' | 'note' | 'close' | 'block' | 'template'>(null);
+  const [dialog, setDialog] = useState<null | 'transfer' | 'note' | 'close' | 'block' | 'internal' | 'template'>(null);
   const [media, setMedia] = useState<{ url: string; mime: string | null } | null>(null);
   const [draft, setDraft] = useState<{ kind: 'edit' | 'reject'; m: Msg } | null>(null);
   const [engine, setEngine] = useState<{ assistant_on: boolean; capped: boolean; api_credit: boolean; alert: boolean } | null>(null);
@@ -257,7 +259,7 @@ export default function Inbox() {
 
   const unitNames = useMemo(() => Object.fromEntries((data?.units ?? []).map((u) => [u.key, u.name])), [data]);
   const diningLive = (data?.units ?? []).some((u) => u.kind === 'dining' && u.status === 'active');
-  const tabs: Tab[] = diningLive ? [...TABS.slice(0, 4), 'orders', 'closed'] : TABS;
+  const tabs: Tab[] = diningLive ? [...TABS.slice(0, -1), 'orders', 'closed'] : TABS;
   // H9 fix 3: «الفريق» — the staff and management numbers' conversations (the system admin; «الفريق والتقارير» edit: its branches)
   const { me } = useSession();
   const staffTab = me?.role === 'admin' || canEdit(me, 'hub_team');
@@ -349,11 +351,16 @@ export default function Inbox() {
               <input type="checkbox" className="size-4 accent-bronze-deep" checked={!!filters.blocked} onChange={(e) => setParam({ blocked: e.target.checked ? '1' : null })} data-no-dirty data-filter="blocked" />
               الأرقام المحظورة فقط
             </label>
+            <label className="flex items-center gap-2 text-xs min-h-8">
+              <input type="checkbox" className="size-4 accent-bronze-deep" checked={!!filters.internal} onChange={(e) => setParam({ internal: e.target.checked ? '1' : null })} data-no-dirty data-filter="internal" />
+              الأرقام الداخلية فقط
+            </label>
             <label className="flex items-center gap-2 text-xs min-h-8" data-tour="inbox-failed">
               <input type="checkbox" className="size-4 accent-bronze-deep" checked={!!filters.failed} onChange={(e) => setParam({ failed: e.target.checked ? '1' : null })} data-no-dirty data-filter="failed" />
               {SEND_FAILED_LABEL} فقط{data?.counts.failed ? <span className="num inbox-count is-error" data-count="failed">{data.counts.failed}</span> : null}
             </label>
           </form>
+          {filters.tab === 'leads' && <p className="text-xs text-ink-muted p-3 border-b border-line" data-leads-hint>{LEADS_HINT}</p>}
           <ul className="inbox-rows" data-rows>
             {!data && !error && <li className="p-4"><Loading /></li>}
             {data && rows.length === 0 && <li className="p-4 text-sm text-ink-muted" data-empty>لا محادثات هنا.</li>}
@@ -373,6 +380,8 @@ export default function Inbox() {
                       <span className="inbox-chip" data-row-state data-phase={r.state === 'human' ? (r.owner_kind === 'staff' || r.owner_kind === 'phone' ? 'staff' : 'waiting') : undefined}>{stateText(r.state, r.owner_kind)}</span>
                       {r.tags.map((g) => <span key={g} className={`inbox-chip ${ALERT_TAGS.has(g) ? 'is-error' : 'is-bronze'}`} data-tag={g}>{TAG_LABELS[g] ?? g}</span>)}
                       {r.is_test && <span className="inbox-chip is-test">{MARKS.test}</span>}
+                      {r.internal && <span className="inbox-chip" data-row-internal>{ACTIONS.internal}</span>}
+                      {r.lead_until && <span className="inbox-chip" data-row-lead><span>متابعة حتى <span className="num">{riyadhDateTime(r.lead_until)}</span></span></span>}
                       {r.send_failed && <span className="inbox-chip is-error" title={sendFailureText(r.send_failed, r.channel_kind !== 'whatsapp').reason} data-send-failed={r.send_failed.class}>{SEND_FAILED_LABEL}</span>}
                       {r.late_since && <span className="inbox-chip is-error" title={`أُرسلت ${riyadhDateTime(r.late_since)}`} data-row-late>{MARKS.late}</span>}
                       {r.standby_until && <StandbyCountdown until={r.standby_until} className="inbox-chip is-bronze" />}
@@ -416,6 +425,8 @@ export default function Inbox() {
                   await reload();
                 });
               })}
+              onReopen={() => c && act('reopen', () => reopen(c.id), 'أُعيد فتح المحادثة كما كانت، ولم يُرسل شيء للضيف.')}
+              onNotInternal={() => c && act('not-internal', () => setInternal(c.id, false), 'لم يعد الرقم داخليًا، ويرد المساعد على رسائله الجديدة.')}
               onUnanswered={(id) => act('unanswered', () => markUnanswered(id), 'أُضيفت الرسالة إلى «لم أعرف الإجابة».')} />
           )}
         </section>
@@ -437,6 +448,20 @@ export default function Inbox() {
           <Confirm open={dialog === 'close'} title={ACTIONS.close} onClose={() => setDialog(null)} confirmLabel={ACTIONS.close}
             body="تُغلق هذه المحادثة. إن كتب الضيف بعدها تبدأ محادثة جديدة، ولا يُرسل رد مؤجَّل بعد الإغلاق."
             onConfirm={() => { setDialog(null); void act('close', () => close(c.id), 'أُغلقت المحادثة.'); }} />
+          <Confirm open={dialog === 'internal'} title={ACTIONS.internal} onClose={() => setDialog(null)} confirmLabel={ACTIONS.internal}
+            body="هذا رقم زميل أو جهة تابعة لأرمادا، لا ضيف: تخرج محادثاته من «بانتظار موظف»، ولا يصل عنها تنبيه، ولا يرد عليها المساعد، وتُغلق هذه المحادثة. تبقى الرسائل محفوظة في «الكل»، ويمكن التراجع."
+            onConfirm={() => {
+              setDialog(null);
+              void act('internal', async () => {
+                const was = c.state;
+                await setInternal(c.id, true);
+                toast.undo('سُجّل الرقم رقمًا داخليًا', async () => {
+                  await setInternal(c.id, false);
+                  if (was !== 'closed') await reopen(c.id);
+                  await reload();
+                });
+              });
+            }} />
           <Confirm open={dialog === 'block'} title={ACTIONS.block} danger onClose={() => setDialog(null)} confirmLabel={ACTIONS.block}
             body="لن تنتظر رسائل هذا الرقم ردًّا، ولن يُرسل إليه شيء من «المحادثات»، وتُغلق هذه المحادثة. تبقى رسائله محفوظة، ويمكن إلغاء الحظر."
             onConfirm={() => {
@@ -469,11 +494,11 @@ export default function Inbox() {
 
 type Item = { at: string; kind: 'msg'; m: Msg } | { at: string; kind: 'tpl'; i: Thread['templates'][number] } | { at: string; kind: 'event'; e: Thread['events'][number] };
 
-function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onChanged, onTakeOver, onDialog, onMedia, onUnanswered, onDraft, onRelease, onPause }: {
+function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onChanged, onTakeOver, onDialog, onMedia, onUnanswered, onDraft, onRelease, onPause, onReopen, onNotInternal }: {
   t: Thread; now: number; edit: boolean; unitNames: Record<string, string>; composerRef: React.RefObject<HTMLTextAreaElement | null>;
   onBack: () => void; onPanel: () => void; onChanged: () => Promise<void>; onTakeOver: () => void;
-  onDialog: (d: 'transfer' | 'note' | 'close' | 'block' | 'template') => void; onMedia: (m: { url: string; mime: string | null }) => void; onUnanswered: (id: string) => void;
-  onDraft: (d: { kind: 'edit' | 'reject'; m: Msg }) => void; onRelease: () => void; onPause: () => void;
+  onDialog: (d: 'transfer' | 'note' | 'close' | 'block' | 'internal' | 'template') => void; onMedia: (m: { url: string; mime: string | null }) => void; onUnanswered: (id: string) => void;
+  onDraft: (d: { kind: 'edit' | 'reject'; m: Msg }) => void; onRelease: () => void; onPause: () => void; onReopen: () => void; onNotInternal: () => void;
 }) {
   const toast = useToast();
   const c = t.conversation;
@@ -621,12 +646,26 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDialog('transfer')} disabled={!t.transfer_units.length} data-action="transfer">{ACTIONS.transfer}</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDialog('note')} data-action="note">{ACTIONS.note}</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDialog('close')} data-action="close" aria-keyshortcuts="Alt+C">{ACTIONS.close}</button>
+          {t.guest.internal ? <button type="button" className="btn btn-ghost btn-sm" onClick={onNotInternal} data-action="not-internal">{ACTIONS.not_internal}</button>
+            : <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDialog('internal')} data-action="internal">{ACTIONS.internal}</button>}
           {!t.guest.blocked && <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => onDialog('block')} data-action="block">{ACTIONS.block}</button>}
           {c.can_release && <button type="button" className="btn btn-ghost btn-sm" onClick={onRelease} data-action="release" data-tour="inbox-release">{ACTIONS.release}</button>}
           {c.can_pause && <button type="button" className="btn btn-ghost btn-sm" onClick={onPause} data-action="pause">{ACTIONS.pause}</button>}
         </div>
       )}
-      <div className="inbox-scroll" ref={scroller} data-timeline aria-live="polite">
+      {c.lead_since && !closed && (
+        <p className="note-amber text-sm p-3 border-b border-line" role="status" data-lead-banner>
+          <strong>{TAB_LABELS.leads}</strong> — كتب الضيف طلب حجز ولم يكمله. لا تنتظر المحادثة ردًّا{c.lead_until ? <>، وتبقى في «{TAB_LABELS.leads}» حتى <span className="num">{riyadhDateTime(c.lead_until)}</span></> : null}.
+        </p>
+      )}
+      {edit && closed && (c.can_reopen || t.guest.internal) && (
+        // 1 Jan 2027 (Ahmed): closed by mistake → back as it was; nothing is sent to the guest
+        <div className="flex flex-wrap items-center gap-2 p-2 border-b border-line" data-actions-closed>
+          {c.can_reopen && !t.guest.internal && <button type="button" className="btn btn-ghost btn-sm" onClick={onReopen} data-action="reopen">{ACTIONS.reopen}</button>}
+          {t.guest.internal && <button type="button" className="btn btn-ghost btn-sm" onClick={onNotInternal} data-action="not-internal">{ACTIONS.not_internal}</button>}
+        </div>
+      )}
+      <div className="inbox-scroll" ref={scroller} data-timeline role="log" aria-label="رسائل المحادثة" tabIndex={0} aria-live="polite">
         {items.map((x, k) => {
           if (x.kind === 'event') return <p key={`e${k}`} className="inbox-event" data-event={x.e.kind}>{eventText(x.e, unitNames)} <span className="num">{riyadhDateTime(x.e.at)}</span></p>;
           if (x.kind === 'tpl') {
@@ -1108,6 +1147,7 @@ function GuestPanel({ t, edit, onBack, onOpen, onAssign }: { t: Thread; edit: bo
           <dt>رسائل العروض</dt><dd>{g.opted_out ? 'أوقفها' : g.marketing_hold ? 'معلّقة مؤقتًا' : 'تصله'}</dd>
           <dt>الإقامات</dt><dd className="num">{g.stays}{g.stays ? ' · ضيف عائد' : ''}</dd>
           <dt>آخر إقامة</dt><dd className="num">{g.last_stay ? shortDate(g.last_stay) : '—'}</dd>
+          {g.internal && <><dt>نوع الرقم</dt><dd data-internal>{ACTIONS.internal}</dd></>}
           {g.blocked && <><dt>الرقم</dt><dd className="text-error" data-blocked>محظور</dd></>}
         </dl>
         {sysAdmin && <button type="button" className="btn btn-ghost btn-sm text-error justify-self-start" onClick={() => setDelAsk(true)} data-action="data-delete">حذف بيانات المحادثات</button>}

@@ -168,8 +168,13 @@ export function b2bWords(texts: string[]): boolean {
 // and "my partner" (a spouse) are no partnership
 const PARTNER_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:شراكه|شراكات|شراكتنا|شراكتكم)(?=\s|$)|(?:نكون|نصير|نبقي|تكونو[ا]?|تكونون|اكون|نبغي نكون|نصبح)\s+شركاء|شركاء\s+(?:لكم|معكم|معاكم|لارمادا|مع ارمادا)|شريك\s+(?:لكم|معكم|معاكم|تجاري|اعمال|استراتيجي)/;
 const PARTNER_EN = /\bpartnerships?\b|\b(?:become|be|becoming|being) (?:your |a |an |official |business )*partners?\b|\bpartner(?:ing)? (?:up )?with (?:you|armada|your (?:hotel|company|property))\b|\b(?:business|commercial|strategic) partners?\b/i;
+// 1 Jan 2027 (Ahmed — 555ca702: an offer to finance the business went to the team as a payment question): somebody who offers an
+// investment, a financing or a commercial deal wants the partners' answer. A guest's own way to pay («هل عندكم تقسيط؟») is not one
+const PROPOSAL_AR = /(?:^|\s)(?:و|ف|ب|ل|لل)?(?:ال)?(?:استثمار|استثمارات|استثماري|استثماريه|مستثمر|مستثمرين|مستثمرون|تمويلي|تمويليه)(?=\s|$)|(?:عرض|عروض|فرصه|فرص|شركه|شركات|خدمات|حلول|جهه|برنامج|برامج)\s+(?:ال)?تمويل|تمويل\s+(?:ال)?(?:مشروع|مشاريع|شركات|شركتكم|منشات|اعمال|توسع|تجاري)|(?:عرض|مقترح|اقتراح)\s+(?:عمل\s+)?(?:تجاري|شراكه|تعاون)|تعاون\s+(?:تجاري|استراتيجي)/;
+const PROPOSAL_EN = /\b(?:invest(?:ment|ments|or|ors|ing)?|financing|funding)\b(?=.{0,60}\b(?:offer|proposal|opportunit|project|business|compan|hotel|property|partner|you))|\b(?:business|commercial|investment|financing|funding|partnership) (?:proposal|offer|opportunit(?:y|ies)|deal)\b|\b(?:we|i) (?:offer|provide|represent)\b.{0,60}\b(?:financing|funding|invest\w*|loans?)\b/i;
+export const proposalWords = (texts: string[]): boolean => texts.some((x) => PROPOSAL_AR.test(normalize(x)) || PROPOSAL_EN.test(x));
 export function partnerWords(texts: string[]): boolean {
-  return texts.some((x) => PARTNER_AR.test(normalize(x)) || PARTNER_EN.test(x));
+  return proposalWords(texts) || texts.some((x) => PARTNER_AR.test(normalize(x)) || PARTNER_EN.test(x));
 }
 // the guest names a group («مجموعة»، «قروب»، «وفد»، "a group of 60") — or says they are a family, which is never a group by its
 // size (Ahmed, 7 Dec 2026)
@@ -373,7 +378,7 @@ export const plainNo = (texts: string[]): boolean => texts.length === 1 && PLAIN
  *  typed words a turn may leave without a reply. «نعم», «دقيقة», «؟» are not among them */
 const ACK_PHRASES = ['جزاك الله خيرا', 'جزاك الله خير', 'جزاكم الله خيرا', 'جزاكم الله خير', 'الله يعطيك العافيه', 'الله يعطيكم العافيه', 'يعطيك العافيه', 'يعطيكم العافيه', 'بارك الله فيك', 'بارك الله فيكم',
   'الله يعافيك', 'الله يسلمك', 'ان شاء الله', 'ان شالله', 'انشاء الله', 'انشالله', 'باذن الله', 'شكرا', 'الشكر', 'مشكورين', 'مشكوره', 'مشكور', 'تسلمون', 'تسلم', 'العفو', 'تمام', 'اوكيه', 'اوكي', 'اوك', 'طيب', 'حسنا', 'تم',
-  'in sha allah', 'inshallah', 'insha allah', 'jazakallahu khairan', 'jazakallah khair', 'jazakallah', 'thank you', 'thanks', 'thx', 'okay', 'okey', 'ok', 'terima kasih', 'makasih', 'oke', 'baiklah', 'baik'];
+  'in sha allah', 'inshallah', 'insha allah', 'jazakallahu khairan', 'jazakallah khair', 'jazakallah', 'thank you', 'thanks', 'thx', 'okay', 'okey', 'okk', 'ok', 'terima kasih', 'makasih', 'oke', 'baiklah', 'baik'];
 const ACK_BESIDE = new Set(['لك', 'لكم', 'جزيلا', 'جدا', 'كثير', 'كثيرا', 'يا', 'اخي', 'اختي', 'الغالي', 'حبيبي', 'so', 'much', 'very', 'you', 'brother', 'bro', 'sir', 'dear', 'banyak', 'ya']);
 export function bareAck(text: string): boolean {
   const raw = String(text ?? '');
@@ -411,6 +416,59 @@ export function robotTurn(msgs: { kind?: string | null; sent_at?: string | null 
 }
 /** 30 Dec 2026 (450fcd86 — «طيب الحجز في ايام الاسبوع كم السعر للغرفه؟» after the prices of 1 January): the price of other days than the
  *  stay's, none of them named — never the same totals again */
+const PLAIN = (texts: string[]): string => texts.map((x) => normalize(x).replace(/[^\p{L}\p{N}\s]/gu, ' ')).join(' ').replace(/\s+/g, ' ').trim();
+/** 1 Jan 2027 (Ahmed — 65c2837a: «اليوم», then «فقط», to «حتى أي تاريخ ترغب في التمديد؟»): the whole message says today —
+ *  one more night, the departure tomorrow, confirmed in one question (machine.ts extendDate). «ليلة واحدة», «يوم واحد» state the length
+ *  itself: nothing to confirm (oneNight) */
+const TODAY_ONLY = /^(?:(?:فقط|بس|just|only)\s+)?(?:(?:لين|حتي|الي|ل|لحد|يعني|until|till|for)\s+)?(?:(?:ل|لل)?(?:ال)?(?:يوم|اليوم|ليله|الليله|ليوم)(?:\s+(?:هذا|هذه|ذا|واحد|واحده|وحده|وحده|اضافي|اضافيه|زياده))*|today|tonight|one (?:more )?(?:night|day)|hari ini|malam ini|satu (?:hari|malam)(?: lagi)?)(?:\s+(?:فقط|بس|وبس|لا غير|only|sahaja|saja|aja))*$/;
+const ONLY_WORD = /^(?:فقط|بس|وبس|لا غير|only|just that|that s it|sahaja|saja)$/;
+const ONE_NIGHT = /(?:^|\s)(?:واحد|واحده|وحده|اضافي|اضافيه|زياده)(?=\s|$)|\b(?:one|satu)\b/i;
+export const oneNight = (texts: string[]): boolean => TODAY_ONLY.test(PLAIN(texts)) && ONE_NIGHT.test(PLAIN(texts));
+export const todayOnly = (texts: string[]): boolean => TODAY_ONLY.test(PLAIN(texts)) && !ONE_NIGHT.test(PLAIN(texts));
+export const onlyWord = (texts: string[]): boolean => ONLY_WORD.test(PLAIN(texts));
+
+/** 1 Jan 2027 (Ahmed — f18083d3: «لو ألغي باقة الورد يتغير السعر؟» became an order, answered «نعم، يتغير السعر» with no source): a question
+ *  whether a change to a package is possible or changes its price. No source of ours says so — the team's, never invented */
+const PK_CHANGE = /(?:^|\s)(?:و|ف|ل)?(?:الغي|نلغي|الغاء|الغينا|اشيل|نشيل|شيل|شلت|شلنا|احذف|نحذف|حذف|استبدل|نستبدل|استبدال|ابدل|نبدل|تبديل|بدل|اغير|نغير|تغيير|نقص|انقص|ننقص)(?=\s|$)|\b(?:remove|take out|leave out|drop|replace|swap|switch|change|cancel|buang|tukar|ganti|hilangkan)\b/i;
+const PK_WITHOUT = /(?:^|\s)(?:و)?(?:بدون|من غير|بلا)(?!\s+(?:ال)?(?:غرفه|اقامه|سكن|حجز|مبيت))(?=\s)|\b(?:without|tanpa)\b(?! (?:a |the )?(?:room|stay|booking))/i;
+const PRICE_EFFECT = /يتغير|بيتغير|تتغير|يقل|يقلل|ينقص|يزيد|ينزل|يفرق|يختلف|(?:كم|بكم)\s+(?:يصير|تصير|يكون|يطلع|راح)|سعر|السعر|خصم|ارخص|\b(?:price|cost|cheaper|less|how much|discount|harga|murah)\b/i;
+export const packageChange = (texts: string[]): boolean => texts.some((x) => {
+  const n = normalize(x);
+  return (PK_CHANGE.test(n) && (PRICE_EFFECT.test(n) || asksSomething(x))) || (PK_WITHOUT.test(n) && PRICE_EFFECT.test(n));
+});
+/** the words of somebody who asks («ممكن أشوف…», «لو…», «أستفسر») — a question mark is not needed */
+const ASKS_WORDS = /(?:^|\s)(?:و|ف)?(?:ممكن|لو|اذا|هل|كم|بكم|وش|ايش|شنو|استفسر|استفسار|اسال|سوال|اشوف|نشوف|اعرف)(?=\s|$)|\b(?:can|could|does|do|is|are|if|what|how|which|just asking|boleh|bisa|berapa|apakah|kalau)\b/i;
+const asksSomething = (x: string): boolean => /[?؟]/.test(x) || ASKS_WORDS.test(normalize(x));
+/** the words of somebody who orders a package — «أبغى أعرف / أشوف…» is no order */
+const ORDERS = /(?:^|\s)(?:و|ف)?(?:ابغي|ابغا|ابي|ابيها|ابغاها|اريد|اريدها|ودي|نبي|نبغي|نبيها|بدي|اطلب|نطلب|طلب|احجز|نحجز|احجزها|احجزوا|اعتمد|نعتمد|جهزوا|جهزو|رتبوا|رتبو|ناخذ|باخذ|بناخذ|اخذ|خذ|اخترت|نختار|اختار)(?=\s|$)(?!\s+(?:ان\s+)?(?:اعرف|نعرف|اسال|استفسر|استفسار|اشوف|نشوف|شوف|صور|صوره|نموذج|تفاصيل|معلومات))|\b(?:order|book|reserve|we(?:'ll| will) take|i(?:'ll| will) (?:take|have|go)|go (?:with|for)|i(?:'d| would) like(?! to (?:know|see|ask))|(?:i|we) want(?! to (?:know|see|ask))|please (?:arrange|prepare)|pesan|tempah)\b/i;
+export const packageAsks = (texts: string[]): boolean => texts.some(asksSomething) && !texts.some((x) => ORDERS.test(normalize(x)));
+/** a sample of a package's set-up asked for («ممكن أشوف نموذج تنسيق الباقة الفضية؟») is a photo request */
+const SAMPLE = /(?:^|\s)(?:ال)?(?:نموذج|نماذج|عينه|عينات)(?=\s|$)|(?:^|\s)(?:شكل|كيف شكل)\s+(?:ال)?(?:تنسيق|باقه|تزيين)|\b(?:samples?|how (?:does|do) (?:it|they|the \w+) look|contoh)\b/i;
+/** 1 Jan 2027 (403fd02c): the smallest, the largest or the cheapest of the rooms just shown */
+const CMP_SMALL = /(?:^|\s)(?:و|ف|ب)?(?:ال)?(?:اصغر|اصغرها)(?=\s|$)|(?:اقل|اصغر)\s+(?:ال)?مساح[هات]+|مساح[هات]+\s+(?:اقل|اصغر)|\b(?:smallest|least space|paling kecil|terkecil)\b/i;
+const CMP_LARGE = /(?:^|\s)(?:و|ف|ب)?(?:ال)?(?:اوسع|اوسعها|اكبرها)(?=\s|$)|(?:^|\s)(?:و|ف|ب)?(?:ال)?اكبر\s+(?:ال)?(?:مساح[هات]+|غرف[هات]*|جناح|وحده|خيار)|(?:^|\s)الاكبر(?=\s|$)|\b(?:largest|biggest|most spacious|paling (?:besar|luas)|terbesar|terluas)\b/i;
+const CMP_CHEAP = /(?:^|\s)(?:و|ف|ب)?(?:الارخص|ارخصها|اقلها سعرا?)(?=\s|$)|(?:^|\s)(?:و|ف|ب)?ارخص\s+(?:ال)?(?:غرف[هات]*|سعر|خيار|شي|شيء|وحده|نوع|جناح|واحده|واحد)|(?:اقل|ادني)\s+(?:ال)?(?:سعرا?|اسعار|تكلفه)|(?:ال)?سعر\s+(?:ال)?اقل|\b(?:cheapest|lowest (?:price|rate|total)|least expensive|paling murah|termurah)\b/i;
+export function compareWords(texts: string[]): ('small' | 'large' | 'cheap')[] {
+  const n = texts.map(normalize).join(' ');
+  return [...(CMP_SMALL.test(n) ? ['small' as const] : []), ...(CMP_LARGE.test(n) ? ['large' as const] : []), ...(CMP_CHEAP.test(n) ? ['cheap' as const] : [])];
+}
+/** 1 Jan 2027 (758d9893): another booking asked for, besides the one the guest already has */
+const NEW_STAY = /حجز\s+(?:جديد|ثاني|ثان|تاني|اخر|اضافي)|(?:احجز|نحجز)\s+(?:مره|مرة)\s+(?:ثانيه|اخري)|(?:غرفه|ليله|ليالي|اقامه)\s+(?:ثانيه|اخري|اضافيه|جديده)|\b(?:another|new|second|additional) (?:booking|reservation|stay|room)\b|\bbook (?:again|another)\b/i;
+export const newStayWords = (texts: string[]): boolean => texts.some((x) => NEW_STAY.test(normalize(x)));
+/** 1 Jan 2027 (758d9893 — "Your website says that from 1 January 2027 breakfast is…" recorded as the arrival): the words between quotation
+ *  marks, and what "your website says…" reports, are not the guest's own dates. null = nothing of the kind in the message */
+const QUOTED = /«[^»\n]{6,}»|“[^”\n]{6,}”|"[^"\n]{6,}"|(?:^|\n)\s*>[^\n]+/g;
+const REPORTED = /(?:(?:^|[\s.،,؛;(])(?:(?:مكتوب|مذكور|كاتبين|ذاكرين|موجود)\s+(?:عندكم\s+)?(?:في|ب)\s*(?:ال)?(?:موقع\p{L}*|سياس\p{L}*|صفح\p{L}*|اعلان\p{L}*)|(?:موقعكم|الموقع|سياستكم|صفحتكم|اعلانكم)\s+(?:يقول|تقول|يذكر|مكتوب|كاتب|ذاكر)))[^\n.!?؟]*|\b(?:your|the) (?:website|site|policy|page|ad|post)\b[^\n.!?؟]{0,20}\b(?:says?|said|states?|mentions?|shows?|reads?)\b[^\n!?؟]*?(?=(?:\.\s)|[\n!?؟]|$)/giu;
+export function withoutQuotes(text: string): string | null {
+  const raw = String(text ?? '');
+  const norm = raw.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  // the letters keep their places (one for one), so a part found in the unified text is cut from the guest's own
+  let cut = raw;
+  const blank = (m: string, at: number): void => { cut = cut.slice(0, at) + ' '.repeat(m.length) + cut.slice(at + m.length); };
+  for (const m of norm.matchAll(QUOTED)) blank(m[0], m.index!);
+  for (const m of norm.matchAll(REPORTED)) blank(m[0], m.index!);
+  return cut === raw ? null : cut;
+}
 const OTHER_DAYS = /(?:^|\s)(?:في |ف |ب|باقي |بقيه )?(?:ال)?(?:ايام|يام)\s+(?:ال)?(?:عاديه|اسبوع|ثانيه|اخرى|اخري|تانيه|غير|ما ?فيها)(?=\s|$)|(?:^|\s)(?:باقي|بقيه)\s+(?:ال)?(?:ايام|اسبوع)(?=\s|$)|(?:^|\s)(?:تاريخ|تواريخ|وقت|مواعيد)\s+(?:ثاني|ثانيه|اخر|اخرى|اخري|تاني|تانيه|غير)(?=\s|$)|\bweek ?days?\b|\bother (?:days?|dates?|nights?)\b|\bnormal days?\b|\banother (?:day|date|night)\b|\bhari biasa\b|\bhari lain\b/i;
 export const otherDays = (texts: string[]): boolean => texts.some((x) => OTHER_DAYS.test(normalize(x)));
 
@@ -422,7 +480,7 @@ export function turnFlags(texts: string[]): TurnFlags {
   const short = t.split(' ').filter(Boolean).length <= 6;
   const tl = t.replace(/\s+/g, ' ').trim();
   return {
-    payment: PAY_AR.test(t) || PAY_EN.test(raw),
+    payment: (PAY_AR.test(t) || PAY_EN.test(raw)) && !proposalWords(texts),
     invoice: INVOICE.test(t),
     link_only: linkOnly,
     cancel_why: WHY.test(t) && CANCELLED.test(t),
@@ -431,7 +489,7 @@ export function turnFlags(texts: string[]): TurnFlags {
     departure_word: short && LEAVE.test(tl) ? 'leave' : short && EXTEND.test(tl) ? 'extend' : null,
     question: /[?؟]/.test(raw) || texts.some((x) => QWORD.test(normalize(x))),
     change_existing: HAVE_BOOKING.test(t) && CHANGE_WORDS.test(t),
-    photos: PHOTO_WORDS.test(t) || texts.some((x) => PHOTO_MORE.test(normalize(x))),
+    photos: PHOTO_WORDS.test(t) || texts.some((x) => PHOTO_MORE.test(normalize(x))) || (SAMPLE.test(t) && packageWords(texts)),
     room_only: ROOM_ONLY.test(t),
     room_phone: ROOM_PHONE.test(t),
     other_extension: ROOM_PHONE.test(t) && OTHER_DEPT.test(t),
@@ -451,6 +509,13 @@ export function turnFlags(texts: string[]): TurnFlags {
     couple: coupleWords(texts),
     bare_price: barePrice(texts),
     other_days: otherDays(texts),
+    today_only: todayOnly(texts),
+    one_night: oneNight(texts),
+    only_word: onlyWord(texts),
+    package_change: packageChange(texts),
+    package_asks: packageAsks(texts),
+    compare: compareWords(texts),
+    new_stay: newStayWords(texts),
     bare_ack: texts.length > 0 && texts.every(bareAck),
     too_expensive: tooExpensive(texts),
     later: laterWords(texts),
