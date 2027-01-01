@@ -8167,3 +8167,6 @@ Ahmed's follow-up of the same day (1 Jan 2027, in the planning chat): after the 
 4. The session's choices: on Instagram and Messenger the window is the seven days of «Human Agent» (approved by Meta on 23 Dec 2026), because a colleague can write there; the guest's next message brings a conversation back with a new wait and one new email;
    a conversation is counted in «لم يُرد عليها» once, when its window closes, and the one-time clean-up is never counted.
 5. Three expectations of the morning's SQL test changed because the definition did: 47 hours old, and the two protected cases of 60 hours, are «unanswered» now, not «open».
+6. **Released 1 Jan 2027, 17:38 Riyadh** (migration `20270101300000_guest_hub_unanswered`, applied by the session under rule «ج» after the server checks of its commit; the dashboard after it; no Edge Function changed). One batch, `8a6199f6-dec4-4077-b3e3-f29ae6be142f`:
+   104 waiting before, 20 after; 84 moved to «لم يُرد عليها» — payment and invoice 34, change or cancellation 21, complaint, compensation and photo of a problem 13, ID 7, others between 24 and 48 hours old 9. None closed, nothing sent.
+   Undo: `select internal.hub_unanswered_undo('8a6199f6-dec4-4077-b3e3-f29ae6be142f')` (with the live rules on they move back within two minutes).
