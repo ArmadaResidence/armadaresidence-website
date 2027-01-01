@@ -478,7 +478,7 @@ select pg_temp._is('U9 a request nobody answered, then a greeting: it waits', 'u
 -- Instagram and Messenger: seven days for a colleague («Human Agent»)
 select pg_temp._conv('u5', '+15550910105', 'complaint', interval '30 hours');
 select pg_temp._msg('u5', 'in', 'guest', 'شكوى تجريبية', interval '30 hours');
-insert into public.hub_channels (unit_id, provider, kind, address) select u.id, 'meta', 'instagram', '17841400000000099' from public.hub_units u
+insert into public.hub_channels (unit_id, provider, kind, address, page_id) select u.id, 'meta', 'instagram', '17841400000000099', '100000000000099' from public.hub_units u
  where u.key = 'social' and not exists (select 1 from public.hub_channels ch where ch.provider = 'meta');
 update public.hub_units u set meta_human_agent = true where u.id in (select ch.unit_id from public.hub_channels ch where ch.provider = 'meta');
 select pg_temp._check('U10 on a Meta channel with «Human Agent» it can be answered for seven days, then not',
