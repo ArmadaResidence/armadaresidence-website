@@ -270,7 +270,24 @@ for (const lang of ['ar', 'en']) {
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 if (ONLY.length) jobs.splice(0, jobs.length, ...jobs.filter(([name]) => ONLY.includes(name)));
 if (!jobs.length) { console.error('menu-cart-check: ONLY matched nothing'); process.exit(1); }
-await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift());) await j[1]().catch((e) => check(false, `${j[0]}: stopped`, String(e.message).split('\n').slice(0, 3).join(' '))); }));
+// On a machine that has not run WebKit yet its FIRST frame takes 5 to 11 seconds (measured 1 Jan 2027 on fresh runners; the next
+// page: 1 to 3) — longer than the 10 seconds a tap may take, so the first «السلة» tap failed on one fresh runner in three. The
+// browser draws the menu once here, before anything is judged; every check and every limit after it stays as it is
+if (browsers.webkit && jobs.some(([name]) => name.startsWith('iPhone'))) {
+  const t0 = Date.now();
+  const ctx = await browsers.webkit.newContext({ ...devices['iPhone 14'], reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await ctx.route((u) => u.host !== HOST, (r) => r.abort());
+  await page.goto(BASE + '/menu/', { waitUntil: 'domcontentloaded' });
+  const frames = page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))).catch(() => false);
+  let timer;
+  const drawn = await Promise.race([frames, new Promise((ok) => { timer = setTimeout(() => ok(false), 60000); })]);
+  clearTimeout(timer);
+  await ctx.close();
+  check(drawn === true, 'iPhone: WebKit draws the menu within a minute');
+  console.log(`menu-cart-check: WebKit's first frame after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift());) await j[1]().catch((e) => check(false, `${j[0]}: stopped`, String(e.message).split('\n').slice(0, 12).join(' | '))); }));
 await Promise.all(Object.values(browsers).map((b) => b.close()));
 console.log(`menu-cart-check: ${checks - fails.length} / ${checks}${CHROMIUM_ONLY ? ' (Chromium only — no iPhone)' : ''}`);
 for (const f of fails) console.log(`  FAIL ${f}`);
