@@ -8170,3 +8170,18 @@ Ahmed's follow-up of the same day (1 Jan 2027, in the planning chat): after the 
 6. **Released 1 Jan 2027, 17:38 Riyadh** (migration `20270101300000_guest_hub_unanswered`, applied by the session under rule «ج» after the server checks of its commit; the dashboard after it; no Edge Function changed). One batch, `8a6199f6-dec4-4077-b3e3-f29ae6be142f`:
    104 waiting before, 20 after; 84 moved to «لم يُرد عليها» — payment and invoice 34, change or cancellation 21, complaint, compensation and photo of a problem 13, ID 7, others between 24 and 48 hours old 9. None closed, nothing sent.
    Undo: `select internal.hub_unanswered_undo('8a6199f6-dec4-4077-b3e3-f29ae6be142f')` (with the live rules on they move back within two minutes).
+
+## 2027-01-01 — Your Voice: the participation while a round is open
+
+Ahmed's decision (1 Jan 2027, in his brief), on the first day of the first real round. It replaces «the number of used cards appears only after the stop» of SPEC §1.1 and §2 rule 7 (30 Dec 2026); every other anonymity rule stays. Extending a round is unchanged.
+
+1. **Who:** the system admin alone. Other holders of the section «صوت الموظفين» and the comment readers do not get it.
+2. **What:** the used cards of both branches together, out of the cards issued; for each branch only «أقل من 5» or «5 أو أكثر». The exact number of a branch is never in the answer while the round is open. After the stop the numbers per branch appear as before.
+3. **How often:** the number is taken at most once an hour. The first press saves it with its time; any press in the next 60 minutes returns the saved one. Reason: nobody should be able to watch it move while a colleague is holding a phone. One saved row per round
+   (`internal.voice_participation`).
+4. **Where:** «عرض المشاركة» on the card of an open round, with Ahmed's texts; no automatic refresh. «السجل» records each look (who, when), without the number.
+5. **The migration** `20270101400000_your_voice_participation`: one new table and one new function; no existing function had to change, and no row of an existing table is written. `lock_timeout` 3 s. Its own undo: `docs/your-voice/undo-participation.sql`; `docs/your-voice/undo.sql` is
+   never run again on production.
+6. The session's choices: the table has no foreign key to the rounds (it would have put triggers on the table of the open round), so the row of a deleted test round goes with the next look; cards in one branch only → the sum is left out, because it would be that branch's exact number; counting
+   takes no lock on a card and never the submissions' lock.
+7. **Known limit** (SPEC §4.5): for the sums 0, 5, 8 and 10 the two states can leave only one possible number per branch.

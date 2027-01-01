@@ -5,6 +5,8 @@
 //   - the page and its module: no storage, cookie, beacon, log or outside address; the code only in a POST body;
 //   - the migration: no time, user or card on an answer, no trigger on what arrives, no scheduled job, nothing of another
 //     module touched, every UPDATE / DELETE with a WHERE; the undo names every table it creates.
+//   - the participation of an open round (1 Jan 2027): its migration makes one table and one function and touches nothing else, takes
+//     no lock an evaluation waits for, answers no branch's number; its undo drops those two and nothing more.
 //   node scripts/your-voice-static-check.mjs
 import { readFileSync } from 'node:fs';
 import QR from 'qrcode';
@@ -113,6 +115,20 @@ check(open && !/used/.test(open) && submit.indexOf("'state', 'invalid'") < submi
 check(/voice_cards x where x\.round_id = r\.id order by x\.hash for update/.test(submit) && (submit.match(/for update/g) ?? []).length === 1, 'a submission locks every card of its round, never one alone');
 const undo = read('docs/your-voice/undo.sql');
 for (const m of sql.matchAll(/create table internal\.(\w+)/g)) check(undo.includes(`internal.${m[1]}`), `the undo drops ${m[1]}`);
+
+// ── the participation of an open round (Ahmed, 1 Jan 2027) ──
+const part = read('supabase/migrations/20270101400000_your_voice_participation.sql').replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '');
+const made = [...part.matchAll(/\b(create(?: or replace)?|alter|drop|truncate) (?:unique )?(table|function|trigger|index|policy|view|schema|type) (?:if (?:not )?exists )?([\w.]+)/gi)].map((m) => `${m[1]} ${m[2]} ${m[3]}`.toLowerCase());
+check(made.sort().join() === 'alter table internal.voice_participation,create function public.voice_participation,create table internal.voice_participation', 'the participation: one new table, one new function, nothing replaced or altered', made.join());
+const writes = [...part.matchAll(/\b(insert into|update|delete from) ((?:internal|public|vault|auth)\.\w+)/gi)].map((m) => `${m[1]} ${m[2]}`.toLowerCase());
+check([...new Set(writes)].sort().join() === 'delete from internal.voice_participation,insert into internal.voice_participation,insert into public.audit_log', 'the participation: it writes its own table and the audit only', writes.join());
+check(!/for (no key )?(update|share)|lock table|hashtextextended\('voice:'|references|cron\./i.test(part) && /set lock_timeout = '3s'/.test(part), 'the participation: no lock on a round or a card, no foreign key, a short lock_timeout');
+check(/perform internal\.voice_need_admin\(\);/.test(part) && part.indexOf('voice_need_admin') < part.indexOf('internal.voice_rounds x'), 'the participation: the system admin is checked first');
+const answer = part.match(/return jsonb_build_object\(([\s\S]*?)\);\nend;/)?.[1] ?? '';
+check(answer && [...answer.matchAll(/^\s*'(\w+)',|, '(\w+)',/gm)].map((m) => m[1] ?? m[2]).sort().join() === 'few,five_or_more,taken_at,total,used' && /b\.n >= 5/.test(part), 'the participation: the answer holds the sum and, per branch, under five or not', answer);
+check(/values \(auth\.uid\(\), coalesce\(\(internal\.me\(\)\)\.full_name, '—'\), 'voice_participation', r\.id::text, 'insert', internal\.begin_batch\(\)\)/.test(part), 'the participation: the audit entry has no value at all');
+const undoPart = read('docs/your-voice/undo-participation.sql').replace(/^\s*--.*$/gm, '').trim().split('\n').filter(Boolean);
+check(undoPart.join('|') === "begin;|set local lock_timeout = '3s';|drop function if exists public.voice_participation(uuid);|drop table if exists internal.voice_participation;|commit;", 'the participation’s undo drops the two and nothing more', undoPart.join('|'));
 
 console.log(fails.length ? `your-voice-static-check: ${fails.length} of ${checks} failed` : `your-voice-static-check: ${checks} checks passed`);
 process.exit(fails.length ? 1 : 0);

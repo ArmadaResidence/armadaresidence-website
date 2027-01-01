@@ -5,6 +5,8 @@
 //     before «طبعت البطاقات», the codes gone after it, the PDF for scripts/your-voice-sheet-check.py; arming with the list
 //     of what is missing and the tick without which a round without comments is not armed; every state's own buttons; the
 //     used cards only on a stopped round; extending for the system admin alone;
+//   the participation of an open round (1 Jan 2027): the system admin alone, asked by a press and never by itself, Ahmed's texts
+//     word for word, per branch under five or not, the line under five, one branch without a sum, a round that has just stopped;
 //   the set-up: a position with «تراجع», pasted names (never in the tab's draft store), the contact, the readers (the
 //     system admin alone), a viewer without any button;
 //   the reader's key: reached with no permission at all; the passphrase never sent or stored, the recovery code once, a
@@ -62,7 +64,7 @@ const OWNER = [{ title: { ar: 'مالك المنشأة', en: 'the hotel owner' }
 /** the stub's memory of one visit */
 function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, reader = null } = {}) {
   const w = {
-    calls: [], rounds: [...rounds], reader, issued: null,
+    calls: [], rounds: [...rounds], reader, issued: null, part: {}, fail: null,
     missing: { supervisors: ['airport-road', 'shafa-road'], colleagues: ['shafa-road'], contact: true, reader_key: true, readers_without_key: 0, ...missing },
     setup: {
       targets: [
@@ -90,6 +92,7 @@ function world({ role = 'admin', level = 'edit', rounds = [], missing = {}, read
       case 'voice_round_arm': Object.assign(r, { state: 'scheduled', armed: true, comments: !b.p_without_comments }); return { ok: true, round: r };
       case 'voice_round_disarm': Object.assign(r, { state: 'draft', armed: false, comments: null }); return { ok: true, round: r };
       case 'voice_round_extend': r.closes_at = new Date(Date.parse(r.closes_at) + b.p_hours * 3600000).toISOString(); return { ok: true, round: r };
+      case 'voice_participation': return w.part[b.p_round];
       case 'voice_round_delete': w.rounds = w.rounds.filter((x) => x.id !== b.p_round); return { ok: true };
       case 'voice_setup': return { can_edit: edit, system_admin: admin && edit, branches: BRANCHES, ...w.setup, staff: admin ? [{ user_id: id(2), name: 'حساب المالك التجريبي', email: 'owner@example.invalid' }] : null };
       case 'voice_target_save': {
@@ -124,6 +127,7 @@ async function visit(w, path, { width = 1440, height = 900, scheme = 'light' } =
     try { body = r.request().postDataJSON(); } catch { /* none */ }
     if (fn) {
       w.calls.push({ fn, body, raw: r.request().postData() ?? '' });
+      if (w.fail?.fn === fn) return r.fulfill({ status: 400, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: '22023', message: w.fail.message, details: null, hint: null }) });
       const answer = w.answer(fn, body);
       // a list is read again after a save: it answers late here, so a check that does not wait for it fails every time
       if (LISTS.has(fn)) await new Promise((x) => setTimeout(x, LATE));
@@ -287,11 +291,39 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       const { page } = s;
       const run = page.locator(`[data-round="${id(101)}"]`);
       await run.waitFor({ timeout: 30000 });
-      check(!(await run.locator('[data-used]').count()) && (await run.innerText()).includes('لا تعرض اللوحة أي عدد') && (await run.innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await run.locator('[data-action="round-delete"], [data-action="round-cards"], [data-action="round-disarm"]').count()), `${tag}: a running round shows no number and offers nothing but the extension`);
+      check(!(await run.locator('[data-used]').count()) && (await run.innerText()).includes('لا تعرض اللوحة أي نتيجة أثناءها') && !(await run.locator('[data-participation]').count()) && (await run.innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await run.locator('[data-action="round-delete"], [data-action="round-cards"], [data-action="round-disarm"]').count()), `${tag}: a running round shows no number by itself and offers the participation and the extension only`);
       check((await page.locator(`[data-round="${id(102)}"]`).innerText()).includes('استُخدم منها 17') && !(await page.locator(`[data-round="${id(102)}"] button`).count()), `${tag}: a stopped round: the used cards, no button`);
       check(await page.locator(`[data-round="${id(103)}"] [data-action="round-delete"]`).count() === 1 && (await page.locator(`[data-round="${id(103)}"] h2`).innerText()).startsWith('جولة تجريبية'), `${tag}: a test round is marked and can be deleted while it runs`);
       await sane(page, `${tag} states`);
       await shoot(page, `rounds-${width}-${scheme}`);
+      // ── the participation (Ahmed, 1 Jan 2027) ──
+      const said = async (card) => (await card.locator('[data-participation]').innerText()).replace(/\s+/g, ' ').trim();
+      const press = async (card, text) => { await card.locator('[data-action="round-participation"]').click(); await card.locator('[data-participation]', { hasText: text }).waitFor({ timeout: 10000 }); };
+      check(s.count('voice_participation') === 0 && (await run.locator('[data-action="round-participation"]').innerText()).trim() === 'عرض المشاركة', `${tag}: the participation is not asked for before a press`);
+      w.part[id(101)] = { taken_at: `${today}T11:05:00+00:00`, used: 3, total: 50, few: true, five_or_more: { 'airport-road': false, 'shafa-road': false } };
+      await press(run, 'شارك 3 من 50');
+      check((await said(run)) === 'شارك 3 من 50 حتى الساعة 2:05 مساءً. طريق المطار: أقل من 5 طريق الشفا: أقل من 5 يتحدث الرقم مرة كل ساعة. أقل من 5 مشاركات: إذا توقفت الجولة الآن فلن تُحفظ أي نتيجة، ويبقى عدد المشاركات فقط.', `${tag}: under five in all: Ahmed's texts, word for word`, await said(run));
+      check(JSON.stringify(s.last('voice_participation')) === JSON.stringify({ p_round: id(101) }), `${tag}: it asks about that round`);
+      await sane(page, `${tag} participation under five`);
+      await shoot(page, `participation-few-${width}-${scheme}`);
+      w.part[id(101)] = { taken_at: `${today}T06:30:00+00:00`, used: 23, total: 50, few: false, five_or_more: { 'airport-road': true, 'shafa-road': false } };
+      await page.waitForTimeout(1200);
+      check(s.count('voice_participation') === 1 && (await said(run)).includes('شارك 3 من 50'), `${tag}: no refresh by itself`);
+      await press(run, 'شارك 23 من 50');
+      check((await said(run)) === 'شارك 23 من 50 حتى الساعة 9:30 صباحًا. طريق المطار: 5 أو أكثر طريق الشفا: أقل من 5 يتحدث الرقم مرة كل ساعة.', `${tag}: five and more: a branch by its state only, no warning`, await said(run));
+      await sane(page, `${tag} participation`);
+      await shoot(page, `participation-${width}-${scheme}`);
+      const trial = page.locator(`[data-round="${id(103)}"]`);
+      w.part[id(103)] = { taken_at: `${today}T06:30:00+00:00`, used: null, total: 2, few: true, five_or_more: { 'airport-road': false } };
+      await press(trial, 'طريق المطار');
+      check((await said(trial)).startsWith('طريق المطار: أقل من 5 يتحدث') && !(await said(trial)).includes('طريق الشفا') && (await said(trial)).includes('أقل من 5 مشاركات'), `${tag}: cards in one branch only: no sum`, await said(trial));
+      w.fail = { fn: 'voice_participation', message: 'voice_not_running' };
+      await trial.locator('[data-action="round-participation"]').click();
+      await trial.locator('[role="alert"]').waitFor({ timeout: 10000 });
+      check((await trial.locator('[role="alert"]').innerText()).trim() === 'الجولة ليست مفتوحة الآن؛ حدّث الصفحة.' && !(await trial.locator('[data-participation]').count()), `${tag}: a round that has just stopped says so, without an old number`);
+      w.fail = null;
+      check(!(await kept(page)).includes('five_or_more'), `${tag}: nothing of it is kept in the browser`);
+      const asked = s.count('voice_participation');
       await run.locator('[data-action="round-extend"]').click();
       await page.locator('#voice-hours').waitFor();
       await page.fill('#voice-hours', '2');
@@ -300,12 +332,17 @@ await Promise.all([[1440, 900], [375, 812]].map(async ([width, height]) => {
       // the list is read again after the dialog has closed
       await page.waitForFunction((x) => document.querySelector(`[data-round="${x}"]`)?.innerText.includes('1:59 صباحًا'), id(101), { timeout: 10000 }).catch(() => {});
       check(JSON.stringify(s.last('voice_round_extend')) === JSON.stringify({ p_round: id(101), p_hours: 2 }) && (await run.innerText()).includes('1:59 صباحًا'), `${tag}: the extension, after a confirmation`, await run.innerText());
+      check(s.count('voice_participation') === asked, `${tag}: reading the list again does not ask for the participation`);
       await s.ctx.close();
       if (width === 1440 && scheme === 'light') {
         const e = await visit(world({ role: 'management', level: 'edit', rounds: w.rounds }), '/voice', size);
         await e.page.locator('[data-round]').first().waitFor();
-        check(!(await e.page.locator('[data-action="round-extend"], [data-action="round-delete"]').count()), `${tag}: voice: edit neither extends a round nor deletes a test round`);
+        check(!(await e.page.locator('[data-action="round-extend"], [data-action="round-delete"], [data-action="round-participation"]').count()), `${tag}: voice: edit neither extends a round, nor deletes a test round, nor sees the participation`);
         await e.ctx.close();
+        const v = await visit(world({ role: 'management', level: 'view', rounds: w.rounds }), '/voice', size);
+        await v.page.locator('[data-round]').first().waitFor();
+        check(!(await v.page.locator('[data-action="round-participation"]').count()), `${tag}: nor does a viewer`);
+        await v.ctx.close();
         const a = await visit(world({ missing: { reader_key: false }, rounds: [ROUND({ cards: { 'airport-road': 5, 'shafa-road': 5 } })] }), '/voice', size);
         await a.page.locator('[data-action="round-arm"]').click();
         check((await a.page.locator('[data-arm-readers]').innerText()).includes('مالك المنشأة (حساب حساب المالك التجريبي)') && !(await a.page.locator('[data-field="without-comments"]').count()), `${tag}: arming names the account behind the reader's title`);

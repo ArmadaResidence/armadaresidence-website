@@ -1,6 +1,6 @@
 // «صوت الموظفين» (30 Dec 2026 — docs/your-voice/SPEC.md): the data calls of /voice and of the comment reader's key screen (/voice-key).
 // Nothing here ever carries an answer or a comment: the database gives none before a round is closed, and closing comes with
-// the next session. A card's codes come back once from voiceCards.issue and live in the open dialog's memory only.
+// the next session. Of an open round the system admin alone gets the participation, taken at most once an hour. A card's codes come back once from voiceCards.issue and live in the open dialog's memory only.
 import { supabase } from './supabase';
 import * as api from './api';
 import { withTimeout } from './errors';
@@ -59,6 +59,17 @@ export interface Rounds {
   /** null while a round is open */
   wrong_codes_24h: number | null;
 }
+/** the participation of an open round (Ahmed, 1 Jan 2027): as it was last taken, at most once an hour */
+export interface Participation {
+  taken_at: string;
+  total: number;
+  /** both branches together; null when only one branch has cards (it would be that branch's own number) */
+  used: number | null;
+  /** fewer than 5 in the whole round */
+  few: boolean;
+  /** per branch a yes or a no, never a number */
+  five_or_more: Record<string, boolean>;
+}
 export interface IssuedCards { branch: string; codes: string[] }
 export interface MyKey { reader: boolean; title?: Names; has_key?: boolean; created_at?: string | null; public_key?: string | null; wrapped_pass?: WrappedKey | null; wrapped_recovery?: WrappedKey | null; readers?: (RoundReader & { has_key: boolean })[] | null }
 
@@ -76,6 +87,7 @@ export const cardsIssue = (id: string, counts: Record<string, number>) => call<{
 export const roundArm = (id: string, withoutComments: boolean) => call<{ ok: boolean; round: Round }>('voice_round_arm', { p_round: id, p_without_comments: withoutComments });
 export const roundDisarm = (id: string) => call<{ ok: boolean; round: Round }>('voice_round_disarm', { p_round: id });
 export const roundExtend = (id: string, hours: number) => call<{ ok: boolean; round: Round }>('voice_round_extend', { p_round: id, p_hours: hours });
+export const participation = (id: string) => call<Participation>('voice_participation', { p_round: id });
 export const roundDelete = (id: string) => call<{ ok: boolean }>('voice_round_delete', { p_round: id });
 
 export const myKey = () => call<MyKey>('voice_me');
@@ -105,12 +117,16 @@ export const branchName = (list: VoiceBranch[], key: string): string => list.fin
 export const total = (c: Record<string, number>): number => Object.values(c).reduce((a, b) => a + b, 0);
 /** the end as staff read it: «11:59 مساءً» of the last day it is open */
 export function endText(r: Round): string {
-  const last = new Date(new Date(r.closes_at).getTime() - 60_000);
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(last);
+  const { day, clock } = riyadhClock(new Date(new Date(r.closes_at).getTime() - 60_000));
+  return `${clock}${day === r.date ? '' : ` يوم ${longDate(day)}`}`;
+}
+/** «3:05 مساءً» in Riyadh */
+export const clockText = (ts: string): string => riyadhClock(new Date(ts)).clock;
+function riyadhClock(at: Date): { day: string; clock: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(at);
   const p = (k: string) => parts.find((x) => x.type === k)?.value ?? '';
-  const day = `${p('year')}-${p('month')}-${p('day')}`;
   const h = Number(p('hour')) % 24;
-  return `${h % 12 || 12}:${p('minute')} ${h < 12 ? 'صباحًا' : 'مساءً'}${day === r.date ? '' : ` يوم ${longDate(day)}`}`;
+  return { day: `${p('year')}-${p('month')}-${p('day')}`, clock: `${h % 12 || 12}:${p('minute')} ${h < 12 ? 'صباحًا' : 'مساءً'}` };
 }
 /** pasted names, one per line: trimmed, each once */
 export const nameLines = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];

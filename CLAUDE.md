@@ -1051,7 +1051,7 @@ Ahmed's «رتّب الفجوات الأول» after the H6 baseline: every fix 
 ## 15. «صوتك» — the anonymous staff evaluation (Ahmed, 29–30 Dec 2026 — DECISIONS.md 2026-12-30)
 
 **`docs/your-voice/SPEC.md` is the specification**; read it before any work on it. The General Manager approved the concept (Ahmed, 29 Dec 2026). A round = one date, 00:00–23:59 Riyadh; it never reopens. Dashboard «صوت الموظفين» (`/voice`,
-section `voice`, the system admin only by default), the comment reader's key `/voice-key`, the staff page `/your-voice/`. Live since 31 Dec 2026; the closing and the results are not built yet (SPEC §8).
+section `voice`, the system admin only by default), the comment reader's key `/voice-key`, the staff page `/your-voice/`. Live since 31 Dec 2026; the closing and the results are not built yet (SPEC §8). **`docs/your-voice/undo.sql` is never run on production: real rounds have cards and answers.**
 
 **Rules no later feature, report, script or session may break:**
 1. Never ask for, store or log the rater's name, phone, email, department, IP (or its hash), user agent, device or time of submission.
@@ -1059,7 +1059,9 @@ section `voice`, the system admin only by default), the comment reader's key `/v
 3. The code travels after `#`, leaves the address bar at once, goes in a POST body only; the database keeps its keyed HMAC only.
 4. No answer refers to a card, a submission or another answer; no time, order, user or audit trigger on cards, answers or comments. Every submission rewrites all rows of its round (SPEC §4.3) — never replace it with a plain insert.
 5. The branch is stored as the thing rated, never as a fact about the rater. Supervisors by position only; colleagues are thanked, never rated.
-6. Until a round is closed nobody — any role, a reader, the system admin — reads a count, an average, an answer or a comment; the used cards per branch only after it stopped. Opening a card never says that it was used; only a complete submission does.
+6. Until a round is closed nobody — any role, a reader, the system admin — reads a count of answers, an average, an answer or a comment; the used cards per branch only after it stopped. **While it is open (Ahmed, 1 Jan 2027 — DECISIONS.md 2027-01-01 «Your Voice: the participation…»)
+   the system admin alone may press «عرض المشاركة»: the used cards of both branches together out of those issued, and per branch only «أقل من 5» / «5 أو أكثر» — never a branch's exact number in the answer; taken at most once an hour (`public.voice_participation`, one saved row per round);
+   «السجل» says who looked, without the number.** Opening a card never says that it was used; only a complete submission does.
 7. Closing is irreversible: counts only, from 5 answers up — the one exception is the number of thanks per colleague, from 1 up, never who gave it (Ahmed, 30 Dec 2026 in chat); a round with fewer than 5 submissions keeps its participation numbers only, the thanks deleted with everything else (Ahmed, 30 Dec 2026 in chat); a comment on a target with fewer than 5 raters goes to «عام»; incoming rows and card hashes deleted. No cross-tabulation, no row-level export, no pooling of small rounds.
 8. Comments are encrypted in the browser for the round's frozen readers. No session, script or export reads `internal.voice_*` answers or comments on production, nor Supabase's request log on the day of a round.
 9. Errors and logs never hold a code, an answer or a comment. The page's texts claim only what is true.

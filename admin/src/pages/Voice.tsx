@@ -2,10 +2,12 @@
 // monthly staff evaluation.
 //   «الجولات» (?tab=rounds): one day per round — 00:00 to 23:59 Riyadh of its date, by itself. Draft → cards issued and
 //     printed → «تجهيز الجولة» (what is missing is shown first; the round's copy is frozen) → open → stopped. The number of
-//     used cards appears only after the stop. Extending is for an outage: the system admin, while the round is open.
+//     used cards per branch appears only after the stop. Extending is for an outage: the system admin, while the round is open.
+//     «عرض المشاركة» (Ahmed, 1 Jan 2027; the system admin alone, while the round is open): the used cards of both branches
+//     together and, per branch, under 5 or not — a press asks for it, the database takes it at most once an hour.
 //   «الإعداد» (?tab=setup): departments, supervisor POSITIONS (never names), the thanks list per branch, the report contact,
 //     and — the system admin alone — who may read the comments.
-// No count, average, answer or comment of a round is shown anywhere here, because the database gives none.
+// No average, answer or comment of a round is shown anywhere here, because the database gives none.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import DateField from '../components/DateField';
@@ -25,7 +27,7 @@ export default function Voice() {
       <div className="max-w-3xl">
         <h1 className="text-2xl font-bold">صوت الموظفين</h1>
         <p className="text-sm text-ink-muted mt-1">
-          تقييم شهري بلا أسماء: يسحب الموظف بطاقة عشوائية من صندوق مغلق ويقيّم من جواله. الجولة يوم واحد، تفتح وتتوقف وحدها، ولا تعرض اللوحة أي نتيجة أو عدد أثناءها.
+          تقييم شهري بلا أسماء: يسحب الموظف بطاقة عشوائية من صندوق مغلق ويقيّم من جواله. الجولة يوم واحد، تفتح وتتوقف وحدها، ولا تعرض اللوحة أي نتيجة أثناءها.
         </p>
       </div>
       <div className="inbox-tabs" role="tablist" aria-label="أقسام صوت الموظفين">
@@ -85,14 +87,48 @@ function RoundsTab() {
   );
 }
 
+/** the participation of an open round: asked by a press only, never by itself (no refresh, nothing kept after the page) */
+function useParticipation(round: string) {
+  const [seen, setSeen] = useState<V.Participation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const look = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSeen(await V.participation(round));
+    } catch (e) {
+      setSeen(null);
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { seen, busy, error, look };
+}
+function ParticipationBox({ p, branches }: { p: V.Participation; branches: V.VoiceBranch[] }) {
+  return (
+    <div className="rounded border border-line p-3 grid gap-2 text-sm" data-participation>
+      {p.used !== null && <p className="font-semibold">شارك {p.used} من {p.total} حتى الساعة {V.clockText(p.taken_at)}.</p>}
+      <ul className="flex flex-wrap gap-x-8 gap-y-1">
+        {branches.filter((b) => b.key in p.five_or_more).map((b) => <li key={b.key} data-participation-branch={b.key}>{b.names.ar}: <b>{p.five_or_more[b.key] ? '5 أو أكثر' : 'أقل من 5'}</b></li>)}
+      </ul>
+      <p className="text-ink-muted">يتحدث الرقم مرة كل ساعة.</p>
+      {p.few && <p data-participation-few>أقل من 5 مشاركات: إذا توقفت الجولة الآن فلن تُحفظ أي نتيجة، ويبقى عدد المشاركات فقط.</p>}
+    </div>
+  );
+}
+
 function RoundCard({ r, data, onDo }: { r: V.Round; data: V.Rounds; onDo: (k: 'edit' | 'cards' | 'arm' | 'disarm' | 'extend' | 'delete') => void }) {
   const issued = V.total(r.cards);
   const can = data.can_edit && (!r.test || data.system_admin);
   const before = r.state === 'draft' || r.state === 'scheduled';
+  const part = useParticipation(r.id);
+  const canLook = r.state === 'running' && data.system_admin;
   const says: Record<V.Round['state'], string> = {
     draft: issued ? 'البطاقات صادرة، والجولة لم تُجهَّز بعد. لن تفتح قبل «تجهيز الجولة».' : 'الخطوة التالية: إصدار البطاقات وطباعتها.',
     scheduled: `تفتح وحدها أول يوم ${longDate(r.date)} وتتوقف ${V.endText(r)}.`,
-    running: `مفتوحة حتى ${V.endText(r)}. لا تعرض اللوحة أي عدد قبل أن تنتهي.`,
+    running: `مفتوحة حتى ${V.endText(r)}. لا تعرض اللوحة أي نتيجة أثناءها.`,
     stopped: 'انتهت الجولة. الإجابات محفوظة، ولا تعرضها اللوحة قبل شاشة الإغلاق القادمة.',
     closed: 'أُغلقت الجولة.',
   };
@@ -113,12 +149,15 @@ function RoundCard({ r, data, onDo }: { r: V.Round; data: V.Rounds; onDo: (k: 'e
         ))}
         {r.armed && <div><dt className="text-ink-muted">التعليقات</dt><dd className="font-semibold">{r.comments ? `مشفّرة، يفتحها ${V.readersText(r.readers ?? [])}` : 'بلا تعليقات'}</dd></div>}
       </dl>
+      {canLook && <div role="status" className={part.seen ? '' : 'sr-only'}>{part.seen && <ParticipationBox p={part.seen} branches={data.branches} />}</div>}
+      {canLook && part.error && <ErrorBox error={part.error} />}
       {can && (
         <div className="flex flex-wrap gap-2">
           {r.state === 'draft' && <button type="button" className={`btn btn-sm ${issued ? 'btn-primary' : 'btn-ghost'}`} disabled={!issued} onClick={() => onDo('arm')} data-action="round-arm">تجهيز الجولة</button>}
           {before && <button type="button" className={`btn btn-sm ${issued ? 'btn-ghost' : 'btn-primary'}`} onClick={() => onDo('cards')} data-action="round-cards">{issued ? 'إصدار بطاقات بديلة' : 'إصدار البطاقات'}</button>}
           {r.state === 'draft' && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDo('edit')} data-action="round-edit">تعديل</button>}
           {r.state === 'scheduled' && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDo('disarm')} data-action="round-disarm">إرجاع إلى مسودة</button>}
+          {canLook && <button type="button" className="btn btn-ghost btn-sm" disabled={part.busy} onClick={() => void part.look()} data-action="round-participation">{part.busy && <Spinner />} عرض المشاركة</button>}
           {r.state === 'running' && data.system_admin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDo('extend')} data-action="round-extend">تمديد بسبب عطل</button>}
           {(before || r.test) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDo('delete')} data-action="round-delete">حذف</button>}
         </div>
