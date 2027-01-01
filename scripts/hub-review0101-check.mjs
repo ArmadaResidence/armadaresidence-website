@@ -79,7 +79,7 @@ await block('2', async () => {
     const a = await c.step('تمديد', ext, dep);
     check(a.text.includes('حتى أي تاريخ'), `2 «تمديد» → the date asked (${a.text})`);
     const b = await c.step(say, day({ dates_text: say, arrival_text: say }), { reply: `وصلتنا كلمة «${say}»، ما التاريخ؟` });
-    check(b.text === `نمدّد إقامتك ليلة واحدة، والمغادرة غدًا ${TOMORROW}. هل هذا صحيح؟` && b.next === 'collecting' && !b.types.includes('handoff') && !/وصلتنا/.test(b.text), `2 «${say}» → one question with tomorrow's date (${b.text} ${b.types})`);
+    check(b.text === `هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا ${TOMORROW}؟` && b.next === 'collecting' && !b.types.includes('handoff') && !/وصلتنا/.test(b.text), `2 «${say}» → one question with tomorrow's date (${b.text} ${b.types})`);
     check(b.buttons.join() === 'hubd:yes,hubd:other', `2 … with its two buttons (${b.buttons})`);
     const d = say === 'اليوم' ? await c.step('فقط', U({ kind: 'small_talk', intents: ['other'], ack_only: true })) : await c.step('نعم', U({ kind: 'small_talk', intents: ['other'], ack_only: true }));
     check(d.next === 'human' && d.text.startsWith('سجّلنا طلب التمديد حتى') && d.text.includes('30 ديسمبر') && d.reason === 'extension', `2 «${say === 'اليوم' ? 'فقط' : 'نعم'}» → noted until tomorrow, the team (${d.text} ${d.next})`);

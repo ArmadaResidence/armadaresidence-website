@@ -559,19 +559,19 @@ The first message that cannot be opened: the welcome line, the first row, and th
 | Several rooms — the price of one room (then the room lines) | «سعر الغرفة الواحدة لإقامتك من {check_in} إلى {check_out} ({nights_text})، شاملًا الضريبة:» | “The price of one room for your stay from {check_in} to {check_out} ({nights_text}), VAT included:” |
 | The arrival asked again, the nights known | «ما تاريخ وصولك؟ اكتب اليوم والشهر، مثل: {example_from}.» | “What is your arrival date? Write the day and the month, for example: {example_from}.” |
 
-**4.19 The review of 1 January 2027** [Ahmed's brief of 1 Jan 2027 — DECISIONS.md 2027-01-01 «Guest Hub: who really waits, and five assistant fixes». The first line is **معتمد — أحمد، 2027-01-01، محادثة التخطيط**, word for word; every other line is the session's, **awaiting Ahmed's approval**.]
+**4.19 The review of 1 January 2027** [Ahmed's brief of 1 Jan 2027 — DECISIONS.md 2027-01-01 «Guest Hub: who really waits, and five assistant fixes». Every line: **معتمد — أحمد، 2027-01-01، محادثة التخطيط** — the first word for word, the others with his edits.]
 
 The first line replaces «أحد الأزرار في الرسالة السابقة» only where the buttons are attached right under it (Instagram and Messenger — the quick replies vanish once the guest writes). «اليوم فقط» after «حتى أي تاريخ ترغب في التمديد؟» is one more night: one short question with tomorrow's date (`{date}` = weekday, day and month) and the two buttons of the dates confirmation (§2.1); «نعم» → «سجّلنا طلب التمديد حتى …» (§4.5). «أصغر مساحة وأقل سعر» after the room cards names the room from those cards: `{label}: {room}` lines under the price head (§4.3), the sizes from «الغرف», the totals from the rate calendar.
 
 | Case | Arabic | English |
 |---|---|---|
 | The options asked again, their buttons right under the line | «اختر من فضلك أحد الأزرار أدناه، أو اكتب اسم الخيار كما يظهر على الزر.» | “Please tap one of the buttons below, or write the option's name as it appears on the button.” |
-| Extension — one more night, the departure tomorrow (buttons «نعم» · «تواريخ أخرى» of §2.1) | «نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟» | “One more night, with departure tomorrow, {date}. Is that right?” |
+| Extension — one more night, the departure tomorrow (buttons «نعم» · «تواريخ أخرى» of §2.1) | «هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا {date}؟» | “One more night, with departure tomorrow, {date}. Is that right?” |
 | Rooms compared — the smallest (label) | «الأصغر مساحة» | “Smallest” |
 | Rooms compared — the largest (label) | «الأكبر مساحة» | “Largest” |
 | Rooms compared — the lowest total (label) | «الأقل سعرًا» | “Lowest price” |
-| Rooms compared — a room with its size and total | «{room} ({size}، الإجمالي {total})» | “{room} ({size}, total {total})” |
-| Rooms compared — a room whose size is not known | «{room} (الإجمالي {total})» | “{room} (total {total})” |
+| Rooms compared — a room with its size and total | «{room} ({size}، الإجمالي {total} شامل الضريبة)» | “{room} ({size}, total {total} incl. VAT)” |
+| Rooms compared — a room whose size is not known | «{room} (الإجمالي {total} شامل الضريبة)» | “{room} (total {total} incl. VAT)” |
 
 ## 5. Notices and other fixed replies
 

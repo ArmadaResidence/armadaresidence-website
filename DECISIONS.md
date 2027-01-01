@@ -8116,7 +8116,7 @@ Migration `20270101100000_guest_hub_queue`; SQL `supabase/tests/guest_hub_queue.
 Ahmed's brief; the conversations are named there. Engine mark e58, transitions T82–T86 (GUEST-HUB-SPEC §2.3.3), check `hub-review0101-check`.
 
 1. **A question is no order.** A question about a package is answered and opens nothing; whether a change to it is possible or changes the price has no source, so the team confirms — never «نعم، يتغير السعر». «بداية يناير», "early March" are no date: asked.
-2. **The extension.** «اليوم», «اليوم فقط» after «حتى أي تاريخ؟» = one more night: «نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟», no hand-off in the same turn. A stated length or date is noted at once (`extend_handed`), also when it was already in the first message.
+2. **The extension.** «اليوم», «اليوم فقط» after «حتى أي تاريخ؟» = one more night: «هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا {date}؟», no hand-off in the same turn. A stated length or date is noted at once (`extend_handed`), also when it was already in the first message.
    The staff note reads «تاريخ المغادرة الجديد», never «الوصول».
 3. **Compared rooms.** The smallest, the largest, the cheapest: named from the cards shown, with the size and the total.
 4. **Carried over.** Breakfast at the price of the guest's own stay days; a guest with a booking to come gets that booking's answer unless another stay is asked for; a date inside a quoted sentence is never the arrival; the same clarification never twice in a row.
@@ -8124,6 +8124,7 @@ Ahmed's brief; the conversations are named there. Engine mark e58, transitions T
 
 A business or investment proposal goes to the partners' answer, never to payment.
 
-**Awaiting Ahmed's approval:** the six other lines of copy.md §4.19 (`extend_confirm`, the three comparison labels and their two formats; ar, en, ms, id).
+**The six other lines of copy.md §4.19** (`extend_confirm`, the three comparison labels and their two formats; ar, en, ms, id): معتمد — أحمد، 2027-01-01، محادثة التخطيط, with his edits — the extension line asks whether that is what the guest means,
+so that it never sounds confirmed; a compared total says «شامل الضريبة» / "incl. VAT" / "termasuk VAT".
 
 **The lab** (local, synthetic texts, the real models; `hub-bank-run`): $0.87 of the $2.00 Ahmed allowed: the 12 new cases pass; of 32 older cases near these fixes 31 pass — `r29-06` («كم السعر كامل مع الباقة الذهبية؟») goes to the team, as it does with the live engine when the model reads two topics.

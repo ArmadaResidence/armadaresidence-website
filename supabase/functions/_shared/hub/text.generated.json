@@ -1008,7 +1008,7 @@
    "en": "Please tap one of the buttons below, or write the option's name as it appears on the button."
   },
   "extend_confirm": {
-   "ar": "نمدّد إقامتك ليلة واحدة، والمغادرة غدًا {date}. هل هذا صحيح؟",
+   "ar": "هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا {date}؟",
    "en": "One more night, with departure tomorrow, {date}. Is that right?"
   },
   "compare_small": {
@@ -1024,12 +1024,12 @@
    "en": "Lowest price"
   },
   "compare_room": {
-   "ar": "{room} ({size}، الإجمالي {total})",
-   "en": "{room} ({size}, total {total})"
+   "ar": "{room} ({size}، الإجمالي {total} شامل الضريبة)",
+   "en": "{room} ({size}, total {total} incl. VAT)"
   },
   "compare_room_plain": {
-   "ar": "{room} (الإجمالي {total})",
-   "en": "{room} (total {total})"
+   "ar": "{room} (الإجمالي {total} شامل الضريبة)",
+   "en": "{room} (total {total} incl. VAT)"
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
@@ -2102,12 +2102,12 @@
     "id": "Harga terendah"
    },
    "compare_room": {
-    "ms": "{room} ({size}, jumlah {total})",
-    "id": "{room} ({size}, total {total})"
+    "ms": "{room} ({size}, jumlah {total} termasuk VAT)",
+    "id": "{room} ({size}, total {total} termasuk VAT)"
    },
    "compare_room_plain": {
-    "ms": "{room} (jumlah {total})",
-    "id": "{room} (total {total})"
+    "ms": "{room} (jumlah {total} termasuk VAT)",
+    "id": "{room} (total {total} termasuk VAT)"
    },
    "wait_apology": {
     "ms": "Maaf kerana membuat anda menunggu.",
