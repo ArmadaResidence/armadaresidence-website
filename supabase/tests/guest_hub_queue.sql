@@ -200,15 +200,16 @@ select pg_temp._check('V17 … not on the day itself', pg_temp._verdict('b7', no
 select pg_temp._conv('b8', '+15550910015', 'no_source', interval '50 hours');
 select pg_temp._msg('b8', 'in', 'guest', 'سؤال قديم', interval '50 hours');
 select pg_temp._is('V18 B8 48 hours without a guest message and the window closed', 'b8', 'stale');
-select pg_temp._check('V19 … 47 hours: it waits', pg_temp._verdict('b8', now() - interval '3 hours') = 'open');
+select pg_temp._check('V19 … 47 hours: not stale yet — the window is closed, so «لم يُرد عليها»', pg_temp._verdict('b8', now() - interval '3 hours') = 'unanswered', pg_temp._verdict('b8', now() - interval '3 hours'));
+select pg_temp._check('V19c … 20 hours: the window is open, it waits', pg_temp._verdict('b8', now() - interval '30 hours') = 'open', pg_temp._verdict('b8', now() - interval '30 hours'));
 -- what only a person settles is never released by age (Ahmed, 1 Jan 2027)
 select pg_temp._conv('pold', '+15550910090', 'payment', interval '60 hours');
 select pg_temp._msg('pold', 'in', 'guest', 'حوّلت المبلغ، هل وصل؟', interval '60 hours');
-select pg_temp._is('V19a a payment of 60 hours ago, the window closed: it still waits', 'pold', 'open');
+select pg_temp._is('V19a a payment of 60 hours ago, the window closed: «لم يُرد عليها», never stale', 'pold', 'unanswered');
 select pg_temp._conv('pext', '+15550910091', 'booking_change', interval '60 hours');
 select pg_temp._msg('pext', 'in', 'guest', 'أرغب في تعديل حجزي وتمديده', interval '60 hours');
 update public.hub_conversations set tags = array['تمديد'] where id = pg_temp._id('pext');
-select pg_temp._is('V19b … nor by the end of its day', 'pext', 'open');
+select pg_temp._is('V19b … nor closed by the end of its day', 'pext', 'unanswered');
 select pg_temp._conv('chat', '+15550910016', 'human_request', interval '40 minutes', 'phone');
 select pg_temp._msg('chat', 'out', 'phone', 'أهلًا', interval '50 minutes');
 select pg_temp._msg('chat', 'in', 'guest', 'الجو جميل عندكم اليوم', interval '40 minutes', '{}', '["chat"]');
@@ -269,7 +270,8 @@ select pg_temp._check('C1 before the clean-up nothing settles by itself', not in
 select pg_temp._save('dry', internal.hub_queue_cleanup(false));
 select pg_temp._check('C2 the dry run counts each rule and changes nothing', pg_temp._j('dry') -> 'counts' ->> 'B1_settled' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B2_settled' = '2'
   and pg_temp._j('dry') -> 'counts' ->> 'B3_closed' is null and pg_temp._j('dry') -> 'counts' ->> 'B4_settled' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B5_settled' = '1'
-  and pg_temp._j('dry') -> 'counts' ->> 'B7_kept' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B8_closed' = '1' and pg_temp._j('dry') -> 'counts' ->> 'waiting_kept' = '10'
+  and pg_temp._j('dry') -> 'counts' ->> 'B7_kept' = '1' and pg_temp._j('dry') -> 'counts' ->> 'B8_closed' = '1' and pg_temp._j('dry') -> 'counts' ->> 'waiting_kept' = '8'
+  and pg_temp._j('dry') -> 'counts' ->> 'U_payment_moved' = '1' and pg_temp._j('dry') -> 'counts' ->> 'U_change_moved' = '1'
   and not exists (select 1 from public.hub_conversations c join _before b on b.id = c.id where c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since), pg_temp._j('dry')::text);
 -- a small page first: it says there is more, and the rules stay off
 select pg_temp._save('c1', internal.hub_queue_cleanup(true, 1));
@@ -277,7 +279,7 @@ select pg_temp._check('C3 by pages: the rules start only after the last one', (p
 select pg_temp._save('c2', internal.hub_queue_cleanup(true, 200, (pg_temp._j('c1') ->> 'batch_id')::uuid));
 select pg_temp._check('C4 the last page switches the rules on', not (pg_temp._j('c2') ->> 'more')::boolean and internal.hub_queue_on(), pg_temp._j('c2')::text);
 select pg_temp._check('C5 who waits stays as it was', not exists (select 1 from public.hub_conversations c join _before b on b.id = c.id join _ids i on i.id = c.id
-  where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'b7', 'pold', 'pext') and (c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since or c.handoff_id is distinct from b.handoff_id)));
+  where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'b7') and (c.state is distinct from b.state or c.waiting_since is distinct from b.waiting_since or c.handoff_id is distinct from b.handoff_id)));
 select pg_temp._check('C6 a closed window → closed as «إغلاق المحادثة» does, with its reason, and audited', (select c.state = 'closed' and c.closed_by is null and c.waiting_since is null from public.hub_conversations c where c.id = pg_temp._id('b8'))
   and exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b8') and e.kind = 'close' and e.reason = 'stale_cleanup')
   and exists (select 1 from public.audit_log a where a.entity = 'hub_conversation' and a.entity_id = pg_temp._id('b8')::text and a.batch_id = (pg_temp._j('c1') ->> 'batch_id')::uuid and a.new ->> 'rule' = 'B8'));
@@ -295,7 +297,7 @@ select pg_temp._root();
 select pg_temp._check('T1 a stale one closes with its reason («لم يُرد عليها»)', exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b8') and e.kind = 'close' and e.reason = 'stale')
   and (select state = 'closed' from public.hub_conversations where id = pg_temp._id('b8')), pg_temp._j('tick')::text);
 select pg_temp._check('T2 an extension of yesterday closes «عولج خارج اللوحة»', exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('b7') and e.kind = 'close' and e.reason = 'handled_outside'));
-select pg_temp._check('T3 who waits still waits', (select bool_and(c.state = 'human' and c.waiting_since is not null) from public.hub_conversations c join _ids i on i.id = c.id where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q', 'pold', 'pext')));
+select pg_temp._check('T3 who waits still waits', (select bool_and(c.state = 'human' and c.waiting_since is not null) from public.hub_conversations c join _ids i on i.id = c.id where i.k in ('open', 'b1p', 'b1m', 'b1t', 'b2q', 'b2g', 'b4i', 'b5q')));
 select pg_temp._conv('t4', '+15550910021', 'no_source');
 select pg_temp._msg('t4', 'in', 'guest', 'سؤال', interval '5 minutes');
 select pg_temp._msg('t4', 'out', 'assistant', 'إجابة', interval '4 minutes', '{}', '["answer"]');
@@ -438,6 +440,129 @@ select pg_temp._root();
 select pg_temp._check('P2 «لم يُرد عليها» in «التقارير» and in the daily report: what closed stale, never the clean-up''s',
   (pg_temp._j('rep') -> 'units' -> 0 ->> 'no_reply')::int = 2 and (internal.hub_report_data((now() at time zone 'Asia/Riyadh')::date) -> 'branches' -> 'shafa-road' ->> 'no_reply')::int = 2,
   coalesce(pg_temp._j('rep') -> 'units' -> 0 ->> 'no_reply', 'null'));
+
+-- ══ U — what can be answered now, and «لم يُرد عليها» (Ahmed, 1 Jan 2027, the follow-up) ══
+select pg_temp._check('U1 greetings alone', bool_and(internal.hub_greeting_text(x)), string_agg(x, ' | ') filter (where not internal.hub_greeting_text(x)))
+  from unnest(array['السلام عليكم', 'وعليكم السلام ورحمة الله وبركاته', 'مرحبا', 'مساء الخير', 'مسالخير', 'Hello', 'good morning', 'هلا والله']) x;
+select pg_temp._check('U2 never one: «؟؟», a call, a request', not bool_or(internal.hub_greeting_text(x)), string_agg(x, ' | ') filter (where internal.hub_greeting_text(x)))
+  from unnest(array['؟؟', 'الو', 'sir', 'السلام عليكم كم السعر', 'hello, towels please', 'تمام', '']) x;
+
+select pg_temp._conv('u1', '+15550910101', 'staff_request', interval '30 hours');
+select pg_temp._msg('u1', 'in', 'guest', 'أحتاج مناشف', interval '30 hours');
+select pg_temp._is('U3 30 hours: nobody can answer in the chat → not waiting', 'u1', 'unanswered');
+update public.hub_conversations set owner_kind = 'phone', last_staff_at = now() - interval '10 minutes' where id = pg_temp._id('u1');
+select pg_temp._is('U4 … but the team is writing from the phone now → it waits', 'u1', 'open');
+update public.hub_conversations set owner_kind = 'phone', last_staff_at = now() - interval '31 minutes' where id = pg_temp._id('u1');
+select pg_temp._is('U5 … not half an hour after its last message', 'u1', 'unanswered');
+update public.hub_conversations set owner_kind = null, last_staff_at = null where id = pg_temp._id('u1');
+
+select pg_temp._conv('u2', '+15550910102', 'staff_request');
+select pg_temp._msg('u2', 'in', 'guest', 'السلام عليكم', interval '40 minutes');
+select pg_temp._msg('u2', 'out', 'assistant', 'وعليكم السلام، أهلًا بعودتك. سيكمل معك الفريق', interval '39 minutes', '{"notice": true}', '["handoff"]');
+select pg_temp._is('U6 a greeting and our greeting, no request: not waiting, whatever our line said of the team', 'u2', 'ack_only');
+select pg_temp._msg('u2', 'in', 'guest', '؟؟', interval '20 minutes');
+select pg_temp._is('U7 … «؟؟» after it waits', 'u2', 'open');
+select pg_temp._conv('u3', '+15550910103', 'no_source');
+select pg_temp._msg('u3', 'in', 'guest', 'متى الفطور؟', interval '60 minutes');
+select pg_temp._msg('u3', 'out', 'assistant', 'الإجابة', interval '59 minutes', '{}', '["answer"]');
+select pg_temp._msg('u3', 'in', 'guest', 'السلام عليكم', interval '40 minutes');
+select pg_temp._msg('u3', 'out', 'assistant', 'وعليكم السلام. ما زال طلبك مع الفريق', interval '39 minutes', '{}', '["team_ack"]');
+select pg_temp._is('U8 a greeting after a completed answer undoes nothing', 'u3', 'assistant_served');
+select pg_temp._conv('u4', '+15550910104', 'staff_request');
+select pg_temp._msg('u4', 'in', 'guest', 'أحتاج مناشف', interval '60 minutes');
+select pg_temp._msg('u4', 'out', 'assistant', 'سيكمل معك الفريق', interval '59 minutes', '{"notice": true}', '["handoff"]');
+select pg_temp._msg('u4', 'in', 'guest', 'السلام عليكم', interval '40 minutes');
+select pg_temp._msg('u4', 'out', 'assistant', 'وعليكم السلام. ما زال طلبك مع الفريق', interval '39 minutes', '{}', '["team_ack"]');
+select pg_temp._is('U9 a request nobody answered, then a greeting: it waits', 'u4', 'open');
+
+-- Instagram and Messenger: seven days for a colleague («Human Agent»)
+select pg_temp._conv('u5', '+15550910105', 'complaint', interval '30 hours');
+select pg_temp._msg('u5', 'in', 'guest', 'شكوى تجريبية', interval '30 hours');
+update public.hub_units u set meta_human_agent = true where u.id in (select ch.unit_id from public.hub_channels ch where ch.provider = 'meta');
+select pg_temp._check('U10 on a Meta channel with «Human Agent» it can be answered for seven days, then not',
+  (select internal.hub_actionable(x, now()) and not internal.hub_actionable(x, now() + interval '6 days')
+     from (select c.* from public.hub_conversations c where c.id = pg_temp._id('u5')) y
+     cross join lateral (select (jsonb_populate_record(null::public.hub_conversations, to_jsonb(y) || jsonb_build_object('channel_id', (select ch.id from public.hub_channels ch where ch.provider = 'meta' limit 1)))).*) x),
+  (select count(*) from public.hub_channels ch where ch.provider = 'meta')::text);
+select pg_temp._is('U11 … on WhatsApp 24 hours', 'u5', 'unanswered');
+
+-- the one-time clean-up moved the two old ones: open, out of the queue, no alert
+select pg_temp._check('U12 the clean-up keeps them open and marks them', (select bool_and(c.state = 'human' and c.unanswered_at is not null and c.unanswered_from is not null and c.waiting_since is null and not internal.hub_is_waiting(c))
+  from public.hub_conversations c where c.id in (pg_temp._id('pold'), pg_temp._id('pext')))
+  and (select count(*) from public.hub_conversation_events e where e.conversation_id in (pg_temp._id('pold'), pg_temp._id('pext')) and e.reason = 'window_closed_cleanup') = 2);
+-- live: every 2 minutes
+select pg_temp._conv('u6', '+15550910106', 'payment', interval '100 hours');
+select pg_temp._msg('u6', 'in', 'guest', 'حوّلت المبلغ', interval '100 hours');
+select pg_temp._service();
+select public.hub_inbox_tick(now());
+select public.hub_inbox_tick(now());
+select pg_temp._save('uesc', public.hub_escalations_claim(now(), 100));
+select pg_temp._root();
+select pg_temp._check('U13 the window closes: moved once, open, never closed by the 72 hours', (select c.state = 'human' and c.unanswered_at is not null and c.waiting_since is null from public.hub_conversations c where c.id = pg_temp._id('u6'))
+  and (select c.state = 'human' and c.unanswered_at is not null from public.hub_conversations c where c.id = pg_temp._id('u1'))
+  and (select count(*) from public.hub_conversation_events e where e.conversation_id = pg_temp._id('u6') and e.reason = 'window_closed') = 1);
+select pg_temp._check('U14 no waiting email for any of them, nothing sent', not exists (select 1 from jsonb_array_elements(pg_temp._j('uesc')) x join _ids i on i.id::text = x ->> 'id' where i.k in ('u1', 'u5', 'u6', 'pold', 'pext'))
+  and not exists (select 1 from public.hub_messages where status = 'queued'));
+select pg_temp._as('rec');
+select pg_temp._save('utab', public.hub_inbox_list('{"tab": "unanswered"}'::jsonb));
+select pg_temp._save('uwait', public.hub_inbox_list('{"tab": "waiting"}'::jsonb));
+select pg_temp._save('uth', public.hub_thread(pg_temp._id('u6')));
+select pg_temp._save('unow', public.hub_now('shafa-road'));
+select pg_temp._root();
+select pg_temp._check('U15 the tab lists them with what they are about, «بانتظار موظف» does not',
+  (select count(*) from jsonb_array_elements(pg_temp._j('utab') -> 'rows') x join _ids i on i.id::text = x ->> 'id' where i.k in ('u1', 'u5', 'u6', 'pold', 'pext') and x ->> 'reason' is not null and x ->> 'unanswered_at' is not null) = 5
+  and (pg_temp._j('utab') -> 'counts' ->> 'unanswered')::int = jsonb_array_length(pg_temp._j('utab') -> 'rows')
+  and not exists (select 1 from jsonb_array_elements(pg_temp._j('uwait') -> 'rows') x join _ids i on i.id::text = x ->> 'id' where i.k in ('u1', 'u5', 'u6', 'pold', 'pext'))
+  and (pg_temp._j('uwait') -> 'counts' ->> 'waiting')::int = (pg_temp._j('unow') -> 'units' -> 0 ->> 'waiting')::int, pg_temp._j('utab') ->> 'counts');
+select pg_temp._check('U16 … and the thread offers «إعادة إلى القائمة»', (pg_temp._j('uth') -> 'conversation' ->> 'can_requeue')::boolean and pg_temp._j('uth') -> 'conversation' ->> 'unanswered_at' is not null);
+-- a colleague puts one back
+select pg_temp._as('viewer');
+select pg_temp._fails('U17 a viewer cannot', format('select public.hub_requeue(%L)', pg_temp._id('u6')), '42501');
+select pg_temp._as('rec');
+select pg_temp._save('urq', public.hub_requeue(pg_temp._id('u6')));
+select pg_temp._save('urq2', public.hub_requeue(pg_temp._id('u6')));
+select pg_temp._service();
+select public.hub_inbox_tick(now());
+select pg_temp._save('uesc2', public.hub_escalations_claim(now(), 100));
+select pg_temp._root();
+select pg_temp._check('U18 back in the queue since the first wait, once, no email, the next tick leaves it', (pg_temp._j('urq') ->> 'changed')::boolean and not (pg_temp._j('urq2') ->> 'changed')::boolean
+  and (select internal.hub_is_waiting(c) and c.unanswered_at is null and c.waiting_since < now() - interval '99 hours' and c.requeued_by = pg_temp._id('rec') from public.hub_conversations c where c.id = pg_temp._id('u6'))
+  and not exists (select 1 from jsonb_array_elements(pg_temp._j('uesc2')) x where x ->> 'id' = pg_temp._id('u6')::text)
+  and exists (select 1 from public.hub_conversation_events e where e.conversation_id = pg_temp._id('u6') and e.reason = 'requeue' and e.actor_staff_id = pg_temp._id('rec')));
+select pg_temp._check('U19 … 47 hours later it still waits, after 48 it is in the tab again', pg_temp._verdict('u6', now() + interval '47 hours') = 'open' and pg_temp._verdict('u6', now() + interval '49 hours') = 'unanswered');
+-- the guest writes again: back by himself, waiting since his message; the alert may go again for this wait
+update public.hub_handoffs set emailed_at = now() - interval '90 hours' where id = pg_temp._id('u5_h');
+select pg_temp._service();
+select pg_temp._in('+15550910105', 'تمام');
+select pg_temp._root();
+select pg_temp._check('U20 the guest''s next message, even «تمام», brings it back', (select internal.hub_is_waiting(c) and c.unanswered_at is null and c.escalated_at is null and c.waiting_since > now() - interval '1 hour' from public.hub_conversations c where c.id = pg_temp._id('u5')));
+select pg_temp._service();
+select pg_temp._save('uesc3', public.hub_escalations_claim(now() + interval '40 minutes', 100));
+select pg_temp._root();
+select pg_temp._check('U21 … and its one waiting email', (select count(*) from jsonb_array_elements(pg_temp._j('uesc3')) x where x ->> 'id' = pg_temp._id('u5')::text) = 1);
+-- closing from the tab, and opening it again
+select pg_temp._as('rec');
+select public.hub_close(pg_temp._id('u1'));
+select public.hub_reopen(pg_temp._id('u1'));
+select pg_temp._root();
+select pg_temp._check('U22 closed from the tab, opened again: in the queue for a colleague, as it had waited', (select c.state = 'human' and internal.hub_is_waiting(c) and c.requeued_at is not null and c.waiting_since < now() - interval '29 hours'
+  from public.hub_conversations c where c.id = pg_temp._id('u1')) and pg_temp._verdict('u1') = 'open', pg_temp._verdict('u1'));
+-- a colleague answers from the phone: neither waiting nor unanswered
+update public.hub_conversations set last_staff_at = now(), owner_kind = 'phone' where id = pg_temp._id('pold');
+select pg_temp._check('U23 the team''s reply ends it', (select unanswered_at is null and waiting_since is null and state = 'human' from public.hub_conversations where id = pg_temp._id('pold')));
+-- the reports: a conversation once; the tab by what it is about
+select pg_temp._as('admin');
+select pg_temp._save('rep3', public.report_hub('shafa-road', (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date));
+select pg_temp._root();
+select pg_temp._check('U24 «لم يُرد عليها» in the reports: u1, u5 and u6 once each, never the clean-up''s two',
+  (pg_temp._j('rep3') -> 'units' -> 0 ->> 'no_reply')::int = (pg_temp._j('rep') -> 'units' -> 0 ->> 'no_reply')::int + 3
+  and (internal.hub_report_data((now() at time zone 'Asia/Riyadh')::date) -> 'branches' -> 'shafa-road' ->> 'no_reply')::int = (pg_temp._j('rep3') -> 'units' -> 0 ->> 'no_reply')::int, pg_temp._j('rep3') -> 'units' -> 0 ->> 'no_reply');
+select pg_temp._check('U25 … and what is in the tab now, by type', (pg_temp._j('rep3') -> 'unanswered_open' ->> 'change')::int = 1
+  and (pg_temp._j('rep3') -> 'unanswered_open' ->> 'total')::int = (select count(*) from public.hub_conversations c where c.unanswered_at is not null and c.state <> 'closed' and c.unit_id = pg_temp._id('unit')), pg_temp._j('rep3') ->> 'unanswered_open');
+select pg_temp._check('U26 the clean-up''s move can be undone', internal.hub_unanswered_undo((pg_temp._j('c1') ->> 'batch_id')::uuid) >= 1
+  and (select internal.hub_is_waiting(c) and c.unanswered_at is null from public.hub_conversations c where c.id = pg_temp._id('pext')));
+select pg_temp._check('U27 the rules are the database''s own, the button needs a user', not has_function_privilege('authenticated', 'internal.hub_unanswered_undo(uuid)', 'execute') and not has_function_privilege('anon', 'public.hub_requeue(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.hub_requeue(uuid)', 'execute'));
 
 select n, test, ok, detail from _r order by n;
 rollback;
