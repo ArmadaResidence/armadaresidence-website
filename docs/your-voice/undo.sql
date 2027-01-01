@@ -1,3 +1,4 @@
+-- NEVER ON PRODUCTION since 1 Jan 2027: a real round has cards and answers, and this file deletes them for good.
 -- Undo of 20261230140000_your_voice (docs/your-voice/SPEC.md §12): every object of «صوتك» goes, everything else stays as it was.
 -- It deletes the rounds, cards, answers and comments for good. On production: copy it into a NEW migration (an applied
 -- migration is never edited), dry run, push. The entries of «السجل» about the set-up stay: they are the record of who did what

@@ -1,10 +1,11 @@
--- «صوتك» SQL tests (30 Dec 2026 — migration 20261230140000_your_voice; docs/your-voice/SPEC.md):
+-- «صوتك» SQL tests (30 Dec 2026 — migrations 20261230140000_your_voice, 20270101400000_your_voice_participation; docs/your-voice/SPEC.md):
 --   A — who reaches what: no role reads a table; anon has the two card functions only; `voice` view / edit / system admin / reader;
 --   B — the shape of the tables: nothing ties a card to an answer or two answers together, no time, no trigger, no foreign key but the round;
 --   C — the set-up and its audit (never a colleague's name, never the contact);
 --   D — rounds, cards, arming, the frozen copy;  E — what a card may do in every state;  F — what a submission may hold;
 --   G — nothing of a round is readable before it is closed;  H — stop, extend, delete;  J — a test round leaves nothing behind;
---   K — the reader's key;  L — a closed round's comments, for its frozen reader alone.
+--   K — the reader's key;  L — a closed round's comments, for its frozen reader alone;
+--   P — the participation of an open round (1 Jan 2027): the system admin alone, once an hour, never a branch's number.
 -- Invented data only. ONE transaction, ROLLED BACK at the end; the local database only (scripts/sql-test-run.mjs).
 begin;
 set constraints all immediate;
@@ -89,7 +90,7 @@ begin
       if has_table_privilege(ro, 'internal.' || t, 'select') or has_table_privilege(ro, 'internal.' || t, 'insert') or has_table_privilege(ro, 'internal.' || t, 'update') or has_table_privilege(ro, 'internal.' || t, 'delete') then bad := bad || ' ' || ro || ':' || t; end if;
     end loop;
   end loop;
-  perform pg_temp._check('A2 no role of the API reads or writes a voice table (' || n || ' role × table)', bad = '' and n = 45, bad || ' ' || n);
+  perform pg_temp._check('A2 no role of the API reads or writes a voice table (' || n || ' role × table)', bad = '' and n = 48, bad || ' ' || n);
   select string_agg(tablename, ' ') into bad from pg_tables where schemaname = 'internal' and tablename like 'voice\_%' and not rowsecurity;
   perform pg_temp._check('A2 row level security is on everywhere, without a policy', bad is null and not exists (select 1 from pg_policies where tablename like 'voice\_%'), bad);
   select string_agg(p.proname || ' ' || ro2.r, ', ') into bad from pg_proc p join pg_namespace s on s.oid = p.pronamespace cross join (values ('anon'), ('authenticated'), ('service_role')) ro2(r)
@@ -284,6 +285,67 @@ select pg_temp._fails('G3 the tables themselves are refused', 'select count(*) f
 select pg_temp._root();
 select pg_temp._check('G4 no entry of the audit log speaks of a card used, an answer or a comment', not exists (select 1 from public.audit_log where entity in ('voice_cards', 'voice_answers', 'voice_inbox', 'voice_comments')));
 
+-- ── P: the participation while the round is open (Ahmed, 1 Jan 2027) ──
+create function pg_temp._look(p_round text default 'b') returns jsonb language sql volatile as $$ select public.voice_participation((pg_temp._j(p_round) -> 'round' ->> 'id')::uuid) $$;
+grant execute on function pg_temp._look(text) to anon, authenticated, service_role;
+select pg_temp._as('edit');
+select pg_temp._fails('P1 voice: edit does not get it', 'select pg_temp._look()', '42501');
+select pg_temp._as('view');
+select pg_temp._fails('P1 nor voice: view', 'select pg_temp._look()', '42501');
+select pg_temp._as('reader');
+select pg_temp._fails('P1 nor a comment reader', 'select pg_temp._look()', '42501');
+select pg_temp._as('none');
+select pg_temp._fails('P1 nor a user without the section', 'select pg_temp._look()', '42501');
+select pg_temp._anon();
+select pg_temp._fails('P1 nor anon', 'select pg_temp._look()', '42501');
+select pg_temp._root();
+select set_config('role', 'service_role', true);
+select pg_temp._fails('P1 nor the service role', 'select pg_temp._look()', '42501');
+select pg_temp._root();
+select pg_temp._check('P1 a refused press saved nothing and is in no log', not exists (select 1 from internal.voice_participation) and not exists (select 1 from public.audit_log where entity = 'voice_participation'));
+select pg_temp._as('admin');
+select pg_temp._save('p1', pg_temp._look());
+select pg_temp._check('P2 the system admin: both branches together, out of the cards issued', (select p ->> 'used' = '2' and p ->> 'total' = '11' and (p ->> 'few')::boolean and (p ->> 'taken_at')::timestamptz = now() from (select pg_temp._j('p1') as p) x), pg_temp._j('p1')::text);
+select pg_temp._check('P2 per branch a yes or a no, nothing else', pg_temp._j('p1') -> 'five_or_more' = '{"airport-road": false, "shafa-road": false}'::jsonb and (select string_agg(k, ',' order by k) from jsonb_object_keys(pg_temp._j('p1')) k) = 'few,five_or_more,taken_at,total,used', pg_temp._j('p1')::text);
+-- four more evaluations: five cards of Airport Road are used now
+select pg_temp._anon();
+select pg_temp._check('P3 four more evaluations arrive', (select bool_and(pg_temp._submit(pg_temp._code(0, n), '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'ok') from generate_series(2, 5) n));
+select pg_temp._as('admin');
+select pg_temp._check('P3 another press within the hour: the same saved number', pg_temp._look() = pg_temp._j('p1'));
+select pg_temp._root();
+update internal.voice_participation set taken_at = now() - interval '59 minutes 59 seconds' where round_id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid;
+select pg_temp._as('admin');
+select pg_temp._check('P3 a second before the hour: still the same', (select p ->> 'used' = '2' and p -> 'five_or_more' = pg_temp._j('p1') -> 'five_or_more' from pg_temp._look() p));
+select pg_temp._root();
+update internal.voice_participation set taken_at = now() - interval '60 minutes' where round_id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid;
+select pg_temp._as('admin');
+select pg_temp._save('p2', pg_temp._look());
+select pg_temp._check('P4 after the hour: the new number with its own time', (select p ->> 'used' = '6' and p ->> 'total' = '11' and not (p ->> 'few')::boolean and (p ->> 'taken_at')::timestamptz = now() from (select pg_temp._j('p2') as p) x), pg_temp._j('p2')::text);
+select pg_temp._check('P4 five used cards turn a branch to «5 and more», one leaves the other under it', pg_temp._j('p2') -> 'five_or_more' = '{"airport-road": true, "shafa-road": false}'::jsonb, pg_temp._j('p2')::text);
+select pg_temp._check('P5 the list of rounds still holds no number of the open round', (select x -> 'used' = 'null'::jsonb and x ->> 'state' = 'running' and not x ? 'participation' from jsonb_array_elements(public.voice_rounds() -> 'rounds') x where x ->> 'id' = pg_temp._j('b') -> 'round' ->> 'id'));
+select pg_temp._root();
+select pg_temp._check('P5 one saved row per round, without any number of a branch', (select count(*) = 1 and bool_and(used = 6 and not exists (select 1 from jsonb_each(five_or_more) e where jsonb_typeof(e.value) <> 'boolean')) from internal.voice_participation)
+  and (select string_agg(column_name || ':' || data_type, ',' order by ordinal_position) from information_schema.columns where table_schema = 'internal' and table_name = 'voice_participation') = 'round_id:uuid,taken_at:timestamp with time zone,used:integer,five_or_more:jsonb');
+select pg_temp._check('P6 every look is in the audit, by name, without the number', (select count(*) = 4 and bool_and(actor_id = pg_temp._id('admin') and actor_label = 'QA admin' and entity_id = pg_temp._j('b') -> 'round' ->> 'id' and old is null and new is null and branch is null and batch_id is not null) from public.audit_log where entity = 'voice_participation'),
+  (select string_agg(coalesce(old::text, '-') || coalesce(new::text, '-'), ' ') from public.audit_log where entity = 'voice_participation'));
+select pg_temp._check('P7 looking changed no round, card, answer or comment', (select count(*) filter (where used) = 6 and count(*) = 11 from internal.voice_cards where round_id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid) and (select closes_at = (pg_temp._j('b_armed') -> 'round' ->> 'closes_at')::timestamptz and status = 'armed' from internal.voice_rounds where id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid));
+select pg_temp._as('admin');
+select pg_temp._fails('P8 not before a round has begun', $$select pg_temp._look('a')$$, 'voice_not_running');
+select pg_temp._fails('P8 not of a round that is not there', 'select public.voice_participation(gen_random_uuid())', 'voice_gone');
+select pg_temp._fails('P8 nor of no round at all', 'select public.voice_participation(null)', 'voice_gone');
+-- a round with cards in one branch only: the sum would be that branch's exact number
+select pg_temp._save('p_t', public.voice_round_save(null, pg_temp._today(), 'short', true));
+select pg_temp._save('p_cards', public.voice_cards_issue((pg_temp._j('p_t') -> 'round' ->> 'id')::uuid, '{"airport-road": 2, "shafa-road": 0}'));
+select public.voice_round_arm((pg_temp._j('p_t') -> 'round' ->> 'id')::uuid);
+select pg_temp._anon();
+select pg_temp._submit(pg_temp._j('p_cards') -> 'cards' -> 0 -> 'codes' ->> 0, '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]');
+select pg_temp._as('admin');
+select pg_temp._check('P9 cards in one branch only: no number at all, only under five or not', (select p -> 'used' = 'null'::jsonb and p ->> 'total' = '2' and (p ->> 'few')::boolean and p -> 'five_or_more' = '{"airport-road": false}'::jsonb from pg_temp._look('p_t') p), pg_temp._look('p_t')::text);
+select public.voice_round_delete((pg_temp._j('p_t') -> 'round' ->> 'id')::uuid);
+select pg_temp._look();
+select pg_temp._root();
+select pg_temp._check('P9 the saved row of a deleted test round goes with the next look', (select count(*) = 1 and bool_and(round_id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid) from internal.voice_participation));
+
 -- ── H: a running round ──
 select pg_temp._as('edit');
 select pg_temp._fails('H1 no new cards once it runs', $$select public.voice_cards_issue((pg_temp._j('b') -> 'round' ->> 'id')::uuid, '{"airport-road": 5}')$$, 'voice_started');
@@ -314,8 +376,9 @@ select pg_temp._anon();
 select pg_temp._check('H8 after the stop a card gets «ended», used or not', pg_temp._open(pg_temp._code(0, 0)) ->> 'state' = 'ended' and pg_temp._open(pg_temp._code(0, 1)) ->> 'state' = 'ended' and pg_temp._submit(pg_temp._code(0, 1), '[{"t": "workplace:airport-road", "q": "work_load", "v": "4"}]') ->> 'state' = 'ended');
 select pg_temp._as('view');
 select pg_temp._check('H9 the wrong codes are counted again once no round is open', public.voice_rounds() ->> 'wrong_codes_24h' ~ '^\d+$');
-select pg_temp._check('H9 the used cards per branch only now', (select x -> 'used' = '{"airport-road": 1, "shafa-road": 1}'::jsonb and x ->> 'state' = 'stopped' from jsonb_array_elements(public.voice_rounds() -> 'rounds') x where x ->> 'id' = pg_temp._j('b') -> 'round' ->> 'id'));
+select pg_temp._check('H9 the used cards per branch only now', (select x -> 'used' = '{"airport-road": 5, "shafa-road": 1}'::jsonb and x ->> 'state' = 'stopped' from jsonb_array_elements(public.voice_rounds() -> 'rounds') x where x ->> 'id' = pg_temp._j('b') -> 'round' ->> 'id'));
 select pg_temp._as('admin');
+select pg_temp._fails('P10 after the stop the participation is refused: the list has the number of each branch', 'select pg_temp._look()', 'voice_not_running');
 select pg_temp._fails('H10 a stopped round is never opened again', $$select public.voice_round_extend((pg_temp._j('b') -> 'round' ->> 'id')::uuid, 1)$$, 'voice_stopped');
 select pg_temp._fails('H10 nor deleted', $$select public.voice_round_delete((pg_temp._j('b') -> 'round' ->> 'id')::uuid)$$, 'voice_started');
 select pg_temp._root();
@@ -331,6 +394,8 @@ select public.voice_key_create(repeat('F', 87) || '=', pg_temp._wrap(), pg_temp.
 select pg_temp._root();
 insert into internal.voice_comments (round_id, target, question, body) values ((pg_temp._j('b') -> 'round' ->> 'id')::uuid, 'general', 'say_change', '{"v": 1}');
 update internal.voice_rounds set status = 'closed' where id = (pg_temp._j('b') -> 'round' ->> 'id')::uuid;
+select pg_temp._as('admin');
+select pg_temp._fails('P10 nor of a closed round', 'select pg_temp._look()', 'voice_not_running');
 select pg_temp._as('reader');
 select pg_temp._check('L1 the frozen reader gets the closed round''s ciphertext', (select jsonb_array_length(c -> 'comments') = 1 from public.voice_comments_read((pg_temp._j('b') -> 'round' ->> 'id')::uuid) c));
 select pg_temp._as('reader2');

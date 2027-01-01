@@ -160,6 +160,7 @@ jobs:
     timeout-minutes: 25
     env:
       VOICE_MIGRATION: 20261230140000_your_voice.sql
+      PARTICIPATION_MIGRATION: 20270101400000_your_voice_participation.sql
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -186,6 +187,11 @@ jobs:
       - name: The migration, applied by the CLI on top of it
         run: |
           mv "$RUNNER_TEMP/held/$VOICE_MIGRATION" supabase/migrations/
+          supabase migration up --local
+      - name: The participation of an open round (1 Jan 2027) only adds, and its own undo; then applied by the CLI
+        run: |
+          bash scripts/your-voice-undo-check.sh part-before "$RUNNER_TEMP/held/$PARTICIPATION_MIGRATION"
+          mv "$RUNNER_TEMP/held/$PARTICIPATION_MIGRATION" supabase/migrations/
           supabase migration up --local
       - name: The page, built for this stack
         run: |

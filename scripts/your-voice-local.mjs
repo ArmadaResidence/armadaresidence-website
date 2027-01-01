@@ -8,6 +8,8 @@
 //   5. the comments: encrypted by the page's code, opened by the reader's key and by the recovery code only; never in a body;
 //   6. no container log holds a code, an answer or a comment — also after refused, malformed, failing and timed-out calls;
 //   7. the test round is deleted and leaves nothing; the real round is as it was;
+//   7b. the participation of an open round (1 Jan 2027): the system admin alone, many presses at once, never a branch's number, and
+//      an evaluation never waits for it;
 //   8. with --site <dist>: the built page in Chrome against this API (the CSP, CORS, no cookie, no storage, no other host).
 // LOCAL ONLY: any URL that is not localhost is refused (CLAUDE.md §11 «Test targets»). Invented data; codes are never printed.
 //   API_URL ANON_KEY SERVICE_ROLE_KEY (supabase status -o env) [DB_URL] node scripts/your-voice-local.mjs [--site dist]
@@ -262,6 +264,35 @@ if (site) {
   check(errors.length === 0, 'page: no error in the console (the content policy lets everything needed through)', errors.join(' | '));
   await browser.close();
   await close();
+}
+
+// ── 7b. the participation of an open round (Ahmed, 1 Jan 2027): the system admin alone, at most once an hour ──
+{
+  const look = (who) => who('voice_participation', { p_round: real.id });
+  const refused = await Promise.all([look(edit), look(reader), rpc('voice_participation', { p_round: real.id }), rpc('voice_participation', { p_round: real.id }, SERVICE, { apikey: SERVICE })]);
+  check(refused.every((r) => r.status >= 400 && !/used|total/.test(r.text)), 'voice: edit, a comment reader, anon and the service role get no participation', refused.map((r) => `${r.status} ${r.text}`).join(' | '));
+  const g2 = await fetch(`${API}/rest/v1/rpc/voice_participation?p_round=${real.id}`, { headers: { apikey: ANON, Authorization: `Bearer ${people.admin.token}` } });
+  check(g2.status >= 400, 'nor anybody over GET', g2.status);
+  const marksOf = () => sql(`select count(distinct xmax::text) || ' ' || count(distinct xmin::text) from internal.voice_cards where round_id = '${real.id}'`);
+  const was = marksOf();
+  const both = await Promise.all(Array.from({ length: 12 }, (_, i) => look(i % 2 ? other : admin)));
+  const used = Number(sql(`select count(*) from internal.voice_cards where round_id = '${real.id}' and used`));
+  check(both.every((r) => r.status === 200 && r.text === both[0].text) && both[0].j.used === used && both[0].j.total === 36, 'twelve presses at the same moment: one number, the right one', [...new Set(both.map((r) => r.text))].join(' | '));
+  check(sql(`select count(*) from internal.voice_participation where round_id = '${real.id}'`) === '1' && marksOf() === was, 'one saved row, and no card carries a mark of being counted', `${was} ${marksOf()}`);
+  const exact = JSON.parse(sql(`select json_object_agg(branch, n) from (select branch, count(*) filter (where used) as n from internal.voice_cards where round_id = '${real.id}' group by branch) x`));
+  check(Object.entries(exact).every(([k, n]) => both[0].j.five_or_more[k] === n >= 5) && Object.values(both[0].j.five_or_more).every((v) => typeof v === 'boolean') && Object.keys(both[0].j).sort().join() === 'few,five_or_more,taken_at,total,used', 'per branch only under five or not', both[0].text);
+  check((await look(admin)).text === both[0].text && (await admin('voice_rounds')).j.rounds.every((r) => r.used === null), 'the same number again, and none in the list');
+  // somebody holds the participation's lock: an evaluation is stored all the same
+  const held = spawn('psql', [DB_URL, '-X', '-q', '-c', `select pg_advisory_lock(hashtextextended('voice-participation:${real.id}', 0)), pg_sleep(8)`]);
+  await new Promise((r) => setTimeout(r, 1500));
+  const spare = await round(admin, true, { 'airport-road': 1, 'shafa-road': 1 });
+  const t0 = performance.now();
+  const quick = await rpc('voice_submit', { p_code: real.cards[33].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '9' }], p_comments: [] });
+  const sent = await rpc('voice_submit', { p_code: spare.cards[0].code, p_answers: [{ t: 'management', q: 'mgmt_fair', v: '3' }], p_comments: [] });
+  check(quick.j?.state === 'invalid' && sent.j?.state === 'ok' && performance.now() - t0 < 3000, 'an evaluation does not wait for a press', `${quick.text} ${sent.text}`);
+  held.kill();
+  sql(`select count(pg_terminate_backend(pid)) from pg_stat_activity where query like '%pg_advisory_lock(hashtextextended(''voice-participation:%' and pid <> pg_backend_pid()`);
+  check((await admin('voice_round_delete', { p_round: spare.id })).j?.ok === true, 'the test round of this step is deleted');
 }
 
 // ── 7. the test round ──
