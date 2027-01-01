@@ -298,6 +298,23 @@ H10 engine steps (not machine transitions): **T45** — no single type takes the
 | T85 | any, no stay under way [مقرر — أحمد، 1 يناير 2027] | a price or a question from a guest whose own booking is still to come | another stay not asked for | — | answered for that booking (the breakfast price of its days), else «وجدنا حجزك رقم…»; never the «يبدأ من» list or «متى تنوي الإقامة؟» |
 | T86 | an open extension [مقرر — أحمد، 1 يناير 2027] | «اليوم», «اليوم فقط» after «حتى أي تاريخ ترغب في التمديد؟» | — | `collecting` | one question with tomorrow's date and two buttons («ليلة واحدة» states the length: no question); «نعم», «فقط» or a date → «سجّلنا طلب التمديد حتى …» and the team (T39) |
 
+#### 2.3.3b Who really waits [مقرر — أحمد، 1 يناير 2027]
+
+«بانتظار موظف», its badge and every team alert read one verdict, `internal.hub_wait_verdict(conversation)`; pg_cron `hub-inbox` (every 2 minutes) acts on it, with the reason in the timeline.
+
+| verdict | when | what happens |
+|---|---|---|
+| `open` | the guest's latest real request was handed over and nothing answered it | waits; one alert per hand-off |
+| `assistant_served` | the assistant's completed answer came after it — never for a complaint, compensation, a photo of a problem, payment, a change or cancellation of a booking, an invoice, an ID, an objection to a price | back to the assistant |
+| `staff_replied`, `ack_only` | the team replied (dashboard or phone), or only thanks and greetings came since | out of the queue |
+| `lead` | a typed booking request not completed | «متابعة»: no alert; out of it when the stay date passes or the reply window closes |
+| `stay_done` | a finished departure or review exchange | out of the queue |
+| `phone_auto` | only an automatic phone message (Nazeel's links, the greeting) since | out of the queue |
+| `in_stay` | an extension or a late check-out, the day after, nothing new from the guest | closed «عولج خارج اللوحة» |
+| `stale` | 48 hours without a guest message and the reply window closed | closed «لم يُرد عليها», counted in the team report |
+
+«إعادة فتح المحادثة» (`hub_reopen`) puts a closed conversation back as it was, sends nothing, refuses while a newer one is open. «رقم داخلي» (`hub_internal_number`) keeps a colleague's number out of the queue, the alerts and the assistant.
+
 #### 2.3.4 Timers — every value is a Setting
 
 | Timer | Proposed default | Effect |

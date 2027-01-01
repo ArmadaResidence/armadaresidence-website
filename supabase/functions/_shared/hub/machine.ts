@@ -2139,7 +2139,7 @@ function stayIntent(input: DecideInput, state: State, t: string[], out: Out, u: 
   }
   // a typed booking request (Ahmed, 6 Dec 2026 — item 3): the guest wrote the stay's details instead of pressing the buttons.
   // The draft remembers it: the quote's breakfast message confirms the details back with the prefilled website link, and a
-  // typed request the guest does not complete goes to reception (hub_inbox_tick, reason typed_booking)
+  // typed request the guest does not complete goes to «متابعة», no alert (hub_inbox_tick; 1 Jan 2027)
   if (u && (u.check_in || u.dates_read?.check_in) && (u.check_out || u.nights) && u.adults) fields._typed = true;
   // the same question never twice (Ahmed, 6 Dec 2026): asked again with nothing of the stay changed since → the team
   const repeat = (sig: string, slots: Record<string, unknown>): Decision | null => {
