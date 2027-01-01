@@ -8132,3 +8132,26 @@ A business or investment proposal goes to the partners' answer, never to payment
 so that it never sounds confirmed; a compared total says «شامل الضريبة» / "incl. VAT" / "termasuk VAT".
 
 **The lab** (local, synthetic texts, the real models; `hub-bank-run`): $0.87 of the $2.00 Ahmed allowed: the 12 new cases pass; of 32 older cases near these fixes 31 pass — `r29-06` («كم السعر كامل مع الباقة الذهبية؟») goes to the team, as it does with the live engine when the model reads two topics.
+
+## 2027-01-01 — Guest Hub: the release of 1 January
+
+Ahmed lifted the release freeze for this release (1 Jan 2027, in the planning chat) and was online for it.
+
+- Migrations `20270101100000_guest_hub_queue` (16:24 Riyadh) and `20270101200000_guest_hub_queue_protected` (before the clean-up of 16:42), applied by the session under rule «ج», after the server checks of their commits.
+- Functions at `e13c47a9` (16:32): hub-agent v93, hub-admin v87, wa-automation v63. The dashboard from the same commit. Way back: `node scripts/fn-release.mjs --rollback 235f2d0d hub-agent hub-admin` and
+  `node scripts/fn-release.mjs --rollback e55cfc3b wa-automation`; the clean-up: `select public.hub_close_backfill_revert('77115d1a-a1b5-469e-adf9-58b02575992d')`.
+- The two conversations closed by mistake were reopened first, as they were, with nothing sent.
+- **The clean-up** (one batch, `77115d1a-a1b5-469e-adf9-58b02575992d`, 667 closed and 11 taken out of the queue while their reply window is open; nothing sent to a guest or a colleague): 783 waiting before, 105 after.
+
+| Rule | closed | out of the queue, still open |
+|---|---|---|
+| B1 the assistant went on | 99 | 4 |
+| B2 the team replied, or only thanks came since | 65 | 4 |
+| B3 typed booking requests | 18 | 3 (in «متابعة») |
+| B4 finished departures and reviews | 25 | 0 |
+| B5 automatic phone messages | 3 | 0 |
+| B8 48 hours, the window closed («لم يُرد عليها») | 416 | 0 |
+| B8 as well, an extension or a late check-out («عولج خارج اللوحة») | 41 | 0 |
+
+- Of the 105 kept, 77 are the cases only a person settles (payment 34, booking change 19, complaint 11, ID 7, invoice 2, cancellation 2, problem photo 1, compensation 1) and 28 wait for an answer.
+- The «صوتك» undo check failed once that day for a reason of its own: a planned switch already due in a new database was set between its two snapshots. It is set before the first one now.
