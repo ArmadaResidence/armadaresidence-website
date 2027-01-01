@@ -137,8 +137,8 @@ begin
                                 and (k.author = 'system' or exists (select 1 from jsonb_array_elements_text(k.acts) a where a not in ('chat', 'noop', 'tag')))),
            max(k.cat) filter (where k.author = 'assistant' and k.team_line), max(k.cat) filter (where k.leave_line), max(k.cat) filter (where k.author = 'assistant')
       into v_staff, v_auto, v_serve, v_team, v_leave, v_chat from k;
-    -- B2: the team answered, and what the guest sent since is an acknowledgment
-    if v_staff is not null and v_staff >= coalesce(v_any, '-infinity') then return 'staff_replied'; end if;
+    -- B2: the team answered, and what the guest sent since is an acknowledgment (the same second: he still waits)
+    if v_staff is not null and v_staff > coalesce(v_any, '-infinity') then return 'staff_replied'; end if;
     -- B4: the departure is finished — but a complaint, a payment or an invoice is not
     if (v_leave is not null or coalesce(v_tap, false)) and (v_real is null or (not internal.hub_person_only(c.human_reason) and (coalesce(v_tap, false) or v_leave >= v_real))) then return 'stay_done'; end if;
     if v_any is null then return case when v_auto is not null then 'phone_auto' else 'ack_only' end; end if;

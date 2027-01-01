@@ -17,6 +17,8 @@ const RAN_ON = { '20261118700000_celebration_packages_publish.sql': '2026-11-18'
 
 const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
 const DEF = /create (?:or replace )?function internal\.riyadh_today\(\)[\s\S]*?\$\$;/i;
+// every definition as the repository holds it, read before any file is rewritten (a rewritten file holds the fixed day first)
+const DEFS = files.map((f) => [f, DEF.exec(readFileSync(join(DIR, f), 'utf8').replace(/\r/g, ''))?.[0]]).filter(([, d]) => d);
 for (const [file, day] of Object.entries(RAN_ON)) {
   const path = join(DIR, file);
   if (!existsSync(path)) {
@@ -24,8 +26,8 @@ for (const [file, day] of Object.entries(RAN_ON)) {
     continue;
   }
   // the definition in force when this file runs: the last one before it
-  const def = files.filter((f) => f < file).map((f) => DEF.exec(readFileSync(join(DIR, f), 'utf8').replace(/\r/g, ''))?.[0]).filter(Boolean).at(-1);
-  if (!def) throw new Error('internal.riyadh_today() was not found in the earlier migrations');
+  const def = DEFS.filter(([f]) => f < file).at(-1)?.[1];
+  if (!def || /select date '/.test(def)) throw new Error('internal.riyadh_today() was not found in the earlier migrations');
   const real = def.replace(/^create (?:or replace )?function/i, 'create or replace function');
   const body = readFileSync(path, 'utf8');
   if (body.includes('-- local-migrations')) continue;
