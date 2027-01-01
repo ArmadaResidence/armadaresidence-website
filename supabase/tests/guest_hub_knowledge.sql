@@ -28,6 +28,9 @@ create temp table _res (k text primary key, j jsonb);
 grant all on _r, _ids, _res to authenticated, anon, service_role;
 grant usage on sequence _r_n_seq to authenticated, anon, service_role;
 
+-- the breakfast price in effect today, read as the owner (the roles below may not read the price history)
+create function pg_temp._breakfast() returns numeric language sql stable security definer as $$
+  select price from public.meal_prices where branch = 'airport-road' and meal = 'breakfast' and effective_from <= (now() at time zone 'Asia/Riyadh')::date order by effective_from desc limit 1 $$;
 create function pg_temp._check(p_test text, p_ok boolean, p_detail text default null) returns void
 language sql as $$ insert into _r (test, ok, detail) values (p_test, coalesce(p_ok, false), p_detail) $$;
 create function pg_temp._id(p_k text) returns uuid language sql stable as $$ select id from _ids where k = p_k $$;
@@ -169,7 +172,7 @@ select pg_temp._check('L5b the editor''s meta: five units (S1: «السوشيا�
 select pg_temp._check('L5 reception (knowledge: view) reads; the service prices answer', (select count(*) >= 37 from public.hub_knowledge_cards)
   -- the breakfast price in effect on the day the test runs (20 until 31 Dec 2026, 25 from 1 Jan 2027)
   and (public.hub_service_prices() -> 'breakfast' ->> 'adult')::numeric
-      = (select price from public.meal_prices where branch = 'airport-road' and meal = 'breakfast' and effective_from <= (now() at time zone 'Asia/Riyadh')::date order by effective_from desc limit 1)
+      = pg_temp._breakfast()
   and (public.hub_service_prices() ->> 'extra_bed_per_night') is not null);
 
 -- ══ C — the checks on save, publish ══
