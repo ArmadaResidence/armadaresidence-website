@@ -1,8 +1,8 @@
-// Server checks only (1 Jan 2027): one applied data migration publishes an offer that runs «today → 31 Dec 2026»
-// (20261118700000_celebration_packages_publish.sql). On a database built from nothing after that day it refuses its own dates, so from
-// 1 Jan 2027 no local database could be created any more. An applied migration is never edited (CLAUDE.md §12): the file in the
-// repository stays as it ran; on the runner, in this throwaway checkout, it is run on the day it ran for real — internal.riyadh_today()
-// answers 18 Nov 2026 for that one file and is put back, word for word, right after it. Everything else sees the real clock.
+// Server checks only (1 Jan 2027): two applied data migrations publish an offer that runs «today → 31 Dec 2026»
+// (20261118700000_celebration_packages_publish.sql, 20261119200000_celebration_packages_lead_time.sql). On a database built from nothing after that day they refuse their own dates, so from
+// 1 Jan 2027 no local database could be created any more. An applied migration is never edited (CLAUDE.md §12): the files in the
+// repository stay as they ran; on the runner, in this throwaway checkout, each is run on the day it ran for real — internal.riyadh_today()
+// answers that day for that one file and is put back, word for word, right after it. Everything else sees the real clock.
 //   node scripts/local-migrations.mjs            (GitHub Actions only; before `supabase db start` / `supabase start`)
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ if (process.env.GITHUB_ACTIONS !== 'true') {
 }
 const DIR = 'supabase/migrations';
 /** file → the day it was applied to production */
-const RAN_ON = { '20261118700000_celebration_packages_publish.sql': '2026-11-18' };
+const RAN_ON = { '20261118700000_celebration_packages_publish.sql': '2026-11-18', '20261119200000_celebration_packages_lead_time.sql': '2026-11-19' };
 
 const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
 const DEF = /create (?:or replace )?function internal\.riyadh_today\(\)[\s\S]*?\$\$;/i;
