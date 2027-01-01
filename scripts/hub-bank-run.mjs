@@ -31,7 +31,8 @@ const arg = (k) => {
   const i = process.argv.indexOf(k);
   return i >= 0 ? process.argv[i + 1] : null;
 };
-const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
+// ARMADA_ENV_FILE: the path of the one .env when the script runs from another worktree (read in memory — CLAUDE.md §12)
+const env = Object.fromEntries(readFileSync(process.env.ARMADA_ENV_FILE || new URL('../.env', import.meta.url), 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const KEY = process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY || '';
 if (!KEY) {
   console.error('hub-bank-run: ANTHROPIC_API_KEY is not in .env');
@@ -80,7 +81,9 @@ const PACKAGES = (() => {
     // 26 Dec 2026: the button named = the button shown; the name only once a room is chosen
     ...jsonl('tests/hub-bank/conversations-buttons.jsonl'),
     // 29 Dec 2026: the repair session (synthetic texts; one case per rule — the offline twin is hub-review29-check)
-    ...jsonl('tests/hub-bank/conversations-review29.jsonl')];
+    ...jsonl('tests/hub-bank/conversations-review29.jsonl'),
+    // 1 Jan 2027: the five fixes (synthetic texts — the offline twin is hub-review0101-check)
+    ...jsonl('tests/hub-bank/conversations-review0101.jsonl')];
   // the packages bank writes {date:N} for «N days from today» — the lab's token is {date:+N}
   for (const q of list) q.messages = q.messages.map((m) => String(m).replace(/\{date:(\d+)\}/g, '{date:+$1}'));
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));

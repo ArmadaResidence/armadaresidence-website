@@ -125,6 +125,12 @@ await block('2', async () => {
     check(!/التمديد/.test(p.text), `2 … and nothing else is taken for it (${p.text})`);
   }
   {
+    // the date in the first message, after the departure check: never asked back (the lab, 1 Jan 2027)
+    const c = conversation();
+    const a = await c.step('ودي أمدد إلى 31 ديسمبر', U({ kind: 'staff_request', intents: ['stay_service_request'], departure: 'extend', departure_text: '31 ديسمبر', dates_text: 'إلى 31 ديسمبر' }), dep);
+    check(a.next === 'human' && a.text.includes('سجّلنا طلب التمديد حتى') && !a.text.includes('حتى أي تاريخ') && /تاريخ المغادرة الجديد: 2026-12-31/.test(noteOf(a)), `2 «أمدد إلى 31 ديسمبر» → noted at once (${a.text})`);
+  }
+  {
     const c = conversation();
     const a = await c.step('أبغى أمدد إقامتي إلى 2 يناير', U({ kind: 'staff_request', intents: ['stay_service_request'], topics: ['extension'], departure_text: '2 يناير', dates_text: 'إلى 2 يناير' }));
     check(a.next === 'human' && a.text.includes('سجّلنا طلب التمديد حتى') && /تاريخ المغادرة الجديد: 2027-01-02/.test(noteOf(a)), `2 an extension with its date, no departure check (${a.text} ${noteOf(a)})`);

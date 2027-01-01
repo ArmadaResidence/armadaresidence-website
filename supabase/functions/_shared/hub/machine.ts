@@ -834,6 +834,8 @@ function decideCore(input: DecideInput): Decision {
       const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
       const said = [u0?.check_out, u0?.dates_read?.check_out, u0?.check_in, u0?.dates_read?.check_in]
         .find((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && x > today)
+        // 1 Jan 2027 (the lab — «ودي أمدد إلى 3 يناير»): the departure's words alone, read from today — the date given is never asked
+        ?? extendTo(u0 ?? null, today)
         ?? (today && u0?.nights && u0.nights > 0 && u0.nights <= 60 ? plus(u0.nights) : null);
       if (said && today) {
         return out({ next: 'human', actions: [...(ctx.departure ? [{ type: 'departure', choice: 'extend' } as Action] : []), { type: 'extend_handed', until: said },
