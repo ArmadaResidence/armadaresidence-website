@@ -25,6 +25,7 @@ on:
       - 'supabase/functions/booking-admin/**'
       - 'content/team.json'
       - 'scripts/sql-test-run.mjs'
+      - 'scripts/local-migrations.mjs'
       - 'scripts/booking-source-server-check.mjs'
       - 'scripts/hub-staff-path-local.mjs'
       - 'scripts/hub-late-local.mjs'
@@ -60,6 +61,8 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.120.0
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local database (every migration of this commit)
         run: supabase db start
       - name: The SQL tests
@@ -116,6 +119,8 @@ jobs:
           version: 2.120.0
       - name: The function's generated content
         run: python build.py --content-only
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local stack (every migration of this commit)
         run: supabase start -x studio,imgproxy,logflare,vector
       - name: wa-automation and social-inbound served
@@ -168,6 +173,8 @@ jobs:
         with:
           version: 2.120.0
       - run: npm ci
+      - name: The dated offer of 18 Nov 2026 runs on its own day (this checkout only)
+        run: node scripts/local-migrations.mjs
       - name: The local stack without «صوتك» (this migration and any later one held back)
         run: |
           mkdir -p "$RUNNER_TEMP/held"

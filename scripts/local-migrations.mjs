@@ -1,0 +1,35 @@
+// Server checks only (1 Jan 2027): one applied data migration publishes an offer that runs «today → 31 Dec 2026»
+// (20261118700000_celebration_packages_publish.sql). On a database built from nothing after that day it refuses its own dates, so from
+// 1 Jan 2027 no local database could be created any more. An applied migration is never edited (CLAUDE.md §12): the file in the
+// repository stays as it ran; on the runner, in this throwaway checkout, it is run on the day it ran for real — internal.riyadh_today()
+// answers 18 Nov 2026 for that one file and is put back, word for word, right after it. Everything else sees the real clock.
+//   node scripts/local-migrations.mjs            (GitHub Actions only; before `supabase db start` / `supabase start`)
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+if (process.env.GITHUB_ACTIONS !== 'true') {
+  console.error('local-migrations: only on a GitHub runner — the migrations of a working copy are never rewritten');
+  process.exit(2);
+}
+const DIR = 'supabase/migrations';
+/** file → the day it was applied to production */
+const RAN_ON = { '20261118700000_celebration_packages_publish.sql': '2026-11-18' };
+
+const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
+const DEF = /create (?:or replace )?function internal\.riyadh_today\(\)[\s\S]*?\$\$;/i;
+for (const [file, day] of Object.entries(RAN_ON)) {
+  const path = join(DIR, file);
+  if (!existsSync(path)) {
+    console.log(`local-migrations: ${file} is not here — nothing to do`);
+    continue;
+  }
+  // the definition in force when this file runs: the last one before it
+  const def = files.filter((f) => f < file).map((f) => DEF.exec(readFileSync(join(DIR, f), 'utf8').replace(/\r/g, ''))?.[0]).filter(Boolean).at(-1);
+  if (!def) throw new Error('internal.riyadh_today() was not found in the earlier migrations');
+  const real = def.replace(/^create (?:or replace )?function/i, 'create or replace function');
+  const body = readFileSync(path, 'utf8');
+  if (body.includes('-- local-migrations')) continue;
+  const then = `create or replace function internal.riyadh_today() returns date language sql stable set search_path = '' as $$ select date '${day}' $$;`;
+  writeFileSync(path, `-- local-migrations: run on ${day}\n${then}\n${body}\n${real}\n`);
+  console.log(`local-migrations: ${file} runs on ${day}`);
+}
