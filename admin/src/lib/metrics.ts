@@ -138,7 +138,7 @@ export interface HubReportUnit {
   quoted: number; booked: number; model_cost_usd: number;
   /** «وضع الاستعداد» (16 Nov 2026): the waits answered by staff inside them / by the assistant after them */
   standby_staff?: number; standby_assistant?: number;
-  /** 1 Jan 2027: closed by themselves — two days without a word from the guest, the reply window shut, nobody answered */
+  /** 1 Jan 2027: nobody answered while the guest could still be written to — moved to «لم يُرد عليها», or closed after two days */
   no_reply?: number;
 }
 export interface HubReport {
@@ -150,6 +150,8 @@ export interface HubReport {
   whatsapp: { templates: number; estimate_usd: number };
   /** S2e (Ahmed's §6): the conversations per channel */
   by_channel?: { whatsapp: number; instagram: number; messenger: number };
+  /** 1 Jan 2027: what is in «لم يُرد عليها» now, by what it is about */
+  unanswered_open?: { total: number; complaint: number; payment: number; change: number; other: number };
 }
 /** «الإلغاء وطلبات الإلغاء» (Ahmed, 6 Dec 2026 — public.report_cancel_control): who cancelled (the assistant included) and
  *  why, the cancellation requests and what became of them, and the assistant's bookings — confirmed vs handed off */
@@ -312,7 +314,7 @@ export const HOW = {
   hubBookings: 'الحجوزات التي سجّلها المساعد في المحادثة («مساعد واتساب»): تأكيد فوري أو طلب حجز يراجعه الاستقبال؛ الإيراد للحجوزات المؤكدة بتعريف التقارير نفسه.',
   hubSales: 'طلبات القاعة والمجموعات التي جمعها المساعد وأرسلها للمبيعات («طلبات الشركاء»).',
   hubTopics: 'أكثر المواضيع في رسائل الضيوف في الفترة، دون التحية والشكر.',
-  hubNoReply: 'محادثات كانت تنتظر الفريق، ومرّ يومان بلا رسالة جديدة من الضيف وأُغلقت نافذة الرد دون أن يجيبه أحد، فأُغلقت وحدها. لا يشمل تنظيف القائمة لمرة واحدة في 1 يناير 2027.',
+  hubNoReply: 'محادثات أُغلقت نافذة الرد فيها خلال الفترة قبل أن يجيب أحد من الفريق، وتُحسب كل محادثة مرة واحدة. لا يشمل تنظيف القائمة في 1 يناير 2027. «المفتوحة الآن» هي ما في تبويب «لم يُرد عليها» هذه اللحظة، أيًّا كانت الفترة.',
   hubStandby: 'المرات التي انتظر فيها المساعد رد الفريق أولًا («وضع الاستعداد» في «الفريق والتقارير»): ردّ موظف خلال مدة الانتظار فتوقف المساعد، أو انتهت المدة دون رد فأجاب المساعد. محادثات الاختبار غير محسوبة.',
   hubCost: 'تكلفة نماذج المساعد للمحادثات الحقيقية (دون مختبر الاختبار والمحاكي) بالدولار، وتقدير رسائل واتساب بالقوالب حسب سعر الرسالة في الإعدادات.',
   adReferrals: 'محادثات واتساب التي بدأت بالضغط على إعلان في الفترة، والحجوزات المؤكدة المسجّلة فيها من تلك المحادثات (أو من محادثة إعلان للضيف نفسه خلال 7 أيام قبلها) وإيراد غرفها. اسم الحملة من رقم الإعلان. للاستخدام الداخلي فقط، ولا يُرسل شيء منه إلى أي منصة إعلانية.',

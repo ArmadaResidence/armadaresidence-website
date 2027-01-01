@@ -203,9 +203,9 @@ async function run(m, answers = {}) {
   const lib = read('admin/src/lib/inbox.ts');
   const page = read('admin/src/pages/Inbox.tsx');
   // 1 Jan 2027: + «متابعة» (leads), in the page and in the latest hub_inbox_list together
-  check(/export const SERVER_TABS = \['waiting', 'leads', 'assistant', 'drafts', 'all', 'closed'\] as const;/.test(lib) && /const tab = listTab\(f\.tab\);/.test(lib), 'F1 the list sends only the server\'s tabs');
-  const mig = read('supabase/migrations/20270101100000_guest_hub_queue.sql');
-  check(/v_tab not in \('waiting', 'leads', 'assistant', 'drafts', 'all', 'closed'\)/.test(mig), 'F2 … the same six the latest hub_inbox_list knows');
+  check(/export const SERVER_TABS = \['waiting', 'leads', 'unanswered', 'assistant', 'drafts', 'all', 'closed'\] as const;/.test(lib) && /const tab = listTab\(f\.tab\);/.test(lib), 'F1 the list sends only the server\'s tabs');
+  const mig = read('supabase/migrations/20270101300000_guest_hub_unanswered.sql');
+  check(/v_tab not in \('waiting', 'leads', 'unanswered', 'assistant', 'drafts', 'all', 'closed'\)/.test(mig), 'F2 … the same seven the latest hub_inbox_list knows');
   check(/tab: listTab\(sp\.get\('tab'\)\)/.test(page) && /loadError\('list'/.test(page) && /loadError\('thread'/.test(page) && /مسح عوامل التصفية/.test(page), 'F3 the page: the tab read through listTab, its own error sentences, «مسح عوامل التصفية»');
   check(/\[\/\^hub_tab\/, 'تبويب غير معروف في رابط «المحادثات»\.'\]/.test(read('admin/src/lib/errors.ts')), 'F4 hub_tab has its Arabic sentence');
 }

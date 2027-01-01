@@ -6,6 +6,8 @@
 //   - «رقم داخلي» asks first, → hub_internal_number true; «تراجع» → false and the conversation open again; a marked number shows it and
 //     «ليس رقمًا داخليًا»; the filter «الأرقام الداخلية فقط»;
 //   - the timeline in Arabic for every rule («عولج خارج اللوحة», «أكمل المساعد الخدمة»…), never a code;
+//   - «لم يُرد عليها» (the follow-up of the same day): its tab and count, what each is about, no timer; the thread's line and
+//     «إعادة إلى القائمة» → hub_requeue with that conversation only, nothing sent;
 //   - a viewer sees none of the actions; Western digits, 44 px targets not shrunk, no horizontal scroll, axe — 1440 + 375 × light + dark.
 //   node admin/tests/hub-queue-ui-check.mjs
 import { chromium } from 'playwright';
@@ -46,14 +48,15 @@ const LEAD = row(2, 'Guest Lead', 'inquiry', { tags: ['typed_booking'], lead_sin
 const DONE = row(3, 'Guest Closed', 'closed', { window_expires_at: ahead(300) });
 const NEWER = row(4, 'Guest Newer', 'closed');
 const MATE = row(5, 'Colleague', 'closed', { internal: true });
-const ROWS = { waiting: [ROW], leads: [LEAD], assistant: [], drafts: [], all: [ROW, LEAD], closed: [DONE, NEWER, MATE] };
-const REASONS = ['assistant_served', 'ack_only', 'staff_replied', 'phone_auto', 'stay_done', 'lead_expired', 'typed_booking', 'handled_outside', 'stale', 'stale_cleanup', 'reopen'];
-const LIST = (p, edit) => ({ rows: p.internal ? [MATE] : ROWS[p.tab ?? 'waiting'] ?? [], more: false, counts: { waiting: 1, leads: 1, assistant: 0, drafts: 0, all: 2, closed: 3 }, units: UNITS,
+const LEFT = row(6, 'Guest Unanswered', 'human', { unanswered_at: ago(30), reason: 'complaint', window_expires_at: ago(200), last_at: ago(1700) });
+const ROWS = { waiting: [ROW], leads: [LEAD], unanswered: [LEFT], assistant: [], drafts: [], all: [ROW, LEAD, LEFT], closed: [DONE, NEWER, MATE] };
+const REASONS = ['assistant_served', 'ack_only', 'staff_replied', 'phone_auto', 'stay_done', 'lead_expired', 'typed_booking', 'handled_outside', 'stale', 'stale_cleanup', 'reopen', 'window_closed', 'window_closed_cleanup', 'requeue'];
+const LIST = (p, edit) => ({ rows: p.internal ? [MATE] : ROWS[p.tab ?? 'waiting'] ?? [], more: false, counts: { waiting: 1, leads: 1, unanswered: 1, assistant: 0, drafts: 0, all: 2, closed: 3 }, units: UNITS,
   timers: { amber: 5, red: 15, escalate: 30, human_close_hours: 72 }, inbox_on: true, can_edit: edit });
 const THREAD = (r, edit) => ({
   conversation: { id: r.id, unit_id: id(11), unit_key: 'airport-road', unit_kind: 'branch', branch: 'airport-road', unit_name: 'فرع طريق المطار', channel_kind: 'whatsapp', channel_address: '+966500000000', channel_provider: 'ycloud',
     sending_enabled: true, state: r.state, owner_kind: null, owner_staff_id: null, owner_name: null, human_reason: r.state === 'human' ? 'no_source' : null, priority: 'normal', language: 'ar',
-    window_expires_at: r.window_expires_at, waiting_since: r.waiting_since, late_since: null, lead_since: r.lead_since ?? null, lead_until: r.lead_until ?? null, can_reopen: edit && r.state === 'closed', standby_until: null,
+    window_expires_at: r.window_expires_at, waiting_since: r.waiting_since, late_since: null, lead_since: r.lead_since ?? null, lead_until: r.lead_until ?? null, unanswered_at: r.unanswered_at ?? null, unanswered_from: r.unanswered_at ? ago(1700) : null, can_requeue: edit && !!r.unanswered_at, can_reopen: edit && r.state === 'closed', standby_until: null,
     last_guest_at: ago(50), last_staff_at: null, tags: r.tags, topics: [], referral: null, created_at: ago(90), closed_at: r.state === 'closed' ? ago(5) : null, is_test: false, can_edit: edit, templates_approved: [],
     unit_mode: 'licensed', assistant: { active: true, mode: 'licensed', reason: null }, can_release: false, can_pause: false, test_state: null },
   guest: { id: id(900), name: null, wa_name: r.name, label: r.name, phone: '+966500000001', language: 'ar', member: false, consent: null, opted_out: false, blocked: false, internal: r.internal === true, marketing_hold: false, tags: [], notes: null, stays: 0, last_stay: null, bookings: [] },
@@ -88,11 +91,12 @@ async function context(browser, w, h, scheme, edit) {
     if (fn) calls.push({ fn, body });
     if (fn === 'my_staff') return ok(me(edit));
     if (fn === 'hub_inbox_list') return ok(LIST(body?.p ?? {}, edit));
-    if (fn === 'hub_thread') return ok(THREAD([ROW, LEAD, DONE, NEWER, MATE].find((x) => x.id === body?.p_conversation) ?? ROW, edit));
+    if (fn === 'hub_thread') return ok(THREAD([ROW, LEAD, LEFT, DONE, NEWER, MATE].find((x) => x.id === body?.p_conversation) ?? ROW, edit));
     if (fn === 'hub_reopen') {
       if (body?.p_conversation === NEWER.id) return r.fulfill({ status: 400, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'P0001', message: 'hub_reopen_newer', details: null, hint: null }) });
       return ok({ ok: true, changed: true, state: 'human', batch_id: id(901) });
     }
+    if (fn === 'hub_requeue') return ok({ ok: true, changed: true, batch_id: id(903) });
     if (fn === 'hub_internal_number') return ok({ ok: true, batch_id: id(902), internal: body?.p_internal });
     if (fn === 'hub_inbox_badge') return ok(1);
     if (fn === 'hub_engine_banner') return ok({ assistant_on: true, capped: false, api_credit: false, alert: false });
@@ -130,6 +134,29 @@ async function run(browser, w, h, scheme, edit) {
   await page.addScriptTag({ content: AXE });
   const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => ['serious', 'critical'].includes(x.impact)).map((x) => `${x.id}: ${x.nodes[0].target.join(' ')}`));
   check(v.length === 0, `${tag}: axe — ${v.join(' ; ')}`);
+  // «لم يُرد عليها»
+  await open('?tab=unanswered', '[data-conv-row]');
+  check((await page.locator('[data-count="unanswered"]').innerText()).trim() === '1' && (await page.locator('[data-tab="unanswered"]').getAttribute('aria-selected')) === 'true'
+    && (await page.locator('[data-tab="unanswered"]').innerText()).includes('لم يُرد عليها'), `${tag}: «لم يُرد عليها» with its count`);
+  check(calls.some((c) => c.fn === 'hub_inbox_list' && c.body?.p?.tab === 'unanswered') && (await page.locator('[data-unanswered-hint]').innerText()).includes('تبقى مفتوحة بلا تنبيه'), `${tag}: … its own list, and what it is`);
+  check((await page.locator('[data-row-state]').innerText()).trim() === 'لم يُرد عليها' && (await page.locator('[data-row-reason]').innerText()).trim() === 'شكوى' && (await page.locator('[data-timer]').count()) === 0, `${tag}: a row says what it is about, never «بانتظار موظف», no timer`);
+  await clean('«لم يُرد عليها»');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/unanswered-${w}-${scheme}-${edit}.png` });
+  await open(`?tab=unanswered&c=${LEFT.id}`, '[data-unanswered-banner]');
+  check(/أُغلقت نافذة الرد[\s\S]*ينتظر الضيف منذ[\s\S]*\d/.test(await page.locator('[data-unanswered-banner]').innerText()), `${tag}: the thread says why and since when`);
+  await page.addScriptTag({ content: AXE });
+  const vu = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => ['serious', 'critical'].includes(x.impact)).map((x) => `${x.id}: ${x.nodes[0].target.join(' ')}`));
+  check(vu.length === 0, `${tag}: axe on «لم يُرد عليها» — ${vu.join(' ; ')}`);
+  await clean('an unanswered conversation');
+  if (!edit) check((await page.locator('[data-action="requeue"]').count()) === 0, `${tag}: a viewer cannot put it back`);
+  else {
+    calls.length = 0;
+    await page.locator('[data-action="requeue"]').click();
+    await page.getByText('عادت المحادثة إلى «بانتظار موظف»').waitFor({ timeout: 8000 }).catch(() => null);
+    const sent = calls.filter((c) => c.fn === 'hub_requeue');
+    check(sent.length === 1 && JSON.stringify(sent[0].body) === JSON.stringify({ p_conversation: LEFT.id }) && !calls.some((c) => c.fn === 'hub-admin' || /send/.test(c.fn))
+      && (await page.getByText('عادت المحادثة إلى «بانتظار موظف»').count()) > 0, `${tag}: «إعادة إلى القائمة» → hub_requeue for that conversation, nothing sent, said on the page`);
+  }
   // a closed conversation, its timeline, «إعادة فتح المحادثة»
   await open(`?tab=closed&c=${DONE.id}`, '[data-timeline] [data-event]');
   const lines = await page.locator('[data-event]').allInnerTexts();

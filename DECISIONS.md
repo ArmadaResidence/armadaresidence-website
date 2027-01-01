@@ -8155,3 +8155,15 @@ Ahmed lifted the release freeze for this release (1 Jan 2027, in the planning ch
 
 - Of the 105 kept, 77 are the cases only a person settles (payment 34, booking change 19, complaint 11, ID 7, invoice 2, cancellation 2, problem photo 1, compensation 1) and 28 wait for an answer.
 - The «صوتك» undo check failed once that day for a reason of its own: a planned switch already due in a new database was set between its two snapshots. It is set before the first one now.
+
+## 2027-01-01 — Guest Hub: «بانتظار موظف» is what can be answered now
+
+Ahmed's follow-up of the same day (1 Jan 2027, in the planning chat): after the clean-up the queue still held 106, and most could not be answered — once 24 hours pass without a guest message WhatsApp accepts no free reply.
+
+1. «بانتظار موظف» = the case really waits (the rules of the morning) **and** a colleague can still answer it in the chat: the guest's reply window is open, or the team is writing from the phone (30 minutes).
+2. What waits with the window closed moves to a new tab «لم يُرد عليها»: open, no alert, visible to whoever sees the inbox of that branch, counted in the team's report. «إعادة إلى القائمة» puts one back for 48 hours; closing is as everywhere. The cases only a person
+   settles (complaint, payment, change, cancellation, invoice, ID, compensation, photo of a problem, price) stay there; the others close after 48 hours as decided in the morning.
+3. An exchange of greetings, with no request, is not waiting — whatever our greeting said of the team. «؟؟» and «الو» still wait.
+4. The session's choices: on Instagram and Messenger the window is the seven days of «Human Agent» (approved by Meta on 23 Dec 2026), because a colleague can write there; the guest's next message brings a conversation back with a new wait and one new email;
+   a conversation is counted in «لم يُرد عليها» once, when its window closes, and the one-time clean-up is never counted.
+5. Three expectations of the morning's SQL test changed because the definition did: 47 hours old, and the two protected cases of 60 hours, are «unanswered» now, not «open».

@@ -621,6 +621,11 @@ function HubSection({ s, money, first }: { s: Sect<m.HubReport>; money: boolean;
               foot={[['الإجمالي', t.conv, t.ai, t.ho, '', '', t.q, t.bk, usd(t.cost)]]} />
           </section>
           <p className="text-sm flex items-center gap-2" data-hub-no-reply>لم يُرد عليها: <span className="num font-semibold">{d.units.reduce((a, u) => a + (u.no_reply ?? 0), 0)}</span> <HowTip text={m.HOW.hubNoReply} /></p>
+          {d.unanswered_open && (
+            <p className="text-sm text-ink-muted" data-hub-unanswered>
+              المفتوحة الآن: <span className="num font-semibold">{d.unanswered_open.total}</span> — شكاوى <span className="num">{d.unanswered_open.complaint}</span> · دفع وفواتير <span className="num">{d.unanswered_open.payment}</span> · تعديل أو إلغاء <span className="num">{d.unanswered_open.change}</span> · أخرى <span className="num">{d.unanswered_open.other}</span>
+            </p>
+          )}
           <section className="card p-4" aria-labelledby="hub-standby-h" data-hub-standby>
             <div className="flex items-start gap-2 mb-3"><h3 id="hub-standby-h" className="font-bold">وضع الاستعداد</h3><HowTip text={m.HOW.hubStandby} /></div>
             <DataTable caption="وضع الاستعداد حسب الوحدة"
@@ -714,7 +719,7 @@ function buildSheets(x: { perf: m.Performance | null; beh: m.Behaviour | null; s
       ...h.units.map((u) => [u.name_ar, u.conversations, u.assistant_only, u.handed_off, num(u.ai_median_min), num(u.ai_p90_min), num(u.staff_median_min), num(u.staff_p90_min), u.quoted, u.booked, num(u.model_cost_usd)])] },
     { title: 'حجوزات المساعد', rows: [['المؤشر', 'القيمة'], ['تأكيد فوري', h.bookings.instant], ['طلب حجز', h.bookings.request], ['مؤكدة', h.bookings.confirmed], ...(x.money ? [['الإيراد', num(h.bookings.revenue)]] : []),
       ['طلبات القاعة للمبيعات', h.sales_requests.hall], ['طلبات المجموعات للمبيعات', h.sales_requests.group], ['رسائل واتساب بالقوالب', h.whatsapp.templates], ['تقدير تكلفة واتساب (دولار)', num(h.whatsapp.estimate_usd)]] },
-    { title: 'لم يُرد عليها', rows: [['الوحدة', 'المحادثات'], ...h.units.map((u) => [u.name_ar, u.no_reply ?? 0])] },
+    { title: 'لم يُرد عليها', rows: [['الوحدة', 'المحادثات'], ...h.units.map((u) => [u.name_ar, u.no_reply ?? 0]), ...(h.unanswered_open ? [['المفتوحة الآن', h.unanswered_open.total], ['شكاوى', h.unanswered_open.complaint], ['دفع وفواتير', h.unanswered_open.payment], ['تعديل أو إلغاء', h.unanswered_open.change], ['أخرى', h.unanswered_open.other]] : [])] },
     { title: 'وضع الاستعداد', rows: [['الوحدة', 'رد الفريق خلال الانتظار', 'رد المساعد بعد الانتظار'], ...h.units.map((u) => [u.name_ar, u.standby_staff ?? 0, u.standby_assistant ?? 0])] },
     { title: 'أكثر المواضيع', rows: [['الموضوع', 'المرات'], ...h.topics.map((t) => [t.label_ar, t.count])] },
   ] });

@@ -24,7 +24,7 @@ update internal.hub_queue_rules set active_at = null where id;
 -- a greeting alone (never «؟؟», «الو» or "sir": those ask for somebody)
 create function internal.hub_greeting_text(p text) returns boolean
 language sql immutable set search_path = '' as $$
-  select internal.hub_plain_words(p) ~ '^(السلام عليكم( ورحمه الله( وبركاته)?)?|وعليكم السلام( ورحمه الله( وبركاته)?)?|سلام( عليكم)?|مرحبا(بك|بكم)?|يا ?هلا|هلا( والله)?|اهلا( وسهلا| بك| بكم)?|هاي|(صباح|مسا|مساء) ?ال(خير|نور)|hi|hello|hey|as+al+am.{0,24}|wa ?alaikum.{0,24}|good (morning|evening|afternoon))$'
+  select internal.hub_plain_words(p) ~ '^(السلام عليكم( ورحمه الله( وبركاته)?)?|وعليكم السلام( ورحمه الله( وبركاته)?)?|سلام( عليكم)?|مرحبا(بك|بكم)?|يا ?هلا|هلا( والله)?|اهلا( وسهلا| بك| بكم)?|هاي|(صباح|مسا|مساء) ?ال(خير|نور)|مسالخير|مسالنور|hi|hello|hey|as+al+am.{0,24}|wa ?alaikum.{0,24}|good (morning|evening|afternoon))$'
 $$;
 -- until when a colleague can still write to the guest in the chat: 24 hours after his last message; on Instagram and Messenger
 -- seven days, once Meta approved «Human Agent» for the unit

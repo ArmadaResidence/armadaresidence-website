@@ -28,8 +28,8 @@ import { canEdit } from '../lib/api';
 import { BRANCH_NAMES, riyadhDateTime, shortDate, STATUS_LABELS, west } from '../lib/format';
 import tplDefs from '../../../supabase/functions/_shared/hub/hub-templates.json';
 import {
-  stateText, ACTIONS, DRAFT_ACTIONS, LEADS_HINT, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
-  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, release, reopen, retry, send, sendError, sendFailureText, sendSuggestion, setInternal, statusText, suggest, takeOver, SEND_FAILED_LABEL,
+  stateText, ACTIONS, DRAFT_ACTIONS, LEADS_HINT, UNANSWERED_HINT, LANGUAGE_FILTERS, MARKS, OWNER_FILTERS, REJECT_REASONS, SHORTCUTS, STATE_LABELS, TABS, TAB_LABELS, TAG_LABELS, ALERT_TAGS, TEMPLATE_LABELS, approve, assign, assistError, banner,
+  block, close, eventText, list, markUnanswered, mediaUrl, needsTranslation, newKey, ownerText, pauseUnit, reject, reasonText, release, reopen, requeue, retry, send, sendError, sendFailureText, sendSuggestion, setInternal, statusText, suggest, takeOver, SEND_FAILED_LABEL,
   standbyReasonText, standbyText, thread, timerTone, templateOptions, sendStaffTemplate, templateParamError, templateParamValue, TEMPLATE_PARAM_LABELS, transfer, translate, waitingText, waitsSince, windowState, addNote, listTab, loadError, CHANNEL_FILTERS, channelLabel, metaWindow, dataDelete,
   type Filters, type HubState, type InboxList, type PickerTemplate, type TemplateOptions, type InboxRow, type Msg, type RejectReason, type Tab, type Thread,
 } from '../lib/inbox';
@@ -361,6 +361,7 @@ export default function Inbox() {
             </label>
           </form>
           {filters.tab === 'leads' && <p className="text-xs text-ink-muted p-3 border-b border-line" data-leads-hint>{LEADS_HINT}</p>}
+          {filters.tab === 'unanswered' && <p className="text-xs text-ink-muted p-3 border-b border-line" data-unanswered-hint>{UNANSWERED_HINT}</p>}
           <ul className="inbox-rows" data-rows>
             {!data && !error && <li className="p-4"><Loading /></li>}
             {data && rows.length === 0 && <li className="p-4 text-sm text-ink-muted" data-empty>لا محادثات هنا.</li>}
@@ -377,7 +378,8 @@ export default function Inbox() {
                     <span className="flex flex-wrap items-center gap-1 text-xs">
                       <span className="inbox-chip" data-row-unit>{r.unit_name}</span>
                       <span className="inbox-chip" data-row-channel={r.channel_kind}><ChannelIcon kind={r.channel_kind} /> {channelLabel(r.channel_kind)}</span>
-                      <span className="inbox-chip" data-row-state data-phase={r.state === 'human' ? (r.owner_kind === 'staff' || r.owner_kind === 'phone' ? 'staff' : 'waiting') : undefined}>{stateText(r.state, r.owner_kind)}</span>
+                      <span className="inbox-chip" data-row-state data-phase={r.state === 'human' ? (r.owner_kind === 'staff' || r.owner_kind === 'phone' ? 'staff' : 'waiting') : undefined}>{r.unanswered_at ? TAB_LABELS.unanswered : stateText(r.state, r.owner_kind)}</span>
+                      {r.unanswered_at && reasonText(r.reason) && <span className="inbox-chip is-bronze" data-row-reason={r.reason}>{reasonText(r.reason)}</span>}
                       {r.tags.map((g) => <span key={g} className={`inbox-chip ${ALERT_TAGS.has(g) ? 'is-error' : 'is-bronze'}`} data-tag={g}>{TAG_LABELS[g] ?? g}</span>)}
                       {r.is_test && <span className="inbox-chip is-test">{MARKS.test}</span>}
                       {r.internal && <span className="inbox-chip" data-row-internal>{ACTIONS.internal}</span>}
@@ -426,6 +428,7 @@ export default function Inbox() {
                 });
               })}
               onReopen={() => c && act('reopen', () => reopen(c.id), 'أُعيد فتح المحادثة كما كانت، ولم يُرسل شيء للضيف.')}
+              onRequeue={() => c && act('requeue', () => requeue(c.id), 'عادت المحادثة إلى «بانتظار موظف»، ولم يُرسل شيء للضيف.')}
               onNotInternal={() => c && act('not-internal', () => setInternal(c.id, false), 'لم يعد الرقم داخليًا، ويرد المساعد على رسائله الجديدة.')}
               onUnanswered={(id) => act('unanswered', () => markUnanswered(id), 'أُضيفت الرسالة إلى «لم أعرف الإجابة».')} />
           )}
@@ -494,11 +497,11 @@ export default function Inbox() {
 
 type Item = { at: string; kind: 'msg'; m: Msg } | { at: string; kind: 'tpl'; i: Thread['templates'][number] } | { at: string; kind: 'event'; e: Thread['events'][number] };
 
-function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onChanged, onTakeOver, onDialog, onMedia, onUnanswered, onDraft, onRelease, onPause, onReopen, onNotInternal }: {
+function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onChanged, onTakeOver, onDialog, onMedia, onUnanswered, onDraft, onRelease, onPause, onReopen, onRequeue, onNotInternal }: {
   t: Thread; now: number; edit: boolean; unitNames: Record<string, string>; composerRef: React.RefObject<HTMLTextAreaElement | null>;
   onBack: () => void; onPanel: () => void; onChanged: () => Promise<void>; onTakeOver: () => void;
   onDialog: (d: 'transfer' | 'note' | 'close' | 'block' | 'internal' | 'template') => void; onMedia: (m: { url: string; mime: string | null }) => void; onUnanswered: (id: string) => void;
-  onDraft: (d: { kind: 'edit' | 'reject'; m: Msg }) => void; onRelease: () => void; onPause: () => void; onReopen: () => void; onNotInternal: () => void;
+  onDraft: (d: { kind: 'edit' | 'reject'; m: Msg }) => void; onRelease: () => void; onPause: () => void; onReopen: () => void; onRequeue: () => void; onNotInternal: () => void;
 }) {
   const toast = useToast();
   const c = t.conversation;
@@ -609,7 +612,7 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
         <div className="min-w-0 grow">
           <h2 className="font-bold truncate" data-thread-name>{t.guest.label}</h2>
           <p className="text-xs text-ink-muted">
-            <span data-thread-channel={c.channel_kind}><ChannelIcon kind={c.channel_kind} /> {channelLabel(c.channel_kind)}</span> · {c.unit_name} · <span data-thread-state>{stateText(c.state, c.owner_kind, c.human_reason)}</span> · {ownerText(c.owner_kind, c.owner_name)}{c.is_test ? ` · ${MARKS.test}` : ''}
+            <span data-thread-channel={c.channel_kind}><ChannelIcon kind={c.channel_kind} /> {channelLabel(c.channel_kind)}</span> · {c.unit_name} · <span data-thread-state>{c.unanswered_at ? TAB_LABELS.unanswered : stateText(c.state, c.owner_kind, c.human_reason)}</span> · {ownerText(c.owner_kind, c.owner_name)}{c.is_test ? ` · ${MARKS.test}` : ''}
           </p>
           {c.standby_until && <span className="text-xs text-bronze-text" data-standby-reason="waiting">ينتظر رد الفريق —</span>}
           {c.standby_until && <StandbyCountdown until={c.standby_until} className="text-xs font-semibold text-bronze-text" onEnd={() => window.setTimeout(() => void onChanged(), 12_000)} />}
@@ -657,6 +660,13 @@ function ThreadView({ t, now, edit, unitNames, composerRef, onBack, onPanel, onC
         <p className="note-amber text-sm p-3 border-b border-line" role="status" data-lead-banner>
           <strong>{TAB_LABELS.leads}</strong> — كتب الضيف طلب حجز ولم يكمله. لا تنتظر المحادثة ردًّا{c.lead_until ? <>، وتبقى في «{TAB_LABELS.leads}» حتى <span className="num">{riyadhDateTime(c.lead_until)}</span></> : null}.
         </p>
+      )}
+      {c.unanswered_at && !closed && (
+        // 1 Jan 2027 (Ahmed): the window closed and nobody had answered — open, no alert; back to the queue or closed by a colleague
+        <div className="note-amber text-sm p-3 border-b border-line flex flex-wrap items-center gap-2" role="status" data-unanswered-banner>
+          <p className="grow"><strong>{TAB_LABELS.unanswered}</strong> — أُغلقت نافذة الرد قبل أن يجيب أحد{c.unanswered_from ? <>. ينتظر الضيف منذ <span className="num">{riyadhDateTime(c.unanswered_from)}</span></> : null}.</p>
+          {edit && c.can_requeue && <button type="button" className="btn btn-ghost btn-sm" onClick={onRequeue} data-action="requeue">{ACTIONS.requeue}</button>}
+        </div>
       )}
       {edit && closed && (c.can_reopen || t.guest.internal) && (
         // 1 Jan 2027 (Ahmed): closed by mistake → back as it was; nothing is sent to the guest

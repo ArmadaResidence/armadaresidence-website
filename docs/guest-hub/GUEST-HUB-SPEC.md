@@ -304,14 +304,15 @@ H10 engine steps (not machine transitions): **T45** — no single type takes the
 
 | verdict | when | what happens |
 |---|---|---|
-| `open` | the guest's latest real request was handed over and nothing answered it | waits; one alert per hand-off |
+| `open` | the guest's latest real request was handed over, nothing answered it, and it can be answered now: the reply window is open, the team wrote from the phone in the last 30 minutes, or a colleague put it back (48 hours) | waits; one alert per hand-off |
+| `unanswered` | the same, but the reply window closed | «لم يُرد عليها»: open, no alert, counted; back by the guest's next message or «إعادة إلى القائمة» |
 | `assistant_served` | the assistant's completed answer came after it — never for a complaint, compensation, a photo of a problem, payment, a change or cancellation of a booking, an invoice, an ID, an objection to a price | back to the assistant |
-| `staff_replied`, `ack_only` | the team replied (dashboard or phone), or only thanks and greetings came since | out of the queue |
+| `staff_replied`, `ack_only` | the team replied (dashboard or phone), or only thanks came since, or the whole exchange is greetings | out of the queue |
 | `lead` | a typed booking request not completed | «متابعة»: no alert; out of it when the stay date passes or the reply window closes |
 | `stay_done` | a finished departure or review exchange | out of the queue |
 | `phone_auto` | only an automatic phone message (Nazeel's links, the greeting) since | out of the queue |
 | `in_stay` | an extension or a late check-out, the day after, nothing new from the guest — never for the cases named under `assistant_served` | closed «عولج خارج اللوحة» |
-| `stale` | 48 hours without a guest message and the reply window closed — never for the cases named under `assistant_served`: they wait for a colleague | closed «لم يُرد عليها», counted in the team report |
+| `stale` | 48 hours without a guest message and the reply window closed — never for the cases named under `assistant_served`: they stay in «لم يُرد عليها» | closed «لم يُرد عليها», counted in the team report |
 
 «إعادة فتح المحادثة» (`hub_reopen`) puts a closed conversation back as it was, sends nothing, refuses while a newer one is open. «رقم داخلي» (`hub_internal_number`) keeps a colleague's number out of the queue, the alerts and the assistant.
 

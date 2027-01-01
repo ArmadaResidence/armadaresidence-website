@@ -12,7 +12,7 @@ import type { Saved } from './api';
 import { countWord, west, type CountNoun } from './format';
 
 export type HubState = 'new' | 'inquiry' | 'collecting' | 'quoted' | 'awaiting_confirmation' | 'booked' | 'awaiting_payment' | 'human' | 'closed';
-export type Tab = 'waiting' | 'leads' | 'assistant' | 'drafts' | 'all' | 'closed' | 'orders';
+export type Tab = 'waiting' | 'leads' | 'unanswered' | 'assistant' | 'drafts' | 'all' | 'closed' | 'orders';
 
 export interface InboxRow {
   id: string;
@@ -34,6 +34,9 @@ export interface InboxRow {
   /** 1 Jan 2027: «متابعة» — a typed booking request the guest did not complete; until when it stays there */
   lead_since?: string | null;
   lead_until?: string | null;
+  /** 1 Jan 2027: «لم يُرد عليها» — the reply window closed and nobody had answered; what it is about (the hand-off's reason) */
+  unanswered_at?: string | null;
+  reason?: string | null;
   /** a colleague's own number («رقم داخلي») */
   internal?: boolean;
   window_expires_at: string | null;
@@ -76,7 +79,7 @@ export interface InboxUnit {
 export interface InboxList {
   rows: InboxRow[];
   more: boolean;
-  counts: Record<'waiting' | 'assistant' | 'drafts' | 'all' | 'closed', number> & { failed?: number; leads?: number };
+  counts: Record<'waiting' | 'assistant' | 'drafts' | 'all' | 'closed', number> & { failed?: number; leads?: number; unanswered?: number };
   units: InboxUnit[];
   timers: Timers;
   inbox_on: boolean;
@@ -208,6 +211,10 @@ export interface Thread {
     lead_until?: string | null;
     reopened_at?: string | null;
     can_reopen?: boolean;
+    /** 1 Jan 2027: «لم يُرد عليها», «إعادة إلى القائمة» */
+    unanswered_at?: string | null;
+    unanswered_from?: string | null;
+    can_requeue?: boolean;
     /** 30 Nov 2026: «تعذّر الإرسال» */
     send_failed?: SendFailure | null;
   };
@@ -248,7 +255,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 /** H9 fix 4 (18 Nov 2026): the server's tabs only — «الفريق» (?tab=team, H9 fix 3) or a link with an unknown tab reads the
  *  list as «بانتظار الرد» (the red bar «القيمة غير صالحة.» came from tab=team reaching hub_inbox_list) */
-export const SERVER_TABS = ['waiting', 'leads', 'assistant', 'drafts', 'all', 'closed'] as const;
+export const SERVER_TABS = ['waiting', 'leads', 'unanswered', 'assistant', 'drafts', 'all', 'closed'] as const;
 export const listTab = (t: string | null | undefined): Tab => (t === 'orders' || (SERVER_TABS as readonly string[]).includes(String(t)) ? (t as Tab) : 'waiting');
 /** H9 fix 4: the page's own words when the list or a conversation cannot be loaded — what failed and what to do */
 export function loadError(what: 'list' | 'thread' | 'team', message: string): string {
@@ -274,6 +281,8 @@ export const thread = (id: string) => rpc<Thread>('hub_thread', { p_conversation
 export const takeOver = (id: string) => rpc<{ ok: boolean; changed: boolean }>('hub_take_over', { p_conversation: id });
 export const close = (id: string) => rpc<{ ok: boolean; changed: boolean }>('hub_close', { p_conversation: id });
 /** 1 Jan 2027 (Ahmed): a conversation closed by mistake comes back as it was — nothing is sent to the guest */
+/** «إعادة إلى القائمة»: back in «بانتظار موظف» for 48 hours; nothing is sent */
+export const requeue = (id: string) => rpc<Saved & { changed: boolean }>('hub_requeue', { p_conversation: id });
 export const reopen = (id: string) => rpc<Saved & { changed: boolean; state: HubState }>('hub_reopen', { p_conversation: id });
 /** a colleague's own number: out of «بانتظار موظف», the alerts and the assistant */
 export const setInternal = (id: string, internal: boolean) => rpc<Saved & { internal: boolean }>('hub_internal_number', { p_conversation: id, p_internal: internal });
@@ -385,11 +394,13 @@ export function stateText(state: HubState, owner_kind?: string | null, human_rea
   if (human_reason === 'social_record_only') return 'تسجيل فقط';
   return owner_kind === 'staff' || owner_kind === 'phone' ? 'مع موظف' : 'بانتظار موظف';
 }
-export const TAB_LABELS: Record<Tab, string> = { waiting: 'بانتظار موظف', leads: 'متابعة', assistant: 'مع المساعد', drafts: 'مسودات للموافقة', all: 'الكل', closed: 'مغلقة', orders: 'طلبات' };
+export const TAB_LABELS: Record<Tab, string> = { waiting: 'بانتظار موظف', leads: 'متابعة', unanswered: 'لم يُرد عليها', assistant: 'مع المساعد', drafts: 'مسودات للموافقة', all: 'الكل', closed: 'مغلقة', orders: 'طلبات' };
 /** «متابعة» (Ahmed, 1 Jan 2027): typed booking requests the guest did not complete — no alert, and they leave by themselves
  *  when the stay date passes or the reply window closes */
 export const LEADS_HINT = 'طلبات حجز كتبها الضيف ولم يكملها. لا تنتظر ردًّا ولا يصل عنها تنبيه؛ راسل الضيف إن أردت، وتخرج من هنا وحدها عندما يمر موعد الإقامة أو تُغلق نافذة الرد.';
-export const TABS: Tab[] = ['waiting', 'leads', 'assistant', 'drafts', 'all', 'closed'];
+/** «لم يُرد عليها» (Ahmed, 1 Jan 2027): the reply window closed before anybody answered */
+export const UNANSWERED_HINT = 'محادثات أُغلقت نافذة الرد فيها قبل أن يجيب أحد. تبقى مفتوحة بلا تنبيه: تواصل مع الضيف بالهاتف أو بقالب، ثم أغلقها أو أعدها إلى القائمة. وتعود وحدها إذا كتب الضيف من جديد.';
+export const TABS: Tab[] = ['waiting', 'leads', 'unanswered', 'assistant', 'drafts', 'all', 'closed'];
 /** 6 Dec 2026: «طلب حجز مكتوب» (a typed booking request handed to reception), «تعارض سعر» (the calendar's price differs from
  *  a price the team sent earlier — the dashboard alert; the thread's note names both prices) */
 export const TAG_LABELS: Record<string, string> = { order: 'طلب', typed_booking: 'طلب حجز مكتوب', price_conflict: 'تعارض سعر' };
@@ -422,7 +433,7 @@ export const LANGUAGE_FILTERS: { value: string; label: string }[] = [{ value: ''
   { value: 'ms', label: 'الماليزية' }, { value: 'id', label: 'الإندونيسية' }];
 export const ACTIONS = {
   take_over: 'تولّي المحادثة', release: 'إعادة للمساعد', transfer: 'تحويل', close: 'إغلاق المحادثة', note: 'ملاحظة', template: 'إرسال قالب', held: 'إرسال عند رد الضيف',
-  block: 'حظر الرقم', unblock: 'إلغاء حظر الرقم', reopen: 'إعادة فتح المحادثة', internal: 'رقم داخلي', not_internal: 'ليس رقمًا داخليًا', unanswered: 'المساعد لم يعرف', send: 'إرسال', send_close: 'إرسال وإغلاق', retry: 'إعادة الإرسال',
+  block: 'حظر الرقم', unblock: 'إلغاء حظر الرقم', reopen: 'إعادة فتح المحادثة', requeue: 'إعادة إلى القائمة', internal: 'رقم داخلي', not_internal: 'ليس رقمًا داخليًا', unanswered: 'المساعد لم يعرف', send: 'إرسال', send_close: 'إرسال وإغلاق', retry: 'إعادة الإرسال',
   suggestions: 'اقتراحات', translate: 'الترجمة', pause: 'إيقاف المساعد مؤقتًا',
 } as const;
 export const MARKS = { note: 'ملاحظة داخلية — لا تصل للضيف', phone: 'من الجوال', phone_auto: 'رسالة تلقائية من الجوال',
@@ -551,9 +562,13 @@ const REASONS: Record<string, string> = {
   // 1 Jan 2027 (Ahmed): what ends a wait in «بانتظار موظف» without a press — and a conversation opened again
   assistant_served: 'أكمل المساعد الخدمة', ack_only: 'شكر أو تأكيد من الضيف', staff_replied: 'ردّ الفريق', phone_auto: 'رسالة تلقائية من الجوال',
   stay_done: 'انتهت الإقامة أو التقييم', lead_expired: 'انتهت مدة المتابعة', typed_booking: 'طلب حجز مكتوب لم يكتمل', handled_outside: 'عولج خارج اللوحة',
-  stale: 'لم يُرد عليها: مرّ يومان وأُغلقت نافذة الرد', stale_cleanup: 'لم يُرد عليها: مرّ يومان وأُغلقت نافذة الرد', reopen: 'إعادة فتح', internal_number: 'رقم داخلي',
+  stale: 'لم يُرد عليها: مرّ يومان وأُغلقت نافذة الرد', stale_cleanup: 'لم يُرد عليها: مرّ يومان وأُغلقت نافذة الرد', reopen: 'إعادة فتح',
+  window_closed: 'أُغلقت نافذة الرد قبل أن يجيب أحد، فنُقلت إلى «لم يُرد عليها»', window_closed_cleanup: 'أُغلقت نافذة الرد قبل أن يجيب أحد، فنُقلت إلى «لم يُرد عليها»', requeue: 'أُعيدت إلى القائمة',
+  internal_number: 'رقم داخلي',
   wrong_info: 'معلومة غير صحيحة', tone: 'أسلوب غير مناسب', needs_team: 'يحتاج الفريق', other: 'سبب آخر', draft: 'مسودة المساعد',
 };
+/** what an unanswered conversation is about, on its row */
+export const reasonText = (code: string | null | undefined): string => (code ? REASONS[code] ?? '' : '');
 export function eventText(e: HubEvent, units: Record<string, string> = {}): string {
   const who = e.actor ? ` — ${e.actor}` : '';
   const why = e.reason ? REASONS[e.reason] ?? e.reason : '';

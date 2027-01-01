@@ -478,6 +478,8 @@ select pg_temp._is('U9 a request nobody answered, then a greeting: it waits', 'u
 -- Instagram and Messenger: seven days for a colleague («Human Agent»)
 select pg_temp._conv('u5', '+15550910105', 'complaint', interval '30 hours');
 select pg_temp._msg('u5', 'in', 'guest', 'شكوى تجريبية', interval '30 hours');
+insert into public.hub_channels (unit_id, provider, kind, address) select u.id, 'meta', 'instagram', '17841400000000099' from public.hub_units u
+ where u.key = 'social' and not exists (select 1 from public.hub_channels ch where ch.provider = 'meta');
 update public.hub_units u set meta_human_agent = true where u.id in (select ch.unit_id from public.hub_channels ch where ch.provider = 'meta');
 select pg_temp._check('U10 on a Meta channel with «Human Agent» it can be answered for seven days, then not',
   (select internal.hub_actionable(x, now()) and not internal.hub_actionable(x, now() + interval '6 days')
@@ -559,8 +561,9 @@ select pg_temp._check('U24 «لم يُرد عليها» in the reports: u1, u5 a
   and (internal.hub_report_data((now() at time zone 'Asia/Riyadh')::date) -> 'branches' -> 'shafa-road' ->> 'no_reply')::int = (pg_temp._j('rep3') -> 'units' -> 0 ->> 'no_reply')::int, pg_temp._j('rep3') -> 'units' -> 0 ->> 'no_reply');
 select pg_temp._check('U25 … and what is in the tab now, by type', (pg_temp._j('rep3') -> 'unanswered_open' ->> 'change')::int = 1
   and (pg_temp._j('rep3') -> 'unanswered_open' ->> 'total')::int = (select count(*) from public.hub_conversations c where c.unanswered_at is not null and c.state <> 'closed' and c.unit_id = pg_temp._id('unit')), pg_temp._j('rep3') ->> 'unanswered_open');
-select pg_temp._check('U26 the clean-up''s move can be undone', internal.hub_unanswered_undo((pg_temp._j('c1') ->> 'batch_id')::uuid) >= 1
-  and (select internal.hub_is_waiting(c) and c.unanswered_at is null from public.hub_conversations c where c.id = pg_temp._id('pext')));
+select pg_temp._save('undo', to_jsonb(internal.hub_unanswered_undo((pg_temp._j('c1') ->> 'batch_id')::uuid)));
+select pg_temp._check('U26 the clean-up''s move can be undone', (pg_temp._j('undo'))::text::int >= 1
+  and (select internal.hub_is_waiting(c) and c.unanswered_at is null from public.hub_conversations c where c.id = pg_temp._id('pext')), pg_temp._j('undo')::text);
 select pg_temp._check('U27 the rules are the database''s own, the button needs a user', not has_function_privilege('authenticated', 'internal.hub_unanswered_undo(uuid)', 'execute') and not has_function_privilege('anon', 'public.hub_requeue(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.hub_requeue(uuid)', 'execute'));
 
