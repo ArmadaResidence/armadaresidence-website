@@ -10,7 +10,7 @@
 // H7b (15 Nov 2026): + the learning bank (tests/hub-bank/conversations-learn.jsonl): «تعلّم:», «امسح», a staff reply, the guest after.
 //   node scripts/hub-bank-run.mjs [--bank questions|conversations|learning|both] [--only c001,q014] [--unit airport-road] [--out <file>]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { isGuestLine, runItem, withBankDates } from '../supabase/functions/_shared/hub/eval.ts';
+import { bankOffers, isGuestLine, runItem, withBankDates } from '../supabase/functions/_shared/hub/eval.ts';
 import { alertTargets, escalationTargets, humanPhase, routeNumber, staffFallback, staffGuard, staffRetryNote, staffSystemFor, staffUser } from '../supabase/functions/_shared/hub/staff.ts';
 import { staffSystem } from '../supabase/functions/_shared/hub/compose/index.ts';
 import { grade } from '../supabase/functions/_shared/hub/grade.ts';
@@ -53,7 +53,9 @@ const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json'
   // 26 Dec 2026: the simulated minutes of three items (30 minutes for the assistant's return, one line an hour)
   ...JSON.parse(read('tests/hub-bank/review26-2026-12-26.json')).items,
   // 26 Dec 2026 (Ahmed): the stale stay dates and expectations of 21 branch items and ms-04 (scripts/hub-stale-bank-migration.mjs)
-  ...JSON.parse(read('tests/hub-bank/stale-2026-12-26.json')).items };
+  ...JSON.parse(read('tests/hub-bank/stale-2026-12-26.json')).items,
+  // 2 Jan 2027: six expectations that a later approved decision replaced (the price flow of 6 Dec, the review of 7 Dec, the repair of 29 Dec)
+  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules
@@ -110,6 +112,9 @@ const items = (bank === 'comments' ? COMMENTS : bank === 'msid' ? MSID : [
   // --extra <file.jsonl>: more single questions (e.g. the production bank's own items)
   ...(arg('--extra') ? readFileSync(arg('--extra'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).map((q) => ({ ...q, extra: true })) : []),
 ]).map((q) => (RUN_TIME_DATES[q.id] && !q.extra ? { ...q, messages: RUN_TIME_DATES[q.id].messages, expect: RUN_TIME_DATES[q.id].expect, context: RUN_TIME_DATES[q.id].context ?? q.context } : q))
+  // 2 Jan 2027: the packages offer of the bank ended on 31 Dec 2026 — an item that reads it (its own, or --offers-from) and does not say
+  // itself whether it runs reads it as running, as production's own items do (context.packages)
+  .map((q) => ((q.offers?.length || EXTRA_OFFERS.length) && !q.context?.packages ? { ...q, context: { ...(q.context ?? {}), packages: 'running' } } : q))
   .filter((q) => (q.extra || !only || only.includes(q.id)) && (!unitOnly || q.unit === unitOnly));
 
 // the website's own public reads (anon, read-only)
@@ -526,6 +531,9 @@ async function commentOne(q) {
     model: counted, knowledge: async (u, t, L, b, w) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }, w), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
+  // (the packages offer's dates as the item states them — as runItem does for a conversation)
+  const read = deps.offers;
+  deps.offers = async () => bankOffers(q.context ?? {}, await read(), riyadhToday);
   const r = await labComment(counted, MODELS.tag, { messages: q.messages, context: q.context ?? {} }, null,
     (b, L, o) => commentAnswerTurn(ctx, b, L, o, deps, q.context ?? {}));
   if (r.answer) guestMessages += 1;

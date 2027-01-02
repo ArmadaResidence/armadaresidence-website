@@ -823,7 +823,12 @@ function decideCore(input: DecideInput): Decision {
   const draft = input.draft;
   // H9: the answer to this morning's departure check (T39 extend → the team, tagged «تمديد», no review; T40 leave → thanks,
   // the review request at 19:00); one fixed reply each (copy.md §5), no greeting line
-  const dep = departureChoice(ev, ctx);
+  // 2 Jan 2027 (the lab, r01-05): «اليوم فقط», «نعم» after «حتى أي تاريخ ترغب في التمديد؟» read by the model as leaving — the guest who asks
+  // for one more night was wished a safe journey. While that question is open only the button or a leaving word («خروج») says leaving
+  const depRead = departureChoice(ev, ctx);
+  const leaving = (ctx.departure ? departureButton(ev.button_id) : null) === 'leave' || ev.flags?.departure_word === 'leave';
+  const extendOpen = input.draft?.kind === 'extend' ? input.draft : ctx.extend_open ? null : undefined;
+  const dep = depRead === 'leave' && !leaving && extendOpen !== undefined && extendAnswer(ev, extendOpen, ctx.today ?? '') ? null : depRead;
   // H11 (Ahmed, 24 Nov 2026 — 8da7c373): «أرغب في التمديد» → the date first («حتى أي تاريخ…؟»), then the hand-off with it
   if (input.draft?.kind === 'extend' && dep !== 'leave' && !(input.draft.fields._routed && !extendAnswer(ev, input.draft, ctx.today ?? ''))) return extendDate(input, state, t, out);
   // 1 Jan 2027 (693c4030, 65c2837a): the extension asked by its button while the conversation was with the team, or handed over with no

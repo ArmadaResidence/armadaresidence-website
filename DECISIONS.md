@@ -8214,3 +8214,12 @@ Ahmed's urgent brief of the night of 1 Jan 2027, in this session's chat. Engine 
 
 **Guest wording.** H1 (the button does not show) and H2 (a CV), Arabic and English: approved by Ahmed, 1 Jan 2027, in this brief, word for word. Awaiting his review: their Malay and Indonesian versions, the shorter form of H1 for several rooms — that booking is a
 request, so it never says «فورًا» — and three lines only the staff see.
+
+**The lab, before the release** (2 Jan 2027, real models, local, synthetic texts, the published cards without the Wi-Fi ones): 473 cases — every one passes, each in its last run. Ahmed approved USD 12, then 8 more (2 Jan 2027, in this
+session's chat); used USD 19.4 as our counter books it, about 5.8 really billed (cache reads). The first round ended at its cap with 334 passed and 124 not run; the second ran the rest. What failed on the way:
+- *One real fault, fixed (T86):* «اليوم فقط» and «نعم» after «حتى أي تاريخ ترغب في التمديد؟» were read by the model as leaving, and the guest who asked for one more night was wished a safe journey. While that question is open only the button or a
+  leaving word («خروج») means leaving (`machine.ts`); six free cases in `hub-review0101-check`, and the thirteen extension and departure cases of the bank ran again after it.
+- *The lab's own data:* the packages offer of the bank ended on 31 Dec 2026 (`hub-bank-run` now reads it as running, as production's items do); seven expectations that a later approved decision replaced
+  (`tests/hub-bank/stale-2027-01-02.json`, the reason beside each — production's `hub_test_items` keep the old ones until a migration updates them); a past date in `l106`.
+- *A file really read by the model* had no case: `scripts/hub-document-check.mjs` (real calls, about USD 0.07 on the counter a run) prints seven synthetic PDFs — two CVs, two booking confirmations, a passport, a transfer receipt, a quotation —
+  7 / 7: the booking's details in the note, nothing kept of the passport or the receipt.

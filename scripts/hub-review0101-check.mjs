@@ -85,6 +85,30 @@ await block('2', async () => {
     check(d.next === 'human' && d.text.startsWith('سجّلنا طلب التمديد حتى') && d.text.includes('30 ديسمبر') && d.reason === 'extension', `2 «${say === 'اليوم' ? 'فقط' : 'نعم'}» → noted until tomorrow, the team (${d.text} ${d.next})`);
     check(/تاريخ المغادرة الجديد: 2026-12-30/.test(noteOf(d)) && !/الوصول/.test(noteOf(d)), `2 the note names the new departure (${noteOf(d)})`);
   }
+  // 2 Jan 2027 (the lab, r01-05): the same answers when the model reads them as leaving — while the departure check still waits
+  for (const say of ['اليوم', 'اليوم فقط', 'الليلة بس']) {
+    const c = conversation();
+    await c.step('تمديد', ext, dep);
+    const b = await c.step(say, U({ kind: 'staff_request', intents: ['stay_service_request'], departure: 'leave', dates_text: say }), dep);
+    check(b.text === `هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا ${TOMORROW}؟` && b.next === 'collecting', `2 «${say}» read as leaving is still one more night (${b.text})`);
+    const y = await c.step('نعم', U({ kind: 'small_talk', intents: ['other'], ack_only: true, departure: 'leave' }), dep);
+    check(y.next === 'human' && y.text.startsWith('سجّلنا طلب التمديد حتى') && y.text.includes('30 ديسمبر'), `2 … and «نعم» notes it (${y.text})`);
+  }
+  {
+    const c = conversation();
+    await c.step('تمديد', ext, dep);
+    const n = await c.step('ليلة وحدة بس', U({ kind: 'staff_request', intents: ['stay_service_request'], departure: 'leave' }), dep);
+    check(n.next === 'human' && n.text.startsWith('سجّلنا طلب التمديد حتى') && n.text.includes('30 ديسمبر'), `2 «ليلة وحدة بس» read as leaving (${n.text})`);
+    // a leaving word, or the button, still ends it
+    const w = conversation();
+    await w.step('تمديد', ext, dep);
+    const out1 = await w.step('خلاص خروج', U({ kind: 'staff_request', intents: ['stay_service_request'], departure: 'leave' }), dep);
+    check(out1.text.includes('طريقًا آمنًا'), `2 «خلاص خروج» is leaving (${out1.text})`);
+    const k = conversation();
+    await k.step('تمديد', ext, dep);
+    const out2 = await k.step('[button:hubo:leave:row-1]', null, dep);
+    check(out2.text.includes('طريقًا آمنًا'), `2 the button «سأغادر في موعدي» is leaving (${out2.text})`);
+  }
   {
     const c = conversation();
     await c.step('تمديد', ext, dep);
