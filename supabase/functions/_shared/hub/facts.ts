@@ -10,6 +10,7 @@
  */
 import text from './text.generated.json' with { type: 'json' };
 import { confirmDateText, dayMonthText, normalize, wordsToDigits } from './dates.ts';
+import { perNight } from './requests.ts';
 import type { Lang } from './copy.ts';
 import type { Understanding } from './understand.ts';
 
@@ -101,6 +102,10 @@ export function applyAges(u: Understanding, ages: number[] | null, children: num
  *  is taken out; «كم الغرفة الليلة؟» and «الليلة» alone stay tonight */
 export function nightlyPrice(u: Understanding, texts: string[]): Understanding {
   const said = [u.dates_text, u.arrival_text].filter(Boolean).map((x) => normalize(x));
+  // 2 Jan 2027 (Ahmed): «كم سعره ف الليله», «لليلة», "per night" — the price of a night, no stay tonight and no length of a stay
+  if (perNight(texts) && !u.departure_text && said.every((x) => /^(?:(?:في|ف|ب|كل|ل)\s*)?(?:ال|ل)?ليله(?:\s+(?:ال)?واحده)?$|^(?:per|a|each|every)?\s*night(?:ly)?$|^tonight$/.test(x))) {
+    return { ...u, dates_text: null, arrival_text: null, check_in: null, check_out: null, dates_read: null, nights: Number(u.nights ?? 0) > 1 ? u.nights : null } as Understanding;
+  }
   if (!said.length || u.departure_text || u.nights || !said.every((x) => /^(?:ال)?ليله$/.test(x))) return u;
   const per = texts.some((x) => /(?:^|\s)و?(?:كم|بكم|بكام|بقديش|سعر|اسعار|كم سعر)\s+(?:ال)?ليله(?=\s|$)(?!\s*(?:هذي|هذه|هاذي|دي|ذي))/.test(normalize(x)));
   return per ? { ...u, dates_text: null, arrival_text: null, check_in: null, check_out: null, dates_read: null } as Understanding : u;

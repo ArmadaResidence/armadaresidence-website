@@ -32,10 +32,8 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').re
   const tue = '2026-11-24';
   check(JSON.stringify(quickDates('tonight', tue)) === JSON.stringify({ check_in: '2026-11-24', check_out: '2026-11-25', nights: 1 }), 'a «الليلة» = tonight, one night');
   check(quickDates('tomorrow', tue)?.check_in === '2026-11-25' && quickDates('tomorrow', tue)?.check_out === '2026-11-26', 'a «بكرة» = tomorrow, one night');
-  check(quickDates('weekend', tue)?.check_in === '2026-11-26' && quickDates('weekend', tue)?.check_out === '2026-11-28', 'a «نهاية الأسبوع» on a Tuesday = Thursday → Saturday');
-  check(quickDates('weekend', '2026-11-26')?.check_in === '2026-11-26' && quickDates('weekend', '2026-11-26')?.nights === 2, 'a … on a Thursday = from today, two nights');
-  check(quickDates('weekend', '2026-11-27')?.check_in === '2026-11-27' && quickDates('weekend', '2026-11-27')?.check_out === '2026-11-28', 'a … on a Friday = Friday → Saturday');
-  check(quickDates('weekend', '2026-11-28')?.check_in === '2026-12-03', 'a … on a Saturday = next Thursday');
+  // 2 Jan 2027 (Ahmed): a weekend names no date — one night as an example (hub-review0102-check 3), never Thursday → Saturday taken
+  check(quickDates('weekend', tue) === null, 'a «نهاية الأسبوع» takes no date');
   check(quickDates('other', tue) === null && quickDates('x', tue) === null, 'a «تاريخ آخر» → null (asked in words)');
 }
 

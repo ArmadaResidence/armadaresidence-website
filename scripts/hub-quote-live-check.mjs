@@ -90,8 +90,9 @@ const D = { arrival_text: '9/12/2026', departure_text: '10/12/2026' };
   check(q.length >= 3 && q.every((s) => s.branch === 'shafa-road' && s.check_in === '2026-12-09' && s.check_out === '2026-12-10' && s.breakfast === 'with' && s.adults === 2 && s.children === 1 && JSON.stringify(s.child_ages) === '[1]'),
     `1 quote_stay asked for 9 → 10 Dec, breakfast «with», 2 adults, 1 child of 1 (${JSON.stringify(q[0])})`);
   const byRoom = Object.fromEntries(c.map((x) => [x.payload.room_card, total(x)]));
-  check(byRoom['king-room'] === '250' && byRoom['balcony-room'] === '250' && byRoom['jacuzzi-studio'] === '265',
-    `1 the cards = the calendar: King 250, Balcony 250, Jacuzzi Studio 265 — breakfast 20 × 2 adults, the child of one free (${JSON.stringify(byRoom)})`);
+  // (2 Jan 2027, Ahmed: three guests — the types whose guests and extra beds fit them all come first)
+  check(c[0]?.payload.room_card !== 'king-room' && byRoom['king-room'] === '250' && byRoom['balcony-room'] === '250' && byRoom['one-bedroom-suite'] === '265',
+    `1 the cards = the calendar: Balcony 250, One-Bedroom Suite 265, King 250 — breakfast 20 × 2 adults, the child of one free (${JSON.stringify(byRoom)})`);
   check(c.every((x) => /من الأربعاء 9 ديسمبر 2026/.test(x.body) && /ليلة واحدة/.test(x.body) && /مع الإفطار/.test(x.body)), '1 each card states the dates with the weekday, the nights and breakfast');
 
 }
@@ -111,6 +112,7 @@ const D = { arrival_text: '9/12/2026', departure_text: '10/12/2026' };
 }
 
 // ── 2b. the engine: «غرف أخرى» on a stored quote — older than 10 minutes → every card quoted again from the changed calendar;
+// (2 Jan 2027: for three guests the studio is the fourth card — the types that take them all first)
 // 5 minutes → the stored cards (no new quote). The calendar and the clock move right after the first cards went (covers()) ──
 async function moreAfter(minutes) {
   clock = Date.parse('2026-11-30T00:01:00Z');
@@ -123,7 +125,7 @@ async function moreAfter(minutes) {
     // the price flow: the room-only cards first, the cards with breakfast second — the calendar moves after the second
     if (!moved && ++sends === 2) {
       moved = true;
-      calendar['one-bedroom-suite'] = 240;
+      calendar['jacuzzi-studio'] = 240;
       calendar['king-room'] = 230;
       clock += minutes * 60_000;
     }
@@ -137,17 +139,17 @@ async function moreAfter(minutes) {
   const f = run.finishes;
   const more = cards(f[5]);
   check(!run.outcome.error && more.length >= 1, `2b «غرف أخرى» 11 minutes later sends the next cards (${run.outcome.error ?? more.length})`);
-  const one = more.find((x) => x.payload.room_card === 'one-bedroom-suite');
-  check(!!one && total(one) === '280', `2b … quoted again from the live calendar: One-Bedroom Suite 240 + 40 = 280, not the stored 265 (${one && total(one)})`);
-  check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite').length >= 2, '2b quote_stay asked again for the stay');
+  const one = more.find((x) => x.payload.room_card === 'jacuzzi-studio');
+  check(!!one && total(one) === '280', `2b … quoted again from the live calendar: Studio with Jacuzzi 240 + 40 = 280, not the stored 265 (${one && total(one)})`);
+  check(a.calls.filter((s) => s.room_type === 'jacuzzi-studio').length >= 2, '2b quote_stay asked again for the stay');
 }
 {
   const { run, a } = await moreAfter(5);
   const f = run.finishes;
   const more = cards(f[5]);
-  const one = more.find((x) => x.payload.room_card === 'one-bedroom-suite');
+  const one = more.find((x) => x.payload.room_card === 'jacuzzi-studio');
   check(!!one && total(one) === '265', `2b «غرف أخرى» 5 minutes later → the stored quote (265) (${one && total(one)})`);
-  check(a.calls.filter((s) => s.room_type === 'one-bedroom-suite' && s.breakfast === 'with').length === 1, '2b … and no second quote');
+  check(a.calls.filter((s) => s.room_type === 'jacuzzi-studio' && s.breakfast === 'with').length === 1, '2b … and no second quote');
 }
 
 // ── 4. a price the team already sent is never contradicted (Ahmed, 30 Nov 2026 — Abdulmalik, Airport Road: the team sent

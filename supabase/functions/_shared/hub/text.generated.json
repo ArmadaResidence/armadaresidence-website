@@ -472,8 +472,8 @@
    "en": "Your booking request is still with our reception team, and they will confirm it here as soon as possible."
   },
   "extend_ask_date": {
-   "ar": "يسعدنا ذلك. حتى أي تاريخ ترغب في التمديد؟",
-   "en": "We'd be glad to. Until what date would you like to extend?"
+   "ar": "حتى أي تاريخ تريد تمديد إقامتك؟",
+   "en": "Until which date would you like to extend your stay?"
   },
   "extend_handed": {
    "ar": "سجّلنا طلب التمديد حتى {date}، وسيكمل معك فريق الاستقبال في هذه المحادثة لتأكيده.",
@@ -1042,6 +1042,54 @@
   "cv_received": {
    "ar": "شكرًا لاهتمامك بالعمل معنا، ووصلتنا سيرتك الذاتية.\nيمكنك التقديم على الوظائف المتاحة في الفرعين عبر صفحة «انضم إلى فريقنا»:\nhttps://armadaresidence.com/careers/",
    "en": "Thank you for your interest in working with us; we've received your CV.\nYou can apply for open positions at both branches on our “Join our team” page:\nhttps://armadaresidence.com/en/careers/"
+  },
+  "example_head": {
+   "ar": "الأسعار تختلف حسب التاريخ، وهذه أسعار ليلة {day_date} كمثال، شاملة الضريبة:",
+   "en": "Prices vary by date. As an example, here are the prices for the night of {day_date}, VAT included:"
+  },
+  "example_next": {
+   "ar": "لحجز مؤكد، اكتب تاريخ وصولك وعدد الليالي.",
+   "en": "To book, send your arrival date and the number of nights."
+  },
+  "lost_ask": {
+   "ar": "نأسف لذلك، وسنساعدك في البحث عنه.\nلنبلغ فريق الفرع بسرعة، اكتب لنا الاسم الذي كان عليه الحجز، وتاريخ الإقامة، ورقم الغرفة أو الدور إن تذكّرته.",
+   "en": "We're sorry about that, and we'll help you look for it.\nSo we can pass it to the branch team quickly, please send the name on the booking, your stay dates, and the room number or floor if you remember it."
+  },
+  "lost_thanks": {
+   "ar": "شكرًا لك. أبلغنا فريق الفرع بالبحث في المفقودات، وسنبلغك هنا بالنتيجة.",
+   "en": "Thank you. We've asked the branch team to check lost and found, and we'll update you here."
+  },
+  "extend_details": {
+   "ar": "حتى نحسب لك سعر التمديد، اكتب لنا نوع غرفتك الحالية، وتاريخ مغادرتك الحالي، وحتى أي تاريخ تريد التمديد.",
+   "en": "To work out the extension price, please send your current room type, your current check-out date, and the date you'd like to extend to."
+  },
+  "extend_quoted": {
+   "ar": "تمديد إقامتك في {room} من {from} إلى {to} ({nights}) بسعر {total} ريالًا شاملة الضريبة، بدون إفطار، حسب التوافر الآن.\nأبلغنا الاستقبال ليضيف الليالي إلى حجزك، ويمكنك أيضًا إتمام ذلك مباشرة عند الاستقبال.",
+   "en": "Extending your stay in the {room} from {from} to {to} ({nights}) is SAR {total}, VAT included, without breakfast, based on current availability.\nWe've asked reception to add the nights to your booking; you can also complete it directly at the reception desk."
+  },
+  "extend_unavailable": {
+   "ar": "نوع الغرفة المطلوب غير متاح لكل الليالي المطلوبة حاليًا. أبلغنا الاستقبال ليبحث لك عن بديل، وسيكمل معك أحد أفراد فريقنا في هذه المحادثة.",
+   "en": "That room type isn't available for all the requested nights right now. We've asked reception to look for an alternative, and a team member will continue with you in this chat."
+  },
+  "not_booked": {
+   "ar": "نعتذر عن الإزعاج، ويبدو أن الرسالة وصلتك بالخطأ، فلا يلزمك أي إجراء.",
+   "en": "Sorry for the trouble; it looks like the message reached you by mistake, so no action is needed."
+  },
+  "contract_link": {
+   "ar": "الرسالة السابقة فيها رابط عقد إقامتك، والمطلوب فتحه والموافقة على العقد وتوقيعه كما هو موضح فيها.\nوإن واجهتك أي مشكلة في الرابط، أخبرنا هنا.",
+   "en": "The previous message has the link to your stay contract; please open it, approve the contract and sign it as shown there.\nIf the link gives you any trouble, tell us here."
+  },
+  "arrival_noted": {
+   "ar": "شكرًا لإبلاغنا، وبانتظار وصولك. الاستقبال متاح على مدار الساعة.",
+   "en": "Thank you for letting us know; we look forward to welcoming you. Our reception is open 24 hours."
+  },
+  "arrival_check_in": {
+   "ar": "الوصول من الساعة {time}.",
+   "en": "Check-in is from {time}."
+  },
+  "extend_rooms_button": {
+   "ar": "اختر الغرفة",
+   "en": "Choose a room"
   },
   "email_api_credit": {
    "subject": "رصيد كلود انتهى — المساعد متوقف — AR-HUB-{yyyymmdd}",
@@ -2137,6 +2185,54 @@
     "ms": "Terima kasih atas minat anda untuk bekerja dengan kami; kami telah menerima CV anda.\nAnda boleh memohon jawatan yang ditawarkan di kedua-dua cawangan melalui halaman “Join our team” kami:\nhttps://armadaresidence.com/en/careers/",
     "id": "Terima kasih atas minat Anda untuk bekerja bersama kami; CV Anda sudah kami terima.\nAnda dapat melamar posisi yang tersedia di kedua cabang melalui halaman “Join our team” kami:\nhttps://armadaresidence.com/en/careers/"
    },
+   "example_head": {
+    "ms": "Harga berbeza mengikut tarikh. Sebagai contoh, ini harga untuk satu malam pada {day_date}, termasuk VAT:",
+    "id": "Harga berbeda menurut tanggal. Sebagai contoh, ini harga untuk satu malam pada {day_date}, termasuk VAT:"
+   },
+   "example_next": {
+    "ms": "Untuk membuat tempahan, tulis tarikh ketibaan dan bilangan malam anda.",
+    "id": "Untuk memesan, tulis tanggal kedatangan dan jumlah malam Anda."
+   },
+   "lost_ask": {
+    "ms": "Kami mohon maaf atas perkara ini, dan kami akan membantu anda mencarinya.\nSupaya kami dapat memaklumkan pasukan cawangan dengan cepat, sila tulis nama pada tempahan, tarikh penginapan anda, serta nombor bilik atau tingkat jika anda ingat.",
+    "id": "Kami mohon maaf atas hal ini, dan kami akan membantu Anda mencarinya.\nAgar kami dapat segera memberi tahu tim cabang, tulis nama pada pemesanan, tanggal menginap Anda, serta nomor kamar atau lantai jika Anda ingat."
+   },
+   "lost_thanks": {
+    "ms": "Terima kasih. Kami telah meminta pasukan cawangan menyemak barang yang ditemui, dan kami akan memaklumkan anda di sini.",
+    "id": "Terima kasih. Kami sudah meminta tim cabang memeriksa barang temuan, dan kami akan mengabari Anda di sini."
+   },
+   "extend_details": {
+    "ms": "Untuk mengira harga lanjutan, sila tulis jenis bilik anda sekarang, tarikh daftar keluar anda sekarang, dan sehingga tarikh bila anda ingin melanjutkan.",
+    "id": "Untuk menghitung harga perpanjangan, tulis tipe kamar Anda saat ini, tanggal check-out Anda saat ini, dan sampai tanggal berapa Anda ingin memperpanjang."
+   },
+   "extend_quoted": {
+    "ms": "Lanjutan penginapan anda di {room} dari {from} hingga {to} ({nights}) ialah SAR {total}, termasuk VAT, tanpa sarapan, mengikut ketersediaan semasa.\nKami telah meminta penyambut tetamu menambah malam itu pada tempahan anda; anda juga boleh menyelesaikannya terus di kaunter penyambut tetamu.",
+    "id": "Perpanjangan masa inap Anda di {room} dari {from} sampai {to} ({nights}) adalah SAR {total}, termasuk VAT, tanpa sarapan, sesuai ketersediaan saat ini.\nKami sudah meminta resepsionis menambahkan malam tersebut ke pemesanan Anda; Anda juga dapat menyelesaikannya langsung di meja resepsionis."
+   },
+   "extend_unavailable": {
+    "ms": "Jenis bilik itu tidak tersedia untuk semua malam yang diminta buat masa ini. Kami telah meminta penyambut tetamu mencari pilihan lain, dan salah seorang ahli pasukan kami akan menyambung perbualan ini dengan anda.",
+    "id": "Tipe kamar itu saat ini tidak tersedia untuk semua malam yang diminta. Kami sudah meminta resepsionis mencarikan alternatif, dan salah satu anggota tim kami akan melanjutkan percakapan ini dengan Anda."
+   },
+   "not_booked": {
+    "ms": "Maaf atas kesulitan ini; nampaknya mesej itu sampai kepada anda secara tersilap, jadi tiada tindakan diperlukan.",
+    "id": "Maaf atas ketidaknyamanannya; sepertinya pesan itu terkirim kepada Anda karena keliru, jadi tidak ada yang perlu Anda lakukan."
+   },
+   "contract_link": {
+    "ms": "Mesej sebelum ini mengandungi pautan kontrak penginapan anda; sila buka, luluskan kontrak dan tandatangani seperti yang ditunjukkan di dalamnya.\nJika pautan itu bermasalah, beritahu kami di sini.",
+    "id": "Pesan sebelumnya berisi tautan kontrak menginap Anda; silakan buka, setujui kontraknya, dan tanda tangani sesuai petunjuk di sana.\nJika tautannya bermasalah, beri tahu kami di sini."
+   },
+   "arrival_noted": {
+    "ms": "Terima kasih kerana memaklumkan kami; kami menantikan ketibaan anda. Kaunter penyambut tetamu kami dibuka 24 jam.",
+    "id": "Terima kasih sudah memberi tahu kami; kami menantikan kedatangan Anda. Resepsionis kami buka 24 jam."
+   },
+   "arrival_check_in": {
+    "ms": "Daftar masuk bermula dari {time}.",
+    "id": "Check-in mulai pukul {time}."
+   },
+   "extend_rooms_button": {
+    "ms": "Pilih bilik",
+    "id": "Pilih kamar"
+   },
    "wait_apology": {
     "ms": "Maaf kerana membuat anda menunggu.",
     "id": "Maaf telah membuat Anda menunggu."
@@ -2154,8 +2250,8 @@
     "id": "Kami sudah menerima pesan Anda, tetapi tidak dapat membukanya. Bisakah Anda menulisnya sebagai teks?"
    },
    "extend_ask_date": {
-    "ms": "Dengan senang hati. Sehingga tarikh bila anda ingin melanjutkan penginapan?",
-    "id": "Dengan senang hati. Sampai tanggal berapa Anda ingin memperpanjang?"
+    "ms": "Sehingga tarikh bila anda ingin melanjutkan penginapan anda?",
+    "id": "Sampai tanggal berapa Anda ingin memperpanjang masa inap Anda?"
    },
    "extend_handed": {
     "ms": "Kami telah mencatat permintaan lanjutan anda sehingga {date}; pasukan penyambut tetamu kami akan menyambung perbualan ini dengan anda untuk mengesahkannya.",

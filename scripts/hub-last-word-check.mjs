@@ -113,7 +113,8 @@ for (const phase of ['waiting', null]) {
   await c.step('كم السعر', ASK(), p);
   const r = await c.step('طيب الحجز في ايام الاسبوع كم السعر للغرفه؟', ASK({ dates_text: 'في ايام الاسبوع' }), p);
   const at = phase ?? 'the assistant';
-  check(/يبدأ من \d/.test(r.text) && r.text.includes(fixed('price_from_ask', 'ar')) && !r.text.includes('الأسعار لإقامتك') && r.buttons.some((b) => b.startsWith('hubt:')), `4 [${at}] other days → «يبدأ من» with the dates question (${r.text.slice(0, 80)})`);
+  // 2 Jan 2027 (Ahmed): while the team has the conversation, no price without dates in the message — the dates question alone
+  check(/يبدأ من \d/.test(r.text) === !phase && r.text.includes(fixed('price_from_ask', 'ar')) && !r.text.includes('الأسعار لإقامتك') && r.buttons.some((b) => b.startsWith('hubt:')), `4 [${at}] other days → «يبدأ من» (never with the team) with the dates question (${r.text.slice(0, 80)})`);
   check(r.draft.check_in === '2027-01-13' && r.draft.check_out === '2027-01-14', `4 [${at}] the stay quoted stays on the draft`);
   const r2 = await c.step('وفي الأيام العادية بكم؟', ASK({ dates_text: 'الأيام العادية' }), p);
   check(r2.msgs.length > 0 && !/يبدأ من \d/.test(r2.text), `4 [${at}] asked again: the dates question, never the list twice (${r2.text.slice(0, 80)})`);

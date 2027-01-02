@@ -338,6 +338,22 @@ const HOTFIX0101_CASES = {
   'A CV received as a file': 'cv_received',
 };
 
+/** 2 Jan 2027 (the live review of 1–2 Jan): copy.md §4.21 */
+const REVIEW0102_CASES = {
+  'A period with no date («نهاية الأسبوع», «نصف الأسبوع») — the head over one night\'s prices, as an example': 'example_head',
+  '… under the example prices: the next step': 'example_next',
+  'Lost or forgotten item — the details': 'lost_ask',
+  'Lost or forgotten item — the details arrived (then the team, tagged «مفقودات»)': 'lost_thanks',
+  'Extension — no booking of this number found: what the price needs (the branch\'s room types under it)': 'extend_details',
+  'Extension — every extra night available: the price, then the team': 'extend_quoted',
+  'Extension — the room is not free on every night: the team looks for another': 'extend_unavailable',
+  '«ما حجزت», «الرقم غلط» (the conversation is closed)': 'not_booked',
+  'A question about the contract link the branch\'s phone sent': 'contract_link',
+  'The guest tells when they arrive, or that they are on the way': 'arrival_noted',
+  '… before the check-in time: the website\'s check-in line under it (`{time}` from content/policies.json)': 'arrival_check_in',
+  'The button that opens the list of room types (under the extension question)': 'extend_rooms_button',
+};
+
 /** the fixed guest messages of copy.md: {key: {ar, en, extra?}} */
 export function parseCopy(md = read('docs/guest-hub/copy.md')) {
   const out = {};
@@ -643,7 +659,7 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
     for (const k of Object.values(REVIEW0101_CASES)) if (!out[k]) throw new Error(`copy.md §4.19: the line ${k} is missing`);
   }
   {
-    const s420 = md.slice(md.indexOf('**4.20 The booking-path hotfix'), md.indexOf('## 5. Notices'));
+    const s420 = md.slice(md.indexOf('**4.20 The booking-path hotfix'), md.indexOf('**4.21 The live review'));
     for (const r of tableRows(s420)) {
       const key = HOTFIX0101_CASES[r[0]];
       if (!key) continue;
@@ -653,6 +669,18 @@ export function parseCopy(md = read('docs/guest-hub/copy.md')) {
       out[key] = { ar: ar[0].replace(/<br>/g, String.fromCharCode(10)), en: en[0].replace(/<br>/g, String.fromCharCode(10)) };
     }
     for (const k of Object.values(HOTFIX0101_CASES)) if (!out[k]) throw new Error(`copy.md §4.20: the line ${k} is missing`);
+  }
+  {
+    const s421 = md.slice(md.indexOf('**4.21 The live review of 1–2 January 2027'), md.indexOf('## 5. Notices'));
+    for (const r of tableRows(s421)) {
+      const key = REVIEW0102_CASES[r[0]];
+      if (!key) continue;
+      const ar = allQuoted(r[1], '«', '»');
+      const en = allQuoted(r[2], '“', '”');
+      if (!ar.length || !en.length) throw new Error(`copy.md §4.21: ${r[0]} has no quoted text`);
+      out[key] = { ar: ar[0].replace(/<br>/g, String.fromCharCode(10)), en: en[0].replace(/<br>/g, String.fromCharCode(10)) };
+    }
+    for (const k of Object.values(REVIEW0102_CASES)) if (!out[k]) throw new Error(`copy.md §4.21: the line ${k} is missing`);
   }
   const s7 = section(md, '## 7. Staff emails');
   const credit = tableRows(s7).find((r) => r[0].startsWith('Claude API credit exhausted'));

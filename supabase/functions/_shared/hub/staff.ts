@@ -74,6 +74,9 @@ export const REASON_LINES: Record<string, string> = {
   price_objection: 'يعترض على السعر أو يذكر سعرًا أرسله الفريق',
   ask_repeat: 'تفاصيل حجز لم تكتمل بعد سؤال الضيف مرتين',
   day_use: 'يريد الغرفة بالساعات',
+  // 2 Jan 2027 (Ahmed — the live review)
+  lost_item: 'غرض مفقود — يُرجى البحث في المفقودات',
+  remark: 'ملاحظة من الضيف',
 };
 export const reasonLine = (reason: string | null | undefined): string => REASON_LINES[String(reason ?? '')] ?? 'محادثة تحتاج رد الاستقبال';
 

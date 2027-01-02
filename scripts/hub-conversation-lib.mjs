@@ -77,7 +77,12 @@ export function conversation(o = {}) {
       : typeof text === 'string' && /^\[(?:sticker|document|image|video|reaction)\]$/.test(text) ? [{ id: `m${i}`, kind: text.slice(1, -1), body: null, payload: {}, sent_at: at }]
       : text === '[unsupported]' ? [{ id: `m${i}`, kind: 'unsupported', body: null, payload: { type: 'unsupported', code: '131060' }, sent_at: at }]
       : tap ? [{ id: `m${i}`, kind: 'button_reply', body: s.title ?? 'زر', payload: { button_id: id }, sent_at: at }]
-      : (Array.isArray(text) ? text : [text]).map((b, k) => ({ id: `m${i}-${k}`, kind: 'text', body: b, payload: {}, sent_at: at }));
+      : (Array.isArray(text) ? text : [text]).map((b, k) => {
+        // (2 Jan 2027: a burst may hold buttons beside words)
+        const bt = /^\[button:(.+)\]$/.exec(b);
+        return bt ? { id: `m${i}-${k}`, kind: 'button_reply', body: 'زر', payload: { button_id: bt[1].replace('{draft}', st.draft?.id ?? 'd').replace('{v}', String(st.draft?.version ?? 1)) }, sent_at: at }
+          : { id: `m${i}-${k}`, kind: 'text', body: b, payload: {}, sent_at: at };
+      });
     const calls = [];
     const seen = [];
     const r = await runTurn(c, {

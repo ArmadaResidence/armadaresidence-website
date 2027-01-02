@@ -241,7 +241,10 @@ const DW = { arrival_text: '14 يناير', departure_text: '15 يناير', dat
   check(g2.finish.messages.length === 1 && bodies(g2).endsWith(STILL) && g2.finish.realert !== true, `7 … within the hour: the line, the staff not alerted again (${bodies(g2)})`);
   const person = await run('أبغى أكلم الفريق', U({ intents: ['human_request'] }), waiting);
   check(bodies(person) === STILL, `7 a second «أبغى الفريق» (${bodies(person)})`);
-  const add = await run('نبغى نمدد ليلتين واكتبوا لنا الإجمالي', U({ kind: 'staff_request', intents: ['booking_change'], topics: ['booking_change'] }), waiting);
+  // (2 Jan 2027: more nights have their own flow, priced — S5; the further request here is another one)
+  const ext = await run('نبغى نمدد ليلتين واكتبوا لنا الإجمالي', U({ kind: 'staff_request', intents: ['booking_change'], topics: ['booking_change'] }), waiting);
+  check(bodies(ext) === fixed('extend_details', 'ar') && ext.finish.state !== 'inquiry', `7 more nights asked while waiting → what the price needs (${bodies(ext)})`);
+  const add = await run('نبغى سرير أطفال في الغرفة واكتبوا لنا الإجمالي', U({ kind: 'staff_request', intents: ['booking_change'], topics: ['booking_change'] }), waiting);
   check(bodies(add) === ADDED && add.finish.handoff_add === true && add.finish.realert === true, `7 a new request → «أضفنا ذلك…» (${bodies(add)} ${acts(add)})`);
   const photo = await run('x', U(), { ...waiting, kind: 'image' });
   check(bodies(photo) === ADDED, `7 a photo added to the request (598d0dd8) (${bodies(photo)})`);

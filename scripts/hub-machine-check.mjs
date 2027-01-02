@@ -182,8 +182,12 @@ check(d.next === 'collecting' && d.actions[0].type === 'ask' && d.draft_patch?.k
 // H9 fix 3: Hijri dates are read by code — no refusal; dates the resolver cannot settle → ONE question (T41)
 d = run('new', guest(U({ intents: ['stay_booking'], dates_calendar: 'hijri', check_in: '2026-11-19', dates_read: { status: 'exact', check_in: '2026-11-19' } })), { skills: H8 });
 check(!acts(d).includes('fixed') && d.draft_patch.fields.check_in === '2026-11-19', 'fix 3: a Hijri date is used like any date (no «نتعامل بالميلادي»)', JSON.stringify(d.actions));
+d = run('new', guest(U({ intents: ['stay_booking'], dates_read: { status: 'confirm', check_in: '2026-11-19', check_out: '2026-11-21', candidates: ['2026-11-19', '2026-11-21'], why: 'bare_day' } })), { skills: H8 });
+check(has(d, 'T41') && d.actions[0].type === 'dates_question' && d.actions[0].pending.check_in === '2026-11-19' && d.draft_patch.fields._dates_pending.check_out === '2026-11-21', 'T41: a day the code is not sure of → the confirm question with the dates pending');
 d = run('new', guest(U({ intents: ['stay_booking'], dates_read: { status: 'confirm', check_in: '2026-11-19', check_out: '2026-11-21', candidates: ['2026-11-19', '2026-11-21'], why: 'weekend' } })), { skills: H8 });
-check(has(d, 'T41') && d.actions[0].type === 'dates_question' && d.actions[0].pending.check_in === '2026-11-19' && d.draft_patch.fields._dates_pending.check_out === '2026-11-21', 'T41: «الويكند» → the confirm question with the dates pending');
+// 2 Jan 2027 (Ahmed): a weekend with no date is never guessed and confirmed — one night shown as an example, its date asked
+check(has(d, 'T96') && !has(d, 'T41') && d.actions[0].type === 'example_night' && new Date(`${d.actions[0].night}T00:00:00Z`).getUTCDay() === 5 && !d.draft_patch.fields.check_in && !d.draft_patch.fields._dates_pending,
+  'T96: «الويكند» → a Friday night as an example, no date taken', JSON.stringify(d));
 const PEND = { id: 'w1', kind: 'stay', version: 1, fields: { branch: 'airport-road', adults: 2, _dates_pending: { check_in: '2026-11-19', check_out: '2026-11-21' } } };
 d = run('collecting', guest(null, { kind: 'button', button_id: 'hubd:yes' }), { skills: H8 }, PEND);
 check(has(d, 'T42') && d.draft_patch.fields.check_in === '2026-11-19' && d.draft_patch.fields.check_out === '2026-11-21' && d.draft_patch.fields._dates_pending === null, 'T42: «نعم» (the button) → the dates shown, the booking continues', JSON.stringify(d.draft_patch));
@@ -323,7 +327,10 @@ check(d.next === 'human', 'an always_handoff topic → the team');
 d = run('inquiry', guest(U({ intents: ['compensation_request'] })));
 check(d.next === 'human' && d.priority === 'high', 'compensation → the team, high');
 d = run('inquiry', guest(U({ intents: ['stay_service_request'], topics: ['extension'] })));
-check(d.next === 'human' && ho(d).notice === 'early_extension', 'an extension → the reception (the early check-in / extension notice)');
+// 2 Jan 2027 (Ahmed): priced before reception — the room and the dates asked once (the chat's booking skill on), then the quote and the team
+check(d.next === 'collecting' && d.actions.some((a) => a.type === 'fixed' && a.key === 'extend_ask_date'), 'an extension with the booking skill off → the date asked, for the reception', JSON.stringify(d));
+d = run('inquiry', guest(U({ intents: ['stay_service_request'], topics: ['extension'] })), { skills: H8 });
+check(d.next === 'collecting' && has(d, 'T91') && acts(d).includes('extend_details') && !ho(d), 'T91: an extension, no booking known → what the price needs, no hand-off yet', JSON.stringify(d));
 d = run('inquiry', guest(U({ intents: ['dining_order'] })), { unit_branch: 'shafa-road' });
 check(d.next === 'human', 'an order written on the Shafa Road number → its team');
 d = run('inquiry', guest(U({ intents: ['booking_status'], booking_ref: 'AR-20261201-ABCD' })), { bookings: [{ ref: 'AR-20261201-ABCD', status: 'confirmed', branch: 'airport-road', check_in: '2026-12-01', check_out: '2026-12-03' }] });
@@ -666,6 +673,30 @@ check(ASSISTANT_STATES.length === 6, 'six assistant states');
   check(has(w, 'T88') && w.next === 'inquiry' && acts(w).join() === 'fixed' && w.actions[0].key === 'cv_received', `T88: a CV → its line, no hand-off (${acts(w)})`);
   check(promisesTeam('وسيتواصل معك فريق الاستقبال هنا.') && promisesTeam('Our team will reply to you here.') && !promisesTeam('يبدأ تسجيل الدخول الساعة 2:00 ظهرًا.'), 'T89: the promise of the team is recognised (the engine hands the conversation over — hub-hotfix0101-check 5)');
   check(oldBooks > 0, `the random walks book from an older summary that still holds (${oldBooks})`);
+}
+
+// ── 2 Jan 2027: the live review of 1–2 Jan (the whole conversations: hub-review0102-check) ──
+{
+  const O = { skills: H8, first_reply: false, today: '2026-11-20', price_first: true, unit_branch: 'shafa-road' };
+  const F = (f) => ({ flags: f });
+  const Q = (o = {}) => U({ kind: 'hotel_question', intents: ['other'], ...o });
+  const MINE = { ...O, bookings: [{ ref: 'AR-20991231-TEST', status: 'confirmed', branch: 'shafa-road', room: 'king-room', check_in: '2026-11-19', check_out: '2026-11-21' }] };
+  let w = run('inquiry', guest(Q(), F({ extend: true, extend_span: { nights: 2 } })), MINE);
+  check(has(w, 'T90') && w.next === 'human' && acts(w).join() === 'extend_quote,handoff' && w.actions[0].from === '2026-11-21' && w.actions[0].until === '2026-11-23' && ho(w).reason === 'extension', `T90: the guest's booking known → the two nights after it priced, then reception (${acts(w)} ${JSON.stringify(w.actions[0])})`);
+  w = run('inquiry', guest(Q(), F({ lost: true, lost_info: { item: 'حقيبة', check_in: null, check_out: null, place: null, name: null } })), O);
+  check(has(w, 'T92') && acts(w).join() === 'fixed' && w.actions[0].key === 'lost_ask' && w.next === 'inquiry', `T92: a lost item → its details (${acts(w)})`);
+  w = run('inquiry', guest(Q(), F({ lost_info: { item: null, check_in: '2026-11-02', check_out: '2026-11-04', place: 'الدور الخامس', name: 'نورة سالم' } })), { ...O, lost_open: true });
+  check(has(w, 'T92') && w.next === 'human' && w.actions[0].key === 'lost_thanks' && ho(w).reason === 'lost_item', `T92: … the details → the branch team (${acts(w)})`);
+  w = run('inquiry', guest(Q(), F({ not_booked: true })), O);
+  check(has(w, 'T93') && w.next === 'closed' && !ho(w) && w.actions[0].key === 'not_booked', `T93: «ما حجزت» → its line, closed (${acts(w)})`);
+  w = run('inquiry', guest(Q(), F({ arrival_only: true })), MINE);
+  check(has(w, 'T94') && acts(w).join() === 'arrival_noted' && w.next === 'inquiry', `T94: an arrival time → noted, no hand-off (${acts(w)})`);
+  w = run('inquiry', guest(Q(), F({ asks_link: true })), { ...O, contract_link: true });
+  check(has(w, 'T95') && w.actions[0].key === 'contract_link' && !ho(w), `T95: the contract's link (${acts(w)})`);
+  w = run('inquiry', guest(Q({ intents: ['price_question'], topics: ['price'], dates_text: 'نهاية الأسبوع', dates_read: { status: 'ambiguous', check_in: null, check_out: null, nights: null, candidates: [], why: 'weekend', hijri: false } }), F({ bare_price: true })), O);
+  check(has(w, 'T96') && acts(w).includes('example_night') && w.next === 'collecting' && !w.draft_patch.fields.check_in, `T96: a period with no date → one night as an example, no date kept (${acts(w)})`);
+  w = run('human', guest(Q({ intents: ['price_question'], topics: ['price'] }), F({ too_expensive: true, bare_price: true })), { ...O, human_phase: 'waiting', state_before_human: 'inquiry' });
+  check(has(w, 'T97') && w.next === 'human' && acts(w).join() === 'handoff_add', `T97: «السعر غالي» with the team → the note, no list (${acts(w)})`);
 }
 
 // every transition of the spec has a case above

@@ -288,7 +288,8 @@ await block('5', async () => {
   const promises = (x) => context.promisesTeam?.(x) === true;
   // every fixed line that promises the team, in the four languages
   const LINES = ['handoff', 'no_source', 'complaint', 'change_cancel', 'multi_room', 'early_extension', 'media', 'handoff_added', 'departure_extend', 'package_same_day', 'package_handed_summary', 'package_handed', 'still_waiting', 'extend_handed',
-    'meals_visitor', 'multi_rooms_none', 'result_multi_gone', 'change_cancel_social', 'multi_room_social', 'early_extension_social', 'still_waiting_social', 'extend_handed_social', 'package_same_day_social', 'package_handed_social', 'cancel_requested', 'cancel_refund'];
+    'meals_visitor', 'multi_rooms_none', 'result_multi_gone', 'change_cancel_social', 'multi_room_social', 'early_extension_social', 'still_waiting_social', 'extend_handed_social', 'package_same_day_social', 'package_handed_social', 'cancel_requested', 'cancel_refund',
+    'lost_thanks', 'extend_quoted', 'extend_unavailable'];
   for (const k of LINES) for (const L of ['ar', 'en', 'ms', 'id']) if (typeof COPY[k]?.[L] === 'string') check(promises(COPY[k][L]), `5 ${k} (${L}) promises the team: «${COPY[k][L].slice(0, 90)}»`);
   // … and no other line of ours reads as one
   const PENDING = new Set([...LINES, 'package_handed_summary_social', 'still_waiting_late', 'third_language', 'third_language_extra', 'problem_ack']);

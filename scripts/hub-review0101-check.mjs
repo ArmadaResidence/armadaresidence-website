@@ -77,7 +77,7 @@ await block('2', async () => {
   for (const say of ['اليوم', 'اليوم فقط']) {
     const c = conversation();
     const a = await c.step('تمديد', ext, dep);
-    check(a.text.includes('حتى أي تاريخ'), `2 «تمديد» → the date asked (${a.text})`);
+    check(a.text.includes('حتى أي تاريخ'), `2 «تمديد» → the room and the date asked (${a.text})`);
     const b = await c.step(say, day({ dates_text: say, arrival_text: say }), { reply: `وصلتنا كلمة «${say}»، ما التاريخ؟` });
     check(b.text === `هل تقصد تمديد إقامتك ليلة واحدة، والمغادرة غدًا ${TOMORROW}؟` && b.next === 'collecting' && !b.types.includes('handoff') && !/وصلتنا/.test(b.text), `2 «${say}» → one question with tomorrow's date (${b.text} ${b.types})`);
     check(b.buttons.join() === 'hubd:yes,hubd:other', `2 … with its two buttons (${b.buttons})`);
@@ -152,15 +152,20 @@ await block('2', async () => {
     // the date in the first message, after the departure check: never asked back (the lab, 1 Jan 2027)
     const c = conversation();
     const a = await c.step('ودي أمدد إلى 31 ديسمبر', U({ kind: 'staff_request', intents: ['stay_service_request'], departure: 'extend', departure_text: '31 ديسمبر', dates_text: 'إلى 31 ديسمبر' }), dep);
-    check(a.next === 'human' && a.text.includes('سجّلنا طلب التمديد حتى') && !a.text.includes('حتى أي تاريخ') && /تاريخ المغادرة الجديد: 2026-12-31/.test(noteOf(a)), `2 «أمدد إلى 31 ديسمبر» → noted at once (${a.text})`);
+    // 2 Jan 2027 (Ahmed): the room is not known → S5 once; the room alone then is enough — the date is never asked back
+    check(a.next === 'collecting' && a.text === fixed('extend_details', 'ar') && a.buttons.every((b) => b.startsWith('hubr:')) && a.buttons.length === 3, `2 «أمدد إلى 31 ديسمبر» → the room asked, with the branch's types (${a.text} ${a.buttons})`);
+    const r = await c.step('[button:hubr:king-room]', null, { title: 'غرفة بسرير كينج' });
+    check(r.next === 'human' && /إلى الخميس 31 ديسمبر \(ليلتان\) بسعر 400 ريال /.test(r.text) && /تاريخ المغادرة الجديد: 2026-12-31/.test(noteOf(r)), `2 … its button → the price until that date, the team (${r.text} ${noteOf(r)})`);
   }
   {
     const c = conversation();
     const a = await c.step('أبغى أمدد إقامتي إلى 2 يناير', U({ kind: 'staff_request', intents: ['stay_service_request'], topics: ['extension'], departure_text: '2 يناير', dates_text: 'إلى 2 يناير' }));
-    check(a.next === 'human' && a.text.includes('سجّلنا طلب التمديد حتى') && /تاريخ المغادرة الجديد: 2027-01-02/.test(noteOf(a)), `2 an extension with its date, no departure check (${a.text} ${noteOf(a)})`);
+    check(a.next === 'collecting' && a.text.endsWith(fixed('extend_details', 'ar')), `2 an extension with its date, no departure check: the room asked (${a.text})`);
+    const r = await c.step('جناح بغرفة وصالة', U({ room_type: 'one-bedroom-suite' }));
+    check(r.next === 'human' && /إلى السبت 2 يناير 2027 \(4 ليالٍ\) بسعر 920 ريالًا/.test(r.text) && /تاريخ المغادرة الجديد: 2027-01-02/.test(noteOf(r)), `2 … then the price until it (${r.text} ${noteOf(r)})`);
     const b = conversation();
     const q = await b.step('أبغى أمدد ليلة زيادة', U({ kind: 'staff_request', intents: ['stay_service_request'], topics: ['extension'], nights: 1 }));
-    check(q.next === 'human' && q.text.includes('حسب التوافر'), `2 with no date the notice stays (${q.text})`);
+    check(q.next === 'collecting' && q.text.endsWith(fixed('extend_details', 'ar')), `2 one more night, the room not known: S5 (${q.text})`);
   }
   check(handoffNote({ intent: 'extension', slots: { extend_until: '2027-01-02' }, stopped: 'collecting' }, 'x').includes('تاريخ المغادرة الجديد: 2027-01-02'), '2 the label');
 });

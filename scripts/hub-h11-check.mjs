@@ -157,10 +157,11 @@ const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 {
   const ctxDep = { id: 'row-1', ref: '26013966' };
   const a = await run('تمديد', { departure: ctxDep }, U({ departure: 'extend' }));
-  check(bodies(a) === fixed('extend_ask_date', 'ar') && a.finish.state === 'collecting' && a.finish.draft?.kind === 'extend', `4 «تمديد» → the date first (${bodies(a)})`);
+  // 2 Jan 2027 (Ahmed — S5): no booking of the number known → the room, the check-out and the new date in one question
+  check(bodies(a) === fixed('extend_details', 'ar') && a.finish.state === 'collecting' && a.finish.draft?.kind === 'extend', `4 «تمديد» → what the price needs (${bodies(a)})`);
   const g = await run('بمدد يومين', { departure: ctxDep }, U({ departure: 'extend', nights: 2 }));
-  check(g.finish.state === 'human' && bodies(g).startsWith('سجّلنا طلب التمديد حتى') && /الخميس 26 نوفمبر 2026/.test(bodies(g)) && g.finish.handoff_ref === 'نزيل 26013966',
-    `4 «بمدد يومين»: the length in the message → the hand-off at once with the date (${bodies(g)} ${g.finish.handoff_ref})`);
+  check(g.finish.state === 'collecting' && bodies(g) === fixed('extend_details', 'ar') && g.finish.draft?.fields?.until === '2026-11-26',
+    `4 «بمدد يومين»: the length kept, the room asked (${bodies(g)} ${JSON.stringify(g.finish.draft)})`);
   const d = { id: 'd-ext', kind: 'extend', version: 1, fields: { nazeel_ref: '26013966', check_in: TODAY, _asked: 1 } };
   const b = await run('إلى بعد بكرة', { draft: d, state: 'collecting' }, U({ departure_text: 'بعد بكرة' }));
   check(b.finish.state === 'human' && bodies(b).startsWith('سجّلنا طلب التمديد حتى') && /الخميس 26 نوفمبر 2026/.test(bodies(b)), `4 the date → «سجّلنا طلب التمديد حتى …» and the team (${bodies(b)})`);

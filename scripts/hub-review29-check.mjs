@@ -163,7 +163,8 @@ await part('3 extra bed', async () => {
   check(r.next === 'human' && r.text.includes('660 ريال') && r.text.includes('سرير إضافي'), `3 4946bcc6 the suite's price for the dates in the same message as the hand-off (${r.text.slice(0, 170)})`);
   const again = await c.step('خمسة', U({ adults: 5 }), { phase: 'waiting' });
   const more = await c.step('أبي أعرف السعر', ASK(), { phase: 'waiting' });
-  check(!again.text.includes('الخيار المناسب لعدد الضيوف') && more.text.includes('660 ريال') && !more.text.includes('الخيار المناسب لعدد الضيوف'), `9 4946bcc6 the hand-off line is not sent three times (${again.text.slice(0, 60)} | ${more.text.slice(0, 60)})`);
+  // 2 Jan 2027 (Ahmed): with the team, no price for a question without dates — noted for them
+  check(!again.text.includes('الخيار المناسب لعدد الضيوف') && !!more.text && !/\d ريال/.test(more.text) && more.f.handoff_add === true && !more.text.includes('الخيار المناسب لعدد الضيوف'), `9 4946bcc6 the hand-off line is not sent three times (${again.text.slice(0, 60)} | ${more.text.slice(0, 60)})`);
 });
 await part('3 several rooms', async () => {
   const c = conversation({ unit: 'shafa-road' });
@@ -172,7 +173,8 @@ await part('3 several rooms', async () => {
   check(r.next === 'human' && r.reason === 'multi_room' && r.text.includes('400 ريال') && !/الاسم الكامل/.test(r.text), `3 5f2681b5 the price of one room for the dates, then the hand-off — no name asked (${r.reason} ${r.text.slice(0, 120)})`);
   check(r.draft.check_in === '2027-01-13' && r.draft.check_out === '2027-01-15', `4 5f2681b5 the children's ages «11-6 سنة» are no dates (${r.draft.check_in})`);
   const s = await c.step('جناح بغرفتين', U({ topics: ['room_types'], room_type: 'two-bedroom-suite' }), { phase: 'waiting' });
-  check(s.text.includes('660 ريال'), `3 5f2681b5 «جناح بغرفتين» after it → that suite's price (${s.text.slice(0, 120)})`);
+  // 2 Jan 2027 (Ahmed): with the team, prices only for a price question with its dates — the type joins the note
+  check(!!s.text && !/\d ريال/.test(s.text) && /two-bedroom-suite/.test(s.f.note ?? ''), `3 5f2681b5 «جناح بغرفتين» after it → noted for the team (${s.text.slice(0, 120)} ${s.f.note})`);
   const e = conversation({ lang: 'en' });
   await e.step('15 January check in, 16 January check out, I need 4 rooms', U({ language: 'en', arrival_text: '15 January', departure_text: '16 January', dates_text: '15 January to 16 January', rooms_count: 4 }));
   const e2 = await e.step('2 adults in each room', U({ language: 'en', adults: 8 }));
@@ -286,9 +288,10 @@ await part('4 dates we worked out', async () => {
   const m = conversation({ unit: 'shafa-road', ad: true });
   await m.step(AD, adPrice());
   const q = await m.step('ياليت أعرف سعر ليلة واحدة في وسط الأسبوع', U({ intents: ['price_question'], topics: ['price'], nights: 1, dates_text: 'وسط الأسبوع' }));
-  check(q.types.includes('dates_question'), '4 7ab194e8 «وسط الأسبوع» confirmed');
+  // 2 Jan 2027 (Ahmed): never a guessed date — one Tuesday night as an example, and the date asked
+  check(q.types.join() === 'example_night' && q.text.includes('الثلاثاء 5 يناير') && !q.draft.check_in, `4 7ab194e8 «وسط الأسبوع» → an example night (${q.text.slice(0, 120)})`);
   await m.step('عائلة بدون أطفال', U({ children: 0, topics: ['occupancy'] }));
-  const go = await m.step('أنا وزوجتي فقط', U({ adults: 2 }));
+  const go = await m.step('أنا وزوجتي فقط، 12 يناير ليلة واحدة', U({ adults: 2, nights: 1, arrival_text: '12 يناير', dates_text: '12 يناير ليلة واحدة' }));
   check(go.cards.length > 0, `4 7ab194e8 the guest goes on with the stay → quoted, the dates not asked again (${go.types} ${go.text.slice(0, 80)})`);
   // f47f72db: the arrival written out, the departure a weekday
   const f = conversation();

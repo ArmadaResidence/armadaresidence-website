@@ -154,7 +154,7 @@ export function repeatedInbound(history: { author?: string; body?: string | null
   return guest.filter((x) => nearSame(x, last)).length >= 3;
 }
 // the review of 7 Dec 2026 (9ae47a4c, ~26 conversations): the click-to-WhatsApp ads' prefilled message
-const ADS_AR = /^(?:السلام عليكم\s*)?(?:مرحبا\s*)?(?:ابغي|ابغا|ابي|اريد|ودي|حاب|بدي)\s+اعرف\s+(?:ال)?(?:اسعار|سعر)(?:\s+و\s*(?:ال)?(?:توفر|توافر))?(?:\s+(?:في|عند|لدي)\s+ارمادا(?:\s+ريزيدنس)?(?:\s+(?:-\s*|–\s*)?(?:فرع\s+)?(?:طريق\s+)?(?:المطار|الشفا))?)?$/;
+const ADS_AR = /^(?:السلام عليكم\s*)?(?:مرحبا\s*)?(?:ابغي|ابغا|ابي|اريد|ودي|حاب|بدي)\s+(?:اعرف|معرفه)\s+(?:ال)?(?:اسعار|سعر)(?:\s+و\s*(?:ال)?(?:توفر|توافر))?(?:\s+(?:في|عند|لدي)\s+ارمادا(?:\s+ريزيدنس)?(?:\s+(?:-\s*|–\s*)?(?:فرع\s+)?(?:طريق\s+)?(?:المطار|الشفا))?)?$/;
 const ADS_EN = /^(?:(?:hi|hello)[,!.]?)?\s*i(?:'d| would)? like to know (?:the |your )?(?:prices?|rates?)(?: and (?:the )?availability)?(?: (?:at|of) armada(?: residence)?(?:\s*[-–]?\s*(?:the )?(?:airport|shafa) road(?: branch)?)?)?\s*[.!?]*$/i;
 // Ahmed, 7 Dec 2026: sales / partners only when the guest says they are a company, a travel agency or an Umrah office, or
 // asks for contract / B2B rates (5 rooms or more is the rooms count's) — never the headcount, a nationality or a country code
@@ -614,6 +614,8 @@ export function roomWords<U extends { room_type: string | null; rooms_count: num
 
 // ── 1 Jan 2027 (Ahmed — «سيكمل معك الاستقبال» in a conversation that stayed «جمع التفاصيل»): a promise of the team is a hand-off ──
 const TEAM_PROMISE = [
+  // 2 Jan 2027: «أبلغنا الاستقبال…», «أبلغنا فريق الفرع بالبحث…» — told the team, so the team has it
+  /(?:^|\s)ابلغنا (?:الاستقبال|الفريق|فريق)|\bwe(?:'ve| have) (?:asked|told|informed|notified) (?:the |our )?(?:reception|branch team|team|colleagues?)\b|\bkami (?:telah|sudah) (?:meminta|memaklumkan|memberi tahu) (?:pasukan|penyambut|tim|resepsionis)/iu,
   /سي(?:كمل|تابع|رد|ردون|جيب|وافي)(?:ك|ون)? ?(?:معك|عليك|لك|احد|الفريق|فريق)|سيطلع عليها احد|سيتواصل معك|سنتاكد من الفريق|سنتحقق مع (?:الفريق|فريق)|سنعود اليك|سنرد عليك/u,
   /\bwill (?:continue|follow up|be in touch|get back|reply|respond)(?: \w+){0,2} (?:with|to) you\b|\b(?:team|reception|colleague|member|them|they)\b[^.!?\n]{0,60}\bwill (?:continue|contact|reply|assist|call|look)\b|\bwe(?:'ll| will) (?:check with|get back|reply to you)\b/iu,
   /\b(?:pasukan|ahli|tim|anggota|mereka)\b[^.!?\n]{0,160}\bakan (?:menyambung|meneruskan|melanjutkan|menghubungi|membalas|melihat\w*|menindaklanjuti)\b|\bkami akan membalas\b/iu,

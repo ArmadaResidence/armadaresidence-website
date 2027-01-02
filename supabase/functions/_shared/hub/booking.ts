@@ -45,6 +45,8 @@ export interface QuoteCard {
   promo_code: string | null;
   /** adults ≤ capacity: no extra bed needed */
   fits: boolean;
+  /** 2 Jan 2027 (Ahmed): the type's own extra beds at most — only for the order of the cards (a party of more than two) */
+  beds_max?: number;
   /** 6 Dec 2026: the extra beds the guest asked for — never in the quote or the booking; a pending item reception confirms */
   pending_beds?: number;
   sort: number;
@@ -139,7 +141,9 @@ export const quoteKey = (f: Record<string, unknown>): string => {
   const base = QUOTE_KEYS.filter((k) => k !== 'room_type').map((k) => (k === 'breakfast' ? mealEff(f) : k === 'child_ages' && mealEff(f) === 'without' ? null : f[k] ?? null));
   // S14 (24 Dec 2026): the types of a named feature only («غرفة بجاكوزي») — its own key; every other key as before
   const key = roomsOf(f) > 1 ? [...base, roomsOf(f)] : base;
-  return JSON.stringify(typeof f._match === 'string' && f._match ? [...key, f._match] : key);
+  // 2 Jan 2027 (Ahmed): the room types named together in one question — theirs too
+  const types = Array.isArray(f._types) && f._types.length ? (f._types as string[]).join('+') : null;
+  return JSON.stringify(types ? [...key, types] : typeof f._match === 'string' && f._match ? [...key, f._match] : key);
 };
 /** 29 Dec 2026: two keys of one stay — «بدون أطفال» after the cards changes no price, so the cards are not sent again (the keys
  *  stored on open drafts stay as they are) */
@@ -157,7 +161,8 @@ export const sameQuoteKey = (a: string | null | undefined, b: string | null | un
   return !!a && !!b && norm(a) === norm(b);
 };
 /** S14: a room type shown for the stay — any, or the types carrying the feature the guest named */
-export const matchesFeature = (key: string, f: Record<string, unknown>): boolean => !(typeof f._match === 'string' && f._match) || key.includes(f._match);
+export const matchesFeature = (key: string, f: Record<string, unknown>): boolean =>
+  Array.isArray(f._types) && f._types.length ? (f._types as string[]).includes(key) : !(typeof f._match === 'string' && f._match) || key.includes(f._match);
 
 // ── the breakfast prices (Ahmed, 6 Dec 2026): ALWAYS the dashboard Settings (breakfast.adult, breakfast.child_tiers) as the
 // claim hands them over — never a typed amount; the same prices for hotel guests and for visitors (item 4) ──
@@ -219,8 +224,13 @@ export function prefilledUrl(base: string, f: Record<string, unknown>): string {
 /** the cards in the order the guest sees them (copy.md §3, 16 Nov 2026) */
 /** 26 Dec 2026 (Ahmed — item 10): one king bed before twin beds for a couple — read from the type's own bed line («الغرف») */
 const twinBeds = (c: QuoteCard): number => (/توأم|مفرد|منفصل|سريرين|سريران|twin|single|two separate/i.test(`${c.bed_ar ?? ''} ${c.bed_en ?? ''} ${c.room}`) ? (/كينج|king/i.test(`${c.bed_ar ?? ''} ${c.bed_en ?? ''}`) ? 1 : 2) : 0);
-export function orderCards(cards: QuoteCard[], lastRoom: string | null, couple = false): QuoteCard[] {
-  const rank = (c: QuoteCard) => [c.room === lastRoom ? 0 : 1, c.fits ? 0 : 1, couple ? twinBeds(c) : 0, c.instant ? 0 : 1, c.sort];
+/** 2 Jan 2027 (Ahmed): more than two guests, children counted — the types whose own guests (and the extra beds they take) hold the whole
+ *  party first, then one king bed before twin beds; an order only, no type is left out. Two guests or fewer: as before */
+export function partyRank(c: { room: string; capacity: number; beds_max?: number; bed_ar?: string | null; bed_en?: string | null }, party: number): number[] {
+  return party > 2 ? [c.capacity >= party ? 0 : c.capacity + (c.beds_max ?? 0) >= party ? 1 : 2, twinBeds(c as QuoteCard)] : [0, 0];
+}
+export function orderCards(cards: QuoteCard[], lastRoom: string | null, couple = false, party = 0): QuoteCard[] {
+  const rank = (c: QuoteCard) => [...partyRank(c, party), c.room === lastRoom ? 0 : 1, c.fits ? 0 : 1, couple ? twinBeds(c) : 0, c.instant ? 0 : 1, c.sort];
   return [...cards].sort((a, b) => {
     const x = rank(a);
     const y = rank(b);

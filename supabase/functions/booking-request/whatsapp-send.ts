@@ -256,7 +256,8 @@ export function listPayload(from: string, to: string, body: string, rows: ReplyB
 }
 /** reply buttons for up to three choices (with an optional image header), a list from four */
 export function interactivePayload(from: string, to: string, body: string, choices: ReplyButton[], externalId?: string, headerImage?: string | null, listButton?: string | null): SessionPayload {
-  return choices.length > BUTTONS_MAX
+  // (2 Jan 2027: few choices, one with a longer name — a list holds 24 characters, a button 20)
+  return choices.length > BUTTONS_MAX || (!!listButton && choices.some((b) => [...String(b.title ?? '').trim()].length > BUTTON_TITLE_MAX))
     ? listPayload(from, to, body, choices, String(listButton ?? '').trim() || 'اختر', externalId)
     : buttonsPayload(from, to, body, choices, externalId, headerImage);
 }

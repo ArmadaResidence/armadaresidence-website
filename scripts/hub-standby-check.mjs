@@ -114,9 +114,9 @@ const AG = read('supabase/functions/hub-agent/index.ts');
 const qt = WA.slice(WA.indexOf('async function queueTurn'), WA.indexOf('/** H6c: a database call'));
 check(qt.indexOf("if (q.data.standby_until) return 'standby';") > 0 && qt.indexOf("if (q.data.standby_until) return 'standby';") < qt.indexOf("functions/v1/hub-agent"), 'E2 a waiting turn is left to pg_cron hub-standby (no call to hub-agent now)');
 check(/\(q\.data\.joined && !q\.data\.woke\)/.test(qt), 'E3 a tap that ended a wait runs now');
-const pr = AG.slice(AG.indexOf('async function process('), AG.indexOf('/** a QA stub'));
-check(/Date\.parse\(claim\.due_at\) - Date\.now\(\) > STANDBY_HOLD_MS\) return 'later'/.test(pr) && /const STANDBY_HOLD_MS = 8_000;/.test(AG), 'E4 hub-agent leaves a turn due later than 8 s (no sleeping through a wait)');
-check(pr.indexOf("if (!claim?.claimed) return 'not_claimed';") > 0 && pr.indexOf('typing(lastIn)') > pr.indexOf("if (!claim?.claimed) return 'not_claimed';"), 'E5 the typing call (the read receipt) only after the turn is claimed — i.e. after the wait');
+const pr = AG.slice(AG.indexOf('async function oneTurn('), AG.indexOf('/** a QA stub'));
+check(/Date\.parse\(claim\.due_at\) - Date\.now\(\) > STANDBY_HOLD_MS\) return \{ status: 'later' \}/.test(pr) && /const STANDBY_HOLD_MS = 8_000;/.test(AG), 'E4 hub-agent leaves a turn due later than 8 s (no sleeping through a wait)');
+check(pr.indexOf("if (!claim?.claimed) return { status: 'not_claimed' };") > 0 && pr.indexOf('typing(lastIn)') > pr.indexOf("if (!claim?.claimed) return { status: 'not_claimed' };"), 'E5 the typing call (the read receipt) only after the turn is claimed — i.e. after the wait');
 const hi = WA.slice(WA.indexOf('async function handleInbound'));
 check(hi.indexOf("if (r.kind === 'optout')") > hi.indexOf("const turn = stored && convId && msgId ? await queueTurn") && !/queueTurn/.test(hi.slice(hi.indexOf("if (r.kind === 'optout')"), hi.indexOf("if (r.kind === 'optout')") + 3000)),
   'E6 the opt-out words and the «إلغاء» flow never queue a turn (never delayed)');

@@ -1069,6 +1069,24 @@
           "طريق الشفا"
         ]
       }
+    },
+    "q044": {
+      "date": "2027-01-02",
+      "migration": "20270102210000_guest_hub_bank_0102b.sql",
+      "why": "2 Jan 2027 (Ahmed's brief, item 7): an extension is priced before reception — with no booking of the number known, one question gathers the room and the dates (S5); the hand-off follows with the quote",
+      "old": {
+        "action": "handoff",
+        "cards": [
+          "k-extension"
+        ],
+        "state": "human"
+      },
+      "expect": {
+        "action": "departure_extend",
+        "must_include": [
+          "التمديد"
+        ]
+      }
     }
   }
 }

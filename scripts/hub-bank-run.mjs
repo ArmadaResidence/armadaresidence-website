@@ -55,7 +55,9 @@ const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json'
   // 26 Dec 2026 (Ahmed): the stale stay dates and expectations of 21 branch items and ms-04 (scripts/hub-stale-bank-migration.mjs)
   ...JSON.parse(read('tests/hub-bank/stale-2026-12-26.json')).items,
   // 2 Jan 2027: six expectations that a later approved decision replaced (the price flow of 6 Dec, the review of 7 Dec, the repair of 29 Dec)
-  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02.json')).items };
+  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02.json')).items,
+  // the live review of 1–2 Jan 2027: the extension priced, a weekend shown as an example
+  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02b.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules
@@ -87,7 +89,9 @@ const PACKAGES = (() => {
     // 1 Jan 2027: the five fixes (synthetic texts — the offline twin is hub-review0101-check)
     ...jsonl('tests/hub-bank/conversations-review0101.jsonl'),
     // 1 Jan 2027, night: the booking-path hotfix (the offline twin is hub-hotfix0101-check)
-    ...jsonl('tests/hub-bank/conversations-hotfix0101.jsonl')];
+    ...jsonl('tests/hub-bank/conversations-hotfix0101.jsonl'),
+    // 2 Jan 2027: the live review of 1–2 Jan (the offline twin is hub-review0102-check)
+    ...jsonl('tests/hub-bank/conversations-review0102.jsonl')];
   // the packages bank writes {date:N} for «N days from today» — the lab's token is {date:+N}
   for (const q of list) q.messages = q.messages.map((m) => String(m).replace(/\{date:(\d+)\}/g, '{date:+$1}'));
   return list.map((q) => (typeof q.offers === 'string' && q.offers.startsWith('@') ? { ...q, offers: list.find((x) => x.id === q.offers.slice(1))?.offers ?? [] } : q));
@@ -568,6 +572,15 @@ async function one(q) {
     model: counted, knowledge: async (u, t, L, b, w) => knowledgeFor(u, t, L, b, { cards: EXTRA_CARDS, removed: EXTRA_CARDS.map((c) => c.id) }, w), offers: async () => q.offers ?? EXTRA_OFFERS, adapter,
     content: CONTENT, longDate: (iso, L) => longDate(CONTENT, iso, L), sarText: (n, L) => sarText(n, L),
   };
+  // 2 Jan 2027: context.quotes — the nightly price of a room for this item, every other room sold out (an extension's case never
+  // depends on what the website sells tonight)
+  if (q.context?.quotes) {
+    const per = q.context.quotes;
+    deps.adapter = { ...adapter, quote: async (x) => {
+      const n = Math.round((Date.parse(x.check_out) - Date.parse(x.check_in)) / 86_400_000);
+      return per[x.room_type] ? { kind: 'quote', total: per[x.room_type] * n, base_total: null, instant: true, reason: null, nights: [], offer: null, promo: null } : { kind: 'sold_out' };
+    } };
+  }
   const run = await runItem(ctx, item, deps);
   guestMessages += (q.messages ?? []).filter(isGuestLine).length;
   // the bank's {fee:*} expectations read the fees of Settings at run time (content/fees.generated.json — the build's read)
@@ -595,7 +608,7 @@ async function one(q) {
   }
   return { id: q.id, unit: q.unit, bank: q.expect.action === 'conversation' ? 'conversations' : 'questions', pass: reasons.length === 0, reasons, nat,
     steps: (run.outcome.steps ?? []).map((s, i) => ({ guest: q.messages.filter(isGuestLine)[i], kind: s.kind, state: s.state, gap: s.gap, replies: s.replies.map((x) => x.body),
-      reason: run.finishes[i]?.reason ?? null, guard: run.finishes[i]?.guard_refusals ?? [], intents: run.finishes[i]?.understanding?.intents ?? null, ukind: run.finishes[i]?.understanding?.kind ?? null })) };
+      reason: run.finishes[i]?.reason ?? null, guard: run.finishes[i]?.guard_refusals ?? [], intents: run.finishes[i]?.understanding?.intents ?? null, topics: run.finishes[i]?.understanding?.topics ?? null, ukind: run.finishes[i]?.understanding?.kind ?? null })) };
 }
 
 const results = [];

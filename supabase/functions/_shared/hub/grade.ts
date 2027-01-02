@@ -154,7 +154,15 @@ export function outcomeKind(finish: Json): string {
   if (tr.includes('T65') && acts.includes('team_ack')) return finish.messages?.length ? 'waiting_line' : 'none';
   // H9: the answer to the departure check — «سأغادر في موعدي» (T40) / «أرغب في التمديد» (T39)
   if (tr.includes('T40')) return 'departure_leave';
-  if (tr.includes('T39')) return 'departure_extend';
+  // 2 Jan 2027: … and every step of an extension — what the price needs (T91), its quote or «غير متاح» with the team (T90)
+  if (tr.includes('T39') || tr.includes('T90') || tr.includes('T91')) return 'departure_extend';
+  // 2 Jan 2027: a lost item's two steps, «ما حجزت», an arrival time, the contract's link, a night shown as an example; a remark with the team
+  if (tr.includes('T92')) return finish.state === 'human' ? 'lost_handoff' : 'lost_ask';
+  if (tr.includes('T93')) return 'not_booked';
+  if (tr.includes('T94')) return 'arrival_noted';
+  if (tr.includes('T95')) return 'contract_link';
+  if (tr.includes('T96')) return 'example_night';
+  if (tr.includes('T97')) return 'handoff_add';
   if (tr.includes('T37')) return finish.decision?.answered ? 'answer_handoff' : 'handoff_add';
   if (tr.includes('T36') && finish.state === 'human') return outcomeKind({ ...finish, state: finish.resume_state ?? 'inquiry', decision: { ...finish.decision, transitions: tr.filter((x: string) => x !== 'T36') } });
   // a mixed message (H6 gaps): the sourced question answered, then the stay / hall / group request to the team

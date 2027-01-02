@@ -37,6 +37,7 @@ import { sarText } from '../booking-request/rules.ts';
 import { typingUrl } from '../_shared/hub/send.ts';
 import { runTurn, type Deps, type Outcome } from '../_shared/hub/engine.ts';
 import { askOnly, dropAsk, newerAnswers } from '../_shared/hub/supersede.ts';
+import { FOLD_NEEDS_MS, foldable, folds, holdUntil } from '../_shared/hub/hold.ts';
 import { anthropicModel, costOf, creditWatch, type ModelCall, type ModelFn } from '../_shared/hub/model.ts';
 import { dashboardAdapter } from '../_shared/hub/adapter/index.ts';
 import { COPY, fixed, type Lang } from '../_shared/hub/copy.ts';
@@ -569,28 +570,76 @@ async function learnJobs(model: ModelFn, deadline: number): Promise<number> {
   return t.done + r.done;
 }
 
-/** one turn: wait for its burst, claim, run, finish, send */
-async function process(turnId: string, model: ModelFn, deadline: number): Promise<string> {
+/** the turn of this conversation that waits behind the one in hand, with the guest's messages in it */
+async function waitingTurn(conversation: string, but: string): Promise<{ id: string; due_at: string; messages: Json[] } | null> {
+  const rows = await rest<Json[]>(`hub_turns?select=id,due_at,inbound_message_ids&conversation_id=eq.${encodeURIComponent(conversation)}&status=eq.pending&kind=eq.reply&id=neq.${encodeURIComponent(but)}&limit=1`).catch(() => []);
+  const t = Array.isArray(rows) ? rows[0] : null;
+  const ids = Array.isArray(t?.inbound_message_ids) ? (t.inbound_message_ids as unknown[]).map(String) : [];
+  if (!t || !ids.length) return null;
+  const messages = await rest<Json[]>(`hub_messages?select=kind,body,transcript,payload,sent_at,created_at&id=in.(${ids.map(encodeURIComponent).join(',')})`).catch(() => []);
+  return { id: String(t.id), due_at: String(t.due_at), messages: Array.isArray(messages) ? messages : [] };
+}
+/** 2 Jan 2027 (Ahmed — hold.ts): the ready reply waits until the guest has paused; a newer message that waits for an answer takes this
+ *  turn's messages with it. Returns the turn that answers all of them, or null: this reply goes. Any failure → the reply goes */
+async function foldInto(turnId: string, claim: Json, outcome: Outcome, deadline: number, hold: boolean): Promise<string | null> {
+  const conv = String(claim.conversation?.id ?? '');
+  if (!conv || claim.turn?.kind !== 'reply' || outcome.credit === 'exhausted' || !foldable(outcome.finish)) return null;
+  const until = hold ? Math.min(holdUntil(claim.messages, Date.now()), deadline - FOLD_NEEDS_MS) : 0;
+  let busy = 0;
+  for (;;) {
+    if (deadline - Date.now() < FOLD_NEEDS_MS) return null;
+    const w = await waitingTurn(conv, turnId);
+    if (w && folds(claim.messages, w.messages, Date.now())) {
+      const f = outcome.finish as Json;
+      const r = await rpc<Json>('hub_turn_fold', { p_turn: turnId, p: { models: f.models ?? [], audio: f.audio ?? [], media: f.media ?? [], guard_refusals: f.guard_refusals ?? [] } }).catch((e) => {
+        console.error('hub-agent: fold', String(e).slice(0, 80));
+        return null;
+      });
+      if (r?.folded) {
+        console.log('hub-agent: turn folded', `messages=${r.messages}`);
+        return String(r.turn_id);
+      }
+      if (r?.reason !== 'busy' || ++busy > 5) return null;
+      await sleep(300);
+      continue;
+    }
+    const left = until - Date.now();
+    if (left <= 0) return null;
+    await sleep(Math.min(left, 1500));
+  }
+}
+
+/** one turn: wait for its burst, claim, run, finish, send — then the turn that came behind it, if its own run gave up waiting */
+async function process(turnId: string, model: ModelFn, deadline: number, hold = false): Promise<string> {
+  const r = await oneTurn(turnId, model, deadline, hold);
+  if (r.next) return process(r.next, model, deadline, hold);
+  if (r.conversation && deadline - Date.now() > FOLD_NEEDS_MS) {
+    const w = await waitingTurn(r.conversation, turnId).catch(() => null);
+    if (w && Date.parse(w.due_at) - Date.now() < 3000) await process(w.id, model, deadline, hold);
+  }
+  return r.status;
+}
+async function oneTurn(turnId: string, model: ModelFn, deadline: number, hold: boolean): Promise<{ status: string; conversation?: string; next?: string }> {
   let claim: Json = null;
   for (let i = 0; i < 4; i++) {
     claim = await rpc<Json>('hub_turn_claim', { p_turn: turnId });
     if (claim?.claimed) break;
-    if (claim?.reason !== 'not_due' && claim?.reason !== 'busy') return String(claim?.reason ?? 'not_claimed');
+    if (claim?.reason !== 'not_due' && claim?.reason !== 'busy') return { status: String(claim?.reason ?? 'not_claimed') };
     // «وضع الاستعداد» (16 Nov 2026): a turn waiting minutes for a staff reply first is not held here — pg_cron hub-standby
     // (every 10 seconds) asks for it when its wait ends; nothing (no typing call, so no read receipt) before then
-    if (claim.reason === 'not_due' && Date.parse(claim.due_at) - Date.now() > STANDBY_HOLD_MS) return 'later';
+    if (claim.reason === 'not_due' && Date.parse(claim.due_at) - Date.now() > STANDBY_HOLD_MS) return { status: 'later' };
     const wait =claim.reason === 'not_due' ? Math.max(0, Math.min(Date.parse(claim.due_at) - Date.now() + 50, 6000)) : 1500;
-    if (Date.now() + wait > deadline) return 'later';
+    if (Date.now() + wait > deadline) return { status: 'later' };
     await sleep(wait);
   }
-  if (!claim?.claimed) return 'not_claimed';
+  if (!claim?.claimed) return { status: 'not_claimed' };
   if (qaMultiRoom && claim.conversation?.is_test === true && claim.settings) claim.settings = { ...claim.settings, multi_room: true };
   // the credit hold (Ahmed, 29 Nov 2026): a turn claimed while the hold is open makes no model call and sends nothing — the
   // conversation goes to the team silently (api_credit is never alertable); the message itself is already stored
   if (claim.budget?.credit_hold) {
     await rpc('hub_turn_finish', { p_turn: turnId, p: { status: 'skipped', error: 'api_credit', models: [], guard_refusals: [], topics: [], failed: 'keep',
       ...(claim.turn?.kind === 'reply' ? { state: 'human', reason: 'api_credit' } : {}), messages: [] } }).catch((e) => console.error('hub-agent: held turn not finished', String(e).slice(0, 80)));
-    return 'credit_hold';
+    return { status: 'credit_hold' };
   }
   // reply speed (Ahmed, 15 Nov 2026): «يكتب…» (it also marks the guest's message read — YCloud's typing indicator) the
   // moment a live reply turn starts, beside the model calls; never for a test, a draft («بموافقة الفريق»), a turn that
@@ -619,6 +668,9 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
         messages: [{ seq: 1, kind: 'text', body: fixed('handoff', L), payload: {}, source_card_ids: [], notice: true }], note: 'توقف عند: خطأ في المحرك — الرسالة للفريق' },
     };
   }
+  // 2 Jan 2027 (Ahmed): messages close together get one reply — before anything of this one is recorded or sent
+  const next = await foldInto(turnId, claim, outcome, deadline, hold || (claim.turn?.mode === 'live' && claim.conversation?.is_test !== true)).catch(() => null);
+  if (next) return { status: 'folded', next };
   // H8: a reservation made in the chat — the official template and the reception emails exactly as for a website booking,
   // BEFORE the turn's own result line («تم تأكيد حجزك رقم …» follows the template); never in a test run (simulated there)
   const bk = outcome.finish.booking ? chatBooking(outcome.finish.booking.data) : null;
@@ -713,7 +765,7 @@ async function process(turnId: string, model: ModelFn, deadline: number): Promis
   }
   await alerts();
   console.log('hub-agent: turn', claim.turn.mode, claim.turn.kind, outcome.finish.status, `sent=${sent}`, `models=${outcome.finish.models.length}`);
-  return outcome.finish.status;
+  return { status: outcome.finish.status, conversation: claim.conversation?.id ? String(claim.conversation.id) : undefined };
 }
 
 /** S2e (SOCIAL-SPEC §5.3): the private message of a question / price comment = the assistant's normal answer (eval.ts
@@ -816,7 +868,8 @@ Deno.serve(async (req) => {
     qaSendFail = Array.isArray(body.send_fail) ? (body.send_fail as unknown[]).map(String).slice(0, 5) : null;
     qaMultiRoom = body.multi_room === true;
     try {
-      const status = await process(body.turn, stubModel(body.stub ?? {}), Date.now() + BUDGET_MS);
+      // 2 Jan 2027: `hold` — the wait for a message that follows closely, as for a live turn
+      const status = await process(body.turn, stubModel(body.stub ?? {}), Date.now() + BUDGET_MS, body.hold === true);
       return json(200, { ok: true, status });
     } finally {
       qaSendFail = null;

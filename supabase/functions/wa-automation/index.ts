@@ -371,13 +371,16 @@ async function releaseHeld(conversation: string): Promise<number> {
   return n;
 }
 
-/** Guest Hub H5: queue the assistant's turn and ask hub-agent to run it (the one-minute sweep catches a missed call) */
-async function queueTurn(conversation: string, message: string, test: boolean): Promise<string> {
-  const { r: q } = await withRetry<{ queued: boolean; joined?: boolean; turn_id?: string; reason?: string; standby_until?: string | null; woke?: boolean }>(rpc, 'hub_turn_queue', { p_conversation: conversation, p_message: message });
+/** Guest Hub H5: queue the assistant's turn and ask hub-agent to run it (the one-minute sweep catches a missed call). `replyOnly`: '' when the
+ *  assistant will not reply to it (off, or a colleague has the conversation) — the caller answers itself */
+async function queueTurn(conversation: string, message: string, test: boolean, replyOnly = false): Promise<string> {
+  const { r: q } = await withRetry<{ queued: boolean; kind?: string; joined?: boolean; turn_id?: string; reason?: string; standby_until?: string | null; woke?: boolean }>(rpc, 'hub_turn_queue', { p_conversation: conversation, p_message: message });
   if (!q.ok) {
     console.error('wa-automation: turn queue failed', q.status, q.message.slice(0, 120));
+    if (replyOnly) return '';
     return 'error';
   }
+  if (replyOnly && (!q.data.queued || q.data.kind === 'tag')) return '';
   if (!q.data.queued) return q.data.reason ?? 'not_queued';
   // a message that joined a pending turn: the call made for that turn will run it
   // (a tap on our own button that ended a wait of «وضع الاستعداد» is the exception: it runs now)
@@ -569,6 +572,13 @@ async function handleInbound(ev: any, test: boolean, meta: HookMeta): Promise<Re
   const r = route(m, content.club_whatsapp);
   // H9: «سأغادر في موعدي» / «أرغب في التمديد» of the departure check (a service message: the offers opt-out never stops it)
   if (r.kind === 'departure_answer') {
+    // 2 Jan 2027 (Ahmed — extension quotes): «أرغب في التمديد» is the engine's turn — it knows the guest's own booking, asks only what the
+    // price of the extra nights needs, and records the answer with its reply (finish.departure); the assistant off or a colleague in the
+    // conversation: answered here as before
+    if (r.choice === 'extend' && stored && convId && msgId) {
+      const turn = await queueTurn(convId, msgId, test, true);
+      if (turn) return { kind: 'departure_answer', choice: r.choice, stored, turn };
+    }
     const done = await departureAnswer(m, r.choice, r.id, convId, test);
     if (done) return { kind: 'departure_answer', choice: r.choice, stored, ...done };
     // nothing waits for that answer (an old check, another number): the message goes on as any other

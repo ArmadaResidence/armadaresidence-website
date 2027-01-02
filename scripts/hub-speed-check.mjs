@@ -28,11 +28,12 @@ check(/when 'hub_burst_ms' then array\[0, 3000\]/.test(mig) && /least\(greatest\
 check(!/assistant_mode|hub_licence|voice_on|images_on|hub_assistant_on/.test(mig.replace(/^--.*$/gm, '')), 'the migration changes no mode, licence or switch');
 
 const WA = read('supabase/functions/wa-automation/index.ts');
-const q = WA.slice(WA.indexOf('async function queueTurn('), WA.indexOf('async function queueTurn(') + 1500);
+const q = WA.slice(WA.indexOf('async function queueTurn('), WA.indexOf('async function queueTurn(') + 2200);
 check(/action: 'run', turn: q\.data\.turn_id/.test(q), 'the webhook asks hub-agent to run the turn at once (the cron is only the safety net)');
 
 const AG = read('supabase/functions/hub-agent/index.ts');
-const proc = AG.slice(AG.indexOf('async function process('));
+// (2 Jan 2027: process() runs oneTurn() and then the turn that came behind it)
+const proc = AG.slice(AG.indexOf('async function oneTurn('));
 // S1c (25 Nov 2026): YCloud's call is WhatsApp's only — a Meta channel sends its own typing_on right before the reply
 check(/const typingP = early && claim\.channel\?\.provider !== 'meta' \? typing\(lastIn\)/.test(proc) && proc.indexOf('const typingP') < proc.indexOf('runTurn(claim'), '«يكتب…» starts before the turn runs, beside it (WhatsApp; Meta at the send)');
 check(/claim\.turn\?\.kind === 'reply' && claim\.turn\?\.mode === 'live' && !claim\.conversation\?\.is_test/.test(proc), '… only for a live reply turn (never a test, a draft or a tag-only turn)');
