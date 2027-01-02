@@ -8244,3 +8244,42 @@ Ahmed, 2 Jan 2027, in the chat of the hotfix session: «Approved: all the new te
   (the migration needs none: it changes what the lab expects, nothing a guest sees). Proof on production, QA conversations only: «نعم» then «تأكيد» in one turn, "confirm", "sahkan" and "konfirmasi" each ended in an instant test booking, the last three typed from the line the assistant itself had just sent in that language
   (`hub-booking-smoke.mjs --only word_twice,word_en,word_ms,word_id`; the conversation is in the guest's language from its first message, because the language is kept from there). The test bookings cancel themselves after an hour.
 - **The computer restarted at 16:30 while the follow-up was being written:** git's index was left as zeros and was rebuilt from HEAD; every object and every edited file was checked and intact.
+
+## 2027-01-02 — live review fixes + extension quotes
+
+Ahmed's brief of 2 Jan 2027, in this session's chat: nine behaviours seen in the live conversations of 1–2 Jan. Engine mark e61, transitions T90–T97 (GUEST-HUB-SPEC §2.3.3), copy.md §4.21 (S1–S11, Arabic and English his, word for word);
+offline check `hub-review0102-check` (FAST, 120 cases; on the code of `4c819217` 91 of its first 118 fail, across all nine items); bank `conversations-review0102.jsonl` (26 synthetic cases). Migrations `20270102200000_guest_hub_live_review`,
+`20270102210000_guest_hub_bank_0102b`.
+
+1. **A burst gets one reply.** A reply that is ready waits until 8 seconds after the guest's last message (4 after a button), counted from the guest's own time, so most replies are ready no earlier than that and nothing is added to a message that stands
+   alone for longer; a message that came meanwhile joins it: `public.hub_turn_fold` gives the newer turn every message in order and ends the first without a reply (`_shared/hub/hold.ts`). Never for «تأكيد الحجز» or a cancellation tap, a message older
+   than 45 seconds, or a run with less than 20 seconds left. `hub_burst_ms` stays 2000. A person asked for anywhere in the burst → the team, whatever else it holds.
+2. **Language.** The ads' prefilled text never counts; the guest's first own words set the language; digits, «2 adults 2 children», a yes, a room's name or a date never change it; a full sentence in another of the four does.
+3. **A period is not a date.** «نهاية الأسبوع», midweek, «الأسبوع الجاي» → the prices of one named night as an example (the next Friday; the next Tuesday; from tomorrow), no date kept, nothing to confirm. The button «نهاية الأسبوع» does the same: it took
+   Thursday to Saturday before. «ف الليلة» beside a price is per night, never tonight. This replaces «الويكند → Thursday → Saturday confirmed» of 17 Nov 2026.
+4. **Every room type named** is quoted in the same reply, and no other.
+5. **The order of the cards** for more than two guests: the types whose included guests, with their extra beds, hold the party — the suites — then the king beds. Ordering only; children still have no limit; couples as before.
+6. **Lost items** (T92): the details are asked once, then the branch team, tagged «مفقودات», with the item, the dates, the floor and the name. Past dates stay in the past. A case only a person settles (`internal.hub_person_only`).
+7. **Extensions are priced, then handed over** (T90, T91). The booking of the number at this branch gives the room and the check-out; otherwise one question (S5, the branch's room types as a list). Every extra night from the rate calendar and the
+   inventory, the room only. Nothing is booked or changed. Session choices: a check-out the guest does not give counts the nights from today, and the note says so; a date with no room after the one question → «سجّلنا طلب التمديد حتى …» without a price, to
+   the team; «السوشيال» and a branch whose prices are hidden → the same; dates written without the Hijri day (`confirmDateText`). «أرغب في التمديد» on the departure check is the engine's turn while the assistant may answer.
+8. **No needless hand-off:** an arrival time (T94), «ما حجزت» (T93, closed), the contract's link (T95) — each its own line, the details in an internal note.
+9. **With the team** (T97): a remark, or a price question whose dates the chat already has, joins the note. Prices only for a price question that carries its dates; one with no dates anywhere gets the dates question, no price.
+
+**Texts.** S1–S11, Arabic and English: approved by Ahmed, 2 Jan 2027, in the brief. Awaiting his review: the Malay and Indonesian versions of the ten lines of §4.21 and of `extend_ask_date`, and two short lines of the session in the four languages —
+the check-in sentence of item 8 («الوصول من الساعة 4:00 عصرًا.») and the title of the rooms' list («اختر الغرفة»).
+
+**The lab** (real models, local, synthetic texts, production's published cards without the Wi-Fi ones, ceiling USD 12 on the counter): 328 cases, USD 11.82 as our counter books it, about 3.1 really billed. The 26 new ones and 301 of the 302 existing ones pass, each in its last run.
+- *Found and fixed on the way:* «كم سعر الغرفة الواحدة؟» after several rooms were handed over asked for the dates again; two types named in a request got an answer about rooms beside the booking. Both have a free case now.
+- *The one that does not pass, not from this change:* `c041` («عندكم مسبح؟», Shafa Road). The card published on 26 Nov says «لا يوجد لدينا مسبح», and the lab's general list still forbids the word. The reply is right; the list is not. Left for Ahmed.
+- *Not run with the real model, for the ceiling:* 31 conversations of November (mostly small talk), 74 single questions, the 26 Malay / Indonesian conversations, the comments and the learning bank. Their free checks pass.
+- Six expectations of the dashboard's lab that this brief replaced (five extensions, a weekend): the reason beside each, in `tests/hub-bank/stale-2027-01-02b.json` and the migration.
+
+**Released 2 Jan 2027, 18:39 Riyadh, commit `c8c39414`:** the two migrations first, applied by the session under rule «ج» (dry run: only these two; `server-checks` green on the commit, `guest_hub_live_review.sql` 14 / 14; read back: the function is the service role's only, the
+six lab items hold the new expectations), then hub-agent v95 → v96, hub-admin v89 → v90, wa-automation v64 → v65, then the dashboard (the new labels). social-inbound unchanged: nothing it sends changed.
+- **The way back:** `node scripts/fn-release.mjs --rollback 17447b36 hub-agent hub-admin` and `node scripts/fn-release.mjs --rollback f3a26d4d wa-automation`, both together (the older hub-agent does not know «أرغب في التمديد» as its own turn). The migrations need none: nobody calls
+  `hub_turn_fold` then, and a lost item stays a person's case.
+- **Proof on production,** QA conversations only, no model call, nothing sent (`hub-booking-smoke.mjs --production --only burst,burst_staff,language,weekend,midweek,lost,extend_found,extend_ask,arrival,not_booked`): all ten pass. Two messages 5 seconds apart made two turns and ONE
+  reply, about 9 seconds after the second; the four-person cards start with the two-bedroom suites; an extension of a test booking was priced from its check-out with the note complete. A QA conversation does not remember our own test messages, so «the details after our question»
+  for a lost item is proved by the lab (`rv-13`) and the offline check, and the contract's link by `rv-24`.
+- No guest had written between the release and the end of the session's checks: the first live burst is still to be seen.
