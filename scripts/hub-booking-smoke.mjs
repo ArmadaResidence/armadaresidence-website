@@ -104,10 +104,10 @@ async function booked(c, want) {
   return r.id;
 }
 /** dates → guests → (meals) → room → name: up to the summary */
-async function toSummary(c, a, b, name = 'ضيف اختبار', typed = false, first = null) {
+async function toSummary(c, a, b, name = 'ضيف اختبار', typed = false, first = null, guests = null) {
   if (first) await c.text(first[0], first[1]);
   else await c.text(`أرغب في الحجز من ${say(a)} إلى ${say(b)}`, { arrival_text: say(a), departure_text: say(b), dates_text: `${say(a)} إلى ${say(b)}` });
-  await c.text('شخصان بالغان', { adults: 2, children: 0 });
+  await c.text(guests?.say ?? 'شخصان بالغان', { adults: 2, children: 0, ...(guests?.u ?? {}) });
   const meals = c.button('hubm:none') ?? c.button('hubb:without');
   if (meals && !c.button('hub:book:')) await c.tap(meals);
   const card = c.button('hub:book:', c.all);
@@ -119,17 +119,27 @@ async function toSummary(c, a, b, name = 'ضيف اختبار', typed = false, f
   } else await c.tap(card);
   const none = c.button('hubm:none') ?? c.button('hubb:without');
   if (none && !c.button('hub:confirm:')) await c.tap(none);
-  if (!c.button('hub:confirm:')) await c.text(name, { kind: 'booking', guest_name: name });
+  if (!c.button('hub:confirm:')) await c.text(name, { kind: 'booking', guest_name: name, ...(guests?.u ?? {}) });
   const m2 = c.button('hubm:none') ?? c.button('hubb:without');
   if (m2 && !c.button('hub:confirm:')) await c.tap(m2);
   need(c.button('hub:confirm:'), 'no summary with «تأكيد الحجز»');
   return card;
 }
+// the whole conversation in the guest's language, as he writes it: the language is kept from his first message (a guest who wrote
+// Arabic until the summary is answered in Arabic or English, never in Malay or Indonesian)
+const OPENING = {
+  en: { m: 'en-GB', first: (x, y) => `I would like to book a room from ${x} to ${y}`, guests: '2 adults', name: 'Test Guest' },
+  ms: { m: 'ms-MY', first: (x, y) => `Saya mahu tempah bilik dari ${x} hingga ${y}`, guests: '2 orang dewasa', name: 'Tetamu Ujian' },
+  id: { m: 'id-ID', first: (x, y) => `Saya mau pesan kamar dari ${x} sampai ${y}`, guests: '2 orang dewasa', name: 'Tamu Uji' },
+};
 async function word(lang, noButton, line) {
   const c = chat();
   const [a, b] = [iso(17), iso(19)];
-  await toSummary(c, a, b);
-  const u = { kind: 'unclear', intents: [], language: lang === 'en' ? 'en' : `other:${lang}` };
+  const o = OPENING[lang];
+  const l = { language: lang === 'en' ? 'en' : `other:${lang}` };
+  const d = (x) => new Date(`${x}T00:00:00Z`).toLocaleDateString(o.m, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  await toSummary(c, a, b, o.name, false, [o.first(d(a), d(b)), { ...l, arrival_text: d(a), departure_text: d(b) }], { say: o.guests, u: l });
+  const u = { kind: 'unclear', intents: [], ...l };
   await c.text(noButton, u);
   const w = line.exec(c.last.map((m) => m.body).join('\n'))?.[1];
   need(w, `no line with the word to write (${lang})`);

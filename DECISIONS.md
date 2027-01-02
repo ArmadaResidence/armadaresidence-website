@@ -8240,3 +8240,7 @@ Ahmed, 2 Jan 2027, in the chat of the hotfix session: «Approved: all the new te
   bank is read differently by the change, so the 473 of 2 January stand.
 - **The dashboard's lab.** Migration `20270102100000_guest_hub_bank_0102` (generator `scripts/hub-bank0102-migration.mjs`): the seven expectations of `tests/hub-bank/stale-2027-01-02.json`, the reason above each. Expectations and three notes only; the guest's messages,
   the modes and the licences untouched; nothing deleted.
+- **Live since 2 Jan 2027 16:50 (Riyadh), commit `17447b36`:** the migration first (dry run: only that file; `server-checks` green on the commit; read back: the seven items hold the new expectations), then hub-agent v94 → v95 and hub-admin v88 → v89. Rollback: `node scripts/fn-release.mjs --rollback f3a26d4d hub-agent hub-admin`
+  (the migration needs none: it changes what the lab expects, nothing a guest sees). Proof on production, QA conversations only: «نعم» then «تأكيد» in one turn, "confirm", "sahkan" and "konfirmasi" each ended in an instant test booking, the last three typed from the line the assistant itself had just sent in that language
+  (`hub-booking-smoke.mjs --only word_twice,word_en,word_ms,word_id`; the conversation is in the guest's language from its first message, because the language is kept from there). The test bookings cancel themselves after an hour.
+- **The computer restarted at 16:30 while the follow-up was being written:** git's index was left as zeros and was rebuilt from HEAD; every object and every edited file was checked and intact.
