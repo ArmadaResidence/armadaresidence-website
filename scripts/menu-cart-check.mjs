@@ -203,8 +203,8 @@ async function scenario(browser, lang, options, name) {
   await pick(page, 0);
   check((await state(page)).number.trim() === '205', `${tag}: back to the room, its number is still there`);
 
-  // where it is kept
-  storage.push(...await page.evaluate(() => [JSON.stringify(localStorage), document.cookie, location.href, JSON.stringify(sessionStorage)]));
+  // where it is kept (the address without its origin: the server's random port may itself hold 205 — :37205, 2 Jan 2027)
+  storage.push(...await page.evaluate(() => [JSON.stringify(localStorage), document.cookie, location.pathname + location.search + location.hash, JSON.stringify(sessionStorage)]));
   check(!/205|place|room/i.test(storage[0] + storage[1] + storage[2]) && /205/.test(storage[3]), `${tag}: kept in sessionStorage only`, storage);
   // «مسح» empties the cart and keeps the place
   await page.locator('#clearBtn').click();
