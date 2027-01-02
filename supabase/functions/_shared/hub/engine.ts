@@ -24,7 +24,7 @@ import {
   orderCards, pageOf, parseTap, prefilledUrl, quoteFresh, quoteKey, sameQuoteKey, teamPrices, shownAvailable, summaryBody, summaryButtons, summaryIsRequest,
   typedSummaryButton, agesComplete, mealEff, type DraftQuote, type Fmt, type QuoteCard,
   cardBodyMulti, matchesFeature, partySplit, roomsOf, roomsText, summaryMultiBody, takeButton,
-  addSummary, bookingButton, summarySays, typedTap,
+  addSummary, bookingButton, confirmInTurn, summarySays, typedTap,
 } from './booking.ts';
 import { breakfastButtonForText, brief, legacy, matchPlan, mealChosen, namedPlan, offered, planButtonForText, planChoices, planLines, planName, plansFlow, type PlanOption } from './meals.ts';
 import { agesGiven, applyAges, applySiteRequest, exampleDates, nightlyPrice, siteRequest } from './facts.ts';
@@ -479,8 +479,10 @@ export async function runTurn(claim: Json, deps0: Deps): Promise<Outcome> {
   // typed while the summary waits for it
   const typed = !buttonId && conv.state === 'awaiting_confirmation' && claim.draft?.kind === 'stay' && texts.length === 1 ? typedSummaryButton(texts[0], extra) : null;
   // 1 Jan 2027 (Ahmed): «تأكيد», a room's name as its card writes it, «ما ظهر الزر» — typed where the button does not show
-  const typedStep = !buttonId && !typed && turnKind === 'reply' && claim.draft?.kind === 'stay' && texts.length === 1
-    ? typedTap(texts[0], { id: String(claim.draft.id), version: Number(claim.draft.version), fields: claim.draft.fields ?? {}, quote: claim.draft.quote }, stepOf(conv)) : null;
+  // 2 Jan 2027: several messages of the turn that together are the one word («نعم» then «تأكيد», the word twice) are that word
+  const typedWord = texts.length === 1 ? texts[0] : confirmInTurn(texts);
+  const typedStep = !buttonId && !typed && turnKind === 'reply' && claim.draft?.kind === 'stay' && typedWord
+    ? typedTap(typedWord, { id: String(claim.draft.id), version: Number(claim.draft.version), fields: claim.draft.fields ?? {}, quote: claim.draft.quote }, stepOf(conv)) : null;
   const tapped = parseTap(buttonId) ?? typedStep ?? (typed && claim.draft ? { button: typed, draft_id: String(claim.draft.id), version: Number(claim.draft.version) } : null);
   const media = !!prep.route || (kinds.some((k) => MEDIA.has(k)) && !texts.length);
   const sticker = !media && prep.sticker && !texts.length;

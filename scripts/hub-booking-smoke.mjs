@@ -1,5 +1,5 @@
 // Guest Hub — a whole booking in the chat on production, on a QA conversation (Ahmed, 1 Jan 2027 — the booking-path hotfix).
-//   node scripts/hub-booking-smoke.mjs --production [--only basic,edit,changed,typed,dates]
+//   node scripts/hub-booking-smoke.mjs --production [--only basic,edit,changed,typed,dates,word_twice,word_en,word_ms,word_id]
 // A QA conversation (is_test, a fictional +1 555 number) on Shafa Road; every turn is hub-agent's qa-turn (header x-armada-test =
 // BOOKING_TEST_TOKEN, read from .env in memory) with the understanding stubbed (no model call): the live engine, the live rate
 // calendar and the live hub_book_draft. The reservations are TEST ones (is_test, no room taken): the guest's template is built and
@@ -59,12 +59,18 @@ function chat() {
   const phone = `+1555018${String(Math.floor(Math.random() * 9000) + 1000)}`;
   const c = { conv: null, last: [], all: [] };
   c.turn = async (kind, body, payload, understand) => {
-    const ing = await rpc('hub_ingest_inbound', { p: { channel: SHAFA, phone, provider_id: `qa-bk-${randomUUID()}`, kind, body, payload: payload ?? {}, profile_name: 'QA booking', is_test: true } });
-    if (!ing?.stored) throw new Error(`not stored: ${JSON.stringify(ing).slice(0, 160)}`);
-    c.conv = ing.conversation_id;
-    const q = await rpc('hub_turn_queue', { p_conversation: c.conv, p_message: ing.message_id });
-    const tid = q?.turn_id ?? q?.turn ?? q?.id;
-    if (!tid) throw new Error(`no turn: ${JSON.stringify(q).slice(0, 160)}`);
+    // a list: several messages of one turn, as a guest who writes them one after the other
+    let tid = null;
+    for (const said of Array.isArray(body) ? body : [body]) {
+      const ing = await rpc('hub_ingest_inbound', { p: { channel: SHAFA, phone, provider_id: `qa-bk-${randomUUID()}`, kind, body: said, payload: payload ?? {}, profile_name: 'QA booking', is_test: true } });
+      if (!ing?.stored) throw new Error(`not stored: ${JSON.stringify(ing).slice(0, 160)}`);
+      c.conv = ing.conversation_id;
+      const q = await rpc('hub_turn_queue', { p_conversation: c.conv, p_message: ing.message_id });
+      const id = q?.turn_id ?? q?.turn ?? q?.id;
+      if (!id) throw new Error(`no turn: ${JSON.stringify(q).slice(0, 160)}`);
+      if (tid && id !== tid) throw new Error('the two messages did not join one turn');
+      tid = id;
+    }
     const since = new Date().toISOString();
     const res = await fetch(`${URL_}/functions/v1/hub-agent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-armada-test': env.BOOKING_TEST_TOKEN },
       body: JSON.stringify({ action: 'qa-turn', turn: tid, stub: understand ? { understand, compose: JSON.stringify({ reply: 'إجابة قصيرة من المصادر.', used_card_ids: [], unanswered: [] }) } : {} }) });
@@ -119,6 +125,17 @@ async function toSummary(c, a, b, name = 'ضيف اختبار', typed = false, f
   need(c.button('hub:confirm:'), 'no summary with «تأكيد الحجز»');
   return card;
 }
+async function word(lang, noButton, line) {
+  const c = chat();
+  const [a, b] = [iso(17), iso(19)];
+  await toSummary(c, a, b);
+  const u = { kind: 'unclear', intents: [], language: lang === 'en' ? 'en' : `other:${lang}` };
+  await c.text(noButton, u);
+  const w = line.exec(c.last.map((m) => m.body).join('\n'))?.[1];
+  need(w, `no line with the word to write (${lang})`);
+  await c.text(w, u);
+  return booked(c, [a, b]);
+}
 const SCENARIOS = {
   /** Step 0: dates → guests → room → name → summary → «تأكيد الحجز» */
   basic: async () => {
@@ -171,6 +188,18 @@ const SCENARIOS = {
     await c.text('تأكيد', { kind: 'unclear', intents: [] });
     return booked(c, [a, b]);
   },
+  /** 2 Jan 2027: «نعم» then «تأكيد», two messages of one turn */
+  word_twice: async () => {
+    const c = chat();
+    const [a, b] = [iso(17), iso(19)];
+    await toSummary(c, a, b);
+    await c.text(['نعم', 'تأكيد'], { kind: 'unclear', intents: [] });
+    return booked(c, [a, b]);
+  },
+  /** 2 Jan 2027: the word of the line in each other language — the line itself is asked for first */
+  word_en: () => word('en', 'no button', /type “([^”]+)”/),
+  word_ms: () => word('ms', 'butang tidak muncul', /taip “([^”]+)”/),
+  word_id: () => word('id', 'tombolnya tidak muncul', /ketik “([^”]+)”/),
   /** item 3: «من يوم الاحد DD-MM-YYYY الى يوم الثلاثاء DD-MM-YYYY» — the written dates, whatever the weekday words */
   dates: async () => {
     const c = chat();

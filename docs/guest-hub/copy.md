@@ -573,7 +573,7 @@ The first line replaces «أحد الأزرار في الرسالة السابق
 | Rooms compared — a room with its size and total | «{room} ({size}، الإجمالي {total} شامل الضريبة)» | “{room} ({size}, total {total} incl. VAT)” |
 | Rooms compared — a room whose size is not known | «{room} (الإجمالي {total} شامل الضريبة)» | “{room} (total {total} incl. VAT)” |
 
-**4.20 The booking-path hotfix of 1 January 2027** [Ahmed's brief of 1 Jan 2027, night — DECISIONS.md 2027-01-01 «booking-path hotfix». The first and the third line: **معتمد — أحمد، 2027-01-01، في طلب الجلسة** (Arabic and English). The second is the first line's opening alone, for a summary that is a request: **بانتظار المراجعة**.]
+**4.20 The booking-path hotfix of 1 January 2027** [Ahmed's brief of 1 Jan 2027, night — DECISIONS.md 2027-01-01 «booking-path hotfix». The first and the third line: **معتمد — أحمد، 2027-01-01، في طلب الجلسة** (Arabic and English). The second is the first line's opening alone, for a summary that is a request: **معتمد — أحمد، 2027-01-02، محادثة الجلسة**.]
 
 «ما ظهر الزر» while a booking summary waits → the same summary as plain text, then the first line (one message). Under a summary that is a booking REQUEST (several rooms) «فورًا» would not be true: the line stops after the word to write — the summary itself already says that reception confirms the request. «تأكيد» typed does exactly what the button does. A CV gets the third line, never a hand-off.
 
@@ -646,9 +646,9 @@ The first line replaces «أحد الأزرار في الرسالة السابق
 | id_document | «أرسل صورة مستند (هوية أو جواز أو إقامة أو إيصال دفع أو بطاقة بنكية) — يرجى مراجعتها في المحادثة» |
 | image_failed | «أرسل صورة تعذّرت قراءتها — يرجى الاطلاع عليها في المحادثة» |
 | problem_photo | «أرسل صورة لمشكلة في الغرفة — يرجى الاطلاع عليها بسرعة» (the fallback; normally the photo's own line written by the model, prompts.md §10) |
-| doc_booking | «أرسل تأكيد حجز من جهة أخرى — تفاصيله في ملاحظة المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
-| doc_other | «أرسل ملفًا — ملخصه في ملاحظة المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
-| doc_failed | «أرسل ملفًا تعذّرت قراءته — يرجى الاطلاع عليه في المحادثة» (1 Jan 2027 — staff-facing, for Ahmed's review) |
+| doc_booking | «أرسل تأكيد حجز من جهة أخرى — تفاصيله في ملاحظة المحادثة» (staff-facing; معتمد — أحمد، 2027-01-02، محادثة الجلسة) |
+| doc_other | «أرسل ملفًا — ملخصه في ملاحظة المحادثة» (staff-facing; معتمد — أحمد، 2027-01-02، محادثة الجلسة) |
+| doc_failed | «أرسل ملفًا تعذّرت قراءته — يرجى الاطلاع عليه في المحادثة» (staff-facing; معتمد — أحمد، 2027-01-02، محادثة الجلسة) |
 
 **5.1 The «إلغاء» question** (a typed «إلغاء» from a guest with an active booking — [مقرر — 12 نوفمبر 2026])
 

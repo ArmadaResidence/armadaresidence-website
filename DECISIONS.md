@@ -8227,3 +8227,16 @@ session's chat); used USD 19.4 as our counter books it, about 5.8 really billed 
 **Released** (2 Jan 2027, 14:33 Riyadh, `f3a26d4d`, no migration): hub-agent v93 → v94, hub-admin v87 → v88, wa-automation v63 → v64. The way back: `node scripts/fn-release.mjs --rollback e13c47a9 hub-agent hub-admin wa-automation`.
 On a QA conversation on production (`hub-booking-smoke.mjs --production`, no model call, nothing sent): the press after an edit, the changed details (the new whole summary, then the press), the typed steps, the written dates against a
 weekday — four whole bookings, each instant; test reservations, they cancel themselves after an hour (Step 0's did).
+
+## 2027-01-02 — The hotfix's texts approved; the typed word; seven outdated lab items
+
+Ahmed, 2 Jan 2027, in the chat of the hotfix session: «Approved: all the new texts as they are», and two follow-ups.
+
+- **Texts.** The Malay and Indonesian versions of copy.md §4.20, the short line for several rooms (`no_button_request`, four languages) and the three staff lines of §5.2 (`doc_booking`, `doc_other`, `doc_failed`) — approved as written.
+- **The typed word.** Each word a line asks for — «تأكيد», "confirm", "sahkan", "konfirmasi" — books, in each of the four languages and whatever the language of the chat, also as the line prints it (in quotes), in capitals, with a full stop or an emoji.
+  One gap, fixed: the word sent twice, or beside a yes or a thank-you («نعم» then «تأكيد»), in one turn was read as an ordinary message and answered with the line about the button the guest does not see. Now those messages together are the word
+  (`booking.ts confirmInTurn`); a question, a «لا» or a change beside it still goes to the understanding. Engine mark e60. `hub-hotfix0101-check` takes each word out of the line itself and books with it (block 2b: 32 of its cases fail on the code
+  before), and runs the nine typed-word lab cases — `hf-20` … `hf-23` are new — through the same engine and grader with the model's reading written down. They were not run with the real model (that costs money; the typed word calls none). No message of the
+  bank is read differently by the change, so the 473 of 2 January stand.
+- **The dashboard's lab.** Migration `20270102100000_guest_hub_bank_0102` (generator `scripts/hub-bank0102-migration.mjs`): the seven expectations of `tests/hub-bank/stale-2027-01-02.json`, the reason above each. Expectations and three notes only; the guest's messages,
+  the modes and the licences untouched; nothing deleted.

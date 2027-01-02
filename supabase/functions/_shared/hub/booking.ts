@@ -529,16 +529,25 @@ const plainWords = (text: string): string => String(text ?? '').toLowerCase()
   .replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
   .replace(/[«»“”"'’!.،,:;()[\]{}*_~\-–—]/g, ' ').replace(/[^\p{L}\p{N}\s?؟]/gu, ' ').replace(/\s+/g, ' ').trim();
 const CONFIRM_WORDS = [
-  /^(?:(?:نعم|ايوه|ايوا|ايه|اي|اوكي|اوك|تمام|طيب|خلاص|يلا|موافق|لو سمحت|من فضلك|ارجو|ارجوك|فضلا|اريد|ابغي|ابغا|ابي|اود|حابب|ممتاز) )*(?:تاكيد|اكد|اكدي|اكدوا|اكدو|اكده|اكدها|اكدلي|اوكد|ااكد|ثبت|ثبته|ثبتي|ثبتوا|ثبتلي|تثبيت)(?: (?:لي|لنا))?(?: (?:الحجز|حجز|حجزي|حجزنا|الطلب|طلبي|طلب الحجز))?(?: (?:نعم|لو سمحت|من فضلك|فضلا|شكرا|رجاء|الان|الحين|تمام|خلاص))*$/u,
+  /^(?:(?:كلمه|نعم|ايوه|ايوا|ايه|اي|اوكي|اوك|تمام|طيب|خلاص|يلا|موافق|لو سمحت|من فضلك|ارجو|ارجوك|فضلا|اريد|ابغي|ابغا|ابي|اود|حابب|ممتاز) )*(?:(?:ال)?تاكيد|اكد|اكدي|اكدوا|اكدو|اكده|اكدها|اكدلي|اوكد|ااكد|ثبت|ثبته|ثبتي|ثبتوا|ثبتلي|تثبيت)(?: (?:لي|لنا))?(?: (?:الحجز|حجز|حجزي|حجزنا|الطلب|طلبي|طلب الحجز))?(?: (?:نعم|لو سمحت|من فضلك|فضلا|شكرا|رجاء|الان|الحين|تمام|خلاص))*$/u,
   /^(?:(?:yes|ok|okay|sure|please|pls|yeah|yep|great) )*(?:i )?confirm(?:ed)?(?: (?:it|the|my|this|our))?(?: (?:booking|reservation|request|order))?(?: (?:please|pls|now|thanks|thank you))*$/u,
   // Malay and Indonesian (copy-ms-id.md: “Sahkan tempahan”, “Konfirmasi pemesanan”)
-  /^(?:(?:ya|ok|okay|baik|boleh|tolong|saya|silakan|sila|mohon) )*(?:sahkan|pengesahan|konfirmasi|konfirmasikan)(?: (?:tempahan|pemesanan|booking|reservasi|ini|saya|nya))*(?: (?:ya|sekarang|terima kasih|makasih))*$/u,
+  /^(?:(?:ya|ok|okay|baik|boleh|tolong|saya|silakan|sila|mohon) )*(?:sahkan|pengesahan|konfirmasi|konfirmasikan)(?: (?:tempahan|pemesanan|booking|reservasi|ini|saya|nya))*(?: (?:ya|sekarang|terima kasih|makasih|kak|min|pak|bu|encik|cik|tuan|puan))*$/u,
 ];
-/** «تأكيد», «أكد الحجز», «نعم أكد», "confirm", “sahkan”, “konfirmasi” — the whole message, never a question or a refusal */
+/** «تأكيد», «أكد الحجز», «نعم أكد», "confirm", “sahkan”, “konfirmasi” — the whole message, never a question or a refusal; the word written
+ *  twice is the word */
 export const typedConfirm = (text: string): boolean => {
-  const t = plainWords(text);
+  const t = plainWords(text).split(' ').filter((w, i, all) => w !== all[i - 1]).join(' ');
   return !!t && !/[?؟]/.test(t) && CONFIRM_WORDS.some((re) => re.test(t));
 };
+/** what a guest writes beside the word, in a message of its own: a yes, a please, a thank-you, an emoji */
+const BESIDE_CONFIRM = /^(?:(?:نعم|ايوه|ايوا|ايه|اي|اوكي|اوك|تمام|طيب|خلاص|يلا|موافق|ممتاز|لو سمحت|من فضلك|فضلا|شكرا|شكرا لكم|مشكور|مشكورين|yes|ok|okay|sure|please|pls|yeah|yep|great|thanks|thank you|ya|baik|boleh|tolong|terima kasih|makasih)(?: |$))*$/u;
+/** 2 Jan 2027 (Ahmed): one turn may hold several messages — «نعم» then «تأكيد», the word twice, «تأكيد» then «شكرًا» — and they are the one
+ *  word. Anything else beside it (a question, a change) leaves the whole turn to the understanding */
+export function confirmInTurn(texts: string[]): string | null {
+  const word = texts.find((x) => typedConfirm(x));
+  return word && texts.every((x) => typedConfirm(x) || BESIDE_CONFIRM.test(plainWords(x))) ? word : null;
+}
 const BUTTON_AR = '(?:ال)?(?:زر|ازرار|زرار|زراير)(?:ا)?';
 const NO_BUTTON = [
   new RegExp(`(?:^| )(?:لا|ما|مافي|مافيه|مفيش|ماكو|مو|مش|ليس|لم|ولا)(?: \\S+){0,3} ${BUTTON_AR}(?: |$)`, 'u'),

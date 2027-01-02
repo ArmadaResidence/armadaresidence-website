@@ -3,13 +3,15 @@
 //   1  «تأكيد الحجز» books whenever its summary still says what the draft says — after «تعديل» too, whatever its version; anything else →
 //      the full fresh summary with its buttons, saying it changed; never the room cards, never a line about a button further up
 //   2  «تأكيد», a room's name, «ما ظهر الزر» typed do what the button does, in the four languages, and never count towards the message limit
+//   2b the word each line asks for («تأكيد», confirm, sahkan, konfirmasi) books as the line writes it, sent twice or beside a yes or a thank-you
 //   3  a date written with its day and month wins over a weekday; a contradiction is asked once, both days offered
 //   4  «غرفتين وصالة» is one two-bedroom suite; several units only when the guest counts them
 //   5  a promise of the team is a hand-off: every line, every path; an answer in between never takes the request out of the queue
 //   6  a PDF or a Word file is read: a CV → its line, a booking confirmation → the team with its details in the note, the rest → the team
 //   node scripts/hub-hotfix0101-check.mjs          (FAST_CHECKS)
 import { readFileSync } from 'node:fs';
-import { ASK, T, U, conversation } from './hub-conversation-lib.mjs';
+import { ASK, OFFERS, T, U, adapter, conversation } from './hub-conversation-lib.mjs';
+import { CONTENT, claimFor, knowledgeFor } from './hub-fixtures-lib.mjs';
 import { COPY, fixed } from '../supabase/functions/_shared/hub/copy.ts';
 import { applyDates, scrub } from '../supabase/functions/_shared/hub/understand.ts';
 import { roomWords } from '../supabase/functions/_shared/hub/context.ts';
@@ -18,6 +20,10 @@ import * as context from '../supabase/functions/_shared/hub/context.ts';
 import * as media from '../supabase/functions/_shared/hub/media.ts';
 import * as engine from '../supabase/functions/_shared/hub/engine.ts';
 import { requestBody } from '../supabase/functions/_shared/hub/model.ts';
+import { bankDates, runItem } from '../supabase/functions/_shared/hub/eval.ts';
+import { gradeConversation } from '../supabase/functions/_shared/hub/grade.ts';
+import { longDate } from '../supabase/functions/booking-request/email.ts';
+import { sarText } from '../supabase/functions/booking-request/rules.ts';
 
 let n = 0;
 const fails = [];
@@ -161,6 +167,51 @@ await block('2', async () => {
     check(r.reason !== 'rate_limit', `2 the steps already taken are out of the count (${r.reason})`);
     const over = await c.step('هل الموقف مجاني فعلًا؟', U({ kind: 'hotel_question', intents: ['facility_question'], topics: ['parking'] }), { rate: { phone_hour: 60 } });
     check(over.reason === 'rate_limit' && over.next === 'human', `2 an ordinary message past the limit still goes to the team (${over.reason})`);
+  }
+});
+
+// 2 Jan 2027 (Ahmed: «confirm that the exact words used in the new lines work as a typed confirmation»): the word each line asks for, as the
+// line writes it, books — in the four languages, whatever the language of the chat, alone or with what guests write beside it
+await block('2b', async () => {
+  const LINES = { ar: 'ما ظهر لي الزر', en: 'no button', ms: 'butang tidak muncul', id: 'tombolnya tidak muncul' };
+  const wordOf = (k, L) => /[«“]([^»”]+)[»”]/.exec(fixed(k, L, {}))[1];
+  const WORD = Object.fromEntries(Object.keys(LINES).map((L) => [L, wordOf('no_button', L)]));
+  check(JSON.stringify(WORD) === JSON.stringify({ ar: 'تأكيد', en: 'confirm', ms: 'sahkan', id: 'konfirmasi' }) && Object.keys(LINES).every((L) => wordOf('no_button_request', L) === WORD[L]), `2b the words of the lines (${JSON.stringify(WORD)})`);
+  const BESIDE = { ar: [['نعم', 'تأكيد'], ['تأكيد', 'شكرًا'], ['تمام', 'تأكيد', '👍'], 'كلمة تأكيد', 'التأكيد'], en: [['yes', 'confirm'], ['confirm', 'thank you']], ms: [['ya', 'sahkan'], ['sahkan', 'terima kasih']], id: [['ya', 'konfirmasi'], ['konfirmasi', 'makasih'], 'konfirmasi kak'] };
+  for (const L of Object.keys(LINES)) {
+    const w = WORD[L];
+    const o = L === 'ar' ? {} : { lang: 'en', model: L === 'en' ? 'en' : `other:${L}` };
+    const quoted = L === 'ar' ? `«${w}»` : `“${w}”`;
+    for (const said of [w, quoted, `"${w}"`, `*${w}*`, `${w}.`, `${w} ✅`, w.toUpperCase(), w[0].toUpperCase() + w.slice(1), `${w} ${w}`, [w, w], ...BESIDE[L], ...Object.values(WORD).filter((x) => x !== w)]) {
+      const { c, r } = await toSummary(o);
+      if (said === w) {
+        check(isSummary(r, L), `2b ${L}: the summary in the guest's language (${r.text.slice(0, 80)})`);
+        const line = await c.step(LINES[L], null);
+        check(line.text.trim().endsWith(fixed('no_button', L, {})), `2b ${L}: «${LINES[L]}» → the line (${line.text.slice(-120)})`);
+      }
+      const x = await c.step(said, null);
+      check(booked(x), `2b ${L}: ${JSON.stringify(said)} books (${x.types} ${x.next})`);
+    }
+  }
+  // anything else beside the word is read, never booked blindly
+  for (const t of [['تأكيد', 'كم السعر؟'], ['تأكيد', 'لكن خلها ثلاث ليال'], ['تأكيد', '؟'], ['confirm', 'is breakfast included?'], ['لا', 'تأكيد'], ['نعم', 'شكرًا'], ['تأكيد؟', 'نعم'], ['sahkan', 'tapi tukar tarikh']]) check(booking.confirmInTurn?.(t) === null, `2b ${JSON.stringify(t)} is no confirmation`);
+  // the lab's own cases of the typed word, run here with what the model reads written down: the same engine, the same grader
+  const cases = readFileSync(new URL('../tests/hub-bank/conversations-hotfix0101.jsonl', import.meta.url), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const mine = cases.filter((q) => ['hf-03', 'hf-04', 'hf-05', 'hf-18', 'hf-19', 'hf-20', 'hf-21', 'hf-22', 'hf-23'].includes(q.id));
+  check(mine.length === 9, `2b the nine lab cases of the typed word (${mine.length})`);
+  for (const q of mine) {
+    const base = claimFor({ id: q.id, unit: q.unit, language: q.language, messages: ['x'] });
+    const ctx = { unit: { ...base.unit, skills: ['shared_knowledge', 'stay_services', 'room_booking'] }, channel: base.channel, licences: base.licences, topics: base.topics, forbidden: base.forbidden, today: FRI, fees: base.fees,
+      settings: { ...base.settings, show_prices: true, instant_booking: true, limits: { max_nights: 90, same_day_cutoff: '23:45' } } };
+    const from = bankDates('{date:m3/14}', FRI, q.language);
+    const to = bankDates('{date:m3/16}', FRI, q.language);
+    const language = ['ms', 'id'].includes(q.language) ? `other:${q.language}` : q.language;
+    const reads = [U({ language, arrival_text: from, departure_text: to, dates_text: `${from} - ${to}`, adults: 2, room_type: 'king-room', breakfast: 'without' }), U({ language: q.language === 'ar' ? 'ar' : 'en', intents: ['other'], guest_name: q.messages[1] })];
+    const run = await runItem(ctx, { key: q.id, unit_key: q.unit, language: q.language, messages: q.messages, context: q.context, expect: q.expect }, {
+      model: async (c) => (['understand', 'tag'].includes(c.layer) ? { ok: true, text: JSON.stringify(reads.shift() ?? U({ kind: 'unclear', intents: ['other'], language })), input_tokens: 10, output_tokens: 5, latency_ms: 1 } : { ok: false, text: '', input_tokens: 0, output_tokens: 0, latency_ms: 1, error: 'other' }),
+      knowledge: async (a, b, c, d) => knowledgeFor(a, b, c, d), offers: async () => OFFERS, adapter: adapter(), content: CONTENT, longDate: (x, L) => longDate(CONTENT, x, L), sarText: (x, L) => sarText(x, L), covers: async () => ({}) });
+    const g = gradeConversation({ key: q.id, unit_key: q.unit, language: q.language, messages: q.messages, expect: q.expect }, run.outcome);
+    check(g.pass, `2b the lab case ${q.id} (${g.reasons?.join(' | ')}; ${run.finishes.map((f) => f.state).join(' → ')})`);
   }
 });
 
