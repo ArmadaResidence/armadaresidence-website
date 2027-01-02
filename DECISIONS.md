@@ -8223,3 +8223,7 @@ session's chat); used USD 19.4 as our counter books it, about 5.8 really billed 
   (`tests/hub-bank/stale-2027-01-02.json`, the reason beside each — production's `hub_test_items` keep the old ones until a migration updates them); a past date in `l106`.
 - *A file really read by the model* had no case: `scripts/hub-document-check.mjs` (real calls, about USD 0.07 on the counter a run) prints seven synthetic PDFs — two CVs, two booking confirmations, a passport, a transfer receipt, a quotation —
   7 / 7: the booking's details in the note, nothing kept of the passport or the receipt.
+
+**Released** (2 Jan 2027, 14:33 Riyadh, `f3a26d4d`, no migration): hub-agent v93 → v94, hub-admin v87 → v88, wa-automation v63 → v64. The way back: `node scripts/fn-release.mjs --rollback e13c47a9 hub-agent hub-admin wa-automation`.
+On a QA conversation on production (`hub-booking-smoke.mjs --production`, no model call, nothing sent): the press after an edit, the changed details (the new whole summary, then the press), the typed steps, the written dates against a
+weekday — four whole bookings, each instant; test reservations, they cancel themselves after an hour (Step 0's did).
