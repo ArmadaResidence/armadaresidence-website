@@ -2,7 +2,7 @@
   "_note": "Confirmed 8 Oct 2026. Must stay identical to Booking.com listings.",
   "check_in": "16:00",
   "check_out": "12:00",
-  "check_in_ar": "الوصول من الساعة 4:00 عصرًا",
+  "check_in_ar": "الدخول من الساعة 4:00 عصرًا",
   "check_out_ar": "المغادرة حتى الساعة 12:00 ظهرًا",
   "check_in_en": "Check-in from 4:00 pm",
   "check_out_en": "Check-out by 12:00 noon",
@@ -97,7 +97,7 @@
         "id": "checkin",
         "heading_ar": "الوصول والمغادرة",
         "heading_en": "Check-in and check-out",
-        "body_ar": "الوصول من الساعة 4:00 عصرًا، والمغادرة حتى الساعة 12:00 ظهرًا، في الفرعين. الوصول المبكر أو المغادرة المتأخرة حسب التوافر ويُطلب من الاستقبال مسبقًا. المغادرة المتأخرة برسوم: 100 ريال حتى 2:00 ظهرًا، و200 ريال حتى 4:00 عصرًا، حسب توافر الغرف. تمديد الإقامة يخضع للتوافر ويُطلب من الاستقبال قبل موعد المغادرة.",
+        "body_ar": "الدخول من الساعة 4:00 عصرًا، والمغادرة حتى الساعة 12:00 ظهرًا، في الفرعين. الوصول المبكر أو المغادرة المتأخرة حسب التوافر ويُطلب من الاستقبال مسبقًا. المغادرة المتأخرة برسوم: 100 ريال حتى 2:00 ظهرًا، و200 ريال حتى 4:00 عصرًا، حسب توافر الغرف. تمديد الإقامة يخضع للتوافر ويُطلب من الاستقبال قبل موعد المغادرة.",
         "body_en": "Check-in is from 4:00 pm and check-out by 12:00 noon at both properties. Early check-in or late check-out is subject to availability and should be requested from reception in advance. Late check-out is charged: SAR 100 until 2:00 pm and SAR 200 until 4:00 pm, subject to room availability. Extending a stay is subject to availability and must be requested from reception before the scheduled check-out."
       },
       {

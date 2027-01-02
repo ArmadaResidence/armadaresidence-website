@@ -8309,3 +8309,14 @@ and social-inbound unchanged: nothing they send changed.
 - **The way back:** `node scripts/fn-release.mjs --rollback c8c39414 hub-agent hub-admin` (`--check` run after the release: every live file is in that commit, four differ). The migration needs none.
 - **Proof on production,** QA conversations only, no model call, nothing sent (`hub-booking-smoke.mjs --production --only arrival,arrival_early,basic,burst`): all four pass; «نوصل الساعة 2 الظهر» → «شكرًا لإبلاغنا… موعد الدخول من الساعة 4:00 عصرًا.» (`arrival_early`, new). The time-of-day greeting is the model's:
   proved by the lab (`ms-11`), not on production.
+
+## 2027-01-02 — The check-in time: «الدخول», not «الوصول»
+
+Ahmed, 2 Jan 2027, in this session's chat: on the site, wherever «الوصول من الساعة 4:00 عصرًا» means the check-in time, «الدخول من الساعة 4:00 عصرًا», the rest of each sentence and the English as they are.
+
+- **Files:** nine words in `policies.json` (the line of the branch, contact, home and blog pages; the /policies/ text), `branches.json` (both descriptions, both lobby scenes), `faq.json` (`check-in-out`), `site-texts.json` («عن أرمادا ريزيدنس») and the article `umrah-via-taif`. Two of them read
+  «… من 4:00 عصرًا» without «الساعة»: the same meaning, changed too.
+- **The dashboard's half:** the site shows the published texts of the dashboard over the files, so migration `20270102230000_check_in_wording` changes the same phrase in six texts of «المحتوى والظهور», the FAQ answer and the article (revisions and audit written; only these rows, none of which held an unpublished edit).
+- **Left as they are:** «الوصول» where it is the arrival itself — the question «ما مواعيد الوصول والمغادرة؟» and «ويمكنك الوصول في أي وقت بعد الرابعة» in the same answer, the heading «الوصول والمغادرة», «الوصول المبكر», the arrival day of the cancellation policy.
+- **Knowledge cards:** none holds the old wording; the two cards on the check-in time already say «موعد الدخول» (`k-c9040bc368`, `k-ca5dd7d940`). None was touched. The assistant reads the FAQ live, so its answers follow the new wording.
+- **Not changed yet:** the booking confirmation email prints the same line from `policies.json` (`check_in_line`), bundled inside the Edge Functions: it keeps «الوصول من الساعة 4:00 عصرًا» until they are released again. Ahmed's request was the site.
