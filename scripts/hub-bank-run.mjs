@@ -57,7 +57,9 @@ const RUN_TIME_DATES = { ...JSON.parse(read('tests/hub-bank/run-time-dates.json'
   // 2 Jan 2027: six expectations that a later approved decision replaced (the price flow of 6 Dec, the review of 7 Dec, the repair of 29 Dec)
   ...JSON.parse(read('tests/hub-bank/stale-2027-01-02.json')).items,
   // the live review of 1–2 Jan 2027: the extension priced, a weekend shown as an example
-  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02b.json')).items };
+  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02b.json')).items,
+  // 2 Jan 2027, evening: the pool may be denied — c041's own phrase matched «لا يوجد مسبح» too
+  ...JSON.parse(read('tests/hub-bank/stale-2027-01-02c.json')).items };
 // H11b: a "kept" correction (the file stays as seeded) — the corrected expect for a local run
 const jsonl = (f) => read(f).split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => !x._header).map((x) => (KEPT[x.id] ? { ...x, expect: KEPT[x.id] } : x));
 // H6c (15 Nov 2026): the team bank — guest conversations with «[staff] …» / «[wait:N]», the colleague chat, the alert rules

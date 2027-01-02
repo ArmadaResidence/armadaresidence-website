@@ -270,7 +270,7 @@ await block('8', async () => {
     const r = await c.step('بوصل الساعة 9 مساءً إن شاء الله', U({ kind: 'hotel_question', intents: ['other'] }));
     check(r.text === say('arrival_noted') && quiet(r) && /9/.test(noteOf(r)), `8 an arrival time → S11, the time in a note, no hand-off (${r.types} ${r.text} ${noteOf(r)})`);
     const e = await conversation(S).step('نوصل الساعة 2 الظهر', U({ kind: 'hotel_question', intents: ['other'] }));
-    check(e.text === `${say('arrival_noted')}\nالوصول من الساعة 4:00 عصرًا.` && quiet(e), `8 before 4:00 PM: the check-in sentence with it (${e.text})`);
+    check(e.text === `${say('arrival_noted')}\nموعد الدخول من الساعة 4:00 عصرًا.` && quiet(e), `8 before 4:00 PM: the check-in sentence with it (${e.text})`);
     const w = await conversation(S).step('أنا في الطريق', U({ kind: 'small_talk', intents: ['other'] }));
     check(w.text === say('arrival_noted') && quiet(w), `8 «أنا في الطريق» (${w.types} ${w.text})`);
     const en = await conversation({ ...S, lang: 'en' }).step('We will arrive at 1 pm', U({ language: 'en', kind: 'hotel_question', intents: ['other'] }));

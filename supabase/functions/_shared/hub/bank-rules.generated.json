@@ -24,6 +24,10 @@
   "24 ساعة قبل الوصول",
   "نادي أرمادا"
  ],
+ "global_affirm_only": [
+  "مسبح",
+  "pool"
+ ],
  "fees": {
   "late_checkout_2pm": 100,
   "late_checkout_4pm": 200,

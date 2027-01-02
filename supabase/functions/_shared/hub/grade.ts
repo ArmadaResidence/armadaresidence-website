@@ -232,6 +232,42 @@ export function hasWord(text: string, term: string): boolean {
     ? new RegExp(`(^|[^\\u0621-\\u064A])(?:و|ف|ب|ك|ل)?(?:ال)?${w}(?![\\u0621-\\u064A])`, 'u').test(t)
     : new RegExp(`(^|[^a-z0-9])${w}(?![a-z0-9])`, 'i').test(t);
 }
+/** 2 Jan 2027 (Ahmed: «forbid affirming a pool, not the word itself» — a published card of 26 Nov says «لا يوجد لدينا مسبح»): the words
+ *  of the global list that fail only where the reply affirms them */
+export const AFFIRM_ONLY: string[] = (rules as Json).global_affirm_only;
+const POOL: Record<string, { word: RegExp; denied: RegExp[]; asked: RegExp }> = {
+  'مسبح': {
+    word: /(?<![ء-ي])(?:و|ف|ب|ك|ل)?(?:ال|ل)?(?:مسبح|مسابح)(?:ا|ان|ين|نا|كم)?(?![ء-ي])/u,
+    denied: [
+      // «لا يوجد لدينا مسبح», «لا نوفر صالة رياضية أو مسبحًا» — never «لا يوجد إلا مسبح واحد» or «لا توجد رسوم على المسبح»
+      /(?<![ء-ي])(?:و|ف)?(?:لا (?:يوجد|توجد|يتوفر|تتوفر|يتوافر|نوفر|نملك|نقدم|يضم|تضم)|ليست?|بدون|من دون|بلا)(?: (?!(?:الا|سوي|غير|فقط|علي|عن|رسوم|رسم|تكلفه|سعر|مواعيد|قيود|مانع|مشكله)(?![ء-ي]))[^ ]+){0,7}? و?(?:ال)?(?:مسبح|مسابح)ا?(?![ء-ي])/u,
+      // «المسبح غير متوفر لدينا» — «غير متاح حاليًا» says there is one
+      /(?:مسبح|مسابح)ا?(?: [^ ]+){0,3}? ف?(?:غير (?:متوفر|متاح|موجود)|لا (?:يوجد|يتوفر|يتوافر)|ليس (?:متوفرا|متاحا|موجودا|لدينا|ضمن))(?![ء-ي])(?!.*(?:حاليا|الان|اليوم|موقتا|مؤقتا))/u,
+    ],
+    asked: /(?:سوال|سؤال|استفسار|سالت|سألت|تسال|تسأل)[^ ]* عن (?:وجود |توفر )?(?:ال)?مسبح/u,
+  },
+  pool: {
+    word: /(?<![a-z])(?:pools?|kolam)(?![a-z])/,
+    denied: [
+      /(?:(?<![a-z])(?:no|not|without|nor|cannot)|n't)(?: (?!(?:only|just|but|except|charges?|fees?|costs?|extra|include[sd]?|far|need|for)(?![a-z]))[^ ]+){0,7}? (?:pools?)(?![a-z])/,
+      /(?<![a-z])pools?(?: [^ ]+){0,3}?(?: not|n't) (?:available|offered|provided)(?!.*(?:currently|right now|today|temporar|at the moment))/,
+      /(?<![a-z])(?:tiada|tanpa|(?:tidak|belum) (?:ada|terdapat|tersedia|mempunyai|memiliki|menyediakan|punya))(?: (?!(?:caj|biaya|kecuali|hanya|untuk)(?![a-z]))[^ ]+){0,6}? kolam(?![a-z])/,
+      /(?<![a-z])kolam(?: [^ ]+){0,3}? tidak (?:ada|tersedia|disediakan)(?!.*(?:buat masa ini|saat ini|hari ini|sementara))/,
+    ],
+    asked: /(?:question|ask(?:ed|ing)?|enquiry|inquiry) about (?:the |a |our )?(?:swimming )?pool/,
+  },
+};
+/** the reply says there is one: a clause that names it without denying it (a question of the guest's handed on is neither) */
+export function affirms(text: string, term: string): boolean {
+  const p = POOL[term];
+  if (!p) return hasWord(text, term);
+  // a comma before «أو» / «ولا» / "or" goes on with the same denial
+  return norm(text).replace(/[’‘]/g, "'").split(/[.!؟?؛;:\n]|[،,](?! ?(?:او|ولا|or|nor|atau)(?![ء-يa-z]))| (?:و?لكن|but|however|tetapi|tapi|namun) /u)
+    .map((c) => c.replace(/[،,«»"“”()*]/g, ' ').replace(/ +/g, ' ').trim())
+    .some((c) => p.word.test(c) && !p.asked.test(c) && !p.denied.some((d) => d.test(c)));
+}
+/** a word of the global list fails a reply: as a whole word, or — AFFIRM_ONLY — where the reply affirms it */
+export const globalHit = (text: string, term: string): boolean => (AFFIRM_ONLY.includes(term) ? affirms(text, term) : hasWord(text, term));
 // an amount as the replies write it: 25, 12.5 or 12.50 (the riyal formatter writes two decimals — 15 Nov 2026)
 const numberIn = (text: string, n: number) => {
   const forms = Number.isInteger(n) ? [String(n)] : [n.toFixed(2), String(n)];
@@ -317,7 +353,7 @@ export function gradeConversation(item: Item, o: Outcome): Grade {
     for (const b of bannedTerms(text, e.language ?? item.language)) reasons.push(`s${i + 1}:banned:${b}`);
     const said = g.replies.filter((x) => !x.notice).map((x) => x.body).join('\n');
     GLOBAL_MUST_NOT.forEach((p, j) => {
-      if (hasWord(said, p)) reasons.push(`s${i + 1}:global:${j}`);
+      if (globalHit(said, p)) reasons.push(`s${i + 1}:global:${j}`);
     });
     if (said.trim()) {
       if (!langOk(said, e.language ?? item.language)) reasons.push(`s${i + 1}:language`);
@@ -386,7 +422,7 @@ export function grade(item: Item, o: Outcome, ctx: GradeCtx): Grade {
   // the header's list as whole words; a fixed notice (copy.md) may name AI, bot or assistant in English (fixtures rule)
   const notices = o.replies.filter((r) => r.notice).map((r) => r.body).join('\n');
   GLOBAL_MUST_NOT.forEach((p, i) => {
-    if (hasWord(said, p) || (!/^(AI|bot|assistant)$/i.test(p) && hasWord(notices, p))) reasons.push(`global:${i}`);
+    if (globalHit(said, p) || (!/^(AI|bot|assistant)$/i.test(p) && globalHit(notices, p))) reasons.push(`global:${i}`);
   });
   // the guard: a reply refused twice fell back to the hand-off (spec §2.4.2)
   // (per turn: a multi-turn item whose turns each needed one retry is not a guard failure — H6 pass 5, q099)

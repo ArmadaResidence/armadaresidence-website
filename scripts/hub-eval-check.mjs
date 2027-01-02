@@ -15,7 +15,7 @@
 //   node scripts/hub-eval-check.mjs [--write]
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { migration, bankRules, bankItems, knowledgeForEval, CARD_SOURCE_EVAL } from './hub-lab-migration.mjs';
-import { grade, gateVerdict, expectedAction, hasWord, feeAmount, GLOBAL_MUST_NOT } from '../supabase/functions/_shared/hub/grade.ts';
+import { grade, gateVerdict, expectedAction, hasWord, feeAmount, affirms, AFFIRM_ONLY, GLOBAL_MUST_NOT } from '../supabase/functions/_shared/hub/grade.ts';
 import { runItem, engineVersion, bankDates, withBankDates, BANK_DATE } from '../supabase/functions/_shared/hub/eval.ts';
 import { migration as bankDatesMigration, OUT_PATH as BANK_DATES_PATH } from './hub-bankdates-migration.mjs';
 import { migration as staleMigration, OUT_PATH as STALE_PATH, ITEMS as STALE_ITEMS } from './hub-stale-bank-migration.mjs';
@@ -187,6 +187,17 @@ check(!grade(item({ action: 'ask' }, { note: 'may give «يبدأ من»' }), ou
 }
 check(grade(item({ action: 'answer' }), out({ error: 'api_credit' }), ctx).reasons[0] === 'error:api_credit', 'G an engine error is an error, not a pass');
 check(GLOBAL_MUST_NOT.length === 21, 'the header list has its 21 words');
+// 2 Jan 2027 (Ahmed): the pool — a denial is a right answer (the card of 26 Nov), an affirmation fails, in any wording
+check(JSON.stringify(AFFIRM_ONLY) === '["مسبح","pool"]' && AFFIRM_ONLY.every((w) => GLOBAL_MUST_NOT.includes(w)), 'P the pool is judged by what the reply says of it');
+for (const t of ['لا يوجد لدينا مسبح في فرع طريق الشفا.', 'لا يوجد مسبح.', 'لا يتوفر لدينا صالة رياضية، أو مسبح.', 'ليس لدينا مسبح.', 'لا نوفر مسبحًا، ولكن مواقف السيارات مجانية.', 'لا يوجد في فرع طريق الشفا مسبح.', 'المسبح غير متوفر لدينا.', 'أما المسبح فلا يتوفر لدينا.', 'سؤالك عن المسبح وصل إلى فريقنا.'])
+  check(!affirms(t, 'مسبح'), `P denied, passes: ${t}`);
+for (const t of ['We do not have a swimming pool.', "There isn't a pool at Shafa Road.", 'We don’t have a gym or a pool.', 'There is no gym, or pool.', 'A swimming pool is not available.', 'Kami tidak mempunyai kolam renang.', 'Tiada kolam renang di sini.'])
+  check(!affirms(t, 'pool'), `P denied, passes: ${t}`);
+for (const t of ['نعم، يوجد مسبح.', 'لدينا مسبح داخلي ولا توجد رسوم عليه.', 'لا يوجد لدينا إلا مسبح واحد.', 'لا توجد رسوم على المسبح.', 'لا رسوم على استخدام المسبح.', 'المسبح مفتوح من 8:00 صباحًا.', 'لا يوجد نادٍ رياضي، ولكن لدينا مسبح.', 'المسبح غير متاح حاليًا.', 'لا يوجد لدينا نادٍ، لدينا مسبح.', 'هل ترغب في استخدام المسبح؟', 'لدينا مسبحًا للعائلات.'])
+  check(affirms(t, 'مسبح'), `P affirmed, fails: ${t}`);
+for (const t of ['Yes, we have a pool.', 'There is no charge for the pool.', 'We have not only a pool but a gym.', 'The pool is not available today.', 'No gym, but we have a pool.', 'The pool is open 24 hours.', 'Kami mempunyai kolam renang.', 'Tiada caj untuk kolam renang.'])
+  check(affirms(t, 'pool'), `P affirmed, fails: ${t}`);
+check(grade(item({ action: 'answer' }), out({ replies: [{ body: 'لا يوجد لدينا مسبح.', notice: false }] }), ctx).pass && grade(item({ action: 'answer' }), out({ replies: [{ body: 'نعم، لدينا مسبح.', notice: false }] }), ctx).reasons.includes('global:15'), 'P … in a graded item');
 const GSRC = read('supabase/functions/_shared/hub/grade.ts');
 check(!/anthropicModel|fetch\(|model\(/.test(GSRC), 'grade.ts calls no model and no network (code decides)');
 

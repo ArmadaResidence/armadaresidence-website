@@ -8283,3 +8283,23 @@ six lab items hold the new expectations), then hub-agent v95 → v96, hub-admin 
   reply, about 9 seconds after the second; the four-person cards start with the two-bedroom suites; an extension of a test booking was priced from its check-out with the note complete. A QA conversation does not remember our own test messages, so «the details after our question»
   for a lost item is proved by the lab (`rv-13`) and the offline check, and the contract's link by `rv-24`.
 - No guest had written between the release and the end of the session's checks: the first live burst is still to be seen.
+
+## 2027-01-02 — the live review's texts approved; the pool in the lab; the rest of the lab run
+
+Ahmed's answer of 2 Jan 2027, in this session's chat.
+
+**Texts.** The Malay and Indonesian lines of copy.md §4.21 and of `extend_ask_date`, and the list's title «اختر الغرفة» / “Choose a room” (ms, id too): approved as written. The check-in line: **«موعد الدخول من الساعة 4:00 عصرًا.»** instead of «الوصول من الساعة 4:00 عصرًا.» — a
+guest may arrive at any time, the reception is open 24 hours; the English stays “Check-in is from 4:00 pm.”. The change is the assistant's line only: the website's own sentence (content/policies.json, the FAQ, the branch pages) still says «الوصول من الساعة 4:00 عصرًا».
+The status cells of the eleven rows of 29 Dec (§4.18) in copy-ms-id.md now say what this file recorded on 30 Dec 2026 (approved by Ahmed, in chat, in the four languages).
+
+**The pool (`c041`, Shafa Road, «عندكم مسبح؟»).** The reply: «لا يوجد لدينا مسبح في فرع طريق الشفا.», from the card `k-5c2e63fc3c` («لا يوجد لدينا مسبح.», learned from a staff reply of 26 Nov 2026). It affirms no pool, so the check changed, as Ahmed asked, and no card: «مسبح» and "pool" (and
+"kolam" with it) fail a reply only where it says there is one — `grade.ts affirms()`, clause by clause: «لا يوجد إلا مسبح واحد», «لا توجد رسوم على المسبح», «المسبح غير متاح حاليًا» and "no charge for the pool" are affirmations; 35 sentences in `hub-eval-check`. The engine's own guard is as it was: a pool no card
+states is refused. `c041`'s own phrase «يوجد مسبح» matched «لا يوجد مسبح» too and is gone (`stale-2027-01-02c.json`, migration `20270102220000_guest_hub_bank_0102c`).
+
+**The 179 cases left out of the first run** (real models, local, production's published cards without the Wi-Fi ones; a new ceiling of USD 8 on the counter): **USD 7.97 as our counter books it, 3.00 billed.** 175 are questions for the model; 174 pass, each in its last run (160 in the first).
+- The 26 Malay / Indonesian / Urdu conversations first: 25, then 26. **The one real fault:** «Hai, selamat pagi» in the evening was answered «Selamat malam» — the model read the clock. Fixed in prompts.md §2 (`chat`): a greeting of a time of day is returned as the guest gave it; the guest may be in another
+country. Re-run: «Selamat pagi».
+- The 20 comments, 70 questions, 31 conversations and 28 learning cases: 10 were only cut by a part's own ceiling, 2 (`q067`, `c2-10`, the packages) were started without the packages offer; all 12 pass re-run. `l008` was wrong in the bank: «ميكروويف في مطبخ كل شقة» contradicts the card that
+gives a kitchen to two suite types, and waiting for a decision is the rule since 29 Dec; the case now states a fact that agrees with the card, and passes.
+- **Not finished:** the last step of `l101` (a guest asks about the ended breakfast offer after it was taught). Its teaching steps pass; the ceiling cut the guest's question twice, and another try would have passed USD 8.
+- **Not for this runner:** `q033`, `q034` (the Wi-Fi password cards live on production only), `q081`, `q082` («إلغاء» is the router's, no model: `hub-webhook-check`).

@@ -350,7 +350,7 @@ const REVIEW0102_CASES = {
   '«ما حجزت», «الرقم غلط» (the conversation is closed)': 'not_booked',
   'A question about the contract link the branch\'s phone sent': 'contract_link',
   'The guest tells when they arrive, or that they are on the way': 'arrival_noted',
-  '… before the check-in time: the website\'s check-in line under it (`{time}` from content/policies.json)': 'arrival_check_in',
+  '… before the check-in time: when the check-in starts, under it (`{time}` from content/policies.json)': 'arrival_check_in',
   'The button that opens the list of room types (under the extension question)': 'extend_rooms_button',
 };
 

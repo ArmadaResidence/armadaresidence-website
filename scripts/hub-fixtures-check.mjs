@@ -12,6 +12,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { runTurn } from '../supabase/functions/_shared/hub/engine.ts';
 import { guard } from '../supabase/functions/_shared/hub/guard.ts';
 import { understandStatic } from '../supabase/functions/_shared/hub/understand.ts';
+import { AFFIRM_ONLY, affirms } from '../supabase/functions/_shared/hub/grade.ts';
 import { longDate } from '../supabase/functions/booking-request/email.ts';
 import { sarText } from '../supabase/functions/booking-request/rules.ts';
 import { BANK, CONTENT, FORBIDDEN, claimFor, h5Expect, knowledgeFor, outcomeKind, useRecordedFees } from './hub-fixtures-lib.mjs';
@@ -76,7 +77,7 @@ for (const f of files) {
     const g = guard(m.body, { text: m.body, cancellation_sentence: '' }, { language: L, max_chars: 4096, forbidden: FORBIDDEN });
     const hard = g.reasons.filter((r) => ['self_description', 'plural_address', 'digits', 'emoji', 'deposit', 'rooftop'].includes(r) || r.startsWith('forbidden:'));
     check(m.notice || hard.length === 0, `${fx.id}: the reply passes the rules that never bend — ${hard.join(', ')}`);
-    const bad = MUST_NOT.filter((w) => wholeWord(m.body, w) && !(/^(AI|bot|assistant)$/i.test(w) && m.notice));
+    const bad = MUST_NOT.filter((w) => (AFFIRM_ONLY.includes(w) ? affirms(m.body, w) : wholeWord(m.body, w)) && !(/^(AI|bot|assistant)$/i.test(w) && m.notice));
     check(bad.length === 0, `${fx.id}: none of the bank's forbidden words — ${bad.join(', ')}`);
   }
   if (fx.first_try?.guard) guardFirst++;
