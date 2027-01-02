@@ -1,6 +1,6 @@
 // Guest Hub — a whole booking in the chat on production, on a QA conversation (Ahmed, 1 Jan 2027 — the booking-path hotfix).
 //   node scripts/hub-booking-smoke.mjs --production [--only basic,edit,changed,typed,dates,word_twice,word_en,word_ms,word_id]
-// 2 Jan 2027: + the live review of 1–2 Jan — burst, burst_staff, language, weekend, midweek, lost, extend_found, extend_ask, arrival, not_booked
+// 2 Jan 2027: + the live review of 1–2 Jan — burst, burst_staff, language, weekend, midweek, lost, extend_found, extend_ask, arrival, arrival_early, not_booked
 // A QA conversation (is_test, a fictional +1 555 number) on Shafa Road; every turn is hub-agent's qa-turn (header x-armada-test =
 // BOOKING_TEST_TOKEN, read from .env in memory) with the understanding stubbed (no model call): the live engine, the live rate
 // calendar and the live hub_book_draft. The reservations are TEST ones (is_test, no room taken): the guest's template is built and
@@ -337,6 +337,12 @@ Object.assign(SCENARIOS, {
     const c = chat();
     await c.text('إن شاء الله بنوصل الساعة 9 مساءً', OTHER());
     need(/شكرًا لإبلاغنا/.test(c.said()) && c.state !== 'human', 'not noted, or handed off');
+  },
+  /** … before 4:00 PM: when the check-in starts, in the words Ahmed approved on 2 Jan 2027 */
+  arrival_early: async () => {
+    const c = chat();
+    await c.text('نوصل الساعة 2 الظهر', OTHER());
+    need(/شكرًا لإبلاغنا/.test(c.said()) && /موعد الدخول من الساعة 4:00/.test(c.said()) && !/الوصول من الساعة/.test(c.said()) && c.state !== 'human', 'the check-in line');
   },
   not_booked: async () => {
     const c = chat();

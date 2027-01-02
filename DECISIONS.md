@@ -8303,3 +8303,9 @@ country. Re-run: «Selamat pagi».
 gives a kitchen to two suite types, and waiting for a decision is the rule since 29 Dec; the case now states a fact that agrees with the card, and passes.
 - **Not finished:** the last step of `l101` (a guest asks about the ended breakfast offer after it was taught). Its teaching steps pass; the ceiling cut the guest's question twice, and another try would have passed USD 8.
 - **Not for this runner:** `q033`, `q034` (the Wi-Fi password cards live on production only), `q081`, `q082` («إلغاء» is the router's, no model: `hub-webhook-check`).
+
+**Released 2 Jan 2027, 19:17 Riyadh, commit `4ed54c0a`:** the lab migration first, applied by the session under rule «ج» (dry run: only this file; `server-checks` green on the commit, all four jobs; read back: `c041` holds the new expectation), then hub-agent v96 → v97 and hub-admin v90 → v91. wa-automation
+and social-inbound unchanged: nothing they send changed.
+- **The way back:** `node scripts/fn-release.mjs --rollback c8c39414 hub-agent hub-admin` (`--check` run after the release: every live file is in that commit, four differ). The migration needs none.
+- **Proof on production,** QA conversations only, no model call, nothing sent (`hub-booking-smoke.mjs --production --only arrival,arrival_early,basic,burst`): all four pass; «نوصل الساعة 2 الظهر» → «شكرًا لإبلاغنا… موعد الدخول من الساعة 4:00 عصرًا.» (`arrival_early`, new). The time-of-day greeting is the model's:
+  proved by the lab (`ms-11`), not on production.
